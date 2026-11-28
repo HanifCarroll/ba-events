@@ -50,6 +50,7 @@
 		"storybook": "bun run paraglide:compile && storybook dev -p 6006 --no-open",
 		"build:storybook": "bun run paraglide:compile && storybook build",
 		"test:storybook": "bun run paraglide:compile && vitest run --config vitest.storybook.config.ts",
+		"atlas:capture": "bash atlas/capture.sh",
 		"chat:browser": "bun scripts/check-chat-lifecycle-browser.mjs",
 		"chat:dogfood": "bun run build && bun scripts/check-chat-lifecycle-browser.mjs --live --production",
 		"test:property": "vitest run src/shared/lib/*properties.test.ts && node scripts/run-fuzz.mjs search",
