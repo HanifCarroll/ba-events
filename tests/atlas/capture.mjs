@@ -25,6 +25,12 @@ async function result(captured, failed) {
   return failed.length ? 2 : 0;
 }
 
+async function closeContexts(contexts) {
+  const closed = await Promise.allSettled(contexts.map((context) => context.close()));
+  const failure = closed.find((outcome) => outcome.status === 'rejected');
+  if (failure) throw failure.reason;
+}
+
 async function withPages(browser, origin, viewport, scenario, run) {
   const contexts = [];
   async function newPage(context) {
@@ -63,11 +69,7 @@ async function withPages(browser, origin, viewport, scenario, run) {
   }
 
   try { return await run(await newPage(), newPage); }
-  finally {
-    const closed = await Promise.allSettled(contexts.map((context) => context.close()));
-    const failure = closed.find((outcome) => outcome.status === 'rejected');
-    if (failure) throw failure.reason;
-  }
+  finally { await closeContexts(contexts); }
 }
 
 async function capture() {
