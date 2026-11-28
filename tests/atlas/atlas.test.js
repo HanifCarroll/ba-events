@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join, relative, resolve, sep } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { captureStates, requestedStates } from './plan.mjs';
 import { scenarios } from './screens.mjs';
 
@@ -132,6 +132,36 @@ test('manifest states and callable capture steps match in both directions withou
   const entries = scenarios.flatMap(({ steps }) => Object.entries(steps));
   expect(entries.map(([id]) => id).sort()).toEqual(manifest.states.map(({ id }) => id).sort());
   for (const [id, step] of entries) expect(typeof step, id).toBe('function');
+});
+
+test('saved-upcoming requires the featured card inside the saved list', async () => {
+  const step = scenarios.find(({ steps }) => Object.hasOwn(steps, 'saved-upcoming')).steps['saved-upcoming'];
+  const menu = { getByRole: () => ({ click: vi.fn() }) };
+  const card = { waitFor: vi.fn() };
+  const savedList = { getByRole: vi.fn(() => card) };
+  // A matching title outside the list is already visible on the previous event page.
+  const outsideTitle = { filter: () => ({ first: () => outsideTitle }) };
+  const p = {
+    getByRole: () => menu,
+    getByText: () => outsideTitle,
+    locator: vi.fn(() => savedList),
+    waitForURL: vi.fn(),
+    waitForFunction: vi.fn(),
+  };
+
+  expect(await step({ p, mobile: true })).toBe(card);
+  expect(p.waitForURL).toHaveBeenCalledBefore(p.locator);
+  expect(p.locator).toHaveBeenCalledWith('.animate-fade-in-up > section');
+  expect(savedList.getByRole).toHaveBeenCalledWith('heading', { name: 'Jam de la Esquina', exact: true });
+  const [isSavedPage] = p.waitForURL.mock.calls[0];
+  expect(isSavedPage(new URL('https://example.test/events/fixture'))).toBe(false);
+  expect(isSavedPage(new URL('https://example.test/saved'))).toBe(true);
+  expect(card.waitFor).toHaveBeenCalledWith({ state: 'visible' });
+  expect(card.waitFor).toHaveBeenCalledBefore(p.waitForFunction);
+  expect(p.waitForFunction).toHaveBeenCalledWith(expect.any(Function), '.animate-fade-in-up');
+
+  card.waitFor.mockRejectedValueOnce(new Error('No visible card inside the saved list'));
+  await expect(step({ p, mobile: true })).rejects.toThrow('No visible card inside the saved list');
 });
 
 test('the capture plan selects only requested states and reports unknown IDs', () => {

@@ -298,7 +298,16 @@ export const scenarios = [
     'saved-upcoming': async ({ p, mobile }) => {
       const menu = mobile ? p.getByRole('navigation', { name: 'Mobile menu' }) : p.locator('aside');
       await link(menu, 'Eventos Guardados').click();
-      return copy(p, featured).filter({ visible: true }).first();
+      await p.waitForURL((url) => url.pathname === '/saved');
+      const list = '.animate-fade-in-up';
+      const proof = heading(p.locator(`${list} > section`), featured);
+      await visible(proof);
+      // Playwright considers the list visible even while its opacity animates from zero.
+      await p.waitForFunction((selector) => {
+        const container = document.querySelector(selector);
+        return container && container.getAnimations().every((animation) => animation.playState === 'finished');
+      }, list);
+      return proof;
     },
     'saved-past-empty': async ({ p }) => {
       await button(p, 'Pasados').click();
