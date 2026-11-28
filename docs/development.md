@@ -28,16 +28,16 @@ Tests of D1 SQL run against a fresh in-memory Miniflare D1 with `migrations/` ap
 
 ## Atlas capture
 
-Run the capture from a clean capture worktree on the Pro with Bun 1.3.14 and Chrome. Use an output directory outside the checkout or under its ignored `tmp/`.
+Run the capture from a clean capture worktree on the Pro with Bun 1.3.14, Node 24, and Chrome. Use an output directory outside the checkout or under its ignored `tmp/`.
 
 ```sh
 atlas/capture.sh --out "$output"
 bun run atlas:capture --out "$output" --only home,event-detail,chat-results
 ```
 
-The capture installs locked dependencies, builds SvelteKit, and uses fixture D1 over HTTPS loopback. It intercepts model responses and sends magic links to a fixture outbox. If the main checkout or `ATLAS_ENV_DIR` has an `.env`, the runner keeps its temporary copy outside Bun and Vite's lookup and removes it on exit. It never moves or loads the original. Use `PLAYWRIGHT_BROWSERS_PATH` to select an installed Playwright Chromium instead of Chrome.
+Bun installs locked dependencies and builds SvelteKit. Node runs the capture with fixture D1 over HTTPS loopback, intercepts model responses, and sends magic links to a fixture outbox. Capture needs access to Google's public font assets: missing styles or failed font loads trigger a retry rather than a fallback screenshot. If the main checkout or `ATLAS_ENV_DIR` has an `.env`, the runner keeps its temporary copy outside Bun and Vite's lookup and removes it on exit. It never moves or loads the original. Use `PLAYWRIGHT_BROWSERS_PATH` to select an installed Playwright Chromium instead of Chrome.
 
-`result.json` records the commit and completed or failed states. Exit status `2` means some requested states failed; other nonzero statuses mean setup failed. Keep the output out of Git. `bun run test tests/atlas/atlas.test.js` checks the map and capture inventory without launching a browser.
+`result.json` records the commit and completed or failed states. Exit status `2` means some requested states failed; other nonzero statuses mean setup failed. Keep the output out of Git. `bun run test tests/atlas/atlas.test.js` checks the map, viewport pairs, and page and capture inventories without launching a browser.
 
 ## Chat diagnosis
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { waitForVisualAssets } from './screenshot.mjs';
 
 const featured = 'Jam de la Esquina';
 const heading = (p, name) => p.getByRole('heading', { name, exact: true });
@@ -85,6 +86,15 @@ async function signInFixture(env) {
   await visible(await consumeFixtureLink(env));
 }
 
+async function returningHome({ p, go, mobile, newPage, origin }) {
+  await go('/');
+  if (mobile) await p.waitForFunction(() => sessionStorage.getItem('ba:home-install-hint') === '1');
+  else await visible(homeTitle(p));
+  const returning = await newPage(p.context());
+  await returning.goto(origin, { waitUntil: 'domcontentloaded' });
+  return returning;
+}
+
 async function bookmark(p) {
   await waitForRouter(p);
   await center(save(p));
@@ -169,10 +179,12 @@ export const scenarios = [
     },
     'event-actions': async ({ p }) => center(link(p, 'Iniciá sesión para guardar eventos')),
     'event-link-copied': async ({ p, origin, event }) => {
+      // Warm up the visual assets before the short-lived button label changes.
+      await waitForVisualAssets(p);
       await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
       await button(p, 'Compartir').click();
       assert.ok((await p.evaluate(() => navigator.clipboard.readText())).endsWith(event()));
-      return overlay(button(p, 'Copiado'));
+      return { proof: button(p, 'Copiado'), transient: true };
     },
   } },
   { steps: { 'event-limited': async ({ p, go, event }) => {
@@ -353,24 +365,25 @@ export const scenarios = [
   } },
   { ios: true, steps: {
     'home-ios': async (env) => {
-      const { p, go, mobile, newPage } = env;
-      if (!mobile) {
-        await go('/chat');
-        env.install = button(await nav(env), 'Instalar app');
-      } else {
-        await go('/');
-        await p.waitForFunction(() => sessionStorage.getItem('ba:home-install-hint') === '1');
-        const returning = await newPage(p.context());
-        await returning.goto(env.origin, { waitUntil: 'domcontentloaded' });
-        env.p = returning;
-        env.install = button(returning.locator('[data-section="install-hint"]'), 'Agregar');
-        await center(env.install);
-      }
-      return { page: env.p, proof: env.install };
+      const page = await returningHome(env);
+      const hint = page.locator('[data-section="install-hint"]');
+      if (env.mobile) return { page, proof: await center(button(hint, 'Agregar')) };
+      await waitForRouter(page);
+      await hint.waitFor({ state: 'hidden' });
+      return { page, proof: homeTitle(page) };
     },
-    'install-ios': async ({ p, install }) => {
-      await install.click();
-      return overlay(heading(p, 'Agregá BA Eventos a tu pantalla de inicio'));
+  } },
+  { ios: true, steps: {
+    'install-ios': async (env) => {
+      let page = env.p;
+      if (env.mobile) {
+        page = await returningHome(env);
+        await button(page.locator('[data-section="install-hint"]'), 'Agregar').click();
+      } else {
+        await env.go('/chat');
+        await button(await nav(env), 'Instalar app').click();
+      }
+      return { page, ...overlay(heading(page, 'Agregá BA Eventos a tu pantalla de inicio')) };
     },
   } },
   { steps: {
@@ -378,7 +391,7 @@ export const scenarios = [
     'mcp': async ({ p }) => {
       await p.locator('[data-section="footer"] a[href="/mcp"]').first().click();
       await p.waitForURL('**/mcp');
-      return p.getByRole('heading', { level: 1 });
+      return heading(p, 'Eventos de Buenos Aires en tu asistente de IA');
     },
   } },
   { steps: {

@@ -88,5 +88,5 @@ printf 'Atlas: preparing HTTPS loopback\n' >&2
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
   -keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null || exit 1
 status=0
-run "${clean[@]}" bun --no-env-file tests/atlas/capture.mjs || status=$?
+run "${clean[@]}" node tests/atlas/capture.mjs || status=$?
 exit "$status"

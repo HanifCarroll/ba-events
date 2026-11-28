@@ -81,13 +81,18 @@ async function startProxy(): Promise<Proxy> {
  */
 export async function freshD1(through?: string): Promise<{ db: D1Database; dispose: () => Promise<void> }> {
 	const proxy = await startProxy()
-	const db = proxy.env.DB
-	const dir = join(root, 'migrations')
-	for (const file of (await readdir(dir)).filter((name) => name.endsWith('.sql')).sort()) {
-		if (through && file > through) break
-		await applyD1Migration(db, file)
+	try {
+		const db = proxy.env.DB
+		const dir = join(root, 'migrations')
+		for (const file of (await readdir(dir)).filter((name) => name.endsWith('.sql')).sort()) {
+			if (through && file > through) break
+			await applyD1Migration(db, file)
+		}
+		return { db, dispose: proxy.dispose }
+	} catch (error) {
+		await proxy.dispose()
+		throw error
 	}
-	return { db, dispose: proxy.dispose }
 }
 
 export async function applyD1Migration(db: D1Database, file: string) {

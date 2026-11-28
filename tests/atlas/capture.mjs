@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { captureStates, imagesOf, requestedStates } from './plan.mjs';
 import { scenarios } from './screens.mjs';
-import { screenshot, viewports } from './screenshot.mjs';
+import { PresentationError, screenshot, viewports } from './screenshot.mjs';
 
 const manifest = JSON.parse(await readFile(new URL('../../atlas/atlas.json', import.meta.url), 'utf8'));
 const { states, unknown } = requestedStates(manifest, process.env.ATLAS_ONLY);
@@ -22,7 +22,7 @@ const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/
 async function result(captured, failed) {
   await mkdir(out, { recursive: true });
   await writeFile(join(out, 'result.json'), JSON.stringify({ commit: process.env.ATLAS_COMMIT, captured, failed }) + '\n');
-  process.exitCode = failed.length ? 2 : 0;
+  return failed.length ? 2 : 0;
 }
 
 async function withPages(browser, origin, viewport, scenario, run) {
@@ -63,7 +63,11 @@ async function withPages(browser, origin, viewport, scenario, run) {
   }
 
   try { return await run(await newPage(), newPage); }
-  finally { for (const context of contexts) await context.close(); }
+  finally {
+    const closed = await Promise.allSettled(contexts.map((context) => context.close()));
+    const failure = closed.find((outcome) => outcome.status === 'rejected');
+    if (failure) throw failure.reason;
+  }
 }
 
 async function capture() {
@@ -86,9 +90,10 @@ async function capture() {
   const { ids, mockChat, posters, withLocalApp } = await import('./local-app.mjs');
   console.error('Atlas: starting Chromium');
   const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_BROWSERS_PATH ? {} : { channel: 'chrome' }) });
+  let failures;
   try {
     const flyers = await posters(browser);
-    const failures = await captureStates(states, scenarios, async (scenario, viewport, wanted) => {
+    failures = await captureStates(states, scenarios, async (scenario, viewport, wanted) => {
       const failed = new Map();
       await withLocalApp(flyers, scenario.fixture, async ({ origin, mail, db }) => {
         await withPages(browser, origin, viewport, scenario, async (p, newPage) => {
@@ -111,6 +116,7 @@ async function capture() {
                 if (wanted.has(id)) {
                   stage = 'screenshot';
                   const png = await screenshot(checkpoint.page ?? env.p, viewport, checkpoint.viewportOnly);
+                  if (checkpoint.transient) assert.ok(await checkpoint.proof.isVisible(), 'Checkpoint expired during screenshot');
                   const path = join(out, wanted.get(id));
                   await mkdir(dirname(path), { recursive: true });
                   await writeFile(path, png);
@@ -119,7 +125,7 @@ async function capture() {
                 }
               } catch (error) {
                 // Never put a raw Playwright error (with URLs or form values) in a receipt or log.
-                const outcome = error?.name === 'TimeoutError' ? 'timed out' :
+                const outcome = error instanceof PresentationError ? error.message : error?.name === 'TimeoutError' ? 'timed out' :
                   error?.message === 'Visible artwork failed to decode' ? 'failed to decode artwork' : 'failed';
                 const reason = `${stage} at ${id} ${outcome}`;
                 console.error(`Atlas: ${viewport} ${reason}`);
@@ -137,20 +143,19 @@ async function capture() {
       });
       return failed;
     });
-    for (const state of states) {
-      if (failures.has(state.id)) {
-        for (const [, image] of imagesOf(state)) await rm(join(out, image), { force: true });
-      }
-    }
-    await result(states.filter(({ id }) => !failures.has(id)).map(({ id }) => id),
-      [...unknown, ...[...failures].map(([id, reason]) => ({ id, reason }))]);
   } finally { await browser.close(); }
+  for (const state of states) {
+    if (failures.has(state.id)) {
+      for (const [, image] of imagesOf(state)) await rm(join(out, image), { force: true });
+    }
+  }
+  return result(states.filter(({ id }) => !failures.has(id)).map(({ id }) => id),
+    [...unknown, ...[...failures].map(([id, reason]) => ({ id, reason }))]);
 }
 
-if (process.argv.includes('--preflight') && states.length) {
-  process.exitCode = 3; // The wrapper should install/build before the browser phase.
-} else if (!states.length) {
-  await result([], unknown);
-} else {
-  await capture().catch(() => { console.error('Atlas: local browser/server setup or output failed'); process.exitCode = 1; });
+async function main() {
+  if (process.argv.includes('--preflight') && states.length) return 3; // Install/build before the browser phase.
+  return states.length ? capture() : result([], unknown);
 }
+
+process.exitCode = await main().catch(() => { console.error('Atlas: local browser/server setup or output failed'); return 1; });

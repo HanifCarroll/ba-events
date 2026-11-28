@@ -6,9 +6,49 @@ export const viewports = {
 };
 
 const maxPngHeight = 16_384;
+const assetsTimeout = 8000;
+
+export class PresentationError extends Error {}
+
+export async function waitForVisualAssets(page) {
+  try {
+    await page.waitForLoadState('load', { timeout: assetsTimeout });
+    await page.waitForFunction(() => {
+      // A sheet may fail even when navigation reaches 'load'. Require the
+      // app's theme to be applied, and every active linked sheet to be present.
+      const theme = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+      return theme && [...document.querySelectorAll('link[rel~="stylesheet"]')].every((link) =>
+        link.disabled || (link.media && !matchMedia(link.media).matches) || (link.sheet && !link.sheet.disabled));
+    }, null, { timeout: assetsTimeout });
+  } catch (error) {
+    if (error?.name !== 'TimeoutError') throw error;
+    throw new PresentationError('stylesheets not applied');
+  }
+
+  const fontsLoaded = await page.evaluate(async (timeout) => {
+    let timer;
+    try {
+      const requirements = ['400 16px "DM Sans"', '600 32px "Newsreader"'];
+      const faces = await Promise.race([
+        (async () => {
+          const groups = await Promise.all(requirements.map((font) => document.fonts.load(font, 'Buenos Aires · Agregá')));
+          await document.fonts.ready;
+          return groups;
+        })(),
+        new Promise((resolve) => { timer = setTimeout(() => resolve([]), timeout); }),
+      ]);
+      // fonts.ready (and fonts.check) can succeed with no matching face.
+      return faces.length === requirements.length && faces.every((group) =>
+        group.length > 0 && group.every((face) => face.status === 'loaded')) &&
+        [...document.fonts].every((face) => face.status !== 'error');
+    } catch { return false; }
+    finally { clearTimeout(timer); }
+  }, assetsTimeout);
+  if (!fontsLoaded) throw new PresentationError('required web fonts not loaded');
+}
 
 export async function screenshot(page, viewport, viewportOnly) {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await waitForVisualAssets(page);
   // The app scrolls inside a fixed-height shell. Let the main scrollport and its
   // ancestors grow for the shot without changing the breakpoint or viewport.
   const restore = await page.evaluateHandle((viewportOnly) => {

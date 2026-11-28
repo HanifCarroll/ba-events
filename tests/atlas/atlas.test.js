@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { expect, test } from 'vitest';
-import { captureStates, imagesOf, requestedStates } from './plan.mjs';
+import { captureStates, requestedStates } from './plan.mjs';
 import { scenarios } from './screens.mjs';
 
 const manifest = JSON.parse(readFileSync(new URL('../../atlas/atlas.json', import.meta.url), 'utf8'));
@@ -32,6 +32,44 @@ function repoPath(path) {
     path.split('/').every((segment) => segment && !['.', '..'].includes(segment));
 }
 
+function expectPairedImages(state) {
+  expect(state.viewport, state.id).toBe('desktop');
+  expect(state.image, state.id).toBe(`shots/desktop/${state.id}.png`);
+  expect(state.phone?.image, `${state.id} needs a phone image`).toBe(`shots/phone/${state.id}.png`);
+}
+
+const pageExclusions = {
+  '/register': 'Redirects to /login; it renders no independent screen.',
+  '/en/free-events-this-week': 'Uses the same agenda and controls as the English Weekend agenda; home-gratis covers the free selection.',
+};
+
+function uncoveredPages(pagesDir, states, exclusions = {}) {
+  const routes = readdirSync(pagesDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name === '+page.svelte')
+    .map((entry) => {
+      const parts = relative(pagesDir, entry.parentPath).split(sep)
+        .filter((part) => part && !/^\([^)]+\)$/.test(part));
+      return { route: `/${parts.join('/')}`, parts, parameters: parts.filter((part) => part.startsWith('[')).length };
+    })
+    // An exact page, e.g. /agenda/barrios, must win over a matching template.
+    .sort((a, b) => a.parameters - b.parameters);
+  const covered = new Set();
+  for (const { route } of states) {
+    for (const displayPath of route.split(', ')) {
+      const parts = displayPath.replace(/ \(\w+\)$/, '').split('?')[0].split('/').filter(Boolean);
+      const match = routes.find((page) => page.parts.length === parts.length &&
+        page.parts.every((part, index) => part === parts[index] || /^\[[^\]]+\]$/.test(part)));
+      if (match) covered.add(match.route);
+    }
+  }
+  for (const [route, reason] of Object.entries(exclusions)) {
+    expect(routes.some((page) => page.route === route), `Stale Atlas route exclusion: ${route}`).toBe(true);
+    expect(reason.trim(), `Missing Atlas route exclusion reason: ${route}`).not.toBe('');
+    covered.add(route);
+  }
+  return routes.map(({ route }) => route).filter((route) => !covered.has(route)).sort();
+}
+
 test('Atlas states have valid image paths and existing source paths', () => {
   expect(manifest.version).toBe(1);
   expect(manifest.app.id).toBe('ba-events');
@@ -41,14 +79,7 @@ test('Atlas states have valid image paths and existing source paths', () => {
   checkIds(manifest.states);
   for (const state of manifest.states) {
     expect(areas.has(state.area), state.id).toBe(true);
-    expect(['desktop', 'phone']).toContain(state.viewport);
-    if (Object.hasOwn(state, 'phone')) {
-      expect(state.viewport).toBe('desktop');
-      expect(state.phone?.image).toBe(`shots/phone/${state.id}.png`);
-    }
-    for (const [viewport, image] of imagesOf(state)) {
-      expect(image).toBe(`shots/${viewport}/${state.id}.png`);
-    }
+    expectPairedImages(state);
     expect(Array.isArray(state.sources), state.id).toBe(true);
     expect(state.sources.length, state.id).toBeGreaterThan(0);
     expect(state.sources.length, state.id).toBeLessThanOrEqual(100);
@@ -57,6 +88,27 @@ test('Atlas states have valid image paths and existing source paths', () => {
       expect(existsSync(resolve(root, path)), `${state.id}: missing source ${path}`).toBe(true);
     }
   }
+});
+
+test('a laptop state without a phone image fails the viewport check', () => {
+  const { phone: _phone, ...laptopOnly } = manifest.states.find(({ id }) => id === 'home');
+  expect(() => expectPairedImages(laptopOnly)).toThrow('home needs a phone image');
+});
+
+test('each user-facing page route has an Atlas state or an explicit reason for exclusion', () => {
+  expect(uncoveredPages(resolve(root, 'src/routes'), manifest.states, pageExclusions)).toEqual([]);
+});
+
+test('a new SvelteKit page without a map entry or exclusion is reported', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ba-events-atlas-routes-'));
+  try {
+    for (const page of ['(app)/new-page', 'agenda/[slug]', 'agenda/barrios']) {
+      mkdirSync(join(dir, page), { recursive: true });
+      writeFileSync(join(dir, page, '+page.svelte'), '<h1>Fixture</h1>');
+    }
+    expect(uncoveredPages(dir, [{ route: '/agenda/barrios' }])).toEqual(['/agenda/[slug]', '/new-page']);
+    expect(uncoveredPages(dir, [{ route: '/agenda/barrios' }, { route: '/agenda/hoy' }])).toEqual(['/new-page']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('Atlas flows have unique IDs and continuous steps with valid state and area references', () => {

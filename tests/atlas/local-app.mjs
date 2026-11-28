@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:https';
+import { extname, join } from 'node:path';
+import { getRequest, setResponse } from '@sveltejs/kit/node';
 import { freshD1 } from '../support/d1.ts';
 import { homeWindow } from '../../src/features/events/lib/home-feed.ts';
 import { eventByIdD1 } from '../../src/shared/lib/db/event-reads-d1.server.ts';
@@ -99,6 +103,21 @@ async function seed(db, postersByKey, artwork, fixture) {
   }
 }
 
+const assetTypes = new Map(Object.entries({
+  '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.xml': 'application/xml', '.txt': 'text/plain',
+}));
+
+async function closeServer(server) {
+  if (!server) return;
+  const closed = new Promise((resolve, reject) => server.close((error) => {
+    if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') reject(error);
+    else resolve();
+  }));
+  server.closeAllConnections();
+  await closed;
+}
+
 export async function withLocalApp(flyers, fixture, run) {
   const { db, dispose } = await freshD1();
   const mail = [];
@@ -127,25 +146,40 @@ export async function withLocalApp(flyers, fixture, run) {
         return png ? { body: new Response(png).body, httpMetadata: { contentType: 'image/png' } } : null;
       } },
     };
-    server = Bun.serve({ hostname: '127.0.0.1', port: 0, idleTimeout: 60,
-      tls: { cert: Bun.file(process.env.ATLAS_CERT), key: Bun.file(process.env.ATLAS_KEY) },
-      async fetch(request) {
-        const url = new URL(request.url);
-        if (request.method === 'GET' && (url.pathname.startsWith('/_app/') || /^\/[^/]+\.(?:png|jpg|ico|svg|json|js|xml|txt)$/.test(url.pathname))) {
-          const file = Bun.file(join(process.cwd(), '.svelte-kit/cloudflare', url.pathname));
-          if (await file.exists()) return new Response(file);
+    let origin;
+    const cert = await readFile(process.env.ATLAS_CERT);
+    const key = await readFile(process.env.ATLAS_KEY);
+    server = createServer({ cert, key }, async (req, res) => {
+      try {
+        const request = getRequest({ request: req, base: origin });
+        const { pathname } = new URL(request.url);
+        const type = assetTypes.get(extname(pathname));
+        if (request.method === 'GET' && type && (pathname.startsWith('/_app/') || /^\/[^/]+$/.test(pathname))) {
+          const file = await readFile(join(process.cwd(), '.svelte-kit/cloudflare', pathname)).catch((error) => {
+            if (error.code !== 'ENOENT') throw error;
+          });
+          if (file) return setResponse(res, new Response(file, { headers: { 'Content-Type': type } }));
         }
         const failure = request.headers.get('x-atlas-case');
-        const localEnv = fixture === 'agenda-error' || (failure === 'saved-error' && url.pathname === '/api/saved')
+        const localEnv = fixture === 'agenda-error' || (failure === 'saved-error' && pathname === '/api/saved')
           ? { ...env, DB: null } : env;
-        return app.respond(request, { platform: { env: localEnv }, getClientAddress: () => '127.0.0.1' });
-      },
+        const reply = await app.respond(request, { platform: { env: localEnv }, getClientAddress: () => '127.0.0.1' });
+        setResponse(res, reply);
+      } catch {
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      }
     });
-    await run({ origin: `https://127.0.0.1:${server.port}`, mail, db });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    origin = `https://127.0.0.1:${server.address().port}`;
+    await run({ origin, mail, db });
   } finally {
-    server?.stop(true);
-    globalThis.fetch = originalFetch;
-    await dispose();
+    try { await closeServer(server); }
+    finally {
+      globalThis.fetch = originalFetch;
+      await dispose();
+    }
   }
 }
 
