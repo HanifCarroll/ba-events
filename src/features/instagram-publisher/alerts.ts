@@ -8,10 +8,11 @@ import { draftId, FORMATS, runWindow, TICK_MS } from './formats.ts'
 import { InstagramError, PROFILE_URL } from './instagram.ts'
 import type { RecordedCheck } from './investigation.ts'
 import type { ReviewResources } from './review-evidence.ts'
-import { englishReviewProse, inlineReviewSources, reviewField, reviewLinkLines, slackLiteral, withReviewLinks } from './review-reply.ts'
+import { inlineReviewSources, knownReviewField, operatorReviewProse, reviewCardClaim, reviewField, reviewLinkLines, reviewProse, slackLiteral, withReviewLinks } from './review-reply.ts'
 import type { QuestionEvidence, QuestionEvidenceRef } from './review-resolution.ts'
 import type { Draft, Services } from './job.ts'
 import type { Verdict } from './review.ts'
+import type { PostEvent } from './select.ts'
 import { writeJson } from './runtime.ts'
 import type { StickerFailure } from './story-stickers.ts'
 import { isThreadsFormat, threadsWindow } from './threads-copy.ts'
@@ -82,7 +83,8 @@ export { slackLiteral }
 export interface ReviewFixEvidence { checked?: string; recorded?: RecordedCheck; record?: QuestionEvidenceRef }
 type ReviewFixDraft = Pick<Draft, 'id' | 'format' | 'from' | 'state' | 'revision' | 'events' | 'exclude' | 'threads'>
 interface ReviewFixCopy extends ReviewFixEvidence {
-  card?: Pick<Draft['events'][number], 'title' | 'date'> & Partial<Pick<Draft['events'][number], 'price'>>
+  card?: Pick<PostEvent, 'title' | 'date'> & Partial<PostEvent>
+  legacyProse?: boolean
   evidence?: ReviewResources
   recordEvidence?: QuestionEvidence
   detailsFile?: string
@@ -91,8 +93,8 @@ interface ReviewFixCopy extends ReviewFixEvidence {
 const reviewFingerprint = (field: string | null) => `review-field:${reviewField(field).toLowerCase()}`
 
 /** Older open alerts store prose, sometimes as the first entry of an array. Reuse
- * it only when it identifies the same field; a new field still needs triage. */
-export function reviewFixFingerprint(finding: Verdict, open?: string) {
+ * it for the same field, or keep a fieldless legacy event repair open under its old identity. */
+export function reviewFixFingerprint(finding: Verdict, open?: string, eventRepair = false) {
   const fingerprint = reviewFingerprint(finding.field)
   if (!open) return fingerprint
   const prefix = 'review-field:'
@@ -103,7 +105,10 @@ export function reviewFixFingerprint(finding: Verdict, open?: string) {
   }
   if (typeof issue !== 'string') return fingerprint
   const field = /^([^:]+): /u.exec(issue)?.[1]
-  return (field && reviewFingerprint(field) === fingerprint || issue === finding.reason) ? open : fingerprint
+  if (field && (knownReviewField(field) || reviewFingerprint(field) === fingerprint)) {
+    return reviewFingerprint(field) === fingerprint ? open : fingerprint
+  }
+  return eventRepair || issue === finding.reason ? open : fingerprint
 }
 
 function reviewedPostState(draft: ReviewFixDraft, id: string | null) {
@@ -122,10 +127,10 @@ function reviewedPostState(draft: ReviewFixDraft, id: string | null) {
 }
 
 export function reviewFix(draft: ReviewFixDraft, id: string | null, finding: Verdict,
-  { checked, recorded, record, card, evidence, recordEvidence, detailsFile }: ReviewFixCopy = {}) {
+  { checked, recorded, record, card, evidence, recordEvidence, detailsFile, legacyProse = false }: ReviewFixCopy = {}) {
   const event = id ? draft.events.find(event => event.id === id) : undefined
   card ??= event
-  const field = reviewField(finding.field)
+  const field = legacyProse ? knownReviewField(finding.field) ?? 'content' : reviewField(finding.field)
   const subject = card ? `“${card.title}” (${WEEKDAYS_EN[weekdayOf(card.date)]!.slice(0, 3)} ${englishDates(card.date, card.date, 'compact')})`
     : `${id ? 'an event in ' : ''}the ${label(draft)}`
   const needsRebuild = recorded?.finding.verdict === 'fixed'
@@ -134,19 +139,23 @@ export function reviewFix(draft: ReviewFixDraft, id: string | null, finding: Ver
   // A source lookup at delivery can add citations, but cannot rewrite the saved finding.
   const answer = record && !recorded && recordEvidence?.conclusion?.verdict === 'wrong' ? recordEvidence.conclusion : undefined
   const price = field === 'price' || field === 'free admission'
-  const shown = answer && (answer.fix?.shown ?? (price && card?.price ? `The card shows “${card.price}”` : undefined))
-  const correction = answer && (answer.fix?.correction ?? (price ? 'show the verified admission price and any conditions'
-    : `correct the ${field} to match the verified source`))
-  const reason = finding.reason && englishReviewProse(finding.reason, finding.field)
+  const fix = !legacyProse && answer ? answer.fix : null
+  const shown = answer && (fix?.shown ?? reviewCardClaim(card, field))
+  const correction = answer && (fix?.correction ?? (price ? 'show the verified admission price and any conditions'
+    : `remove the listed ${field} unless the source confirms a replacement`))
   const notes = [exclusion?.reason, finding.reason, shown, correction]
+  const reason = legacyProse ? `The source contradicts the ${field} shown.` : finding.reason && reviewProse(finding.reason)
   const sentences: string[] = []
   const sentence = (prose: string) => /[.!?]$/u.test(prose) ? prose : `${prose}.`
   if (answer && reason && correction) {
-    const claim = shown && englishReviewProse(shown, finding.field).replace(/[.!?]+$/u, '')
+    const claim = shown && reviewProse(shown).replace(/[.!?]+$/u, '')
     sentences.push(sentence(claim ? `${claim}; ${reason.replace(/^The /u, 'the ')}` : reason),
-      sentence(`Suggested fix: ${englishReviewProse(correction, finding.field)}`))
+      sentence(`Suggested fix: ${reviewProse(correction)}`))
+  } else if (legacyProse) {
+    sentences.push(!id && field === 'date' ? 'The date on the cover needs correction.'
+      : operatorReviewProse('', finding.field, 'wrong', undefined, card))
   } else for (const note of notes) {
-    const prose = note && englishReviewProse(note, finding.field)
+    const prose = note && reviewProse(note)
     if (prose && !sentences.some(sentence => sentence.includes(prose))) sentences.push(sentence(prose))
   }
   const detail = sentences.join(' ') || 'The publisher review found an issue. Hermes can inspect the saved details.'

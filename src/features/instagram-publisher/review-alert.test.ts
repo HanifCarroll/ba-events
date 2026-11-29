@@ -44,6 +44,18 @@ describe('publisher review copy', () => {
     expect(alert.text.split('\n')[1]).toBe(`${reason} ${suggestion}`)
   })
 
+  it.each([false, true])('names the listed start time and suggests removing it without inventing a replacement (legacy: %s)', legacyProse => {
+    const flag = { ...finding, field: 'time', reason: legacyProse ? 'La hora es la de las puertas.' : 'The organizer confirms that this is the doors time.' }
+    const quote = 'Puertas: 21:00.'
+    const alert = reviewFix(draft, id, flag, { card: { ...card, time: '21:00' }, record: { revision: 3, stage: 'quick' }, legacyProse,
+      recordEvidence: { ...record, conclusion: { id, verdict: 'wrong', field: 'time', question: 'Is 21:00 showtime?',
+        reason: flag.reason, citations: [{ url: sourceUrl, quote }] }, sources: [] },
+    })
+    const source = legacyProse ? 'the source contradicts the start time shown' : 'the organizer confirms that this is the doors time'
+    expect(alert.text.split('\n')[1]).toBe(`The card shows “21:00” as the start time; ${source}. Suggested fix: remove the listed start time unless the source confirms a replacement.`)
+    expect(alert.text).toContain(`“${quote}”`)
+  })
+
   it('keeps the same identity for render and rendering, but not for a different field', () => {
     const first = reviewFix(draft, null, { ...finding, field: 'render' })
     const second = reviewFix(draft, null, { ...finding, field: ' rendering ', reason: 'Part of the title is missing.' })

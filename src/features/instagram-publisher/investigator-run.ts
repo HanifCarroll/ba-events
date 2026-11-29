@@ -7,7 +7,7 @@ import { applyCatalogFix, catalogRowSql, eventId, fixInput, line, StaleCatalogFi
 import { hasDelegatedVeto } from './delegation.ts'
 import { parseDraftId } from './formats.ts'
 import { InvestigatorToolError } from './investigator-error.ts'
-import { finding, hasCompleted, location, readJson, unitName, type InvestigationRequest } from './investigation.ts'
+import { hasCompleted, location, readJson, submittedFinding, unitName, type InvestigationRequest } from './investigation.ts'
 import type { Draft } from './job.ts'
 import * as runtime from './runtime.ts'
 
@@ -184,7 +184,7 @@ export async function investigatorTool(dir: string, action: string, raw: string)
     const [uuid, result] = data as unknown[]
     const target = eventId.parse(uuid)
     if (!request.events.some(event => event.id === target)) throw new InvestigatorToolError('Not a flagged event.')
-    runtime.writeJson(join(dir, `${target}.result.json`), { at: Date.now(), finding: finding.parse(result) })
+    runtime.writeJson(join(dir, `${target}.result.json`), { at: Date.now(), finding: { ...submittedFinding.parse(result), proseLanguage: 'en' } })
     return 'Finding saved.'
   }
   if (action === 'image' && (data === 'cover' || data === 'closing')) {

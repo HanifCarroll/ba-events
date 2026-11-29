@@ -30,7 +30,7 @@ export interface ReviewInput {
   frames: string[]
   reelHoldMids?: number[]
 }
-export type ReviewOutput = z.infer<typeof output> & { model: string }
+export type ReviewOutput = z.infer<typeof output> & { model: string; proseLanguage?: 'en' }
 export type Reviewer = (input: ReviewInput) => Promise<ReviewOutput>
 export interface ReviewResult extends ReviewOutput {
   revision: number
@@ -101,7 +101,7 @@ export async function reviewWithOpenAI(config: ReviewConfig, key: string, prompt
   const { output: data, model } = await requestReviewJson(config, key, prompt, parts, 'publisher_review', schema, fetchImpl)
   const parsed = output.safeParse(data)
   if (!parsed.success) throw new Error('OpenAI review did not return the required verdict format.')
-  return validateReview(input, { ...parsed.data, model })
+  return validateReview(input, { ...parsed.data, model, proseLanguage: 'en' as const })
 }
 
 export async function requestReviewJson(config: ReviewConfig, key: string, prompt: string,

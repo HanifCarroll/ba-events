@@ -88,7 +88,7 @@ it('reads linked D1 evidence and sends the 18 mundos contradiction with the actu
       return response([wrong])
     }
     const result = await reviewWithOpenAI(config, 'synthetic-token', prompt, { ...input, frames }, frames, sources, api)
-    expect(result).toEqual({ model: 'gpt-6.2-sol-test', post: OK, events: [wrong] })
+    expect(result).toEqual({ model: 'gpt-6.2-sol-test', proseLanguage: 'en', post: OK, events: [wrong] })
   } finally { rmSync(dir, { recursive: true, force: true }); await dispose() }
 })
 

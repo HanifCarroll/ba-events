@@ -19,7 +19,7 @@ const { $schema: _citationVersion, ...citationSchema } = z.toJSONSchema(citation
 
 export type ReviewCitation = z.infer<typeof citation>
 export type VenueAddress = z.infer<typeof address>
-type Resolution = z.infer<typeof decision> & { question: string; fix?: z.infer<typeof reviewFix> | null }
+type Resolution = z.infer<typeof decision> & { question: string; fix?: z.infer<typeof reviewFix> | null; proseLanguage?: 'en' }
 export interface ReviewSubject { id: string; question: string; field: string | null }
 export interface ReviewQuestion extends ReviewSubject { evidence: ReviewResources | undefined; history?: RecordedCheck[] }
 export interface ReviewSelection extends ReviewSubject {
@@ -73,7 +73,7 @@ export async function adjudicateReviewQuestions(input: ReviewInput, questions: R
     if (!card) continue
     const { url, address, barrio } = selected.lookup
     const verdict = card.barrio && normalizeBarrio(card.barrio) === normalizeBarrio(barrio) ? 'ok' : 'wrong'
-    resolved.push({ id: selected.id, question: selected.question, field: 'barrio', verdict,
+    resolved.push({ id: selected.id, question: selected.question, field: 'barrio', verdict, proseLanguage: 'en',
       reason: `USIG lists ${address} in ${barrio}${verdict === 'wrong' && card.barrio ? `, not ${card.barrio}` : ''}.`,
       citations: [{ url: selected.address.url, quote: selected.address.quote }, { url, quote: barrio }] })
   }
@@ -160,7 +160,7 @@ export async function resolveReviewQuestionsWithOpenAI(config: ReviewConfig, key
       if (checked.success) {
         for (const { event, detail, decision, venue } of checks) {
           if (venue && checked.data.venue.includes(event.id)) detail.address = venue
-          if (decision && checked.data.direct.includes(event.id)) resolved.push({ ...decision, question: event.question })
+          if (decision && checked.data.direct.includes(event.id)) resolved.push({ ...decision, question: event.question, proseLanguage: 'en' })
         }
       } else incomplete = checks.map(({ event }) => event.id)
     } catch { incomplete = checks.map(({ event }) => event.id) }

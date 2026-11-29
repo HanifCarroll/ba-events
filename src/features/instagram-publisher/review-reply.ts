@@ -1,4 +1,6 @@
 import { NEIGHBORHOODS } from '#shared/lib/types.ts'
+import { englishDates } from './format.ts'
+import type { PostEvent } from './select.ts'
 import type { ReviewEvidenceFlag } from './review.ts'
 import type { ReviewResources } from './review-evidence.ts'
 import type { QuestionEvidence, ReviewCitation, ReviewSelection, VenueAddress } from './review-resolution.ts'
@@ -71,13 +73,38 @@ export function reviewField(field: string | null) {
   }
 }
 
-/** Current reviewers write in English. Use a field-specific question for older Spanish prose;
- * leave the underlying question, source quotes, and event title intact in the saved review. */
-export function englishReviewProse(value: string, field: string | null, question = false) {
-  const prose = reviewProse(value)
-  if (!/^(?:[¿¡]|(?:la entrada|el evento|la función|el horario|el precio|el barrio|la publicación|hay que|no se|según|corregir|cambiar|mostrar)\b)/iu.test(prose)) return prose
-  const label = reviewField(field) === 'price' ? 'admission price' : reviewField(field)
-  return question ? `Can you confirm the ${label} shown on the preview?` : `Check the ${label} against the linked evidence.`
+const reviewFields = new Set(['title', 'start time', 'neighborhood', 'rendering', 'ticket link', 'price', 'free admission', 'venue', 'address',
+  'summary', 'Spanish summary', 'English summary', 'Spanish description', 'English description', 'description', 'date',
+  'artwork', 'scope', 'status', 'category', 'handle', 'catalog correction'])
+export function knownReviewField(field: string | null) {
+  const label = reviewField(field)
+  return reviewFields.has(label) ? label : undefined
+}
+
+export function reviewCardClaim(card: Partial<PostEvent> | undefined, field: string) {
+  if (!card) return undefined
+  const values: Record<string, string | null | undefined> = { title: card.title, 'start time': card.time, neighborhood: card.barrio, venue: card.venue,
+    date: card.date && englishDates(card.date, card.date, 'compact'), handle: card.handle && `@${card.handle}` }
+  const value = Object.hasOwn(values, field) ? values[field] : undefined
+  if ((field === 'price' || field === 'free admission') && card.price) return `The card shows “${card.price}”`
+  return value ? `The card shows “${value}” as the ${field}` : undefined
+}
+
+/** Older records have no language contract. Describe their saved outcome and displayed fact in English;
+ * the original prose stays in private state and the evidence excerpts remain verbatim. */
+export function operatorReviewProse(value: string, field: string | null, outcome: 'question' | 'wrong' | 'exclude' | 'ok',
+  language?: 'en', card?: Partial<PostEvent>) {
+  if (language === 'en') return reviewProse(value)
+  const label = knownReviewField(field) ?? 'content'
+  const claim = reviewCardClaim(card, label)
+  if (outcome === 'question') {
+    const name = label === 'price' ? 'admission price' : label
+    return claim ? `${claim}. Is the ${name} correct?` : `Can you confirm the ${name} shown on the preview?`
+  }
+  if (outcome === 'exclude') return claim ? `${claim}. The source contradicts it.` : 'The source contradicts a detail on this card.'
+  if (outcome === 'ok') return `The sources support the ${label} on the preview.`
+  if (label === 'catalog correction') return 'Hermes should verify the saved catalog correction in the details.'
+  return `The review found a problem with the ${label}.`
 }
 
 export function inlineReviewSources(...values: Array<string | undefined | null>): ReviewCitation[] {
@@ -197,7 +224,7 @@ function openQuestionContext(record?: QuestionEvidence) {
 }
 
 export function eventReplyLines(item: ReviewEventReply, evidence: ReviewResources | undefined, seen = reviewLinkState()) {
-  const detail = `${englishReviewProse(item.detail, item.flag.field, Boolean(item.flag.question))}${item.flag.question ? openQuestionContext(item.record) : ''}`
+  const detail = `${reviewProse(item.detail)}${item.flag.question ? openQuestionContext(item.record) : ''}`
   return [withReviewLinks(`${item.title}: ${detail}`), ...reviewLinkLines(item.id, detail, evidence, item.record,
     [...(item.citations ?? []), ...inlineReviewSources(item.detail)], seen)]
 }
