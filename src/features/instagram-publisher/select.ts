@@ -14,6 +14,7 @@ export interface CatalogEvent {
   price: number | null
   isFree: boolean
   payWhatYouWant: boolean
+  priceAdvance?: boolean
   status: string
   timeTba: boolean
   isAllDay: boolean

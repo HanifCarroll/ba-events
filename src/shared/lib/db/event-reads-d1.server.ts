@@ -7,6 +7,7 @@ import type { ChatEventPayload, EventCredit, Venue } from '../types.ts'
 import { isPayWhatYouCan } from '#features/events/lib/admission.ts'
 import { HOME_DOORS_ONLY_DURATION_MS, HOME_EVENT_DEFAULT_DURATION_MS, HOME_FALLBACK_LIMIT, homeWindow, occurrenceEnd, type HomeAgendaEvent, type HomeWindow } from '#features/events/lib/home-feed.ts'
 import { eventColumnsWith } from './event-columns.ts'
+import { INTAKE_PRICE_ADVANCE } from './intake-admission.ts'
 import { EVENT_COLUMNS, FROM_EVENTS, toPayload } from './search-d1.server.ts'
 
 const DETAIL_COLUMNS = eventColumnsWith('public', 'detail').map(column => `e.${column}`).join(', ')
@@ -23,15 +24,16 @@ const PRICE_NOTE = `(SELECT json_extract(r.payload, '$.price_note') FROM event_s
 /** One event with its venue, or null. `displayableOnly` keeps it to scheduled and past events. */
 export async function eventByIdD1(db: D1Database, id: string, displayableOnly = false) {
   const row = await db.prepare(`SELECT ${EVENT_COLUMNS},
-    ${PRICE_NOTE} AS priceNote, ${DETAIL_COLUMNS}
+    ${PRICE_NOTE} AS priceNote, ${INTAKE_PRICE_ADVANCE} AS priceAdvance, ${DETAIL_COLUMNS}
     FROM ${FROM_EVENTS} WHERE e.id = ?${displayableOnly ? ` AND ${DISPLAYABLE}` : ''}`)
-    .bind(id).first<{ priceNote: string | null; organizer_name: string | null; organizer_url: string | null;
+    .bind(id).first<{ priceNote: string | null; priceAdvance: number; organizer_name: string | null; organizer_url: string | null;
       performers: string | null; offers_valid_from: string | null }>()
   if (!row) return null
   const event = toPayload(row)
   const { organizer_name, organizer_url, performers, offers_valid_from } = row
   return { ...event, organizer_name, organizer_url, offers_valid_from,
     performers: performers ? JSON.parse(performers) as EventCredit[] : null,
+    priceAdvance: row.priceAdvance === 1,
     payWhatYouCan: isPayWhatYouCan(event.name, event.description_es, row.priceNote) }
 }
 
@@ -76,9 +78,9 @@ export async function upcomingEventSitemapRowsD1(db: D1Database, asOf: Date) {
 
 const INSTAGRAM_POST = /^https:\/\/www\.instagram\.com\/(?:p|reel)\/[\w-]+\/?$/i
 
-type AgendaRow = Omit<HomeAgendaEvent, 'is_free' | 'time_tba' | 'is_all_day' | 'location_hidden' | 'location_tba' | 'music' | 'payWhatYouCan' | 'sourceUrl'> & {
+type AgendaRow = Omit<HomeAgendaEvent, 'is_free' | 'time_tba' | 'is_all_day' | 'location_hidden' | 'location_tba' | 'music' | 'payWhatYouCan' | 'priceAdvance' | 'sourceUrl'> & {
   is_free: number; time_tba: number; is_all_day: number; location_hidden: number | null; location_tba: number; music: number
-  priceNote: string | null
+  priceNote: string | null; priceAdvance: number
   description_es: string | null
   sourceUrl: string | null
 }
@@ -119,18 +121,19 @@ async function selectAgendaRows<T extends AgendaRow>(db: D1Database, window: Hom
         OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.activities') WHERE value = 'live-music')) AS music,
       (SELECT o.post_url FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id
         WHERE x.event_id = e.id ORDER BY o.observed_at DESC, o.id DESC LIMIT 1) AS sourceUrl,
-      ${PRICE_NOTE} AS priceNote
+      ${PRICE_NOTE} AS priceNote, ${INTAKE_PRICE_ADVANCE} AS priceAdvance
     FROM selected JOIN events e ON e.id = selected.id LEFT JOIN venues v ON v.id = e.venue_id
     ORDER BY e.starts_at, e.id
   `).bind(window.end, window.start, window.end, window.start, ...ongoingCandidateBounds(window.start), discovery ? 1 : 0, HOME_FALLBACK_LIMIT).all<T>()
   return results
 }
 
-function toAgendaEvent({ is_free, time_tba, is_all_day, location_hidden, location_tba, music, priceNote, description_es, sourceUrl, ...card }: AgendaRow): HomeAgendaEvent {
+function toAgendaEvent({ is_free, time_tba, is_all_day, location_hidden, location_tba, music, priceNote, priceAdvance, description_es, sourceUrl, ...card }: AgendaRow): HomeAgendaEvent {
   return {
     ...card, image_url: catalogArtworkUrl(card.id, card.image_url) ?? '',
     is_free: is_free === 1, time_tba: time_tba === 1, is_all_day: is_all_day === 1,
     location_hidden: location_hidden === 1, location_tba: location_tba === 1, music: music === 1,
+    priceAdvance: priceAdvance === 1,
     payWhatYouCan: isPayWhatYouCan(card.name, description_es, priceNote),
     sourceUrl: sourceUrl && INSTAGRAM_POST.test(sourceUrl) ? sourceUrl : null,
   }

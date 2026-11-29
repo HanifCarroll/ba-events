@@ -18,6 +18,13 @@ const existing: CatalogMatch = { id: eventId, name: 'Synthetic Jazz', starts_at:
 const now = new Date('2026-10-25T12:00:00Z')
 
 describe('Instagram candidate publication rules', () => {
+  it('decodes optional boolean advance pricing and rejects it for non-fixed admission', () => {
+    expect(candidate()).not.toHaveProperty('price_advance')
+    expect(decodeCandidate({ ...candidate(), price_kind: 'fixed', price_ars: 10000, price_advance: true }).price_advance).toBe(true)
+    expect(() => decodeCandidate({ ...candidate(), price_advance: 'true' })).toThrow()
+    expect(validateEvidence({ ...candidate(), price_advance: true }, [post], [], now)).toContain('Only a fixed price may be an advance price')
+  })
+
   it.each([
     ['expected_revision', 1.5, 'Expected an integer'],
     ['price_ars', -1, 'Expected a value greater than or equal to 0'],

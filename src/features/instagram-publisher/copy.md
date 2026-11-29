@@ -15,7 +15,7 @@ Hermes wrote this text and Hanif's rules apply to it. Commit it word for word. C
   - When the catalog has an end time on the same day: "{HH:MM} a {HH:MM}" ("11:00 a 16:30").
 - **Price pill:**
   - "Gratis" when the event is free.
-  - The price as the catalog states it, formatted "$15.000" (dot thousands, no decimals), when there's one price.
+  - The recorded price, formatted "$15.000" (dot thousands, no decimals). If intake identified it as advance purchase only, write "Anticipada $15.000".
   - "A la gorra" when the catalog says pay what you want.
   - No pill when the price is unknown.
   - Never print a price range or a guess.
@@ -82,7 +82,7 @@ Más planes en baeventos.com (link en la bio).
 #BuenosAires #CulturaIndependiente #AgendaCultural
 ```
 
-Event lines keep today's form: "{Weekday} {d}, {time}. {Title} en @{handle}, {Barrio}. {Price}." End it at the barrio when there's no price pill. When there's no handle, write the venue name instead of "@{handle}". Prices in the caption read like the pill ("Gratis.", "$15.000.", "A la gorra.").
+Event lines keep today's form: "{Weekday} {d}, {time}. {Title} en @{handle}, {Barrio}. {Price}." End it at the barrio when there's no price pill. When there's no handle, write the venue name instead of "@{handle}". Prices in the caption read like the pill ("Gratis.", "$15.000.", "Anticipada $15.000.", "A la gorra.").
 
 ## 3. Gratis esta semana (a carousel every Monday, 1080 × 1350)
 

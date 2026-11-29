@@ -114,7 +114,11 @@ function discovery(route, status = 200) {
 // Each step returns a locator that proves it actually reached that state.
 export const scenarios = [
   { steps: {
-    'home': async ({ p, go }) => { await go('/'); return homeTitle(p); },
+    'home': async ({ p, go }) => {
+      await go('/');
+      await visible(copy(firstCard(p), 'Anticipada $10.000'));
+      return homeTitle(p);
+    },
     'home-glossary': async ({ p }) => {
       await button(firstCard(p), 'Jam').click();
       return overlay(firstCard(p).getByRole('tooltip'));
@@ -148,6 +152,7 @@ export const scenarios = [
     'home-english': async ({ p, go }) => {
       await go('/');
       await button(p, 'EN: Ver en inglés').click();
+      await visible(copy(firstCard(p), 'Advance $10,000'));
       return p.locator('html[lang="en"] h1');
     },
   } },
@@ -175,6 +180,7 @@ export const scenarios = [
       await go('/');
       await firstCard(p).getByRole('link').first().click();
       await p.waitForURL(`**${event()}`);
+      await visible(copy(p, 'Anticipada $10.000'));
       return heading(p, featured);
     },
     'event-actions': async ({ p }) => center(link(p, 'Iniciá sesión para guardar eventos')),

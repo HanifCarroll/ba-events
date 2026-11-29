@@ -208,6 +208,7 @@ export function validateEvidence(candidate: Candidate, observations: Observation
   if (!candidate.venue_id) reasons.push('Venue must be resolved before publishing')
   if (candidate.price_kind === 'fixed' && (!candidate.price_ars || candidate.price_ars < 0)) reasons.push('Fixed price must be positive')
   if (candidate.price_kind !== 'fixed' && candidate.price_ars !== null) reasons.push('Only a fixed price may set price_ars')
+  if (candidate.price_advance && candidate.price_kind !== 'fixed') reasons.push('Only a fixed price may be an advance price')
   if (candidate.price_kind === 'conditional' && !candidate.price_note) reasons.push('Conditional admission needs its conditions')
   if (candidate.ticket_url && (!validPublicUrl(candidate.ticket_url) || /(^|\.)instagram\.com$/i.test(new URL(candidate.ticket_url).hostname))) reasons.push('Ticket link must be a supported external HTTPS destination')
   const supported = new Set<string>()

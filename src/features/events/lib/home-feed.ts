@@ -18,6 +18,7 @@ export type HomeAgendaEvent = HomeEventCard & {
   location_tba: boolean
   music: boolean
   payWhatYouCan: boolean
+  priceAdvance?: boolean
   sourceUrl: string | null
 }
 

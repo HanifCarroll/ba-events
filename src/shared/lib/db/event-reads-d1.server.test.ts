@@ -17,7 +17,9 @@ import {
 } from './client.server.ts'
 import { createWorkerHandler } from '../../../mcp-worker/index.ts'
 import { toPublicEvent } from '../../../mcp-worker/public.ts'
-import { eventsByIdsD1 } from './event-reads-d1.server.ts'
+import { discoveryAgendaD1, eventsByIdsD1 } from './event-reads-d1.server.ts'
+import { catalogSql, toCatalogEvent } from '#features/instagram-publisher/runtime.ts'
+import { runWindow } from '#features/instagram-publisher/formats.ts'
 import { homeWindow, selectHomeView } from '#features/events/lib/home-feed.ts'
 import { getEventDetailDataEffect } from '#features/events/api/detail.server.ts'
 import { serveArtwork } from '#features/events/api/artwork.server.ts'
@@ -80,6 +82,51 @@ async function linkIntakeEvidence(eventIds: string[], intent: 'create' | 'link' 
 }
 
 describe('public event reads on D1', () => {
+  it('qualifies only the current amount backed by committed advance price evidence', async () => {
+    const date = '2026-11-19'
+    const window = homeWindow(new Date(`${date}T08:00:00.000Z`))
+    const room = await venue('Sala Ficticia', { neighborhood: 'Palermo' })
+    const fields = { venue_id: room, starts_at: `${date}T23:00:00.000Z`, scope: 'in', is_free: false, price: 10000 } as const
+    const advance = await event('Anticipada respaldada', fields)
+    const legacy = await event('Nota sin señal', fields)
+    const changed = await event('Monto corregido', { ...fields, price: 12000 })
+    const replaced = await event('Precio general posterior', fields)
+    const linked = await event('Evidencia adjunta sin corrección', fields)
+    await linkIntakeEvidence([])
+    await db.prepare(`INSERT OR IGNORE INTO intake_observations (id, run_id, post_id, source_username, post_url, caption, content_hash)
+      VALUES ('post-new', 'run', 'post-new', 'fixture', 'https://www.instagram.com/p/post-new/', 'Second synthetic post', ?)`)
+      .bind('1'.repeat(64)).run()
+    const fixed = { intent: 'update', price_kind: 'fixed', price_ars: 10000, price_note: 'Anticipada con reserva' }
+    const setPrices = async (eventId: string, payloads: Record<string, unknown>[], committed = payloads.length) => {
+      const candidate = id()
+      await db.batch([
+        db.prepare('INSERT INTO intake_candidates (id, revision, payload) VALUES (?, ?, ?)').bind(candidate, payloads.length, JSON.stringify(payloads.at(-1))),
+        ...payloads.map((payload, index) => db.prepare(`INSERT INTO intake_candidate_revisions (candidate_id, revision, payload, created_at)
+          VALUES (?, ?, ?, ?)`).bind(candidate, index + 1, JSON.stringify(payload), `2026-11-${10 + index}T12:00:00.000Z`)),
+        ...payloads.slice(0, committed).map((_, index) => db.prepare('INSERT INTO event_source_evidence VALUES (?, ?, ?, ?)')
+          .bind(eventId, candidate, index === 0 ? 'post' : 'post-new', index + 1)),
+      ])
+    }
+    const advancePrice = { ...fixed, price_advance: true }
+    await setPrices(advance, [advancePrice, fixed], 1)
+    await setPrices(legacy, [fixed])
+    await setPrices(changed, [advancePrice])
+    await setPrices(replaced, [advancePrice, fixed])
+    await setPrices(linked, [{ ...advancePrice, intent: 'link' }])
+    await db.prepare("UPDATE events SET scope = 'in'").run()
+    const qualifying = (rows: Array<{ id: string; priceAdvance?: boolean }>) => rows.filter(row => row.priceAdvance).map(row => row.id)
+    const { results } = await db.prepare(catalogSql(runWindow('hoy', date))).all()
+    expect(results).toHaveLength(5)
+    expect(qualifying(results.map(toCatalogEvent))).toEqual([advance])
+    expect(qualifying(await getHomeAgendaEvents(window))).toEqual([advance])
+    expect(qualifying(await discoveryAgendaD1(db, window))).toEqual([advance])
+    for (const id of [advance, legacy, changed, replaced, linked]) {
+      const detail = await Effect.runPromise(getEventDetailDataEffect(id))
+      expect(detail.event.priceAdvance).toBe(id === advance)
+      expect(detail.meta.jsonLd.offers).toMatchObject({ price: id === changed ? 12000 : 10000, priceCurrency: 'ARS' })
+    }
+  })
+
   it('home agenda: only eligible events, including ongoing ones and complete fallback dates', async () => {
     const window = homeWindow(new Date('2026-11-19T08:00:00.000Z'))
     const bar = await venue('Bar Sintético', { neighborhood: 'Palermo', address: 'Calle Falsa 123' })
