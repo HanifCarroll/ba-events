@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { reviewFix } from './alerts.ts'
+import type { Draft } from './job.ts'
+import { eventReplyLines } from './review-reply.ts'
+import type { QuestionEvidence } from './review-resolution.ts'
+
+const id = '00000000-0000-4000-8000-000000000001'
+const sourceUrl = 'https://www.instagram.com/p/synthetic-open-mic/'
+const card = { id, title: 'Open Mic by Nati Lagos', date: '2026-11-29' }
+const draft = { id: 'hoy-2026-11-29', format: 'hoy', from: '2026-11-29', revision: 3,
+  state: 'previewed', events: [], exclude: [id] } satisfies Pick<Draft, 'id' | 'format' | 'from' | 'revision' | 'state' | 'events' | 'exclude'>
+const reason = 'The card shows $10.000, but the organizer lists that only as the advance price.'
+const suggestion = 'Suggested fix: show “Anticipada $10.000”.'
+const excerpt = 'Anticipada al alias SYNTHETIC $10.000.'
+const finding = { verdict: 'wrong', field: 'price', reason: suggestion, question: null } as const
+const record = { id, field: 'price', question: reason, topic: 'other', state: 'complete', quotes: [],
+  sources: [{ label: 'Source post', url: sourceUrl, quote: excerpt }, { label: 'Official page', url: 'https://example.org/open-mic', quote: excerpt }],
+  history: [{ revision: 1, finding: { verdict: 'fixed', fixes: [], checked: 'The description was wrong.' } }],
+} satisfies QuestionEvidence
+
+describe('publisher review copy', () => {
+  it('shows the price finding and exclusion, without repeating evidence or the corrected description', () => {
+    const alert = reviewFix(draft, id, finding, { card, recordEvidence: record,
+      recorded: { revision: 2, finding: { verdict: 'exclude', reason, checked: `${sourceUrl} — “${excerpt}”`, hermes: suggestion } },
+      detailsFile: '/tmp/publisher/review-fixes/fixture.json' })
+    expect(alert.title).toBe('Price on “Open Mic by Nati Lagos” (Sun Nov 29) looks wrong')
+    expect(alert.text).toBe([
+      '⚠️ *Price on “Open Mic by Nati Lagos” (Sun Nov 29) looks wrong*. {triage}',
+      `${reason} ${suggestion}`,
+      'The publisher dropped it from the Hoy story for Nov 29.',
+      `Links: <https://baeventos.com/events/${id}|BA Eventos event> · <${sourceUrl}|Source post> — “${excerpt}” · <https://example.org/open-mic|Official page>`,
+      '`/tmp/publisher/review-fixes/fixture.json`',
+    ].join('\n'))
+    const reworded = reviewFix({ ...draft, revision: 4 }, id, { ...finding, reason: 'Show the advance price.' }, { card })
+    expect(reworded.fingerprint).toBe(alert.fingerprint)
+  })
+
+  it('names a post-wide finding and says the post has already published', () => {
+    const alert = reviewFix({ ...draft, state: 'published' }, null,
+      { ...finding, field: 'rendering', reason: 'The title is cut off. Suggested fix: shorten the title.' })
+    expect(alert.text).toBe([
+      '⚠️ *Rendering on the Hoy story for Nov 29 looks wrong*. {triage}',
+      'The title is cut off. Suggested fix: shorten the title.',
+      'The publisher already published the Hoy story for Nov 29 on Instagram.',
+    ].join('\n'))
+  })
+
+  it('labels a barrio finding in English in both the alert and the thread', () => {
+    const detail = 'The card says Palermo, but USIG lists Av. Example 1234 in Almagro.'
+    const url = 'https://usig.example/address'
+    const barrio = { ...record, topic: 'barrio', field: 'barrio', question: detail,
+      sources: [{ label: 'Fuente', url: sourceUrl, quote: 'Av. Example 1234' }],
+      lookup: { url, address: 'AV. EXAMPLE 1234', barrio: 'Almagro', status: 'checked' } } satisfies QuestionEvidence
+    const flag = { ...finding, field: 'barrio', reason: detail }
+    const alert = reviewFix({ ...draft, exclude: [], events: [] }, id, flag, { card, recordEvidence: barrio })
+    expect(alert.text).toContain('*Neighborhood on “Open Mic by Nati Lagos” (Sun Nov 29) looks wrong*')
+    expect(alert.text).toContain('The publisher is waiting to publish the Hoy story for Nov 29.')
+    expect(eventReplyLines({ id, title: card.title, detail, flag, record: barrio }, undefined)).toEqual([
+      `Open Mic by Nati Lagos: ${detail}`,
+      `Links: <https://baeventos.com/events/${id}|BA Eventos event> · <${sourceUrl}|Source post> · <${url}|USIG address lookup>`,
+    ])
+  })
+})

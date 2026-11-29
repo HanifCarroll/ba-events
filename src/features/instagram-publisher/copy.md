@@ -134,6 +134,10 @@ The event cards have no description line, no handle, and no "baeventos.com" foot
 
 **Caption:** the Este finde caption, word for word, with the track's credit line (when it has one) on its own line after "Más planes en baeventos.com (link en la bio).", before the hashtags, with a blank line on each side. Of the current tracks, only "Intención" by Sapajou (CC BY 3.0) needs a credit.
 
+## Publisher Review in Slack
+
+A fix alert opens with `⚠️ *{Field} on “{event title}” ({weekday month day}) looks wrong*. {triage}`. It gives the current finding and suggested fix, says what the publisher did with the post, and shows the Event Listing and Source Links with at most one short quote per source. Its last line points Hermes to the private details file. Post-wide issues name the Social Format instead of an event. Review replies use a one-line verdict or question and the same English link labels, without past findings or checked notes.
+
 ## Slack preview message (in English, for Hanif)
 
 When a revision needs approval, the preview goes to #alerts by default as a new top-level message, with every frame or slide attached in order:

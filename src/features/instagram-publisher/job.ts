@@ -5,7 +5,7 @@
  * re-checks approval and the deadline (`beforeWrite`). When a preview exists, its outcome reply is a
  * separate pending step (`notify`), saved with the outcome and retried by later ticks until Slack takes it.
  */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FixReceipt } from './catalog-fix.ts'
@@ -23,7 +23,7 @@ import { fixLog, investigatorRunning, startInvestigator, stopInvestigator } from
 import { nextTrack, readTracks, readyTrack, type DraftTrack, type ReadyTrack } from './reel/music.ts'
 import { reelTiming, type ReelTiming } from './reel/project.ts'
 import type { ReviewResources } from './review-evidence.ts'
-import { eventReplyLines, eventResourceLines, lookupReviewBarrio, recordedCheckLines, splitReviewReply, streetForUsig, withReviewLinks, type ReviewBarrioLookup, type ReviewEventReply, type ReviewPartReceipt, type ReviewReplyDelivery } from './review-reply.ts'
+import { eventReplyLines, inlineReviewSources, lookupReviewBarrio, reviewLinkState, splitReviewReply, streetForUsig, type ReviewBarrioLookup, type ReviewEventReply, type ReviewPartReceipt, type ReviewReplyDelivery } from './review-reply.ts'
 import { adjudicateReviewQuestions, evidenceUnavailable, questionRecord, sameQuestion, type QuestionEvidenceStage, type QuestionResolution, type QuestionResolver, type ReviewCitation, type ReviewSubject } from './review-resolution.ts'
 import { allOk, copyHash, validateReview, type ReviewInput, type ReviewResult, type ReviewState, type Reviewer, type Verdict } from './review.ts'
 import * as runtime from './runtime.ts'
@@ -631,10 +631,10 @@ export class Job {
     const hasQuestion = Boolean(result.post.question || result.events.some(event => event.question))
     await this.postReviewReply(draft, ts, async () => {
       if (allOk(result)) return ['Revisado: sin problemas.']
-      const header = hasError ? 'Revisión: se detectó un error. Esta versión no se publicará automáticamente.' : 'Revisión: hace falta tu decisión.'
-      const action = hasQuestion ? ['Respondé con ✅ o ❌ en la vista previa.'] : []
+      const header = hasError ? 'Review: this revision has an error and will not publish automatically.' : 'Review: we need your decision.'
+      const action = hasQuestion ? ['React with ✅ or ❌ on the preview.'] : []
       const events = flagged(result).map(event => ({ id: event.id, title: draft.events.find(item => item.id === event.id)!.title,
-        detail: event.question ?? event.reason!, flag: event, notInvestigated: 'Only the quick review ran.',
+        detail: event.question ?? event.reason!, flag: event,
         record: questionRecord(result.questionResolution?.quick, event.id) }))
       return [header, ...action, ...await this.reviewEventBlocks(draft, events), ...this.postIssueLines(result.post)]
     }, state, window, hasQuestion)
@@ -930,9 +930,6 @@ export class Job {
     if (!overridden && repair && (anyApproval(decision) || !willRebuild)) this.queueInvestigationRepairAlert(draft, investigation)
     if (!hadFindings && !willRebuild && !overridden && open) await this.trySendPreview(draft, window, failures)
     const ts = draft.slack.ts
-    const fieldLabel = { description_display_es: 'Spanish description', description_display_en: 'English description',
-      description_summary_es: 'Spanish summary', description_summary_en: 'English summary', name: 'title', starts_at: 'start time',
-      price: 'price', is_free: 'free admission', status: 'status' } as const
     const hasQuestion = Boolean(result.post.question)
     if (ts && !checking) await this.postReviewReply(draft, ts, async () => {
       const events = request.events.flatMap(event => {
@@ -942,27 +939,23 @@ export class Job {
         const original = questionRecord(result.questionResolution?.quick, id)
         const rechecked = questionRecord(result.questionResolution?.rechecked, id)
         const openQuestion = this.investigationQuestion(investigation, event, result)
-        const detail = answer?.conclusion && (item.verdict === 'ask' || rechecked) ? `Dato verificado: ${answer.conclusion.reason}`
+        if (item.verdict === 'fixed') return [] // The catalog receipt is private evidence, not an open finding.
+        const detail = answer?.conclusion && (item.verdict === 'ask' || rechecked) ? `Verified: ${answer.conclusion.reason}`
           : item.verdict === 'ok' ? item.reason : item.verdict === 'exclude' ? `Exclude: ${item.reason}`
-            : item.verdict === 'ask' ? openQuestion ?? event.reason ?? item.question
-              : `Corrected ${draft.catalogFixes?.filter(fix => item.fixes.includes(fix.operation)).map(fix => {
-              const n = fix.changes.length
-              return `${fieldLabel[fix.field]} on ${n} occurrence${n === 1 ? '' : 's'}`
-            }).join(', ')}.`
+            : openQuestion ?? event.reason ?? item.question
         const flag = item.verdict === 'ask' ? { field: item.field ?? event.field, question: item.question, reason: null } : event
-        const blocks: ReviewEventReply[] = [{ id, title, detail, flag, record: answer ?? original,
-          checks: answer || (investigation.fallback && item.verdict === 'ask') ? [] : [{ revision: draft.revision, finding: item }],
-          notInvestigated: investigation.fallback && item.verdict === 'ask' ? item.checked : 'No sources were recorded.' }]
-        if (rechecked) blocks.push({ id, title, flag: event, record: rechecked,
-          detail: rechecked.conclusion ? `Dato verificado: ${rechecked.conclusion.reason}` : rechecked.question,
-          notInvestigated: 'No sources were recorded.' })
+        const citations = item.verdict === 'ok' ? inlineReviewSources(item.url, item.checked)
+          : inlineReviewSources(item.checked, item.hermes)
+        const blocks: ReviewEventReply[] = [{ id, title, detail, flag, record: answer ?? original, citations: rechecked ? undefined : citations }]
+        if (rechecked) blocks.push({ id, title, flag: event, record: rechecked, citations,
+          detail: rechecked.conclusion ? `Verified: ${rechecked.conclusion.reason}` : rechecked.question })
         if (answer?.conclusion && event.verdict === 'wrong') blocks.push({ id, title, flag: event, record: original,
-          detail: `Problema pendiente: ${event.reason!}`, notInvestigated: 'Only the quick review ran.' })
+          detail: `Still wrong: ${event.reason!}` })
         return blocks
       })
       const blocks = await this.reviewEventBlocks(draft, events, investigation.fallback)
-      const action = !overridden && (hasAsk || hasQuestion) ? ['Respondé con ✅ o ❌ en la vista previa.'] : []
-      return ['Revisión: investigación', ...blocks, ...this.postIssueLines(result.post), ...action]
+      const action = !overridden && (hasAsk || hasQuestion) ? ['React with ✅ or ❌ on the preview.'] : []
+      return ['Review: investigation', ...blocks, ...this.postIssueLines(result.post), ...action]
     }, investigation, window, !willRebuild && !overridden && ((hasAsk && !investigation.failure) || hasQuestion))
     if (willRebuild) {
       const latest = await reactions()
@@ -1102,10 +1095,8 @@ export class Job {
     }))
     const evidence = missing.length ? await this.reviewEvidence(draft, missing.map(item => item.id)) : new Map<string, ReviewResources>()
     const selected = missing.length ? await this.adjudicateQuestions(draft, missing, { evidence, includeCurrent }) : undefined
-    const blocks = events.map(event => {
-      const checked = questionRecord(selected, event.id)
-      return eventReplyLines({ ...event, checks: [...(checked?.history ?? []), ...(event.checks ?? [])] }, evidence.get(event.id), draft.catalogFixes ?? [], checked)
-    })
+    const seen = reviewLinkState()
+    const blocks = events.map(event => eventReplyLines({ ...event, record: event.record ?? questionRecord(selected, event.id) }, evidence.get(event.id), seen))
     return blocks.flatMap((lines, index) => index ? ['', ...lines] : lines)
   }
 
@@ -1124,7 +1115,7 @@ export class Job {
     if (mayNotify) {
       if (!broadcast) {
         const permalink = await this.s.slackPermalink(ts, channel).catch(() => `https://app.slack.com/archives/${channel}/p${ts.replace('.', '')}`)
-        prefix = `<${permalink}|Abrí la vista previa en Slack>\n`
+        prefix = `<${permalink}|Open the Slack preview>\n`
       }
       // Read reactions after the evidence and permalink lookups so the decision check stays current.
       const decision = await this.readDecision(draft)
@@ -1671,29 +1662,12 @@ export class Job {
       if (!draft?.pendingReviewFixes?.length) continue
       const pending: NonNullable<Draft['pendingReviewFixes']> = []
       for (const fix of draft.pendingReviewFixes) {
-        let text = fix.text
-        // Older queued alerts only saved the text and key; recover at least the event and its resources.
-        const oldId = /^review-fix\/([\da-f-]+)$/u.exec(fix.key)?.[1]
-        const event = fix.event ?? (oldId ? { id: oldId, flag: { field: null, reason: null }, card: undefined, checked: undefined, recorded: undefined, record: undefined } : undefined)
-        if (event) {
-          const { recorded, record: ref } = event
-          const review = ref && [draft.review?.result, ...(draft.reviewHistory ?? [])].find(item => item?.revision === ref.revision)
-          const record = ref && questionRecord(review?.questionResolution?.[ref.stage], event.id)
-          const input = this.reviewInput(draft)
-          if (event.card) input.events = [event.card]
-          const evidence = record ? undefined : await this.reviewEvidence(draft, [event.id])
-          const selection = evidence && questionRecord(await this.adjudicateQuestions(draft, [{
-            id: event.id, field: event.flag.field, question: event.flag.reason ?? '',
-          }], { evidence, input, includeCurrent: !recorded }), event.id)
-          if (record?.conclusion) text += `\nDato verificado: ${withReviewLinks(record.conclusion.reason)}`
-          if (event.checked) text += `\nChecked: ${withReviewLinks(event.checked)}`
-          const earlier = record?.history ?? readRecordedChecks(this.s.stateDir, { id: draft.id, revision: recorded?.revision ?? draft.revision, catalogFixes: draft.catalogFixes },
-            [event.id], this.s.now().getTime(), !recorded).get(event.id) ?? []
-          const checks = recorded ? [recorded, ...earlier] : earlier
-          text += `\n${[...recordedCheckLines(checks, draft.catalogFixes ?? []), ...eventResourceLines(event.id, evidence?.get(event.id), record ?? selection, record)].join('\n')}`
+        try {
+          if (!await this.sendReviewFix(draft, fix)) pending.push(fix)
+        } catch (error) {
+          this.s.log(`${draft.id}: could not deliver review fix details: ${error}`)
+          pending.push(fix)
         }
-        const sent = await this.s.alert(fix.key, fix.title, text, fix.fingerprint, 20_000).catch(() => false)
-        if (!sent) pending.push(fix)
       }
       if (pending.length !== draft.pendingReviewFixes.length) {
         draft.pendingReviewFixes = pending.length ? pending : undefined
@@ -1703,6 +1677,40 @@ export class Job {
     this.prune()
     // Exit 0 for handled failures; notify-failure reports crashes the tick couldn't catch.
     await failures.report(id => this.loadDraft(id))
+  }
+
+  private async sendReviewFix(draft: Draft, fix: ReturnType<typeof alerts.reviewFix>) {
+    const event = fix.event
+    // Older queued alerts may have only a key and rendered text. Never repost their old diagnostic line.
+    const eventId = event?.id ?? /^review-fix\/([\da-f-]+)(?:\/|$)/u.exec(fix.key)?.[1] ?? null
+    const recorded = event?.recorded
+    const ref = event?.record
+    const revision = ref?.revision ?? recorded?.revision ?? fix.revision ?? draft.revision
+    const finding = fix.finding ?? event?.flag ?? { verdict: 'wrong', field: null, question: null, reason: null }
+    const reviews = [draft.review?.result, ...(draft.reviewHistory ?? [])].filter(item => item !== undefined)
+    const review = ref && reviews.find(item => item.revision === ref.revision)
+    let record = ref && eventId ? questionRecord(review?.questionResolution?.[ref.stage], eventId) : undefined
+    let evidence: ReviewResources | undefined
+    if (eventId && !record) {
+      const input = this.reviewInput(draft)
+      if (event?.card) input.events = [event.card]
+      const resources = await this.reviewEvidence(draft, [eventId])
+      evidence = resources.get(eventId)
+      record = questionRecord(await this.adjudicateQuestions(draft, [{ id: eventId, field: finding.field, question: finding.reason ?? '' }],
+        { evidence: resources, input, includeCurrent: !recorded }), eventId)
+    }
+    const ids = eventId ? [eventId] : [...new Set(reviews.flatMap(review => review.events.map(event => event.id)))]
+    const history = readRecordedChecks(this.s.stateDir, draft, ids, this.s.now().getTime(), true)
+    const checks = eventId ? history.get(eventId) ?? [] : []
+    if (recorded && !checks.some(check => check.revision === recorded.revision)) checks.push(recorded)
+    const filename = createHash('sha256').update(JSON.stringify([fix.key, draft.id, revision, fix.fingerprint])).digest('hex').slice(0, 24)
+    const detailsFile = join(this.s.stateDir, 'review-fixes', `${filename}.json`)
+    runtime.writeJson(detailsFile, { alertKey: fix.key, draftId: draft.id, revision, currentRevision: draft.revision,
+      state: draft.state, eventId, excluded: eventId ? draft.exclude.includes(eventId) : false, finding, event, record,
+      checks: eventId ? checks : Object.fromEntries(history), catalogFixes: draft.catalogFixes ?? [], reviews,
+      ...(fix.finding ? {} : { legacyText: fix.text }) })
+    const { title, text } = alerts.reviewFix(draft, eventId, finding, { ...event, evidence, recordEvidence: record, detailsFile })
+    return this.s.alert(fix.key, title, text, fix.fingerprint, 20_000)
   }
 
   private async tickThreads() {

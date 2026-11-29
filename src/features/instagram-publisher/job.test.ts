@@ -164,7 +164,7 @@ class World {
         this.slackCalls.push({ method: 'chat.postMessage', channel, text, ...(threadTs ? { ts: threadTs } : {}), ...(broadcast ? { reply_broadcast: true } : {}) })
         if (broadcast && this.loseBroadcastResponse) throw new Error('Lost Slack response after posting')
         if (this.slackFails > 0 && text.startsWith(this.slackFailPrefix)) { this.slackFails--; throw new SlackRejected('Slack chat.postMessage failed: ratelimited') }
-        if (/^Revis(?:ado|ión):/.test(text)) { this.reviewPosts.push({ text, threadTs: threadTs ?? undefined }); return { ts: 'review' } }
+        if (/^(?:Review|Revisado):/.test(text)) { this.reviewPosts.push({ text, threadTs: threadTs ?? undefined }); return { ts: 'review' } }
         this.slackPosts.push({ text, threadTs: threadTs ?? undefined })
         return { ts: `${this.nextTs++}.0` }
       },
@@ -311,11 +311,11 @@ describe('tick: draft review', () => {
       writeFileSync(job.draftFile(draft.id), JSON.stringify(draft))
     }
     await job.tick()
-    const reply = w.reviewPosts.find(post => post.text.includes(verdict === 'question' ? 'hace falta tu decisión' : 'se detectó un error'))
+    const reply = w.reviewPosts.find(post => post.text.includes(verdict === 'question' ? 'we need your decision' : 'has an error'))
     expect(reply?.text).toContain(verdict === 'question' ? question.question : wrong.reason!)
     expect(reply?.text).toContain(`<https://baeventos.com/events/${badId}|`)
-    expect(reply?.text).toContain(`<${postUrl}>`)
-    expect(reply?.text).toContain(`<${url.replace('&', '&amp;')}>`)
+    expect(reply?.text).toContain(`<${postUrl}|Source post>`)
+    expect(reply?.text).toContain(`<${url.replace('&', '&amp;')}|Official page>`)
     expect(reply?.text).toContain('“`Función de *teatro físico* &lt;@U123&gt; &amp; muestra.`”')
     expect(reply?.text).not.toContain('synthetic-secret')
     expect(reply?.text).toContain('Show 21:00 · teatro físico')
@@ -345,13 +345,13 @@ describe('tick: draft review', () => {
       return receipts.get(receipt.id) ?? null
     }
     job.s.slackPost = async (...args) => {
-      const continuation = args[0].includes('Revisión: continuación')
+      const continuation = args[0].includes('Review: continued')
       const receipt = args[4]?.id
       const fail = !failed && (continuation ? failure !== 'first ack' : failure === 'first ack')
       expect(w.draft().pendingReviewReplies).toHaveLength(1)
       if (!continuation) expect(w.draft().pendingReviewReplies?.[0]).toMatchObject({
         channel: args[2], threadTs: args[1], firstDecision: { text: args[0], receipt: args[4], broadcast: !legacy },
-        parts: [expect.stringContaining('continuación')],
+        parts: [expect.stringContaining('continued')],
       })
       if (fail) failed = true
       if (fail && failure === 'refused') throw new SlackRejected('rate limited')
@@ -373,13 +373,13 @@ describe('tick: draft review', () => {
     expect(verdict()?.questionResolution?.quick).toEqual(checked)
     expect(verdict()?.events).toContainEqual({ id: badId, ...question })
     expect(seen).toHaveLength(failure === 'refused' ? 0 : 1)
-    const posts = w.slackCalls.filter(call => call.method === 'chat.postMessage' && call.text?.includes('Revisión:'))
+    const posts = w.slackCalls.filter(call => call.method === 'chat.postMessage' && call.text?.includes('Review:'))
     expect(posts).toHaveLength(2)
     expect(posts.every(call => call.text!.length <= 4000 && call.channel === 'C0CG3EGKKP1')).toBe(true)
     expect(posts[1]).toMatchObject({ ts })
     expect(posts[0]?.text).toContain(question.question)
     expect(posts[1]?.reply_broadcast).toBeUndefined()
-    for (const link of links) expect(posts.filter(call => call.text!.includes(`<${link}>`))).toHaveLength(1)
+    for (const link of links) expect(posts.filter(call => call.text!.includes(`<${link}|`))).toHaveLength(1)
     expect(w.draft().pendingReviewReplies).toEqual([])
   })
 
@@ -431,16 +431,16 @@ describe('tick: draft review', () => {
       return
     }
     const text = w.broadcasts()[0]?.text
-    expect(text).toContain('Las fuentes consultadas no permiten confirmar el dato para esta función.')
+    expect(text).toContain('The available sources do not confirm this for the event.')
     const result = w.draft().review?.result
     expect(result?.events).toContainEqual({ id: badId, ...question, field: 'price', question: 'Is there a charge at the door?' })
     expect(result?.questionResolution?.quick).toMatchObject({ resolved: [], records: [
       { id: badId, field: 'price', state: 'complete', sources: pairs.map(([url]) => ({ url })) },
     ] })
     const [venue, organizer, ...pages] = pairs
-    expect(text).toContain(`<${venue[0]}>\n“${mode === 'selected' ? venue[1] : `${opening} ${venue[1]}`}”`)
-    expect(text).toContain(`<${organizer[0]}>\n“${mode === 'selected' ? organizer[1] : 'Montaje anual de teatro.'}”`)
-    for (const [url, quote] of pages) expect(text).toContain(`<${url}>\n“${quote}”`)
+    expect(text).toContain(`<${venue[0]}|Source post> — “${mode === 'selected' ? venue[1] : `${opening} ${venue[1]}`}”`)
+    expect(text).toContain(`<${organizer[0]}|Source post> — “${mode === 'selected' ? organizer[1] : 'Montaje anual de teatro.'}”`)
+    for (const [url, quote] of pages) expect(text).toContain(`<${url}|Official page> — “${quote}”`)
   })
 
   it('retries an unreadable evidence set and renders the exact checked snapshot without rereading it', async () => {
@@ -474,8 +474,8 @@ describe('tick: draft review', () => {
       { id: badId, field: 'price', state: 'complete', sources: officialPages.map(({ url, excerpt }) => ({ url, quote: excerpt })) },
     ] })
     expect(notice?.text).toContain('¿La entrada general es gratuita?')
-    expect(notice?.text).toContain('Por qué sigue abierta la pregunta:')
-    for (const item of officialPages) expect(notice?.text).toContain(`<${item.url}>\n“${item.excerpt}”`)
+    expect(notice?.text).toContain('The available sources do not confirm this for the event.')
+    for (const item of officialPages) expect(notice?.text).toContain(`<${item.url}|Official page> — “${item.excerpt}”`)
   })
 
   it('leaves a barrio question open when the public address is only for ticket pickup', async () => {
@@ -512,7 +512,7 @@ describe('tick: draft review', () => {
     }] })
     expect(w.broadcasts()).toHaveLength(1)
     const text = w.broadcasts()[0]?.text
-    for (const line of [flag.question, postUrl, `“${quote}”`, 'ninguna fuente confirmó la calle y altura del lugar del evento']) expect(text).toContain(line)
+    for (const line of [flag.question, postUrl, `“${quote}”`, 'No source confirmed the street and number of the performance venue.']) expect(text).toContain(line)
     expect(text).not.toContain('barrio oficial:')
     expect(text).not.toContain('ws.usig.buenosaires.gob.ar')
   })
@@ -558,13 +558,13 @@ describe('tick: draft review', () => {
     ]))
     expect(reported.pendingReviewFixes?.[0]?.event?.record).toEqual({ revision: 1, stage: 'quick' })
     const notice = w.broadcasts()[0]?.text
-    for (const resource of [verified.reason, pending.question, `<${url}>\n“${quote}”`]) expect(notice).toContain(resource)
+    for (const resource of [verified.reason, pending.question, `<${url}|Official page> — “${quote}”`]) expect(notice).toContain(resource)
     expect(notice).not.toContain(contradicted.question)
     job.s.alert = alert
     await job.tick()
     expect(reads).toEqual([[badId, sibling], [sibling]])
     expect(checks).toEqual(reads)
-    expect(w.alerts.find(item => item.key === `review-fix/${badId}`)?.text).toContain(`<${url}>\n“${quote}”`)
+    expect(w.alerts.find(item => item.key === `review-fix/${badId}`)?.text).toContain(`<${url}|Official page> — “${quote}”`)
   })
 
   it('asks Hanif about a post question, even with a separate confirmed event error', async () => {
@@ -620,7 +620,7 @@ describe('tick: draft review', () => {
     const domain = failLookup ? 'app.slack.com' : 'test-workspace.slack.com'
     expect(w.slackCalls.filter(call => call.method === 'chat.postMessage')).toEqual([{
       method: 'chat.postMessage', channel: alertsChannel,
-      text: `<https://${domain}/archives/${previewChannel}/p10|Abrí la vista previa en Slack>\n\n> Revisión: hace falta tu decisión.\n> Respondé con ✅ o ❌ en la vista previa.\n> ${question.question}`,
+      text: `<https://${domain}/archives/${previewChannel}/p10|Open the Slack preview>\n\n> Review: we need your decision.\n> React with ✅ or ❌ on the preview.\n> ${question.question}`,
     }])
     expect(w.ig.published).toHaveLength(0)
     expect(w.threads.posts).toHaveLength(0)
@@ -661,7 +661,7 @@ describe('tick: draft review', () => {
     const w = world()
     w.verdict = id => id === badId ? question : OK
     w.slackFails = 1
-    w.slackFailPrefix = 'Revisión:'
+    w.slackFailPrefix = 'Review:'
     await w.job().tick()
     expect(w.broadcasts()).toHaveLength(1)
     expect(w.draft().decisionBroadcastAttempted).toBeUndefined()
@@ -723,7 +723,7 @@ describe('tick: draft review', () => {
     }
     await w.job().tick()
     expect(w.draft()).toMatchObject({ revision: 2, exclude: [badId] })
-    expect(w.alerts).toEqual([expect.objectContaining({ key: `review-fix/${badId}`, text: expect.stringContaining('summary') })])
+    expect(w.alerts).toEqual([expect.objectContaining({ key: `review-fix/${badId}`, text: expect.stringContaining('Summary on') })])
     slot(w)
     await w.job().tick()
     expect(w.draft()).toMatchObject({ state: 'published', threads: { state: 'published' } })
@@ -772,7 +772,7 @@ describe('tick: draft review', () => {
     expect(w.threads.posts).toHaveLength(0)
     if (outcome === 'question') {
       expect(w.reviewPosts[0]?.text).toContain(question.question)
-      expect(w.broadcasts()).toEqual([expect.objectContaining({ text: expect.stringContaining('Respondé con ✅ o ❌ en la vista previa.') })])
+      expect(w.broadcasts()).toEqual([expect.objectContaining({ text: expect.stringContaining('React with ✅ or ❌ on the preview.') })])
     }
     if (outcome === 'missing') {
       expect(w.alerts.filter(alert => alert.key.endsWith('/review'))).toHaveLength(1)
@@ -1085,12 +1085,12 @@ describe('tick: publisher investigation', () => {
     const audit = (bothWrong ? draft.reviewHistory?.find(review => review.revision === 1) : draft.review?.result)?.questionResolution
     expect(audit?.fallback?.records).toMatchObject([{ field: 'barrio', conclusion: { verdict: bothWrong ? 'wrong' : 'ok' } }])
     const checked = audit?.rechecked?.records?.[0]
-    expect(checked).toMatchObject({ field: 'price', question: priceFlag.question, state: 'complete', sources: expect.arrayContaining([{ url: tickets, label: 'Fuente de la investigación', quote: ticketQuote }]) })
+    expect(checked).toMatchObject({ field: 'price', question: priceFlag.question, state: 'complete', sources: expect.arrayContaining([{ url: tickets, label: 'Investigation source', quote: ticketQuote }]) })
     if (outcome === 'still open') {
       expect(checked?.conclusion).toBeUndefined()
       expect(w.broadcasts()).toHaveLength(1)
       const text = w.broadcasts()[0]?.text
-      for (const line of [priceFlag.question, 'Por qué sigue abierta la pregunta:', `<${tickets}>\n“${ticketQuote}”`]) expect(text).toContain(line)
+      for (const line of [priceFlag.question, 'The available sources do not confirm this for the event.', `<${tickets}|Investigation source> — “${ticketQuote}”`]) expect(text).toContain(line)
       expect(text).not.toContain(barrioQuestion)
     } else if (bothWrong) {
       expect(checked?.conclusion).toMatchObject({ verdict: 'wrong', citations: [{ url: tickets, quote: ticketQuote }] })
@@ -1107,12 +1107,12 @@ describe('tick: publisher investigation', () => {
       const fixes = w.alerts.filter(item => item.key.startsWith(`review-fix/${flaggedId}`))
       expect(new Set(fixes.map(item => item.key)).size).toBe(2)
       const official = 'USIG lists SAN MARTIN AV. 5885 in Agronomia, not Chacarita.'
-      const admission = fixes.find(item => item.text.includes(`Dato verificado: ${paid}`))?.text
-      expect(admission).toContain(`Checked: <${tickets}> — “${ticketQuote}”`)
+      const admission = fixes.find(item => item.text.includes(paid))?.text
+      expect(admission).toContain(`<${tickets}|Investigation source> — “${ticketQuote}”`)
       expect(admission).not.toContain(official)
-      const barrio = fixes.find(item => item.text.includes(`Dato verificado: ${official}`))?.text
-      expect(barrio).toContain(`Checked: <${venue}> — “${venueQuote}”`)
-      expect(barrio).toContain('barrio oficial: Agronomia')
+      const barrio = fixes.find(item => item.text.includes(official))?.text
+      expect(barrio).toContain(`<${venue}|Official page> — “${venueQuote}”`)
+      expect(barrio).toContain('in Agronomia')
       expect(barrio).not.toContain(paid)
     } else if (priceWrong) {
       expect(checked?.conclusion).toMatchObject({ verdict: 'wrong', citations: [{ url: tickets, quote: ticketQuote }] })
@@ -1120,8 +1120,8 @@ describe('tick: publisher investigation', () => {
       expect(w.broadcasts()).toEqual([])
       const fix = w.alerts.find(item => item.key === `review-fix/${flaggedId}`)?.text
       expect(fix).toContain('The ticket page confirms paid admission.')
-      expect(fix).toContain(`<${tickets}>\n“${ticketQuote}”`)
-      expect(fix).not.toContain('barrio oficial:')
+      expect(fix).toContain(`<${tickets}|Investigation source> — “${ticketQuote}”`)
+      expect(fix).not.toContain('USIG address lookup')
     } else {
       expect(checked?.conclusion).toMatchObject({ verdict: 'ok', citations: [{ url: tickets, quote: ticketQuote }] })
       expect(draft.review?.investigation?.findings?.[flaggedId]).toMatchObject({ verdict: 'ok' })
@@ -1163,7 +1163,7 @@ describe('tick: publisher investigation', () => {
     ]))
     expect(w.broadcasts()).toHaveLength(1)
     const text = w.broadcasts()[0]?.text
-    expect(text).toContain(`<${url}>\n“${quote}”`)
+    expect(text).toContain(`<${url}|Official page> — “${quote}”`)
     expect(text).toContain(unanswered.question)
     expect(text).not.toContain(answered.question)
   })
@@ -1349,7 +1349,7 @@ describe('tick: publisher investigation', () => {
       const post = job.s.slackPost
       job.s.slackPost = async (...args) => {
         const reply = await post(...args)
-        if (args[0].startsWith('Revisión: investigación')) w.approve()
+        if (args[0].startsWith('Review: investigation')) w.approve()
         return reply
       }
     }
@@ -1417,14 +1417,15 @@ describe('tick: publisher investigation', () => {
     await w.job().tick()
     const fix = w.alerts.find(alert => alert.key === `review-fix/${flaggedId}`)
     expect(fix?.text).toContain(hermes)
-    expect(fix?.text).toContain(`Checked (r1): The venue posted a correction to its announcement: <${correction}>`)
+    expect(fix?.text).toContain(`<${correction}|Investigation source>`)
+    expect(fix?.text).not.toContain('Checked (r1)')
     slot(w)
     await w.job().tick()
     expect(w.draft()).toMatchObject({ state: 'published', threads: { state: 'published' } })
     expect(w.broadcasts()).toEqual([])
   })
 
-  it('includes the exclusion conclusion and earlier recorded findings in the fix alert after rebuilding', async () => {
+  it('keeps earlier findings in private details, not the fix alert after rebuilding', async () => {
     const { w, finish } = world(wrong)
     const job = w.job()
     await job.tick()
@@ -1443,9 +1444,14 @@ describe('tick: publisher investigation', () => {
     expect(w.slackCalls).toEqual([])
     const fix = w.alerts.find(alert => alert.key === `review-fix/${flaggedId}`)
     expect(fix?.text).toContain('Correct the catalog venue.')
-    expect(fix?.text).toContain(`Checked (r2): The venue moved the performance: <${currentUrl}>`)
-    expect(fix?.text).toContain('Checked (r1): The first announcement gives a different venue.')
-    expect(fix?.text).toContain(`Checked (r1): Check the organizer’s first correction: <${priorUrl}>`)
+    expect(fix?.text).toContain(`The venue moved the performance. Correct the catalog venue.`)
+    expect(fix?.text).toContain(`<${currentUrl}|Investigation source>`)
+    expect(fix?.text).not.toContain(priorUrl)
+    expect(fix?.text).not.toContain('Checked (r')
+    const detailsFile = fix!.text.split('\n').at(-1)!.slice(1, -1)
+    expect(JSON.parse(readFileSync(detailsFile, 'utf8'))).toMatchObject({ draftId: w.draft().id, revision: 2, currentRevision: 3,
+      eventId: flaggedId, excluded: true, checks: [{ revision: 1, finding: { hermes: expect.stringContaining(priorUrl) } },
+        { revision: 2, finding: { reason: expect.stringContaining(currentUrl) } }] })
   })
 
   it.each(['fixed', 'exclude'] as const)('routes a %s finding to Hermes when the rebuild budget is exhausted', async verdict => {
@@ -1463,7 +1469,8 @@ describe('tick: publisher investigation', () => {
     } else finish(exclude)
     await w.job().tick()
     expect(w.draft()).toMatchObject({ revision: 1, state: 'previewed', review: { investigation: { findings: { [flaggedId]: { verdict } } } } })
-    expect(w.alerts).toContainEqual(expect.objectContaining({ key: `review-fix/${flaggedId}`, text: expect.stringContaining('Hermes') }))
+    expect(w.alerts).toContainEqual(expect.objectContaining({ key: `review-fix/${flaggedId}`,
+      text: expect.stringContaining(verdict === 'fixed' ? 'needs a new render' : 'looks wrong') }))
     expect(w.slackCalls).toEqual([])
   })
 
@@ -1478,7 +1485,7 @@ describe('tick: publisher investigation', () => {
     await w.job().tick()
     expect(w.broadcasts()).toEqual([{
       method: 'chat.postMessage', channel: w.config.slack.channel, ts: w.draft().slack.ts, reply_broadcast: true,
-      text: `Revisión: investigación\n18 mundos — Montaje anual: ${ask.question}\n<https://baeventos.com/events/${flaggedId}|Evento en BA Eventos>\nPor qué sigue abierta la pregunta: No hay fuentes públicas vinculadas.\nChecked (r1): ${ask.checked}\nRespondé con ✅ o ❌ en la vista previa.`,
+      text: `Review: investigation\n18 mundos — Montaje anual: ${ask.question} No public sources are linked.\nLinks: <https://baeventos.com/events/${flaggedId}|BA Eventos event>\nReact with ✅ or ❌ on the preview.`,
     }])
     expect(w.reviewPosts).toHaveLength(1)
     expect(w.alerts.some(alert => alert.key === `review-fix/${flaggedId}` && alert.text.includes(hermes))).toBe(needsFix)
@@ -1506,8 +1513,8 @@ describe('tick: publisher investigation', () => {
     const decision = w.broadcasts()[0]?.text
     expect(decision).toContain(ask.question)
     expect(decision).toContain(`Exclude: ${reason}`)
-    expect(decision).toContain(`<${url}>`)
-    if (checked) expect(decision).toContain(checked)
+    expect(decision).toContain(`<${url}|Investigation source>`)
+    if (checked) expect(decision).not.toContain(checked)
   })
 
   it.each(['not sent', 'ack lost'] as const)('recovers the first ordinary investigation reply part when %s', async failure => {
@@ -1530,11 +1537,11 @@ describe('tick: publisher investigation', () => {
     let interrupted = false
     job.s.slackPost = async (...args) => {
       const receipt = args[4]
-      const interrupt = !interrupted && args[0].startsWith('Revisión: investigación')
+      const interrupt = !interrupted && args[0].startsWith('Review: investigation')
       if (interrupt) {
         interrupted = true
         expect(receipt).toBeDefined()
-        expect(w.draft().pendingReviewReplies?.[0]).toMatchObject({ inFlight: receipt, parts: [args[0], expect.stringContaining('continuación')] })
+        expect(w.draft().pendingReviewReplies?.[0]).toMatchObject({ inFlight: receipt, parts: [args[0], expect.stringContaining('continued')] })
         if (failure === 'not sent') throw new Error('Stopped before the first post reached Slack')
       }
       const response = await post(...args) as { ts: string }
@@ -1553,10 +1560,10 @@ describe('tick: publisher investigation', () => {
     expect(w.draft().pendingReviewReplies).toEqual([])
     expect(w.draft().review?.result?.questionResolution?.fallback).toEqual(before?.result?.questionResolution?.fallback)
     expect(w.draft().review?.investigation?.findings).toEqual(before?.investigation?.findings)
-    const posts = w.reviewPosts.filter(post => post.text.includes('Revisión:'))
+    const posts = w.reviewPosts.filter(post => post.text.includes('Review:'))
     expect(posts[0]?.text).toContain(ask.question)
-    expect(posts.map(post => post.text.split('\n')[0])).toEqual(['Revisión: investigación', 'Revisión: continuación'])
-    for (const link of links) expect(posts.filter(post => post.text.includes(`<${link}>`))).toHaveLength(1)
+    expect(posts.map(post => post.text.split('\n')[0])).toEqual(['Review: investigation', 'Review: continued'])
+    for (const link of links) expect(posts.filter(post => post.text.includes(`<${link}|`))).toHaveLength(1)
     expect(w.broadcasts()).toEqual([])
   })
 
@@ -1572,10 +1579,10 @@ describe('tick: publisher investigation', () => {
     const post = job.s.slackPost
     let notices = 0
     job.s.slackPost = async (...args) => {
-      if (!args[1] && args[0].includes('> Revisión: investigación')) {
+      if (!args[1] && args[0].includes('> Review: investigation')) {
         notices++
         expect(w.draft().pendingReviewReplies?.[0]).toMatchObject({
-          firstDecision: { text: args[0], receipt: args[4], broadcast: false }, parts: [expect.stringContaining('continuación')],
+          firstDecision: { text: args[0], receipt: args[4], broadcast: false }, parts: [expect.stringContaining('continued')],
         })
         throw new Error('Stopped before the notice reached Slack')
       }
@@ -1603,9 +1610,9 @@ describe('tick: publisher investigation', () => {
     finish(ask)
     await job.tick()
 
-    const posts = w.slackCalls.filter(call => call.ts === revised.slack.ts && call.text?.startsWith('Revisión:'))
-    expect(posts.map(post => post.text?.split('\n')[0])).toEqual(['Revisión: investigación', 'Revisión: continuación'])
-    for (const link of links) expect(posts.filter(post => post.text?.includes(`<${link}>`))).toHaveLength(1)
+    const posts = w.slackCalls.filter(call => call.ts === revised.slack.ts && call.text?.startsWith('Review:'))
+    expect(posts.map(post => post.text?.split('\n')[0])).toEqual(['Review: investigation', 'Review: continued'])
+    for (const link of links) expect(posts.filter(post => post.text?.includes(`<${link}|`))).toHaveLength(1)
     expect(w.draft().pendingReviewReplies).toEqual(draft.pendingReviewReplies)
     expect(notices).toBe(1)
     expect(w.broadcasts()).toEqual([])
@@ -1618,19 +1625,19 @@ describe('tick: publisher investigation', () => {
     await job.tick()
     const draft = w.draft()
     const destination = { channel: w.config.slack.channel, threadTs: draft.slack.ts }
-    const older = 'Revisión: primera parte'
-    const newer = 'Revisión: segunda parte'
-    const sentTo = (ts: string | null) => w.slackCalls.filter(call => call.ts === ts && call.text?.startsWith('Revisión:')).map(call => call.text)
+    const older = 'Review: primera parte'
+    const newer = 'Review: segunda parte'
+    const sentTo = (ts: string | null) => w.slackCalls.filter(call => call.ts === ts && call.text?.startsWith('Review:')).map(call => call.text)
     draft.pendingReviewReplies = [
       { ...destination, parts: [older], inFlight: { id: uuid(30), since: w.clock.getTime() } },
       { ...destination, parts: [newer] },
-      { ...destination, threadTs: '99.0', parts: ['Revisión: otro hilo'] },
+      { ...destination, threadTs: '99.0', parts: ['Review: otro hilo'] },
     ]
     writeFileSync(job.draftFile(draft.id), JSON.stringify(draft))
     job.s.slackReviewReceipt = async () => { throw new Error('Could not confirm the first send') }
     await job.tick()
     expect(sentTo(destination.threadTs)).toEqual([])
-    expect(sentTo('99.0')).toEqual(['Revisión: otro hilo'])
+    expect(sentTo('99.0')).toEqual(['Review: otro hilo'])
 
     job.s.slackReviewReceipt = async () => null
     await job.tick()
@@ -1667,8 +1674,8 @@ describe('tick: publisher investigation', () => {
       conclusion: { field: 'barrio', reason: expect.stringContaining('Agronomia') },
     }])
     expect(draft.review?.investigation?.findings?.[flaggedId]?.verdict).toBe('ask') // The original flag is not cleared.
-    const text = w.reviewPosts.find(post => post.text.startsWith('Revisión: investigación'))?.text
-    for (const resource of ['Dato verificado:', wrong.reason, postUrl, '“Av. San Martín 5885”', 'barrio oficial: Agronomia']) expect(text).toContain(resource)
+    const text = w.reviewPosts.find(post => post.text.startsWith('Review: investigation'))?.text
+    for (const resource of ['Verified:', wrong.reason, postUrl, '“Av. San Martín 5885”', 'in Agronomia']) expect(text).toContain(resource)
     expect(text).not.toContain('Which barrio')
     expect(text).not.toContain('Una performance teatral.')
     expect(w.alerts.find(alert => alert.key === `review-fix/${flaggedId}`)?.text).toContain(wrong.reason)
@@ -1714,15 +1721,15 @@ describe('tick: publisher investigation', () => {
     expect(draft.review?.result?.questionResolution?.quick?.records).toMatchObject([{ field: 'price', conclusion: { verdict: 'wrong', reason: priceReason } }])
     expect(draft.review?.result?.questionResolution?.fallback?.records).toMatchObject([{ field: 'barrio', conclusion: { verdict: 'ok' } }])
     expect(draft.review?.investigation?.findings?.[flaggedId]).toMatchObject({ verdict: 'ask' })
-    const thread = w.reviewPosts.find(post => post.text.startsWith('Revisión: investigación'))?.text
-    for (const line of [priceReason, `<${tickets}>\n“${price}”`, `<${venue}>\n“${address}”`, 'barrio oficial: Agronomia']) expect(thread).toContain(line)
+    const thread = w.reviewPosts.find(post => post.text.startsWith('Review: investigation'))?.text
+    for (const line of [priceReason, `<${tickets}|Official page> — “${price}”`, `<${venue}|Official page> — “${address}”`, 'in Agronomia']) expect(thread).toContain(line)
     expect(thread).not.toContain(barrioQuestion)
     expect(w.broadcasts()).toEqual([])
     job.s.alert = alert
     await job.tick()
     expect(reads).toBe(2)
     const fix = w.alerts.find(item => item.key === `review-fix/${flaggedId}`)?.text
-    for (const line of [priceReason, `<${tickets}>\n“${price}”`]) expect(fix).toContain(line)
+    for (const line of [priceReason, `<${tickets}|Official page> — “${price}”`]) expect(fix).toContain(line)
     for (const unrelated of [venue, address, 'Agronomia']) expect(fix).not.toContain(unrelated)
   })
 
@@ -1856,7 +1863,7 @@ describe('tick: publisher investigation', () => {
     expect(runs).toHaveLength(2)
     expect(w.draft()).toMatchObject({ revision: 3, exclude: [flaggedId, uuid(2)], reviewRebuilds: { count: 2 } })
     if (verdict === 'question') {
-      expect(w.broadcasts()).toEqual([expect.objectContaining({ text: expect.stringContaining('Not investigated: Two revisions have already been investigated.') })])
+      expect(w.broadcasts()).toEqual([expect.objectContaining({ text: expect.stringContaining('Is 21:00 the start or the doors time?') })])
     } else {
       expect(w.slackCalls).toEqual([])
       expect(w.alerts).toContainEqual(expect.objectContaining({ key: `review-fix/${uuid(3)}` }))
@@ -1985,11 +1992,11 @@ describe('tick: publisher investigation', () => {
     if (silent) expect(text).not.toContain(priceCaption)
     else expect(text).toContain(`“${priceFlyer}”`)
     expect(text).not.toContain('“El abrazo del diseño”')
-    expect(text).toContain('Checked (r2): USIG places this street number in Agronomía.')
-    expect(text).toContain('barrio oficial: Agronomia.')
-    expect(text).not.toContain('falló la consulta oficial.')
+    expect(text).not.toContain('Checked (r')
+    expect(text).toContain('in Agronomia.')
+    expect(text).not.toContain('The USIG address lookup failed.')
     expect(text).not.toContain('Which barrio is correct?')
-    expect(text.match(/Not investigated: Two revisions have already been investigated\./g)).toHaveLength(1)
+    expect(text).not.toContain('Not investigated:')
     expect(text).not.toContain('Checked: Two revisions')
   })
 
