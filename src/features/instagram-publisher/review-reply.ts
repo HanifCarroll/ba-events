@@ -131,7 +131,7 @@ export function reviewLinkLines(id: string | null, detail: string, evidence?: Re
   // Stored research sources can come from earlier rounds. Show only catalog sources and
   // citations selected for this finding; keep the rest in the private evidence.
   const sources = (record?.sources ?? sourceReadings(evidence, record)).filter(source => sourceLabel(source.label) !== 'Investigation source')
-  const links = []
+  const links: string[] = []
   const add = (url: string, label: string, excerpt?: string | null) => {
     const link = slackLink(url, label)
     if (!link || seen.urls.has(url)) return

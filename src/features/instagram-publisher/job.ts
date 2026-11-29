@@ -1686,7 +1686,7 @@ export class Job {
     const recorded = event?.recorded
     const ref = event?.record
     const revision = ref?.revision ?? recorded?.revision ?? fix.revision ?? draft.revision
-    const finding = fix.finding ?? event?.flag ?? { verdict: 'wrong', field: null, question: null, reason: null }
+    const finding: Verdict = fix.finding ?? event?.flag ?? { verdict: 'wrong', field: null, question: null, reason: null }
     const reviews = [draft.review?.result, ...(draft.reviewHistory ?? [])].filter(item => item !== undefined)
     const review = ref && reviews.find(item => item.revision === ref.revision)
     let record = ref && eventId ? questionRecord(review?.questionResolution?.[ref.stage], eventId) : undefined
