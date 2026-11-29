@@ -18,6 +18,7 @@ import {
 import { createWorkerHandler } from '../../../mcp-worker/index.ts'
 import { toPublicEvent } from '../../../mcp-worker/public.ts'
 import { discoveryAgendaD1, eventsByIdsD1 } from './event-reads-d1.server.ts'
+import { intakePriceAdvance } from './intake-admission.ts'
 import { catalogSql, toCatalogEvent } from '#features/instagram-publisher/runtime.ts'
 import { runWindow } from '#features/instagram-publisher/formats.ts'
 import { homeWindow, selectHomeView } from '#features/events/lib/home-feed.ts'
@@ -82,6 +83,13 @@ async function linkIntakeEvidence(eventIds: string[], intent: 'create' | 'link' 
 }
 
 describe('public event reads on D1', () => {
+  it('looks up the agenda price qualifier by event ID instead of scanning intake plans per event', async () => {
+    const { results } = await db.prepare(`EXPLAIN QUERY PLAN SELECT ${intakePriceAdvance('e')} FROM events e`).all<{ detail: string }>()
+    const steps = results.map(row => row.detail)
+    expect(steps).toContainEqual(expect.stringMatching(/^SEARCH (?:p|intake_plans) USING INDEX intake_plans_event_id \(event_id=\?\)$/u))
+    expect(steps).not.toContainEqual(expect.stringMatching(/^SCAN (?:p|intake_plans)\b/u))
+  })
+
   it.each([
     { scenario: 'explicit link', linkIntent: 'link' },
     { scenario: 'exact-match create proposal committed as a link', linkIntent: 'create' },
