@@ -109,6 +109,8 @@ async function seed(db, postersByKey, artwork, fixture) {
       VALUES ('atlas-price', 'atlas', 'atlas-price', 'atlas', 'https://www.instagram.com/p/atlas-fixture/', 'Anticipada $10.000', ?)`).bind('0'.repeat(64)),
     db.prepare("INSERT INTO intake_candidates (id, revision, payload) VALUES ('atlas-price', 1, ?)").bind(priceEvidence),
     db.prepare("INSERT INTO intake_candidate_revisions (candidate_id, revision, payload) VALUES ('atlas-price', 1, ?)").bind(priceEvidence),
+    db.prepare(`INSERT INTO intake_plans (id, candidate_id, revision, action, event_id, payload, evidence, reasons, receipt)
+      VALUES ('atlas-price', 'atlas-price', 1, 'create', ?, '{}', '[]', '[]', '{"committed_at":"2026-11-29T12:00:00.000Z"}')`).bind(known(0)),
     db.prepare("INSERT INTO event_source_evidence VALUES (?, 'atlas-price', 'atlas-price', 1)").bind(known(0)),
     db.prepare("UPDATE events SET scope = 'in' WHERE id = ?").bind(known(0)),
   ]);

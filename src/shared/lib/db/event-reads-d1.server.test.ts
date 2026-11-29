@@ -65,7 +65,7 @@ async function event(name: string, fields: EventFields = {}) {
 }
 
 beforeEach(async () => {
-  await db.batch([db.prepare('DELETE FROM event_source_evidence'), db.prepare('DELETE FROM events'), db.prepare('DELETE FROM venues')])
+  await db.batch([db.prepare('DELETE FROM intake_plans'), db.prepare('DELETE FROM event_source_evidence'), db.prepare('DELETE FROM events'), db.prepare('DELETE FROM venues')])
 })
 
 async function linkIntakeEvidence(eventIds: string[], intent: 'create' | 'link' = 'create') {
@@ -82,7 +82,10 @@ async function linkIntakeEvidence(eventIds: string[], intent: 'create' | 'link' 
 }
 
 describe('public event reads on D1', () => {
-  it('qualifies only the current amount backed by committed advance price evidence', async () => {
+  it.each([
+    { scenario: 'explicit link', linkIntent: 'link' },
+    { scenario: 'exact-match create proposal committed as a link', linkIntent: 'create' },
+  ])('qualifies only the current amount backed by committed advance price evidence: $scenario', async ({ linkIntent }) => {
     const date = '2026-11-19'
     const window = homeWindow(new Date(`${date}T08:00:00.000Z`))
     const room = await venue('Sala Ficticia', { neighborhood: 'Palermo' })
@@ -97,22 +100,28 @@ describe('public event reads on D1', () => {
       VALUES ('post-new', 'run', 'post-new', 'fixture', 'https://www.instagram.com/p/post-new/', 'Second synthetic post', ?)`)
       .bind('1'.repeat(64)).run()
     const fixed = { intent: 'update', price_kind: 'fixed', price_ars: 10000, price_note: 'Anticipada con reserva' }
-    const setPrices = async (eventId: string, payloads: Record<string, unknown>[], committed = payloads.length) => {
+    const setPrices = async (eventId: string, payloads: Record<string, unknown>[], committed = payloads.length,
+      action: 'update' | 'link' = 'update') => {
       const candidate = id()
+      const timestamp = (index: number) => `2026-11-${(action === 'link' ? 12 : 10) + index}T12:00:00.000Z`
       await db.batch([
         db.prepare('INSERT INTO intake_candidates (id, revision, payload) VALUES (?, ?, ?)').bind(candidate, payloads.length, JSON.stringify(payloads.at(-1))),
         ...payloads.map((payload, index) => db.prepare(`INSERT INTO intake_candidate_revisions (candidate_id, revision, payload, created_at)
-          VALUES (?, ?, ?, ?)`).bind(candidate, index + 1, JSON.stringify(payload), `2026-11-${10 + index}T12:00:00.000Z`)),
+          VALUES (?, ?, ?, ?)`).bind(candidate, index + 1, JSON.stringify(payload), timestamp(index))),
+        ...payloads.map((_, index) => db.prepare(`INSERT INTO intake_plans (id, candidate_id, revision, action, event_id, payload, evidence, reasons, receipt)
+          VALUES (?, ?, ?, ?, ?, '{}', '[]', '[]', ?)`).bind(id(), candidate, index + 1, action, eventId,
+          index < committed ? JSON.stringify({ committed_at: timestamp(index) }) : null)),
         ...payloads.slice(0, committed).map((_, index) => db.prepare('INSERT INTO event_source_evidence VALUES (?, ?, ?, ?)')
           .bind(eventId, candidate, index === 0 ? 'post' : 'post-new', index + 1)),
       ])
     }
     const advancePrice = { ...fixed, price_advance: true }
     await setPrices(advance, [advancePrice, fixed], 1)
+    await setPrices(advance, [{ ...fixed, intent: linkIntent }], 1, 'link')
     await setPrices(legacy, [fixed])
     await setPrices(changed, [advancePrice])
     await setPrices(replaced, [advancePrice, fixed])
-    await setPrices(linked, [{ ...advancePrice, intent: 'link' }])
+    await setPrices(linked, [{ ...advancePrice, intent: linkIntent }], 1, 'link')
     await db.prepare("UPDATE events SET scope = 'in'").run()
     const qualifying = (rows: Array<{ id: string; priceAdvance?: boolean }>) => rows.filter(row => row.priceAdvance).map(row => row.id)
     const { results } = await db.prepare(catalogSql(runWindow('hoy', date))).all()

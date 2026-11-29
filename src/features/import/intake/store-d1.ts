@@ -13,15 +13,17 @@ import { decodeArtworkRef, encodeArtworkRef } from '#shared/lib/artwork-ref.ts'
 import { batchAssert } from '#shared/lib/db/d1.server.ts'
 import { eventColumnsWith } from '#shared/lib/db/event-columns.ts'
 import { checkIntakeAuthority, commitIntakeEvent, intakeVenueChecks, replayIntakeVector, type IntakeEventPatch } from '#shared/lib/db/event-write.ts'
+import { intakePriceAdvance } from '#shared/lib/db/intake-admission.ts'
 import { hasRefusedPublisherSearchInput, publisherFields } from '#shared/lib/db/publisher-field-authority.ts'
 import type { EventInsert } from '#shared/lib/types.ts'
 import { importTry, ImportOperationError } from '../core/effect-utils.ts'
 import { mostSimilarVenue, similarIntakeVenues } from '../core/venue-similarity-d1.ts'
 import { pickVenue, venueNameKey } from '../core/venue-identity.ts'
 import { baDate, baTime, citesIntakeClock, citesTicketDestination, hasOfficialTicketEvidence, isWholeCaptionExcerpt, requiresWholeCaptionExcerpt,
-  intakePublisherPolicy, retainedIntakeDoors, SAME_CLOCK_REASON, SAME_CLOCK_RETAINED_REASON, searchInputsChanged, separatelyCitedDoors, ticketDestinationChanged, type Media } from './planning.ts'
+  intakePriceQualifierChanged, intakePublisherPolicy, retainedIntakeDoors, SAME_CLOCK_REASON, SAME_CLOCK_RETAINED_REASON,
+  searchInputsChanged, separatelyCitedDoors, ticketDestinationChanged, type Media } from './planning.ts'
 import { isOfficialPage, type Source } from './schema.ts'
-import type { IntakePlanRow, IntakePolicy, IntakeStore, MonthlyCharges, Reservation, VenueRow } from './store.ts'
+import type { CandidateRow, IntakePlanRow, IntakePolicy, IntakeStore, MonthlyCharges, Reservation, VenueRow } from './store.ts'
 
 type Row = Record<string, unknown>
 export type IntakeBindings = { db: D1Database; evidence: R2Bucket; artwork: R2Bucket; vectors: Vectorize }
@@ -68,6 +70,7 @@ function canonical(value: unknown): unknown {
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
 
 const detailProtectionColumns = eventColumnsWith('protection', 'details')
+const intakeTargetColumns = `*, ${publisherFields} AS publisher_fields, ${intakePriceAdvance('events')} AS price_advance`
 
 export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): IntakeStore {
   const planRow = (id: string) => first<IntakePlanRow>(db.prepare('SELECT * FROM intake_plans WHERE id = ?').bind(id))
@@ -287,7 +290,7 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
     linkedEventIds: id => d1('intake.links', async () => (await db.prepare('SELECT event_id FROM event_source_evidence WHERE candidate_id = ?')
       .bind(id).all<{ event_id: string }>()).results.map(row => row.event_id)),
     eventsBetween: (from, to) => d1('intake.read', () => all(db.prepare('SELECT * FROM events WHERE starts_at >= ? AND starts_at < ? ORDER BY id').bind(iso(from), iso(to)))),
-    eventsByIds: ids => d1('intake.targets', () => all(db.prepare(`SELECT *, ${publisherFields} AS publisher_fields FROM events
+    eventsByIds: ids => d1('intake.targets', () => all(db.prepare(`SELECT ${intakeTargetColumns} FROM events
       WHERE id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)))),
     insertPlan: plan => d1('intake.plan', async () => (await first<IntakePlanRow>(db.prepare(`INSERT INTO intake_plans
         (id, candidate_id, revision, action, event_id, expected_event_updated_at, artwork_media_id, artwork_note, payload, evidence, reasons)
@@ -357,7 +360,7 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
       }
       const level = Math.max(...evidenceRows.map(row => row.authority === 'curator' ? 1 : 2))
       const observed = evidenceRows.map(row => row.observed_at).sort().at(-1)!
-      const stored = plan.action === 'create' ? null : await db.prepare(`SELECT *, ${publisherFields} AS publisher_fields FROM events WHERE id = ?`)
+      const stored = plan.action === 'create' ? null : await db.prepare(`SELECT ${intakeTargetColumns} FROM events WHERE id = ?`)
         .bind(plan.event_id).first<Row>()
       const previous = stored ? decodeRow(stored) : null
       if (plan.action !== 'create' && !previous) throw new Error('Catalog changed after preview')
@@ -386,15 +389,19 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
         const minimumObservedAt = await checkIntakeAuthority(db, plan.event_id, level, observed)
         if (sameDay && !previous.time_tba && timeTba) throw new Error('Cannot replace a known start with time TBA on the same date')
         if (proposedDoors && !timeTba && Date.parse(proposedDoors) > Date.parse(startsAt)) throw new Error('Doors cannot follow the known start time')
+        const revision = await first<{ payload: CandidateRow['payload'] }>(db.prepare(
+          'SELECT payload FROM intake_candidate_revisions WHERE candidate_id = ? AND revision = ?').bind(plan.candidate_id, plan.revision))
+        const qualifierChanged = intakePriceQualifierChanged(previous, e, revision?.payload, keptFacts.has('price'))
         const changed = { status: previous.status !== (e.status ?? 'scheduled'), date: moved, time: startChanged,
           ticket: changedTicket || (e.offers_valid_from !== undefined && e.offers_valid_from !== previous.offers_valid_from),
           venue: (previous.venue_id ?? null) !== (e.venue_id ?? null),
-          price: (previous.price ?? null) !== (e.price ?? null) || !!previous.is_free !== !!e.is_free,
+          price: qualifierChanged || (previous.price ?? null) !== (e.price ?? null) || !!previous.is_free !== !!e.is_free,
           organizer: e.organizer_name !== undefined, performers: e.performers !== undefined,
           offers_valid_from: e.offers_valid_from !== undefined, doors_time: proposedDoors !== undefined }
         const ticket = e.ticket_url ?? (typeof previous.ticket_url === 'string' ? previous.ticket_url : null)
         for (const [fact, needsEvidence] of Object.entries(changed)) {
-          if (needsEvidence && !keptFacts.has(fact) && !evidenceRows.some(row => (row.authority === 'venue' || row.authority === 'organizer') &&
+          if (needsEvidence && (!keptFacts.has(fact) || fact === 'price' && qualifierChanged) &&
+            !evidenceRows.some(row => (row.authority === 'venue' || row.authority === 'organizer') &&
             fields(row).includes(fact) && (!minimumObservedAt || row.observed_at >= minimumObservedAt) &&
             (fact !== 'ticket' || quotesTicket(row, ticket)))) {
             throw new Error(`Correction field lacks current direct evidence: ${fact}`)
@@ -426,7 +433,10 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
         performers: performers ? JSON.stringify(performers) : null,
         offers_valid_from: e.offers_valid_from ?? (replacedTicket ? null : previous?.offers_valid_from ?? null), doors_at: proposedDoors ?? retainedDoors,
       } satisfies IntakeEventPatch
-      if (previous) delete previous.publisher_fields
+      if (previous) {
+        delete previous.publisher_fields
+        delete previous.price_advance
+      }
       const receipt = { plan_id: plan.id, candidate_id: plan.candidate_id, revision: plan.revision, action: plan.action, event_id: plan.event_id,
         committed_at: at, previous_event: replacing ? previous : null }
       const recordEvidence = db.prepare(`INSERT INTO event_source_evidence (event_id, candidate_id, observation_id, revision)

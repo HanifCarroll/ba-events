@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { readArtworkBody, type Artwork } from './artwork.ts'
-import { INTAKE_PRICE_ADVANCE } from '#shared/lib/db/intake-admission.ts'
+import { intakePriceAdvance } from '#shared/lib/db/intake-admission.ts'
 import { addDays } from './format.ts'
 import type { FormatKey, RunWindow } from './formats.ts'
 import { writeExcerpt, type ReadyTrack } from './reel/music.ts'
@@ -131,7 +131,7 @@ export function catalogSql(window: RunWindow): string {
     WHERE x.event_id = e.id ORDER BY o.observed_at LIMIT 1) AS source_account,
   (SELECT json_extract(c.payload, '$.price_note') FROM event_source_evidence x JOIN intake_candidates c ON c.id = x.candidate_id
     WHERE x.event_id = e.id AND json_extract(c.payload, '$.price_kind') = 'conditional' LIMIT 1) AS price_note,
-  ${INTAKE_PRICE_ADVANCE} AS price_advance,
+  ${intakePriceAdvance('e')} AS price_advance,
   EXISTS (SELECT 1 FROM event_source_evidence x JOIN intake_candidates c ON c.id = x.candidate_id
     WHERE x.event_id = e.id AND json_extract(c.payload, '$.intent') <> 'link' AND json_extract(c.payload, '$.time') IS NULL) AS intake_time_unknown
 FROM events e JOIN venues v ON v.id = e.venue_id

@@ -7,7 +7,7 @@ import type { ChatEventPayload, EventCredit, Venue } from '../types.ts'
 import { isPayWhatYouCan } from '#features/events/lib/admission.ts'
 import { HOME_DOORS_ONLY_DURATION_MS, HOME_EVENT_DEFAULT_DURATION_MS, HOME_FALLBACK_LIMIT, homeWindow, occurrenceEnd, type HomeAgendaEvent, type HomeWindow } from '#features/events/lib/home-feed.ts'
 import { eventColumnsWith } from './event-columns.ts'
-import { INTAKE_PRICE_ADVANCE } from './intake-admission.ts'
+import { intakePriceAdvance } from './intake-admission.ts'
 import { EVENT_COLUMNS, FROM_EVENTS, toPayload } from './search-d1.server.ts'
 
 const DETAIL_COLUMNS = eventColumnsWith('public', 'detail').map(column => `e.${column}`).join(', ')
@@ -24,7 +24,7 @@ const PRICE_NOTE = `(SELECT json_extract(r.payload, '$.price_note') FROM event_s
 /** One event with its venue, or null. `displayableOnly` keeps it to scheduled and past events. */
 export async function eventByIdD1(db: D1Database, id: string, displayableOnly = false) {
   const row = await db.prepare(`SELECT ${EVENT_COLUMNS},
-    ${PRICE_NOTE} AS priceNote, ${INTAKE_PRICE_ADVANCE} AS priceAdvance, ${DETAIL_COLUMNS}
+    ${PRICE_NOTE} AS priceNote, ${intakePriceAdvance('e')} AS priceAdvance, ${DETAIL_COLUMNS}
     FROM ${FROM_EVENTS} WHERE e.id = ?${displayableOnly ? ` AND ${DISPLAYABLE}` : ''}`)
     .bind(id).first<{ priceNote: string | null; priceAdvance: number; organizer_name: string | null; organizer_url: string | null;
       performers: string | null; offers_valid_from: string | null }>()
@@ -121,7 +121,7 @@ async function selectAgendaRows<T extends AgendaRow>(db: D1Database, window: Hom
         OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.activities') WHERE value = 'live-music')) AS music,
       (SELECT o.post_url FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id
         WHERE x.event_id = e.id ORDER BY o.observed_at DESC, o.id DESC LIMIT 1) AS sourceUrl,
-      ${PRICE_NOTE} AS priceNote, ${INTAKE_PRICE_ADVANCE} AS priceAdvance
+      ${PRICE_NOTE} AS priceNote, ${intakePriceAdvance('e')} AS priceAdvance
     FROM selected JOIN events e ON e.id = selected.id LEFT JOIN venues v ON v.id = e.venue_id
     ORDER BY e.starts_at, e.id
   `).bind(window.end, window.start, window.end, window.start, ...ongoingCandidateBounds(window.start), discovery ? 1 : 0, HOME_FALLBACK_LIMIT).all<T>()

@@ -10,7 +10,7 @@ import { candidateError, decodeCandidate, isOfficialPage, type Candidate } from 
 import { officialSites, verifyOfficialPagesEffect, type ReadPage, type RenderPage } from './official-page.ts'
 import { baDate, baTime, candidateStart, candidateDoors, decideMatch, descriptionChanged, searchInputsChanged, validateEvidence, normalizeTitle, ticketDestinationChanged,
   hasOfficialTicketEvidence, hasPostTicketEvidence, retainedIntakeDoors, SAME_CLOCK_REASON, SAME_CLOCK_RETAINED_REASON, separatelyCitedDoors,
-  intakePageEvidence, intakePublisherPolicy, intakeStartProposal, suppliedDetailFacts, type CatalogMatch, type Media, type Observation } from './planning.ts'
+  intakePageEvidence, intakePriceQualifierChanged, intakePublisherPolicy, intakeStartProposal, suppliedDetailFacts, type CatalogMatch, type Media, type Observation } from './planning.ts'
 import type { IntakePlanRow, IntakeStore } from './store.ts'
 
 export type IntakePlan = IntakePlanRow
@@ -161,9 +161,11 @@ export const previewCandidateEffect = Effect.fn('intake.preview')(function*(stor
     if (ticketDestinationChanged(old.ticket_url, candidate.ticket_url) ||
       (payload.offers_valid_from !== undefined && old.offers_valid_from !== payload.offers_valid_from)) changes.push('ticket')
     if (old.venue_id !== payload.venue_id) changes.push('venue')
-    if (old.price !== payload.price || old.is_free !== payload.is_free) changes.push('price')
+    const qualifierChanged = intakePriceQualifierChanged(old, payload, candidate, schedule.keptFacts.has('price'))
+    if (qualifierChanged || old.price !== payload.price || old.is_free !== payload.is_free) changes.push('price')
     // An official page can support a new event, but a correction still needs the organizer's or venue's own post.
-    for (const field of changes) if (!schedule.keptFacts.has(field) && !(field === 'ticket' ? hasPostTicketEvidence(candidate.evidence, observations, media, payload.ticket_url, true) :
+    for (const field of changes) if ((!schedule.keptFacts.has(field) || field === 'price' && qualifierChanged) &&
+      !(field === 'ticket' ? hasPostTicketEvidence(candidate.evidence, observations, media, payload.ticket_url, true) :
       candidate.evidence.some(evidence => !isOfficialPage(evidence) && evidence.fields.some(item => item === field) &&
         observations.some(post => post.id === evidence.observation_id && (post.authority === 'organizer' || post.authority === 'venue'))))) {
       decision.action = 'held'; decision.reasons.push(`Correction of ${field} needs direct organizer or venue evidence`)
