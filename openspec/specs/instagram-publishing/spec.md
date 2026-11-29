@@ -154,6 +154,11 @@ While approval is open, a rendered draft MUST request approval in a top-level Sl
 
 After rendering, the publisher MUST review the still frames (for a Reel, its cover and card stills), Instagram caption, and exact Threads text, if present. It MUST supply the selected catalog fields, Buenos Aires dates, and every linked intake observation's caption and cited excerpts, including official page evidence. It MUST keep the same source flyer selection: the best-ranked observation and its preferred image. The reviewer MUST report material factual, scope, artwork, or rendering problems, not style preferences. It MUST return an `ok`, `wrong`, or `question` verdict for each event and identify any post-wide issue. A new draft MUST NOT auto-publish to either channel unless the post verdict is `ok` and every event is `ok` in the quick review or resolved as `ok` by the investigator for the exact revision, frames hash, and saved content. A preview already sent or handed to Slack before review was introduced keeps its earlier approval rules.
 
+#### Scenario: Published copy shows an advance-purchase amount
+- **WHEN** the current fixed event price is backed by committed intake evidence with `price_advance: true`
+- **THEN** price-bearing Instagram frames and Threads use `Anticipada` followed by the amount in the publisher's peso format, and the reviewer accepts that label when the source supports it
+- **AND** a missing qualifier keeps existing price formatting; readers never infer it from a note
+
 #### Scenario: The reviewer accepts every event and the post
 - **WHEN** the reviewer returns all `ok` for the saved revision
 - **THEN** the job saves the result, model, and timestamps, uses the normal auto rules without running that successful review again, and reports the result in Slack only if a preview exists

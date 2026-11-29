@@ -33,6 +33,7 @@
 		getSourceLabel
 	} from '#features/events/lib/source-presentation.ts';
 	import { getDistinctVenueAddress } from '#features/events/lib/location-presentation.ts';
+	import { formatPaidPrice } from '#features/events/lib/format-price.ts';
 	import { buildEventSummary, formatCategoryLabel } from '#features/events/lib/event-summary.ts';
 	import * as m from '#paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -80,7 +81,7 @@
 			? m.event_free()
 			: event.price === null
 				? null
-				: `$${event.price.toLocaleString('es-AR')} ARS`
+				: formatPaidPrice(event.price, event.priceAdvance && !event.payWhatYouCan, locale)
 	);
 	const hasKnownPrice = $derived(event.is_free || event.price !== null);
 

@@ -37,6 +37,11 @@ Time-TBA, location-TBA, missing price, missing description, and missing source d
 - **WHEN** an event is marked time TBA
 - **THEN** presentation does not describe midnight as the event time
 
+#### Scenario: An Event Listing has a confirmed advance-purchase amount
+- **WHEN** the latest committed create or update candidate with admission facts marks the current fixed amount with `price_advance: true`
+- **THEN** the event page and Agenda Cards label it `Anticipada $10.000` in Spanish or `Advance $10,000` in English (using the actual amount)
+- **AND** the display does not infer the qualifier from a price note, a link-only candidate, or an uncommitted revision. An absent qualifier leaves the existing display unchanged, and the Event JSON-LD price is unchanged
+
 #### Scenario: Source has zero or missing admission price
 - **WHEN** a concierge read formats an event with a stored zero price or an explicit free flag
 - **THEN** its price is presented as free, consistently with the event card

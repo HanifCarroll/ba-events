@@ -635,6 +635,43 @@ describe.skipIf(bun)('the operator flow on D1', () => {
       .toBe('Invalid candidate: evidence[2].fields[0]: expected one of name, date, time, venue, price, status, description, ticket, organizer, performers, offers_valid_from, doors_time; got "ticket_url"')
   })
 
+  it.each([true, false])('requires direct price evidence to change the advance qualifier from %s at the same amount', async initialAdvance => {
+    await source(); await source('synthetic_curator', 'curator')
+    const runId = (await run(store.reserveCollection)).id
+    const venueId = await venue(), candidate = id()
+    const initialPrice = initialAdvance ? 'Anticipada $10.000' : 'Entrada general $10.000'
+    const changedPrice = initialAdvance ? 'Entrada general $10.000' : 'Anticipada $10.000'
+    const originalExcerpt = `Synthetic Jazz 20/11 21:00 Synthetic Venue. ${initialPrice}`
+    const identityExcerpt = 'Synthetic Jazz 20/11 21:00 Synthetic Venue'
+    const directExcerpt = `${identityExcerpt}. ${changedPrice}`
+    const original = await observation(runId, originalExcerpt)
+    const identity = await observation(runId, identityExcerpt, 'synthetic-identity')
+    const curator = await observation(runId, changedPrice, 'synthetic-repost', 'synthetic_curator')
+    const direct = await observation(runId, directExcerpt, 'synthetic-direct')
+    const base = candidateInput(candidate, original, venueId, { price_kind: 'fixed', price_ars: 10_000 })
+    const cite = (observation_id: string, excerpt: string, fields: string[]) => ({ observation_id, excerpt, fields, media_id: null })
+    const identityFields = ['name', 'date', 'time', 'venue']
+    await run(submitCandidateEffect(store, { ...base, price_advance: initialAdvance || undefined,
+      evidence: [cite(original, originalExcerpt, [...identityFields, 'price'])] }))
+    const create = await run(previewCandidateEffect(store, candidate))
+    expect(create).toMatchObject({ action: 'create', reasons: [] })
+    await run(commitPlanEffect(store, create.id, publishers))
+
+    const correction = { ...base, expected_revision: 1, intent: 'update', target_event_id: create.event_id, price_advance: !initialAdvance || undefined,
+      evidence: [cite(identity, identityExcerpt, identityFields), cite(curator, changedPrice, ['price'])] }
+    await run(submitCandidateEffect(store, correction))
+    const preview = await run(previewCandidateEffect(store, candidate))
+    expect.soft(preview).toMatchObject({ action: 'held', reasons: ['Correction of price needs direct organizer or venue evidence'] })
+    const bypass = await run(store.insertPlan({ ...preview, action: 'update' }))
+    await expect.soft(run(store.commitPlan(bypass.id))).rejects.toThrow('Correction field lacks current direct evidence: price')
+
+    await run(submitCandidateEffect(store, { ...correction, expected_revision: 2, evidence: [cite(direct, directExcerpt, [...identityFields, 'price'])] }))
+    const approved = await run(previewCandidateEffect(store, candidate))
+    expect(approved).toMatchObject({ action: 'update', reasons: [], payload: { price: 10_000 } })
+    await expect(run(commitPlanEffect(store, approved.id, publishers))).resolves.toMatchObject({ action: 'update', event_id: create.event_id })
+    expect(await run(store.eventsByIds([create.event_id]))).toMatchObject([{ price: 10_000, price_advance: Number(!initialAdvance) }])
+  }, 15_000)
+
   it('publishes credited people, then adds next-day doors to an existing event without inventing a start', async () => {
     await source()
     const venueId = await venue()

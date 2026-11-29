@@ -172,6 +172,7 @@ export interface EventWithVenue extends Event {
   venue_neighborhood: Neighborhood | null
   venue_address: string | null
   payWhatYouCan?: boolean
+  priceAdvance?: boolean
 }
 
 /** Explicit public event read shape shared by transport adapters. */

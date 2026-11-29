@@ -67,12 +67,12 @@ export function englishDates(from: string, to: string, style: 'long' | 'compact'
   return `${start}${style === 'compact' ? '–' : ' to '}${m1 === m2 ? d2 : `${month(m2)} ${d2}`}`
 }
 
-export type PriceInput = { isFree: boolean; price: number | null; payWhatYouWant: boolean }
+export type PriceInput = { isFree: boolean; price: number | null; payWhatYouWant: boolean; priceAdvance?: boolean }
 
 /** The pill text, or null when there is no pill. Never a range or a guess. */
-export function priceLabel({ isFree, price, payWhatYouWant }: PriceInput): string | null {
+export function priceLabel({ isFree, price, payWhatYouWant, priceAdvance }: PriceInput): string | null {
   if (isFree) return 'Gratis'
-  if (price !== null && price > 0) return `$${Math.round(price).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`
+  if (price !== null && price > 0) return `${priceAdvance ? 'Anticipada ' : ''}$${Math.round(price).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`
   if (payWhatYouWant) return 'A la gorra'
   return null
 }

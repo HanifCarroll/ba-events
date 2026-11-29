@@ -40,7 +40,7 @@
       "id": "home",
       "title": "Home agenda",
       "route": "/",
-      "description": "Signed out, first visit, Spanish",
+      "description": "Signed out, first visit, Spanish; the featured Agenda Card shows its advance price",
       "notes": "",
       "viewport": "desktop",
       "area": "agenda",
@@ -86,6 +86,7 @@
         "src/shared/lib/db/client.server.ts",
         "src/shared/lib/db/d1.server.ts",
         "src/shared/lib/db/event-reads-d1.server.ts",
+        "src/shared/lib/db/intake-admission.ts",
         "src/shared/lib/pwa/install-hint.ts",
         "src/shared/lib/pwa/install.machine.ts",
         "src/shared/lib/pwa/install.svelte.ts",
@@ -411,7 +412,7 @@
       "title": "Event detail",
       "route": "/events/{eventId}",
       "description": "Full page opened from agenda; signed out",
-      "notes": "Synthetic ticketed listing; ticket seller link is not followed.",
+      "notes": "The synthetic listing shows Anticipada $10.000. The ticket seller link is not followed.",
       "viewport": "desktop",
       "area": "event",
       "phone": {
@@ -457,6 +458,7 @@
         "src/shared/lib/db/client.server.ts",
         "src/shared/lib/db/d1.server.ts",
         "src/shared/lib/db/event-reads-d1.server.ts",
+        "src/shared/lib/db/intake-admission.ts",
         "src/shared/lib/pwa/install.machine.ts",
         "src/shared/lib/pwa/install.svelte.ts",
         "src/shared/lib/utils/formatting.ts",
@@ -3651,6 +3653,7 @@
         "src/shared/lib/db/client.server.ts",
         "src/shared/lib/db/d1.server.ts",
         "src/shared/lib/db/event-reads-d1.server.ts",
+        "src/shared/lib/db/intake-admission.ts",
         "src/shared/lib/pwa/install-hint.ts",
         "src/shared/lib/pwa/install.machine.ts",
         "src/shared/lib/pwa/install.svelte.ts",
@@ -4805,7 +4808,7 @@
         },
         {
           "from": "home-musica",
-          "action": "Taps the flyer for Jam de la Esquina",
+          "action": "Taps the flyer for Jam de la Esquina to see the event and its advance price",
           "to": "event-detail"
         },
         {

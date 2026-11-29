@@ -352,6 +352,11 @@ The agent SHALL submit validated structured candidates with supporting observati
 - **THEN** preview holds it unless it selects a retained image of that occurrence or records a short `artwork_note` explaining why no image was selected
 - **AND** the plan keeps the note, an absent selection does not remove existing artwork, and links do not require an artwork decision
 
+#### Scenario: An organizer states only an advance-purchase price or a different door price
+- **WHEN** the Source Evidence explicitly identifies a positive amount as the advance-purchase price and the door price is different or unstated
+- **THEN** the agent records that amount as a fixed price with `price_advance: true` and retains any distinct door price in `price_note`. A general admission price or an unknown amount has no advance qualifier
+- **AND** the qualifier is optional and persists in the accepted Intake Candidate revision without a new Event Listing column
+
 #### Scenario: A candidate contains an invalid schema value
 - **WHEN** submit refuses a malformed candidate
 - **THEN** the error names the offending field path and lists accepted values for enum fields

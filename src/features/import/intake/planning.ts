@@ -150,6 +150,19 @@ export function intakePageEvidence(evidence: Candidate['evidence'], keptFacts: R
   })
 }
 
+/** Unknown or refused admission leaves the last accepted qualifier in place. A
+ * qualifier can still change at the same amount, even when that amount is locked.
+ */
+export function intakePriceQualifierChanged(previous: Record<string, unknown>, next: Pick<EventInsert, 'price' | 'is_free'>,
+  candidate: Pick<Candidate, 'price_kind' | 'price_ars' | 'price_advance'> | undefined, priceKept: boolean) {
+  const kind = candidate?.price_kind
+  if (kind !== 'fixed' && kind !== 'free' && kind !== 'conditional') return false
+  const price = next.price ?? null
+  if (priceKept && ((previous.price ?? null) !== price || Boolean(previous.is_free) !== Boolean(next.is_free))) return false
+  const advance = kind === 'fixed' && candidate?.price_advance === true && price !== null && price > 0 && candidate.price_ars === price && !next.is_free
+  return Boolean(previous.price_advance) !== advance
+}
+
 export function suppliedDetailFacts(candidate: Candidate): string[] {
   return Object.entries({ organizer: candidate.organizer, performers: candidate.performers,
     offers_valid_from: candidate.offers_valid_from, doors_time: candidate.doors_time })
@@ -208,6 +221,7 @@ export function validateEvidence(candidate: Candidate, observations: Observation
   if (!candidate.venue_id) reasons.push('Venue must be resolved before publishing')
   if (candidate.price_kind === 'fixed' && (!candidate.price_ars || candidate.price_ars < 0)) reasons.push('Fixed price must be positive')
   if (candidate.price_kind !== 'fixed' && candidate.price_ars !== null) reasons.push('Only a fixed price may set price_ars')
+  if (candidate.price_advance && candidate.price_kind !== 'fixed') reasons.push('Only a fixed price may be an advance price')
   if (candidate.price_kind === 'conditional' && !candidate.price_note) reasons.push('Conditional admission needs its conditions')
   if (candidate.ticket_url && (!validPublicUrl(candidate.ticket_url) || /(^|\.)instagram\.com$/i.test(new URL(candidate.ticket_url).hostname))) reasons.push('Ticket link must be a supported external HTTPS destination')
   const supported = new Set<string>()
