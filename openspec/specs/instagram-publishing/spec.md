@@ -222,6 +222,11 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 - **AND** the fix alert ends with a private local details path for Hermes. The file preserves the draft and event IDs, revisions, investigator checks, and Catalog Corrections, even if a rebuild omitted the event. Rephrasing an open finding does not change its fingerprint
 - **AND** untrusted text cannot inject Slack formatting or mentions. The job saves every part of an ordinary multipart reply before sending and reconciles uncertain sends, including its first part, before retrying. Overflow continues in order in its Slack thread without cutting links or broadcasting a second decision notice. An unreconciled send does not block delivery to other threads
 
+#### Scenario: A newer review supersedes an undelivered post-wide fix alert
+- **WHEN** a post-wide fix alert is still pending and the publisher saves a review for a newer revision of the same Social Draft
+- **THEN** the publisher does not retry the older post-wide fix alert. It uses the newest saved post verdict: `wrong` queues its own fix alert, `ok` needs none, and `question` follows the normal decision rules
+- **AND** an unreviewed rebuild does not supersede a saved finding, and this rule does not retire event-level Catalog Correction alerts
+
 #### Scenario: Investigation fails
 - **WHEN** the investigator cannot start, times out, or exits without a complete, valid, on-time result
 - **THEN** an unresolved quick-review question still requires ✅, and the infrastructure failure goes to Hermes without a decision broadcast for the failure itself. Confirmed errors go to Hermes for correction, not to Hanif for approval of an automatic destination

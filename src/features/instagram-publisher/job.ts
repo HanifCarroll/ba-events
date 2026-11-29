@@ -1710,9 +1710,10 @@ export class Job {
     const legacyRevision = /(?:^|\n)Draft \S+ r(\d+) · Event /u.exec(fix.text)?.[1]
     const revision = ref?.revision ?? recorded?.revision ?? fix.revision ?? (legacyRevision ? Number(legacyRevision) : draft.revision)
     const repaired = recorded?.finding.verdict === 'fixed' ? recorded.finding : undefined
-    if (draft.revision > revision && (repaired && draft.state !== 'rebuilding' && draft.frames.length ||
-      !eventId && this.matchingReview(draft)?.post.verdict === 'ok')) return true
+    if (draft.revision > revision && repaired && draft.state !== 'rebuilding' && draft.frames.length) return true
     const reviews = [draft.review?.result, ...(draft.reviewHistory ?? [])].filter(item => item !== undefined)
+    // A newer wrong post verdict queues its own alert when saved. Check history too in case the latest rebuild has no review yet.
+    if (!eventId && reviews.some(item => item.revision > revision)) return true
     const review = reviews.find(item => item.revision === revision)
     const saved = fix.finding ?? event?.flag ?? (!eventId && review?.post.verdict === 'wrong' ? review.post : undefined)
     const repair = recorded?.finding

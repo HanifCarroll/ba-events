@@ -258,7 +258,7 @@ describe('tick: draft review', () => {
     expect(w.reviewPosts).toEqual([{ text: 'Review: no issues found.', threadTs: w.draft().slack.ts }])
   })
 
-  it.each([false, true])('recovers a pre-upgrade post finding unless a new review clears it (cleared: %s)', async cleared => {
+  it.each(['none', 'ok', 'question'] as const)('recovers a pre-upgrade post finding unless a new verdict supersedes it (replacement: %s)', async replacement => {
     const w = world()
     const job = w.job(), review = w.reviewer, alert = job.s.alert
     w.reviewer = async input => ({ ...(await review(input)), post: postWrong, proseLanguage: undefined })
@@ -268,16 +268,16 @@ describe('tick: draft review', () => {
     const key = `draft/${draft.id}/review-fix`
     const text = `⚠️ *Fix a problem found by the publisher review*. {triage}\nDraft ${draft.id} r1 · Event not specific to one event · date: ${postWrong.reason}`
     writeFileSync(job.draftFile(draft.id), JSON.stringify({ ...draft, pendingReviewFixes: [{ key, text, fingerprint: `date: ${postWrong.reason}` }] }))
-    if (cleared) {
-      w.reviewer = review
+    if (replacement !== 'none') {
+      w.reviewer = async input => ({ ...(await review(input)), post: replacement === 'ok' ? OK : { ...question, question: 'Are the cover dates correct?' } })
       await job.regenerate(draft.id, [])
     }
     job.s.alert = alert
     await job.tick()
     const message = w.alerts.find(item => item.key === key)?.text
     expect(w.draft().pendingReviewFixes).toBeUndefined()
-    if (cleared) {
-      expect(w.draft().review?.result).toMatchObject({ revision: 2, post: OK })
+    if (replacement !== 'none') {
+      expect(w.draft().review?.result).toMatchObject({ revision: 2, post: { verdict: replacement } })
       expect(message).toBeUndefined()
     } else {
       expect(message?.split('\n').slice(0, 2)).toEqual([
@@ -285,6 +285,35 @@ describe('tick: draft review', () => {
       ])
       expect(message).not.toContain(`Draft ${draft.id}`)
     }
+  })
+
+  it.each([false, true])('delivers only the newest reviewed post finding after a failed alert (unreviewed rebuild: %s)', async unreviewed => {
+    const w = world(), job = w.job(), review = w.reviewer, alert = job.s.alert
+    const key = 'draft/finde-2026-11-20/review-fix'
+    const cover: Verdict = { ...postWrong, field: 'render', reason: 'The cover title is clipped.' }
+    const closing: Verdict = { ...cover, reason: 'The closing-slide text overlaps the logo.' }
+    w.reviewer = async input => ({ ...(await review(input)), post: cover })
+    job.s.alert = async (...args) => args[0] === key ? false : alert(...args)
+    await job.tick()
+    expect(w.draft().pendingReviewFixes).toMatchObject([{ key, revision: 1, finding: cover }])
+    expect(w.alerts).not.toContainEqual(expect.objectContaining({ key }))
+
+    w.reviewer = async input => ({ ...(await review(input)), post: closing })
+    await job.regenerate(w.draft().id, [])
+    expect(w.draft().review?.result).toMatchObject({ revision: 2, post: closing })
+    if (unreviewed) {
+      w.reviewer = async () => { throw new Error('Synthetic reviewer outage') }
+      await job.regenerate(w.draft().id, [])
+      expect(w.draft().revision).toBe(3)
+      expect(w.draft().review?.result).toBeUndefined()
+    }
+    job.s.alert = alert
+    await job.tick()
+
+    const sent = w.alerts.filter(item => item.key === key).map(item => item.text)
+    expect(sent).toEqual([expect.stringContaining(closing.reason!)])
+    expect(sent[0]).not.toContain(cover.reason)
+    expect(w.draft().pendingReviewFixes).toBeUndefined()
   })
 
   it('reuses the fingerprint of an already-open legacy alert and refreshes the same details path', async () => {
