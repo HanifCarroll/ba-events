@@ -30,6 +30,10 @@ describe('prices', () => {
   it('formats the pill', () => {
     expect(priceLabel({ isFree: true, price: 0, payWhatYouWant: false })).toBe('Gratis')
     expect(priceLabel({ isFree: false, price: 15000, payWhatYouWant: false })).toBe('$15.000')
+    expect(priceLabel({ isFree: false, price: 10000, payWhatYouWant: false, priceAdvance: true })).toBe('Anticipada $10.000')
+    expect(priceLabel({ isFree: false, price: 123456, payWhatYouWant: false, priceAdvance: true })).toBe('Anticipada $123.456')
+    expect(priceLabel({ isFree: true, price: 10000, payWhatYouWant: false, priceAdvance: true })).toBe('Gratis')
+    expect(priceLabel({ isFree: false, price: null, payWhatYouWant: true, priceAdvance: true })).toBe('A la gorra')
     expect(priceLabel({ isFree: false, price: 1250000, payWhatYouWant: false })).toBe('$1.250.000')
     expect(priceLabel({ isFree: false, price: 800, payWhatYouWant: false })).toBe('$800')
     expect(priceLabel({ isFree: false, price: null, payWhatYouWant: true })).toBe('A la gorra')

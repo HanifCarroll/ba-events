@@ -85,8 +85,8 @@ async function seed(db, postersByKey, artwork, fixture) {
     const venue = limited ? null : `capture-venue-${i % venues.length}`;
     const starts = (past ? startToday(19, 0, -3) : limited ? startToday(19, 0, 8) :
       i < 6 ? startToday(firstHour, i * 5) : startToday(16 + (i % 6), 0, Math.min(5, Math.floor(i / 6)))).toISOString();
-    const es = i === 0 ? 'Una noche de música en vivo en una sala chica de Almagro. Hay una primera ronda con el ensamble de la casa y una segunda abierta a quienes quieran sumarse. Entrada a la gorra.' : limited ? null : 'Una propuesta de cultura independiente en Buenos Aires. Consultá la programación y los detalles con la sala.';
-    const en = i === 0 ? 'An evening of live music in a small Almagro venue. The house ensemble plays first, then the floor opens to anyone who wants to join. Pay what you can.' : limited ? null : 'An independent arts event in Buenos Aires. Ask the venue about the programme and further details.';
+    const es = i === 0 ? 'Una noche de música en vivo en una sala chica de Almagro. Hay una primera ronda con el ensamble de la casa y una segunda abierta a quienes quieran sumarse.' : limited ? null : 'Una propuesta de cultura independiente en Buenos Aires. Consultá la programación y los detalles con la sala.';
+    const en = i === 0 ? 'An evening of live music in a small Almagro venue. The house ensemble plays first, then the floor opens to anyone who wants to join.' : limited ? null : 'An independent arts event in Buenos Aires. Ask the venue about the programme and further details.';
     const key = createHash('sha256').update(artwork[i]).digest('hex') + '.png';
     postersByKey.set(key, artwork[i]);
     const image = limited ? null : encodeArtworkRef({ kind: 'stored', contentType: 'image/png', key });
@@ -95,12 +95,25 @@ async function seed(db, postersByKey, artwork, fixture) {
     await db.prepare(`INSERT INTO events (id, name, starts_at, venue_id, description_es, description_display_es, description_en, description_display_en,
       price, is_free, image_url, image_width, image_height, source, scope, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(known(i), name, starts, venue, es, es, en, en, i === 0 || limited ? null : free ? 0 : 9000 + (i % 4) * 2500,
+      .bind(known(i), name, starts, venue, es, es, en, en, limited ? null : i === 0 ? 10000 : free ? 0 : 9000 + (i % 4) * 2500,
         Number(free), image, image ? 640 : null, image ? 800 : null,
         limited ? 'luma' : i === 0 ? 'passline' : 'ba_tourism', status,
         JSON.stringify(music ? { eventType: ['concert'] } : {}), JSON.stringify(music ? ['music'] : []),
         Number(limited), Number(limited), i === 0 ? 'https://tickets.example.test/jam' : null, `${name} ${es ?? ''}`).run();
   }
+  const priceEvidence = JSON.stringify({ intent: 'create', price_kind: 'fixed', price_ars: 10000, price_advance: true });
+  await db.batch([
+    db.prepare("INSERT INTO instagram_sources (username, authority, qualification) VALUES ('atlas', 'venue', 'synthetic fixture')"),
+    db.prepare("INSERT INTO intake_runs (id, local_date, reserved_usd, input) VALUES ('atlas', '2026-11-29', 1, '{}')"),
+    db.prepare(`INSERT INTO intake_observations (id, run_id, post_id, source_username, post_url, caption, content_hash)
+      VALUES ('atlas-price', 'atlas', 'atlas-price', 'atlas', 'https://www.instagram.com/p/atlas-fixture/', 'Anticipada $10.000', ?)`).bind('0'.repeat(64)),
+    db.prepare("INSERT INTO intake_candidates (id, revision, payload) VALUES ('atlas-price', 1, ?)").bind(priceEvidence),
+    db.prepare("INSERT INTO intake_candidate_revisions (candidate_id, revision, payload) VALUES ('atlas-price', 1, ?)").bind(priceEvidence),
+    db.prepare(`INSERT INTO intake_plans (id, candidate_id, revision, action, event_id, payload, evidence, reasons, receipt)
+      VALUES ('atlas-price', 'atlas-price', 1, 'create', ?, '{}', '[]', '[]', '{"committed_at":"2026-11-29T12:00:00.000Z"}')`).bind(known(0)),
+    db.prepare("INSERT INTO event_source_evidence VALUES (?, 'atlas-price', 'atlas-price', 1)").bind(known(0)),
+    db.prepare("UPDATE events SET scope = 'in' WHERE id = ?").bind(known(0)),
+  ]);
 }
 
 const assetTypes = new Map(Object.entries({

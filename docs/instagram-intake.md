@@ -181,6 +181,8 @@ The authoritative schema is `src/features/import/intake/schema.ts`. Example with
 }
 ```
 
+For a known positive advance-purchase price, set `price_kind` to `fixed`, `price_advance` to `true`, and `price_ars` to the advance amount. The source must identify it as advance purchase, with a different or unstated door price. Cite that evidence and record a different door price in `price_note`. Omit `price_advance` for a general price or when the source does not establish an advance amount. This flag lives in the accepted candidate revision, not an event column. Existing payloads without it keep their current display.
+
 Submission returns the current revision. Supply that revision as `expected_revision` for an edit. Previews expire after 24 hours and are invalidated by candidate, catalog or source revisions. Explicit correction updates retain the canonical UUID and original platform identity. Exact time/title/venue or ticket matches link existing records; possible fuzzy matches are held.
 
 If the source explicitly establishes separate performances on the same day, `distinct_occurrence: true` plus an evidence-backed explanation in `notes` permits different known showtimes. Do not use this to dismiss a possible doors/start-time discrepancy or force an ambiguous duplicate through.

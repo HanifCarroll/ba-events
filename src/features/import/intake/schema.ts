@@ -48,6 +48,7 @@ export const CandidateSchema = Schema.Struct({
   status: Schema.Literals(['scheduled', 'canceled', 'postponed']),
   price_kind: Schema.Literals(['unknown', 'free', 'fixed', 'conditional']),
   price_ars: Schema.NullOr(count),
+  price_advance: Schema.optional(Schema.Boolean),
   price_note: Schema.NullOr(text(1000)),
   ticket_url: Schema.NullOr(text(2048)),
   organizer: Schema.optional(CreditSchema),

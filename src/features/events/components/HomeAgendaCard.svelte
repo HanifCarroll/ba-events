@@ -32,7 +32,7 @@
 	const sourceIsPost = $derived(/^https:\/\/(?:www\.)?instagram\.com\/(?:p|reel)\/[\w-]+\/?(?:[?#].*)?$/i.test(event.sourceUrl ?? ''))
 	const hasTime = $derived(event.time_tba || !event.is_all_day)
 	const ongoingFromEarlierDay = $derived(homeDay(event.starts_at) < displayDay)
-	const price = $derived(event.payWhatYouCan ? m.home_price_pay_what_you_can() : formatPrice(event.price, event.is_free))
+	const price = $derived(event.payWhatYouCan ? m.home_price_pay_what_you_can() : formatPrice(event.price, event.is_free, event.priceAdvance))
 	const barrioLink = $derived(!event.location_hidden && !event.location_tba && event.venue_neighborhood
 		? barrioPaths.get(event.venue_neighborhood) : undefined)
 	const venue = $derived(event.location_hidden ? m.event_location_hidden() :
