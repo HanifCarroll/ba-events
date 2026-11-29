@@ -111,7 +111,7 @@ it.each(['venue field', 'venue citation', 'untagged unrelated caption', 'venue-o
     const format = JSON.parse(String(request?.body)).text.format.name
     formats.push(format)
     return modelOutput(format === 'publisher_citation_check' ? { direct: [], venue: [] } : { selections: [],
-      resolved: [{ id, field: mode === 'venue field' ? 'venue' : 'price', verdict: 'ok', reason: 'The venue is listed.', citations: [{ url, quote }] }],
+      resolved: [{ id, field: mode === 'venue field' ? 'venue' : 'price', verdict: 'ok', reason: 'The venue is listed.', fix: null, citations: [{ url, quote }] }],
     })
   })
   expect(resolution.resolved).toEqual([])
@@ -125,7 +125,7 @@ it('checks a description-tagged flyer quote for price and rejects invented displ
   const evidence = { address: null, officialPages: [], observations: [{ postUrl: sourceUrl, publishedAt: null, caption: 'Montaje anual de teatro.',
     excerpts: [{ fields: ['description'], excerpt: flyerText }] }] }
   const citation = { url: sourceUrl, quote }
-  const resolved = [{ id, field: 'price', verdict: 'ok', reason: 'The flyer explicitly says that the performances are free.', citations: [citation] }]
+  const resolved = [{ id, field: 'price', verdict: 'ok', reason: 'The flyer explicitly says that the performances are free.', fix: null, citations: [citation] }]
   const result = await resolveReviewQuestionsWithOpenAI(config, 'test', prompt, input, [{ id, field: 'price', question: 'Is it free?', evidence }], async (_url, options) => {
     const body = JSON.parse(String(options?.body))
     const payload = JSON.parse(body.input[0].content[0].text)
@@ -173,7 +173,7 @@ it.each(['caption', 'official page', 'labeled address', 'ordinal marker', 'numbe
       }
       const addresses = mode === 'catalog only' ? [] : mode === 'conflicting sources' ? [address, { ...address, url: officialUrl, quote: 'Bogado 4500', street: 'Bogado', number: '4500' }] : [address]
       return modelOutput({ selections: [{ id, topic: 'barrio', quotes: [], addresses, conflictingAddresses: false }],
-        resolved: [{ id, field: 'barrio', verdict: 'ok', reason: 'Model agrees with the card.', citations: [{ url: sourceUrl, quote }] }] })
+        resolved: [{ id, field: 'barrio', verdict: 'ok', reason: 'Model agrees with the card.', fix: null, citations: [{ url: sourceUrl, quote }] }] })
     })
     const state = await adjudicateReviewQuestions(input, [subject], (content, questions) =>
       resolveReviewQuestionsWithOpenAI(config, 'test', prompt, content, questions, resolver), item => lookupReviewBarrio(item, api))

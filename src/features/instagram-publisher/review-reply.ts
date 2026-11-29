@@ -54,6 +54,32 @@ export function reviewProse(value: string) {
     .replace(/[:;–—-]\s*$/u, '').trim()
 }
 
+export function reviewField(field: string | null) {
+  const normalized = field?.trim().toLowerCase().replace(/[_\s-]+/gu, ' ')
+  switch (normalized) {
+    case 'barrio': case 'neighborhood': return 'neighborhood'
+    case 'name': case 'title': return 'title'
+    case 'starts at': case 'time': case 'start time': return 'start time'
+    case 'render': case 'rendering': return 'rendering'
+    case 'ticket': case 'ticket url': case 'ticket link': return 'ticket link'
+    case 'is free': return 'free admission'
+    case 'description display es': return 'Spanish description'
+    case 'description display en': return 'English description'
+    case 'description summary es': return 'Spanish summary'
+    case 'description summary en': return 'English summary'
+    default: return normalized || 'content'
+  }
+}
+
+/** Current reviewers write in English. Use a field-specific question for older Spanish prose;
+ * leave the underlying question, source quotes, and event title intact in the saved review. */
+export function englishReviewProse(value: string, field: string | null, question = false) {
+  const prose = reviewProse(value)
+  if (!/^(?:[¿¡]|(?:la entrada|el evento|la función|el horario|el precio|el barrio|la publicación|hay que|no se|según|corregir|cambiar|mostrar)\b)/iu.test(prose)) return prose
+  const label = reviewField(field) === 'price' ? 'admission price' : reviewField(field)
+  return question ? `Can you confirm the ${label} shown on the preview?` : `Check the ${label} against the linked evidence.`
+}
+
 export function inlineReviewSources(...values: Array<string | undefined | null>): ReviewCitation[] {
   return values.flatMap(value => [...(value ?? '').matchAll(INLINE_SOURCE)].flatMap(([, raw, quote]) => {
     const url = raw!.replace(/[),.;!?]+$/u, '')
@@ -171,7 +197,7 @@ function openQuestionContext(record?: QuestionEvidence) {
 }
 
 export function eventReplyLines(item: ReviewEventReply, evidence: ReviewResources | undefined, seen = reviewLinkState()) {
-  const detail = `${reviewProse(item.detail)}${item.flag.question ? openQuestionContext(item.record) : ''}`
+  const detail = `${englishReviewProse(item.detail, item.flag.field, Boolean(item.flag.question))}${item.flag.question ? openQuestionContext(item.record) : ''}`
   return [withReviewLinks(`${item.title}: ${detail}`), ...reviewLinkLines(item.id, detail, evidence, item.record,
     [...(item.citations ?? []), ...inlineReviewSources(item.detail)], seen)]
 }

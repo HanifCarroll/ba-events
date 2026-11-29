@@ -8,7 +8,7 @@ import { draftId, FORMATS, runWindow, TICK_MS } from './formats.ts'
 import { InstagramError, PROFILE_URL } from './instagram.ts'
 import type { RecordedCheck } from './investigation.ts'
 import type { ReviewResources } from './review-evidence.ts'
-import { inlineReviewSources, reviewLinkLines, reviewProse, slackLiteral, withReviewLinks } from './review-reply.ts'
+import { englishReviewProse, inlineReviewSources, reviewField, reviewLinkLines, slackLiteral, withReviewLinks } from './review-reply.ts'
 import type { QuestionEvidence, QuestionEvidenceRef } from './review-resolution.ts'
 import type { Draft, Services } from './job.ts'
 import type { Verdict } from './review.ts'
@@ -82,24 +82,28 @@ export { slackLiteral }
 export interface ReviewFixEvidence { checked?: string; recorded?: RecordedCheck; record?: QuestionEvidenceRef }
 type ReviewFixDraft = Pick<Draft, 'id' | 'format' | 'from' | 'state' | 'revision' | 'events' | 'exclude' | 'threads'>
 interface ReviewFixCopy extends ReviewFixEvidence {
-  card?: Pick<Draft['events'][number], 'title' | 'date'>
+  card?: Pick<Draft['events'][number], 'title' | 'date'> & Partial<Pick<Draft['events'][number], 'price'>>
   evidence?: ReviewResources
   recordEvidence?: QuestionEvidence
   detailsFile?: string
 }
 
-function reviewField(field: string | null) {
-  switch (field?.toLowerCase()) {
-    case 'barrio': case 'neighborhood': return 'neighborhood'
-    case 'name': return 'title'
-    case 'starts_at': case 'time': return 'start time'
-    case 'is_free': return 'free admission'
-    case 'description_display_es': return 'Spanish description'
-    case 'description_display_en': return 'English description'
-    case 'description_summary_es': return 'Spanish summary'
-    case 'description_summary_en': return 'English summary'
-    default: return field?.replaceAll('_', ' ').trim() || 'content'
+const reviewFingerprint = (field: string | null) => `review-field:${reviewField(field).toLowerCase()}`
+
+/** Older open alerts store prose, sometimes as the first entry of an array. Reuse
+ * it only when it identifies the same field; a new field still needs triage. */
+export function reviewFixFingerprint(finding: Verdict, open?: string) {
+  const fingerprint = reviewFingerprint(finding.field)
+  if (!open) return fingerprint
+  const prefix = 'review-field:'
+  if (open.startsWith(prefix)) return reviewFingerprint(open.slice(prefix.length)) === fingerprint ? open : fingerprint
+  let issue: unknown = open
+  if (open.startsWith('[')) {
+    try { issue = JSON.parse(open)[0] } catch { return fingerprint }
   }
+  if (typeof issue !== 'string') return fingerprint
+  const field = /^([^:]+): /u.exec(issue)?.[1]
+  return (field && reviewFingerprint(field) === fingerprint || issue === finding.reason) ? open : fingerprint
 }
 
 function reviewedPostState(draft: ReviewFixDraft, id: string | null) {
@@ -127,11 +131,23 @@ export function reviewFix(draft: ReviewFixDraft, id: string | null, finding: Ver
   const needsRebuild = recorded?.finding.verdict === 'fixed'
   const title = slackLiteral(`${field[0]!.toUpperCase()}${field.slice(1)} on ${subject} ${needsRebuild ? 'needs a new render' : 'looks wrong'}`)
   const exclusion = recorded?.finding.verdict === 'exclude' ? recorded.finding : undefined
-  const notes = [recordEvidence?.conclusion?.verdict === 'wrong' ? recordEvidence.conclusion.reason : exclusion?.reason, finding.reason]
+  // A source lookup at delivery can add citations, but cannot rewrite the saved finding.
+  const answer = record && !recorded && recordEvidence?.conclusion?.verdict === 'wrong' ? recordEvidence.conclusion : undefined
+  const price = field === 'price' || field === 'free admission'
+  const shown = answer && (answer.fix?.shown ?? (price && card?.price ? `The card shows “${card.price}”` : undefined))
+  const correction = answer && (answer.fix?.correction ?? (price ? 'show the verified admission price and any conditions'
+    : `correct the ${field} to match the verified source`))
+  const reason = finding.reason && englishReviewProse(finding.reason, finding.field)
+  const notes = [exclusion?.reason, finding.reason, shown, correction]
   const sentences: string[] = []
-  for (const note of notes) {
-    const prose = note && reviewProse(note)
-    if (prose && !sentences.some(sentence => sentence.includes(prose))) sentences.push(/[.!?]$/u.test(prose) ? prose : `${prose}.`)
+  const sentence = (prose: string) => /[.!?]$/u.test(prose) ? prose : `${prose}.`
+  if (answer && reason && correction) {
+    const claim = shown && englishReviewProse(shown, finding.field).replace(/[.!?]+$/u, '')
+    sentences.push(sentence(claim ? `${claim}; ${reason.replace(/^The /u, 'the ')}` : reason),
+      sentence(`Suggested fix: ${englishReviewProse(correction, finding.field)}`))
+  } else for (const note of notes) {
+    const prose = note && englishReviewProse(note, finding.field)
+    if (prose && !sentences.some(sentence => sentence.includes(prose))) sentences.push(sentence(prose))
   }
   const detail = sentences.join(' ') || 'The publisher review found an issue. Hermes can inspect the saved details.'
   const citations = inlineReviewSources(...notes, checked, recorded?.finding.checked)
@@ -142,7 +158,7 @@ export function reviewFix(draft: ReviewFixDraft, id: string | null, finding: Ver
       ...reviewLinkLines(id, detail, evidence, recordEvidence, citations, undefined, Infinity),
       ...(detailsFile ? [errorCode(slackLiteral(homeRelative(detailsFile), 'quote').replaceAll('`', ''))] : [])].join('\n'),
     // The alert key already identifies the event or post. Prose, quotes, and revision numbers are not identity.
-    fingerprint: `review-field:${field.toLowerCase()}`,
+    fingerprint: reviewFingerprint(finding.field),
     revision: draft.revision,
     finding,
     event: id ? { id, flag: finding, card: event, checked, recorded, record } : undefined,

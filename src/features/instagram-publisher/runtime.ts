@@ -601,16 +601,39 @@ export async function loadToken(now: Date, fetchImpl: typeof fetch = fetch, file
 // Alerts
 
 const ALERT_TIMEOUT_MS = 180_000
+const alertKey = (key: string) => `ba-events/instagram/${key}`
+
+/** Read only the open record; a closed finding must not lend its old fingerprint to a new alert. */
+export function openAlertFingerprint(key: string, state = process.env.ALERT_STATE || join(HOME, '.local/state/alerts')) {
+  const namespaced = alertKey(key)
+  const dir = join(state, 'open')
+  if (!/^[\w-]+(?:\/[\w-]+)*$/u.test(key) || !existsSync(dir)) return
+  const read = (path: string, matchKey: boolean) => {
+    try {
+      const item: unknown = JSON.parse(readFileSync(path, 'utf8'))
+      if (item && typeof item === 'object' && 'fingerprint' in item && typeof item.fingerprint === 'string' &&
+        (!matchKey || 'key' in item && item.key === namespaced)) return item.fingerprint
+    } catch { /* A record can move to closed while we look for it. */ }
+  }
+  const direct = read(join(dir, `${namespaced}.json`), false)
+  if (direct !== undefined) return direct
+  // Some installs store the open records under flat filenames; match the stored key rather than guessing a slug.
+  for (const file of readdirSync(dir, { withFileTypes: true })) {
+    if (!file.isFile() || !file.name.endsWith('.json')) continue
+    const fingerprint = read(join(dir, file.name), true)
+    if (fingerprint !== undefined) return fingerprint
+  }
+}
 
 export async function alert(key: string, title: string, text: string, fingerprint?: string, runner: Runner = run, timeoutMs = ALERT_TIMEOUT_MS) {
-  const { err, code } = await runner([ALERT, 'raise', `ba-events/instagram/${key}`, '--title', title, '--text', text,
+  const { err, code } = await runner([ALERT, 'raise', alertKey(key), '--title', title, '--text', text,
     ...(fingerprint === undefined ? [] : ['--fingerprint', fingerprint])], timeoutMs)
   if (code !== 0) log(`alert raise failed: ${err.trim()}`)
   return code === 0
 }
 
 export async function resolveAlert(key: string, text?: string) {
-  const { err, code } = await run([ALERT, 'resolve', `ba-events/instagram/${key}`, ...(text === undefined ? ['--quiet'] : ['--text', text])], ALERT_TIMEOUT_MS)
+  const { err, code } = await run([ALERT, 'resolve', alertKey(key), ...(text === undefined ? ['--quiet'] : ['--text', text])], ALERT_TIMEOUT_MS)
   if (code !== 0) log(`alert resolve failed: ${err.trim()}`)
   return code === 0
 }

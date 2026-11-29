@@ -35,6 +35,22 @@ describe('publisher review copy', () => {
     expect(reworded.fingerprint).toBe(alert.fingerprint)
   })
 
+  it('does not replace the saved exclusion reason with a delivery-time conclusion', () => {
+    const alert = reviewFix(draft, id, finding, { card,
+      recorded: { revision: 3, finding: { verdict: 'exclude', reason, hermes: suggestion } },
+      recordEvidence: { ...record, conclusion: { id, verdict: 'wrong', field: 'price', question: reason,
+        reason: 'The catalog now lists a ticket price.', citations: [{ url: sourceUrl, quote: excerpt }] } },
+    })
+    expect(alert.text.split('\n')[1]).toBe(`${reason} ${suggestion}`)
+  })
+
+  it('keeps the same identity for render and rendering, but not for a different field', () => {
+    const first = reviewFix(draft, null, { ...finding, field: 'render' })
+    const second = reviewFix(draft, null, { ...finding, field: ' rendering ', reason: 'Part of the title is missing.' })
+    expect(second.fingerprint).toBe(first.fingerprint)
+    expect(reviewFix(draft, null, { ...finding, field: 'date' }).fingerprint).not.toBe(first.fingerprint)
+  })
+
   it('names a post-wide finding and says the post has already published', () => {
     const alert = reviewFix({ ...draft, state: 'published' }, null,
       { ...finding, field: 'rendering', reason: 'The title is cut off. Suggested fix: shorten the title.' })
