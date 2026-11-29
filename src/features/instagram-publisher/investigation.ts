@@ -23,12 +23,17 @@ export interface InvestigationRequest {
 
 const webUrl = z.url({ protocol: /^https?$/u }).max(500)
 const checked = line(500)
+const repair = { hermes: line(300).optional(), hermes_field: line(40).optional() }
+const prose = { proseLanguage: z.literal('en').optional() }
 export const finding = z.discriminatedUnion('verdict', [
-  z.strictObject({ verdict: z.literal('ok'), reason: line(300), url: webUrl, checked: checked.optional() }),
-  z.strictObject({ verdict: z.literal('fixed'), fixes: z.array(z.uuid()).min(1).max(12), checked: checked.optional() }),
-  z.strictObject({ verdict: z.literal('exclude'), reason: line(300), hermes: line(300).optional(), checked: checked.optional() }),
-  z.strictObject({ verdict: z.literal('ask'), question: line(300), field: line(40).optional(), checked, hermes: line(300).optional() }),
+  z.strictObject({ verdict: z.literal('ok'), reason: line(300), url: webUrl, checked: checked.optional(), ...prose }),
+  z.strictObject({ verdict: z.literal('fixed'), fixes: z.array(z.uuid()).min(1).max(12), checked: checked.optional(), ...prose }),
+  z.strictObject({ verdict: z.literal('exclude'), reason: line(300), checked: checked.optional(), ...prose, ...repair }),
+  z.strictObject({ verdict: z.literal('ask'), question: line(300), field: line(40).optional(), checked, ...prose, ...repair }),
 ])
+// Saved results predate the repair field. Only new tool submissions require it.
+export const submittedFinding = finding.refine(item => !('hermes' in item && item.hermes) || Boolean(item.hermes_field),
+  { path: ['hermes_field'], message: 'Name the field Hermes needs to correct.' })
 export type Finding = z.infer<typeof finding>
 export type Findings = Record<string, Finding>
 export interface Investigation {
@@ -56,8 +61,8 @@ export function requestMatches(request: InvestigationRequest, draft: Draft, inpu
   return request.id === draft.id && request.revision === draft.revision && request.framesHash === draft.framesHash && request.copyHash === copyHash(input)
 }
 
-export function askAll(events: InvestigationRequest['events'], checked: string): Findings {
-  return Object.fromEntries(events.map(event => [event.id, { verdict: 'ask',
+export function askAll(events: InvestigationRequest['events'], checked: string, proseLanguage?: 'en'): Findings {
+  return Object.fromEntries(events.map(event => [event.id, { verdict: 'ask', proseLanguage,
     question: event.question ?? `Should we publish “${event.title}” as shown? ${event.reason ?? ''}`.trim(), checked }]))
 }
 

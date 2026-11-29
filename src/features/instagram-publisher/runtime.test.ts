@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runWindow } from './formats.ts'
-import { DEFAULT_REVIEW, alert, catalogSql, loadToken, mediaBin, readConfig, renderFrames, renderReel, slackPermalink, slackPost, slackReviewReceipt, toCatalogEvent, type Runner } from './runtime.ts'
+import { DEFAULT_REVIEW, alert, catalogSql, loadToken, mediaBin, openAlertFingerprint, readConfig, renderFrames, renderReel, slackPermalink, slackPost, slackReviewReceipt, toCatalogEvent, writeJson, type Runner } from './runtime.ts'
 import { reelTiming } from './reel/project.ts'
 
 describe('publisher config', () => {
@@ -55,6 +55,21 @@ describe('publisher config', () => {
 })
 
 describe('alert command', () => {
+  it('reads the fingerprint of the matching open BA Eventos alert, not a closed or unrelated one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ig-alert-'))
+    try {
+      const key = 'draft/finde-2026-11-20/review-fix'
+      const namespaced = `ba-events/instagram/${key}`
+      writeJson(join(dir, 'closed', `${namespaced}.json`), { key: namespaced, fingerprint: 'closed' })
+      writeJson(join(dir, 'open', 'unrelated.json'), { key: `other/${key}`, fingerprint: 'unrelated' })
+      expect(openAlertFingerprint(key, dir)).toBeUndefined()
+      writeJson(join(dir, 'open', 'flat-name.json'), { key: namespaced, fingerprint: 'legacy' })
+      expect(openAlertFingerprint(key, dir)).toBe('legacy')
+      writeJson(join(dir, 'open', `${namespaced}.json`), { fingerprint: 'current' })
+      expect(openAlertFingerprint(key, dir)).toBe('current')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
   it.each([0, 1, null])('reports success only on exit 0 (exit %s)', async code => {
     const runner: Runner = async argv => {
       expect(argv.slice(1, 3)).toEqual(['raise', 'ba-events/instagram/draft/test/threads'])

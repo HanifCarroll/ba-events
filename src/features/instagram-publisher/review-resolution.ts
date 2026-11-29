@@ -11,14 +11,15 @@ const address = citation.extend({ street: line(120), number: z.string().regex(/^
 const decision = z.strictObject({ id: z.string(), verdict: z.enum(['ok', 'wrong']), field: line(40), reason: line(300), citations: z.array(citation).min(1).max(3) })
 const selection = z.strictObject({ id: z.string(), topic: z.enum(['barrio', 'address', 'other']), quotes: z.array(citation),
   addresses: z.array(address), conflictingAddresses: z.boolean() })
-const resultSchema = z.strictObject({ resolved: z.array(decision), selections: z.array(selection) })
+const reviewFix = z.strictObject({ shown: line(180), correction: line(180) })
+const resultSchema = z.strictObject({ resolved: z.array(decision.extend({ fix: reviewFix.nullable() })), selections: z.array(selection) })
 const { $schema: _version, ...schema } = z.toJSONSchema(resultSchema)
 const citationCheck = z.strictObject({ direct: z.array(z.string()), venue: z.array(z.string()) })
 const { $schema: _citationVersion, ...citationSchema } = z.toJSONSchema(citationCheck)
 
 export type ReviewCitation = z.infer<typeof citation>
 export type VenueAddress = z.infer<typeof address>
-type Resolution = z.infer<typeof decision> & { question: string }
+type Resolution = z.infer<typeof decision> & { question: string; fix?: z.infer<typeof reviewFix> | null; proseLanguage?: 'en' }
 export interface ReviewSubject { id: string; question: string; field: string | null }
 export interface ReviewQuestion extends ReviewSubject { evidence: ReviewResources | undefined; history?: RecordedCheck[] }
 export interface ReviewSelection extends ReviewSubject {
@@ -72,7 +73,7 @@ export async function adjudicateReviewQuestions(input: ReviewInput, questions: R
     if (!card) continue
     const { url, address, barrio } = selected.lookup
     const verdict = card.barrio && normalizeBarrio(card.barrio) === normalizeBarrio(barrio) ? 'ok' : 'wrong'
-    resolved.push({ id: selected.id, question: selected.question, field: 'barrio', verdict,
+    resolved.push({ id: selected.id, question: selected.question, field: 'barrio', verdict, proseLanguage: 'en',
       reason: `USIG lists ${address} in ${barrio}${verdict === 'wrong' && card.barrio ? `, not ${card.barrio}` : ''}.`,
       citations: [{ url: selected.address.url, quote: selected.address.quote }, { url, quote: barrio }] })
   }
@@ -159,7 +160,7 @@ export async function resolveReviewQuestionsWithOpenAI(config: ReviewConfig, key
       if (checked.success) {
         for (const { event, detail, decision, venue } of checks) {
           if (venue && checked.data.venue.includes(event.id)) detail.address = venue
-          if (decision && checked.data.direct.includes(event.id)) resolved.push({ ...decision, question: event.question })
+          if (decision && checked.data.direct.includes(event.id)) resolved.push({ ...decision, question: event.question, proseLanguage: 'en' })
         }
       } else incomplete = checks.map(({ event }) => event.id)
     } catch { incomplete = checks.map(({ event }) => event.id) }

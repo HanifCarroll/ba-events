@@ -84,10 +84,15 @@ function withInvestigationFixture(check: (fixture: {
 it('returns a safe finish validation message and accepts a corrected finding', () => {
   withInvestigationFixture(({ dir, eventId, invoke }) => {
     const result = join(dir, `${eventId}.result.json`)
-    const finding = { verdict: 'exclude', reason: 'Synthetic event is out of scope.', hermes: 'a'.repeat(301) }
-    expect(invoke('finish', [eventId, finding])).toEqual([{ type: 'text', text: 'hermes: Too big: expected string to have <=300 characters' }])
+    const finding = { verdict: 'exclude', reason: 'Synthetic event is out of scope.' }
+    expect(invoke('finish', [eventId, { ...finding, hermes: 'a'.repeat(301), hermes_field: 'venue' }])).toEqual([{ type: 'text', text: 'hermes: Too big: expected string to have <=300 characters' }])
     expect(existsSync(result)).toBe(false)
-    expect(invoke('finish', [eventId, { ...finding, hermes: 'Check the venue listing.' }]))
+    for (const repair of [finding, { verdict: 'ask', question: 'When does it start?', field: 'time', checked: 'Sources disagree.' }]) {
+      expect(invoke('finish', [eventId, { ...repair, hermes: 'Check the venue listing.' }]))
+        .toEqual([{ type: 'text', text: 'hermes_field: Name the field Hermes needs to correct.' }])
+      expect(existsSync(result)).toBe(false)
+    }
+    expect(invoke('finish', [eventId, { ...finding, hermes: 'Check the venue listing.', hermes_field: 'venue' }]))
       .toEqual([{ type: 'text', text: '"Finding saved."' }])
     expect(existsSync(result)).toBe(true)
 

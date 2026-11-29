@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { describeFailure, TickFailures } from './alerts.ts'
+import { describeFailure, reviewFix, TickFailures } from './alerts.ts'
 import { HANIF } from './approval.ts'
 import { FakeInstagram } from './fake-instagram.ts'
 import { FakeThreads } from './fake-threads.ts'
@@ -34,7 +34,7 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 const modelResponse = (result: object) => Response.json({ status: 'completed', model: 'fake-vision', output: [
   { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(result) }] },
 ] })
-const resolverResponse = (resolved: unknown[], selections: unknown[] = []) => modelResponse({ resolved, selections })
+const resolverResponse = (resolved: object[], selections: unknown[] = []) => modelResponse({ resolved: resolved.map(item => ({ fix: null, ...item })), selections })
 const selection = (id: string, quotes: Array<{ url: string; quote: string }>, address?: { url: string; quote: string; street: string; number: string }) => ({
   id, topic: address ? 'barrio' : 'other', quotes, addresses: address ? [{ ...address, role: 'performance_venue' }] : [], conflictingAddresses: false,
 })
@@ -95,7 +95,7 @@ class World {
   verdict: (id: string) => Verdict = () => OK
   reviewer: Reviewer = async input => {
     this.reviewCalls++
-    return { model: 'fake-vision', post: OK, events: input.events.map(event => ({ id: event.id, ...this.verdict(event.id) })) }
+    return { model: 'fake-vision', proseLanguage: 'en', post: OK, events: input.events.map(event => ({ id: event.id, ...this.verdict(event.id) })) }
   }
   composeStory: ComposeStory = async () => { throw new Error('Unexpected call to the browser') }
   reelRenders: Array<{ track: string; total: number; events: string[]; flyers: number }> = []
@@ -164,7 +164,7 @@ class World {
         this.slackCalls.push({ method: 'chat.postMessage', channel, text, ...(threadTs ? { ts: threadTs } : {}), ...(broadcast ? { reply_broadcast: true } : {}) })
         if (broadcast && this.loseBroadcastResponse) throw new Error('Lost Slack response after posting')
         if (this.slackFails > 0 && text.startsWith(this.slackFailPrefix)) { this.slackFails--; throw new SlackRejected('Slack chat.postMessage failed: ratelimited') }
-        if (/^Revis(?:ado|ión):/.test(text)) { this.reviewPosts.push({ text, threadTs: threadTs ?? undefined }); return { ts: 'review' } }
+        if (/^(?:Review|Revisado):/.test(text)) { this.reviewPosts.push({ text, threadTs: threadTs ?? undefined }); return { ts: 'review' } }
         this.slackPosts.push({ text, threadTs: threadTs ?? undefined })
         return { ts: `${this.nextTs++}.0` }
       },
@@ -193,6 +193,7 @@ class World {
         this.openAlerts.set(key, fingerprint ?? text)
         return true
       },
+      openAlertFingerprint: key => this.openAlerts.get(key),
       resolveAlert: async (key, text) => {
         this.resolved.push(key)
         if (this.openAlerts.delete(key) && text) this.recovery.push({ key, text })
@@ -250,7 +251,112 @@ describe('tick: draft review', () => {
     expect(w.slackCalls).toEqual([])
   })
 
-  it.each(['cutoff', 'rebuild', 'manual Threads'] as const)('routes a confirmed post error to Hermes (%s)', async outcome => {
+  it('replies in English when the review passes and a preview exists', async () => {
+    const w = world()
+    w.config.auto.finde = false
+    await w.job().tick()
+    expect(w.reviewPosts).toEqual([{ text: 'Review: no issues found.', threadTs: w.draft().slack.ts }])
+  })
+
+  it.each([false, true])('recovers a pre-upgrade post finding unless a new review clears it (cleared: %s)', async cleared => {
+    const w = world()
+    const job = w.job(), review = w.reviewer, alert = job.s.alert
+    w.reviewer = async input => ({ ...(await review(input)), post: postWrong, proseLanguage: undefined })
+    job.s.alert = async () => false
+    await job.tick()
+    const draft = w.draft()
+    const key = `draft/${draft.id}/review-fix`
+    const text = `⚠️ *Fix a problem found by the publisher review*. {triage}\nDraft ${draft.id} r1 · Event not specific to one event · date: ${postWrong.reason}`
+    writeFileSync(job.draftFile(draft.id), JSON.stringify({ ...draft, pendingReviewFixes: [{ key, text, fingerprint: `date: ${postWrong.reason}` }] }))
+    if (cleared) {
+      w.reviewer = review
+      await job.regenerate(draft.id, [])
+    }
+    job.s.alert = alert
+    await job.tick()
+    const message = w.alerts.find(item => item.key === key)?.text
+    expect(w.draft().pendingReviewFixes).toBeUndefined()
+    if (cleared) {
+      expect(w.draft().review?.result).toMatchObject({ revision: 2, post: OK })
+      expect(message).toBeUndefined()
+    } else {
+      expect(message?.split('\n').slice(0, 2)).toEqual([
+        '⚠️ *Date on the Este finde carousel for Nov 20–22 looks wrong*. {triage}', 'The date on the cover needs correction.',
+      ])
+      expect(message).not.toContain(`Draft ${draft.id}`)
+    }
+  })
+
+  it('reuses the fingerprint of an already-open legacy alert and refreshes the same details path', async () => {
+    const w = world()
+    const job = w.job(), review = w.reviewer, alert = job.s.alert
+    const key = 'draft/finde-2026-11-20/review-fix'
+    const legacyFingerprint = JSON.stringify(['render: The cover title is clipped.', 'Old source check'])
+    w.openAlerts.set(key, legacyFingerprint)
+    const messages: string[] = []
+    job.s.alert = async (...args) => { if (args[0] === key) messages.push(args[2]); return alert(...args) }
+    let post: Verdict = { ...postWrong, field: 'render', reason: 'The title is cut off at the bottom.' }
+    w.reviewer = async input => ({ ...(await review(input)), post })
+    await job.tick()
+    post = { ...post, field: 'rendering', reason: 'The bottom of the heading is out of frame.' }
+    await job.regenerate(w.draft().id, [])
+    await job.tick()
+    expect.soft(w.alerts).toEqual([])
+    expect(w.openAlerts.get(key)).toBe(legacyFingerprint)
+    expect(messages).toHaveLength(2)
+    const paths = messages.map(message => message.split('\n').at(-1)!.slice(1, -1))
+    expect(paths[1]).toBe(paths[0])
+    expect(JSON.parse(readFileSync(paths[0]!, 'utf8'))).toMatchObject({ latestDraftId: w.draft().id, drafts: {
+      [w.draft().id]: { revision: 2, finding: post, reviews: [{ revision: 2, post }, { revision: 1, post: { field: 'render' } }] },
+    } })
+  })
+
+  it('keeps both formats’ evidence at the open path and reuses a fieldless legacy fingerprint', async () => {
+    const w = world(), job = w.job()
+    const key = `review-fix/${badId}`
+    const fingerprint = 'Repair the bad ticket link.'
+    w.openAlerts.set(key, fingerprint)
+    const messages: string[] = []
+    const alert = job.s.alert
+    job.s.alert = async (...args) => { if (args[0] === key) messages.push(args[2]); return alert(...args) }
+    await job.tick()
+    const draft = w.draft()
+    const reel: Draft = { ...draft, id: 'reel-2026-11-20', format: 'reel', state: 'published', review: undefined, threads: undefined }
+    const first: Verdict = { ...wrong, field: 'ticket_url', reason: 'The reservation goes to the wrong page.' }
+    const second: Verdict = { ...first, reason: 'Use the venue’s event-specific booking link.' }
+    for (const [item, flag] of [[draft, first], [reel, second]] as const) {
+      writeFileSync(job.draftFile(item.id), JSON.stringify({ ...item, pendingReviewFixes: [reviewFix(item, badId, flag)] }))
+      await job.tick()
+    }
+    expect.soft(w.alerts).toEqual([])
+    expect.soft(w.openAlerts.get(key)).toBe(fingerprint)
+    const paths = messages.map(message => message.split('\n').at(-1)!.slice(1, -1))
+    expect(paths).toEqual([paths[0], paths[0]])
+    expect(JSON.parse(readFileSync(paths[0]!, 'utf8'))).toMatchObject({ latestDraftId: reel.id,
+      drafts: { [draft.id]: { draftId: draft.id, finding: first }, [reel.id]: { draftId: reel.id, finding: second } } })
+  })
+
+  it.each([true, false])('retries fix delivery after a source read fails (sources on retry: %s)', async hasSource => {
+    const w = world()
+    w.verdict = id => id === badId ? wrong : OK
+    const job = w.job()
+    job.s.reviewResources = async () => { throw new Error('Synthetic catalog read failed') }
+    const key = `review-fix/${badId}`
+    await job.tick()
+    expect(w.draft().pendingReviewFixes).toMatchObject([{ key }])
+    expect(w.alerts).not.toContainEqual(expect.objectContaining({ key }))
+    const url = 'https://venue.example.org/correction'
+    job.s.reviewResources = async () => new Map(hasSource ? [[badId, { address: null, observations: [],
+      officialPages: [{ url, excerpt: 'Montaje teatral.', fields: ['description'] }] }]] : [])
+    await job.tick()
+    expect(w.draft().pendingReviewFixes).toBeUndefined()
+    const text = w.alerts.find(item => item.key === key)?.text
+    expect(text).toContain('BA Eventos event')
+    if (hasSource) expect(text).toContain(`<${url}|Official page> — “Montaje teatral.”`)
+    else expect(text).not.toContain('Official page')
+  })
+
+  it.each(['cutoff', 'rebuild', 'manual Threads'] as const)('routes a confirmed post error to Hermes (%s)',  async outcome => {
     const w = world()
     const review = w.reviewer
     w.reviewer = async input => ({ ...(await review(input)), post: postWrong })
@@ -311,11 +417,11 @@ describe('tick: draft review', () => {
       writeFileSync(job.draftFile(draft.id), JSON.stringify(draft))
     }
     await job.tick()
-    const reply = w.reviewPosts.find(post => post.text.includes(verdict === 'question' ? 'hace falta tu decisión' : 'se detectó un error'))
+    const reply = w.reviewPosts.find(post => post.text.includes(verdict === 'question' ? 'we need your decision' : 'has an error'))
     expect(reply?.text).toContain(verdict === 'question' ? question.question : wrong.reason!)
     expect(reply?.text).toContain(`<https://baeventos.com/events/${badId}|`)
-    expect(reply?.text).toContain(`<${postUrl}>`)
-    expect(reply?.text).toContain(`<${url.replace('&', '&amp;')}>`)
+    expect(reply?.text).toContain(`<${postUrl}|Source post>`)
+    expect(reply?.text).toContain(`<${url.replace('&', '&amp;')}|Official page>`)
     expect(reply?.text).toContain('“`Función de *teatro físico* &lt;@U123&gt; &amp; muestra.`”')
     expect(reply?.text).not.toContain('synthetic-secret')
     expect(reply?.text).toContain('Show 21:00 · teatro físico')
@@ -345,13 +451,13 @@ describe('tick: draft review', () => {
       return receipts.get(receipt.id) ?? null
     }
     job.s.slackPost = async (...args) => {
-      const continuation = args[0].includes('Revisión: continuación')
+      const continuation = args[0].includes('Review: continued')
       const receipt = args[4]?.id
       const fail = !failed && (continuation ? failure !== 'first ack' : failure === 'first ack')
       expect(w.draft().pendingReviewReplies).toHaveLength(1)
       if (!continuation) expect(w.draft().pendingReviewReplies?.[0]).toMatchObject({
         channel: args[2], threadTs: args[1], firstDecision: { text: args[0], receipt: args[4], broadcast: !legacy },
-        parts: [expect.stringContaining('continuación')],
+        parts: [expect.stringContaining('continued')],
       })
       if (fail) failed = true
       if (fail && failure === 'refused') throw new SlackRejected('rate limited')
@@ -373,13 +479,13 @@ describe('tick: draft review', () => {
     expect(verdict()?.questionResolution?.quick).toEqual(checked)
     expect(verdict()?.events).toContainEqual({ id: badId, ...question })
     expect(seen).toHaveLength(failure === 'refused' ? 0 : 1)
-    const posts = w.slackCalls.filter(call => call.method === 'chat.postMessage' && call.text?.includes('Revisión:'))
+    const posts = w.slackCalls.filter(call => call.method === 'chat.postMessage' && call.text?.includes('Review:'))
     expect(posts).toHaveLength(2)
     expect(posts.every(call => call.text!.length <= 4000 && call.channel === 'C0CG3EGKKP1')).toBe(true)
     expect(posts[1]).toMatchObject({ ts })
     expect(posts[0]?.text).toContain(question.question)
     expect(posts[1]?.reply_broadcast).toBeUndefined()
-    for (const link of links) expect(posts.filter(call => call.text!.includes(`<${link}>`))).toHaveLength(1)
+    for (const link of links) expect(posts.filter(call => call.text!.includes(`<${link}|`))).toHaveLength(1)
     expect(w.draft().pendingReviewReplies).toEqual([])
   })
 
@@ -400,12 +506,15 @@ describe('tick: draft review', () => {
     job.s.reviewResources = async () => new Map([[badId, { address: null, observations: [], officialPages: [{ url, fields: ['price'], excerpt: quote }] }]])
     job.s.resolveQuestions = (input, questions) => resolveReviewQuestionsWithOpenAI(DEFAULT_REVIEW, 'synthetic-key', 'test', input, questions,
       async (_url, request) => JSON.parse(String(request?.body)).text.format.name === 'publisher_citation_check' ? modelResponse({ direct: [badId], venue: [] })
-        : resolverResponse([{ id: badId, verdict: 'wrong', field: 'price', reason: 'The ticket page states paid admission.', citations: [{ url, quote }] }]))
+        : resolverResponse([{ id: badId, verdict: 'wrong', field: 'price', reason: 'The ticket page states paid admission.', citations: [{ url, quote }],
+          fix: stage === 'quick' ? { shown: 'The card shows “Gratis”', correction: 'show the $5.000 admission price' } : null }]))
     await job.tick()
     expect(w.draft()).toMatchObject({ revision: stage === 'quick' ? 2 : 3, exclude: [badId] })
     expect(w.draft().reviewHistory?.at(-1)?.questionResolution?.[stage]?.resolved).toMatchObject([{ id: badId, verdict: 'wrong', citations: [{ url, quote }] }])
     const alert = w.alerts.find(alert => alert.key === `review-fix/${badId}`)
     for (const resource of [`https://baeventos.com/events/${badId}`, url, quote]) expect(alert?.text).toContain(resource)
+    const correction = stage === 'quick' ? 'show the $5.000 admission price' : 'show the verified admission price and any conditions'
+    expect(alert?.text.split('\n')[1]).toBe(`The card shows “Gratis”; the ticket page states paid admission. Suggested fix: ${correction}.`)
     expect(w.broadcasts()).toEqual([])
   })
 
@@ -431,22 +540,24 @@ describe('tick: draft review', () => {
       return
     }
     const text = w.broadcasts()[0]?.text
-    expect(text).toContain('Las fuentes consultadas no permiten confirmar el dato para esta función.')
+    expect(text).toContain('The available sources do not confirm this for the event.')
     const result = w.draft().review?.result
     expect(result?.events).toContainEqual({ id: badId, ...question, field: 'price', question: 'Is there a charge at the door?' })
     expect(result?.questionResolution?.quick).toMatchObject({ resolved: [], records: [
       { id: badId, field: 'price', state: 'complete', sources: pairs.map(([url]) => ({ url })) },
     ] })
     const [venue, organizer, ...pages] = pairs
-    expect(text).toContain(`<${venue[0]}>\n“${mode === 'selected' ? venue[1] : `${opening} ${venue[1]}`}”`)
-    expect(text).toContain(`<${organizer[0]}>\n“${mode === 'selected' ? organizer[1] : 'Montaje anual de teatro.'}”`)
-    for (const [url, quote] of pages) expect(text).toContain(`<${url}>\n“${quote}”`)
+    expect(text).toContain(`<${venue[0]}|Source post> — “${mode === 'selected' ? venue[1] : `${opening} ${venue[1]}`}”`)
+    expect(text).toContain(`<${organizer[0]}|Source post> — “${mode === 'selected' ? organizer[1] : 'Montaje anual de teatro.'}”`)
+    for (const [url, quote] of pages) expect(text).toContain(`<${url}|Official page> — “${quote}”`)
   })
 
   it('retries an unreadable evidence set and renders the exact checked snapshot without rereading it', async () => {
     const w = world()
     const job = w.job()
     w.verdict = id => id === badId ? { ...question, field: 'price', question: '¿La entrada general es gratuita?' } : OK
+    const review = w.reviewer
+    w.reviewer = async input => ({ ...(await review(input)), proseLanguage: undefined }) // A stored revision without an English contract.
     const officialPages = [
       { url: 'https://venue.example.org/event', excerpt: 'Entrada libre hasta las 20:00.', fields: ['price'] },
       { url: 'https://tickets.example.org/event', excerpt: 'Entrada general $9000.', fields: ['price'] },
@@ -473,9 +584,10 @@ describe('tick: draft review', () => {
     expect(result?.questionResolution?.quick).toMatchObject({ resolved: [], records: [
       { id: badId, field: 'price', state: 'complete', sources: officialPages.map(({ url, excerpt }) => ({ url, quote: excerpt })) },
     ] })
-    expect(notice?.text).toContain('¿La entrada general es gratuita?')
-    expect(notice?.text).toContain('Por qué sigue abierta la pregunta:')
-    for (const item of officialPages) expect(notice?.text).toContain(`<${item.url}>\n“${item.excerpt}”`)
+    expect(notice?.text).toContain('The card shows “Gratis”. Is the admission price correct?')
+    expect(notice?.text).not.toContain('¿La entrada general es gratuita?')
+    expect(notice?.text).toContain('The available sources do not confirm this for the event.')
+    for (const item of officialPages) expect(notice?.text).toContain(`<${item.url}|Official page> — “${item.excerpt}”`)
   })
 
   it('leaves a barrio question open when the public address is only for ticket pickup', async () => {
@@ -512,7 +624,7 @@ describe('tick: draft review', () => {
     }] })
     expect(w.broadcasts()).toHaveLength(1)
     const text = w.broadcasts()[0]?.text
-    for (const line of [flag.question, postUrl, `“${quote}”`, 'ninguna fuente confirmó la calle y altura del lugar del evento']) expect(text).toContain(line)
+    for (const line of [flag.question, postUrl, `“${quote}”`, 'No source confirmed the street and number of the performance venue.']) expect(text).toContain(line)
     expect(text).not.toContain('barrio oficial:')
     expect(text).not.toContain('ws.usig.buenosaires.gob.ar')
   })
@@ -533,7 +645,7 @@ describe('tick: draft review', () => {
         ? [{ url, fields: ['price'], excerpt: reads.length === 1 ? quote : 'A later, unverified price.' }] : [],
       }]))
     }
-    const verified = { id: badId, verdict: 'wrong', field: 'price', question: contradicted.question,
+    const verified = { id: badId, verdict: 'wrong', field: 'price', question: contradicted.question, proseLanguage: 'en' as const,
       reason: 'General admission is paid.', citations: [{ url, quote }] } as const
     const checks: string[][] = []
     job.s.resolveQuestions = async (_input, subjects) => {
@@ -558,13 +670,13 @@ describe('tick: draft review', () => {
     ]))
     expect(reported.pendingReviewFixes?.[0]?.event?.record).toEqual({ revision: 1, stage: 'quick' })
     const notice = w.broadcasts()[0]?.text
-    for (const resource of [verified.reason, pending.question, `<${url}>\n“${quote}”`]) expect(notice).toContain(resource)
+    for (const resource of [verified.reason, pending.question, `<${url}|Official page> — “${quote}”`]) expect(notice).toContain(resource)
     expect(notice).not.toContain(contradicted.question)
     job.s.alert = alert
     await job.tick()
     expect(reads).toEqual([[badId, sibling], [sibling]])
     expect(checks).toEqual(reads)
-    expect(w.alerts.find(item => item.key === `review-fix/${badId}`)?.text).toContain(`<${url}>\n“${quote}”`)
+    expect(w.alerts.find(item => item.key === `review-fix/${badId}`)?.text).toContain(`<${url}|Official page> — “${quote}”`)
   })
 
   it('asks Hanif about a post question, even with a separate confirmed event error', async () => {
@@ -620,7 +732,7 @@ describe('tick: draft review', () => {
     const domain = failLookup ? 'app.slack.com' : 'test-workspace.slack.com'
     expect(w.slackCalls.filter(call => call.method === 'chat.postMessage')).toEqual([{
       method: 'chat.postMessage', channel: alertsChannel,
-      text: `<https://${domain}/archives/${previewChannel}/p10|Abrí la vista previa en Slack>\n\n> Revisión: hace falta tu decisión.\n> Respondé con ✅ o ❌ en la vista previa.\n> ${question.question}`,
+      text: `<https://${domain}/archives/${previewChannel}/p10|Open the Slack preview>\n\n> Review: we need your decision.\n> React with ✅ or ❌ on the preview.\n> ${question.question}`,
     }])
     expect(w.ig.published).toHaveLength(0)
     expect(w.threads.posts).toHaveLength(0)
@@ -661,7 +773,7 @@ describe('tick: draft review', () => {
     const w = world()
     w.verdict = id => id === badId ? question : OK
     w.slackFails = 1
-    w.slackFailPrefix = 'Revisión:'
+    w.slackFailPrefix = 'Review:'
     await w.job().tick()
     expect(w.broadcasts()).toHaveLength(1)
     expect(w.draft().decisionBroadcastAttempted).toBeUndefined()
@@ -723,7 +835,7 @@ describe('tick: draft review', () => {
     }
     await w.job().tick()
     expect(w.draft()).toMatchObject({ revision: 2, exclude: [badId] })
-    expect(w.alerts).toEqual([expect.objectContaining({ key: `review-fix/${badId}`, text: expect.stringContaining('summary') })])
+    expect(w.alerts).toEqual([expect.objectContaining({ key: `review-fix/${badId}`, text: expect.stringContaining('Summary on') })])
     slot(w)
     await w.job().tick()
     expect(w.draft()).toMatchObject({ state: 'published', threads: { state: 'published' } })
@@ -772,7 +884,7 @@ describe('tick: draft review', () => {
     expect(w.threads.posts).toHaveLength(0)
     if (outcome === 'question') {
       expect(w.reviewPosts[0]?.text).toContain(question.question)
-      expect(w.broadcasts()).toEqual([expect.objectContaining({ text: expect.stringContaining('Respondé con ✅ o ❌ en la vista previa.') })])
+      expect(w.broadcasts()).toEqual([expect.objectContaining({ text: expect.stringContaining('React with ✅ or ❌ on the preview.') })])
     }
     if (outcome === 'missing') {
       expect(w.alerts.filter(alert => alert.key.endsWith('/review'))).toHaveLength(1)
@@ -931,9 +1043,9 @@ describe('tick: publisher investigation', () => {
     w.verdict = id => id === flaggedId ? verdict : OK
     const runs: Array<{ request: InvestigationRequest; dir: string }> = []
     w.investigator = { start: async (request, dir) => { runs.push({ request, dir }) }, running: async () => true }
-    const finish = (finding: Finding, id = flaggedId, at = w.clock.getTime()) => {
+    const finish = (finding: Finding, id = flaggedId, at = w.clock.getTime(), english = true) => {
       const { dir } = runs.at(-1)!
-      writeFileSync(join(dir, `${id}.result.json`), JSON.stringify({ at, finding }))
+      writeFileSync(join(dir, `${id}.result.json`), JSON.stringify({ at, finding: { ...finding, proseLanguage: english ? 'en' : undefined } }))
       writeFileSync(join(dir, 'completed.json'), JSON.stringify({ at }))
     }
     return { w, runs, finish }
@@ -977,7 +1089,7 @@ describe('tick: publisher investigation', () => {
     }
     during(w)
     if (source === 'checked note') finish({ ...ok, reason: 'Earlier unproven conclusion.', checked: olderEvidence })
-    else if (source === 'exclusion note') finish({ verdict: 'exclude', reason: 'Earlier unproven conclusion.', hermes: olderEvidence })
+    else if (source === 'exclusion note') finish({ verdict: 'exclude', reason: 'Earlier unproven conclusion.', hermes: olderEvidence, hermes_field: 'start time' })
     else {
       const receipt = { operation: uuid(20), id: flaggedId, field: 'starts_at', from: '2026-11-20T23:00:00.000Z', to: w.catalog[0]!.startsAt,
         allOccurrences: false, at: w.clock.toISOString(), evidence: olderEvidence,
@@ -1085,12 +1197,12 @@ describe('tick: publisher investigation', () => {
     const audit = (bothWrong ? draft.reviewHistory?.find(review => review.revision === 1) : draft.review?.result)?.questionResolution
     expect(audit?.fallback?.records).toMatchObject([{ field: 'barrio', conclusion: { verdict: bothWrong ? 'wrong' : 'ok' } }])
     const checked = audit?.rechecked?.records?.[0]
-    expect(checked).toMatchObject({ field: 'price', question: priceFlag.question, state: 'complete', sources: expect.arrayContaining([{ url: tickets, label: 'Fuente de la investigación', quote: ticketQuote }]) })
+    expect(checked).toMatchObject({ field: 'price', question: priceFlag.question, state: 'complete', sources: expect.arrayContaining([{ url: tickets, label: 'Investigation source', quote: ticketQuote }]) })
     if (outcome === 'still open') {
       expect(checked?.conclusion).toBeUndefined()
       expect(w.broadcasts()).toHaveLength(1)
       const text = w.broadcasts()[0]?.text
-      for (const line of [priceFlag.question, 'Por qué sigue abierta la pregunta:', `<${tickets}>\n“${ticketQuote}”`]) expect(text).toContain(line)
+      for (const line of [priceFlag.question, 'The available sources do not confirm this for the event.', `<${tickets}|Investigation source> — “${ticketQuote}”`]) expect(text).toContain(line)
       expect(text).not.toContain(barrioQuestion)
     } else if (bothWrong) {
       expect(checked?.conclusion).toMatchObject({ verdict: 'wrong', citations: [{ url: tickets, quote: ticketQuote }] })
@@ -1107,21 +1219,21 @@ describe('tick: publisher investigation', () => {
       const fixes = w.alerts.filter(item => item.key.startsWith(`review-fix/${flaggedId}`))
       expect(new Set(fixes.map(item => item.key)).size).toBe(2)
       const official = 'USIG lists SAN MARTIN AV. 5885 in Agronomia, not Chacarita.'
-      const admission = fixes.find(item => item.text.includes(`Dato verificado: ${paid}`))?.text
-      expect(admission).toContain(`Checked: <${tickets}> — “${ticketQuote}”`)
+      const admission = fixes.find(item => item.text.toLowerCase().includes(paid.toLowerCase()))?.text
+      expect(admission).toContain(`<${tickets}|Investigation source> — “${ticketQuote}”`)
       expect(admission).not.toContain(official)
-      const barrio = fixes.find(item => item.text.includes(`Dato verificado: ${official}`))?.text
-      expect(barrio).toContain(`Checked: <${venue}> — “${venueQuote}”`)
-      expect(barrio).toContain('barrio oficial: Agronomia')
+      const barrio = fixes.find(item => item.text.includes(official))?.text
+      expect(barrio).toContain(`<${venue}|Official page> — “${venueQuote}”`)
+      expect(barrio).toContain('in Agronomia')
       expect(barrio).not.toContain(paid)
     } else if (priceWrong) {
       expect(checked?.conclusion).toMatchObject({ verdict: 'wrong', citations: [{ url: tickets, quote: ticketQuote }] })
       expect(draft.review?.investigation?.findings?.[flaggedId]).toMatchObject({ verdict: 'exclude' })
       expect(w.broadcasts()).toEqual([])
       const fix = w.alerts.find(item => item.key === `review-fix/${flaggedId}`)?.text
-      expect(fix).toContain('The ticket page confirms paid admission.')
-      expect(fix).toContain(`<${tickets}>\n“${ticketQuote}”`)
-      expect(fix).not.toContain('barrio oficial:')
+      expect(fix).toContain('the ticket page confirms paid admission.')
+      expect(fix).toContain(`<${tickets}|Investigation source> — “${ticketQuote}”`)
+      expect(fix).not.toContain('USIG address lookup')
     } else {
       expect(checked?.conclusion).toMatchObject({ verdict: 'ok', citations: [{ url: tickets, quote: ticketQuote }] })
       expect(draft.review?.investigation?.findings?.[flaggedId]).toMatchObject({ verdict: 'ok' })
@@ -1163,7 +1275,7 @@ describe('tick: publisher investigation', () => {
     ]))
     expect(w.broadcasts()).toHaveLength(1)
     const text = w.broadcasts()[0]?.text
-    expect(text).toContain(`<${url}>\n“${quote}”`)
+    expect(text).toContain(`<${url}|Official page> — “${quote}”`)
     expect(text).toContain(unanswered.question)
     expect(text).not.toContain(answered.question)
   })
@@ -1326,6 +1438,8 @@ describe('tick: publisher investigation', () => {
   it.each(['before findings', 'while investigating', 'during the findings reply'] as const)('Threads-only approval %s still routes a confirmed Instagram fix to Hermes', async approval => {
     const { w, runs, finish } = world(wrong)
     w.config.threads.auto.finde = false
+    const mixed = approval === 'during the findings reply'
+    if (mixed) w.verdict = id => id === flaggedId ? wrong : id === uuid(2) ? question : OK
     w.at('2026-11-19', 11, 35)
     await w.job().tick()
     const original = w.draft()
@@ -1344,17 +1458,21 @@ describe('tick: publisher investigation', () => {
     w.verdict = () => OK
     writeFileSync(join(runs[0]!.dir, 'fixes.jsonl'), `${JSON.stringify({ state: 'applied', receipt })}\n`)
     finish({ verdict: 'fixed', fixes: [receipt.operation] })
+    if (mixed) finish(ok, uuid(2))
     const job = w.job()
-    if (approval === 'during the findings reply') {
+    if (mixed) {
       const post = job.s.slackPost
       job.s.slackPost = async (...args) => {
         const reply = await post(...args)
-        if (args[0].startsWith('Revisión: investigación')) w.approve()
+        if (args[0].startsWith('Review: investigation')) w.approve()
         return reply
       }
     }
     await job.tick()
-    expect(w.alerts).toContainEqual(expect.objectContaining({ key: `review-fix/${flaggedId}`, text: expect.stringContaining('Rebuild before publishing.') }))
+    const message = w.alerts.find(item => item.key === `review-fix/${flaggedId}`)?.text
+    expect.soft(message?.split('\n')[0]).toMatch(/^⚠️ \*Title on .* needs a new render\*/u)
+    expect(message).toContain('Rebuild before publishing.')
+    if (!mixed) expect(w.reviewPosts).toEqual([])
     expect(w.draft()).toMatchObject({ revision: 1, threads: { text: original.threads!.text } })
 
     slot(w)
@@ -1369,6 +1487,34 @@ describe('tick: publisher investigation', () => {
     expect(w.draft().events.find(event => event.id === flaggedId)?.title).toBe(name)
     expect(w.threads.posts).toHaveLength(1)
     expect(w.slackCalls.filter(call => call.method === 'files.completeUploadExternal')).toHaveLength(1)
+  })
+
+  it('drops an undelivered render request once a replacement revision has been reviewed', async () => {
+    const { w, runs, finish } = world(wrong)
+    w.config.threads.auto.finde = false
+    w.at('2026-11-19', 11, 35)
+    await w.job().tick()
+    w.approve()
+    w.at('2026-11-19', 11, 50)
+    const receipt = { operation: uuid(20), id: flaggedId, field: 'name', from: w.catalog[0]!.name, to: 'Correct title',
+      allOccurrences: false, at: w.clock.toISOString(), evidence: 'The venue confirms the title.', changes: [{ id: flaggedId, from: w.catalog[0]!.name, to: 'Correct title' }] }
+    writeFileSync(join(runs[0]!.dir, 'fixes.jsonl'), `${JSON.stringify({ state: 'applied', receipt })}\n`)
+    w.catalog[0]!.name = receipt.to
+    w.verdict = () => OK
+    finish({ verdict: 'fixed', fixes: [receipt.operation] })
+    const job = w.job(), alert = job.s.alert
+    const key = `review-fix/${flaggedId}`
+    job.s.alert = async (...args) => args[0] === key ? false : alert(...args)
+    await job.tick()
+    expect(w.draft().pendingReviewFixes).toMatchObject([{ key }])
+    slot(w)
+    await job.tick()
+    job.s.alert = alert
+    w.at('2026-11-19', 12, 10)
+    await job.tick()
+    expect(w.draft()).toMatchObject({ revision: 2, review: { result: { revision: 2, post: OK } } })
+    expect(w.draft().pendingReviewFixes).toBeUndefined()
+    expect(w.alerts).not.toContainEqual(expect.objectContaining({ key }))
   })
 
   it('Instagram-only approval does not silence a confirmed error on automatic Threads', async () => {
@@ -1406,7 +1552,7 @@ describe('tick: publisher investigation', () => {
     const hermes = 'Correct the venue on the catalog row.'
     const correction = 'https://venue.example/18-mundos-correction'
     const checked = `The venue posted a correction to its announcement: ${correction}`
-    finish({ verdict: 'exclude', reason, hermes, checked })
+    finish({ verdict: 'exclude', reason, hermes, hermes_field: 'venue', checked })
     const job = w.job()
     const alert = job.s.alert
     job.s.alert = async (...args) => args[0].startsWith('review-fix/') ? false : alert(...args)
@@ -1417,35 +1563,42 @@ describe('tick: publisher investigation', () => {
     await w.job().tick()
     const fix = w.alerts.find(alert => alert.key === `review-fix/${flaggedId}`)
     expect(fix?.text).toContain(hermes)
-    expect(fix?.text).toContain(`Checked (r1): The venue posted a correction to its announcement: <${correction}>`)
+    expect(fix?.text).toContain(`<${correction}|Investigation source>`)
+    expect(fix?.text).not.toContain('Checked (r1)')
     slot(w)
     await w.job().tick()
     expect(w.draft()).toMatchObject({ state: 'published', threads: { state: 'published' } })
     expect(w.broadcasts()).toEqual([])
   })
 
-  it('includes the exclusion conclusion and earlier recorded findings in the fix alert after rebuilding', async () => {
+  it('keeps earlier findings in private details, not the fix alert after rebuilding', async () => {
     const { w, finish } = world(wrong)
     const job = w.job()
     await job.tick()
     during(w)
     const priorUrl = 'https://venue.example/previous-announcement'
-    finish({ verdict: 'exclude', reason: 'The first announcement gives a different venue.', hermes: `Check the organizer’s first correction: ${priorUrl}` })
+    finish({ verdict: 'exclude', reason: 'The first announcement gives a different venue.', hermes: `Check the organizer’s first correction: ${priorUrl}`, hermes_field: 'venue' })
     // Regenerate before consuming r1; leave its on-time finding in the recorded research.
     await job.regenerate(w.draft().id, [])
     await job.tick()
 
     during(w, 20)
     const currentUrl = 'https://venue.example/correction'
-    finish({ verdict: 'exclude', reason: `The venue moved the performance: ${currentUrl}`, hermes: 'Correct the catalog venue.' })
+    finish({ verdict: 'exclude', reason: `The venue moved the performance: ${currentUrl}`, hermes: 'Correct the catalog venue.', hermes_field: 'venue' })
     await job.tick()
     expect(w.draft()).toMatchObject({ revision: 3, exclude: [flaggedId] })
     expect(w.slackCalls).toEqual([])
     const fix = w.alerts.find(alert => alert.key === `review-fix/${flaggedId}`)
+    expect(fix?.text.split('\n')[0]).toMatch(/^⚠️ \*Venue on /u)
     expect(fix?.text).toContain('Correct the catalog venue.')
-    expect(fix?.text).toContain(`Checked (r2): The venue moved the performance: <${currentUrl}>`)
-    expect(fix?.text).toContain('Checked (r1): The first announcement gives a different venue.')
-    expect(fix?.text).toContain(`Checked (r1): Check the organizer’s first correction: <${priorUrl}>`)
+    expect(fix?.text).toContain('The venue moved the performance. Correct the catalog venue.')
+    expect(fix?.text).toContain(`<${currentUrl}|Investigation source>`)
+    expect(fix?.text).not.toContain(priorUrl)
+    expect(fix?.text).not.toContain('Checked (r')
+    const detailsFile = fix!.text.split('\n').at(-1)!.slice(1, -1)
+    expect(JSON.parse(readFileSync(detailsFile, 'utf8')).drafts[w.draft().id]).toMatchObject({ draftId: w.draft().id, revision: 2, currentRevision: 3,
+      eventId: flaggedId, excluded: true, checks: [{ revision: 1, finding: { hermes: expect.stringContaining(priorUrl) } },
+        { revision: 2, finding: { reason: expect.stringContaining(currentUrl) } }] })
   })
 
   it.each(['fixed', 'exclude'] as const)('routes a %s finding to Hermes when the rebuild budget is exhausted', async verdict => {
@@ -1463,7 +1616,8 @@ describe('tick: publisher investigation', () => {
     } else finish(exclude)
     await w.job().tick()
     expect(w.draft()).toMatchObject({ revision: 1, state: 'previewed', review: { investigation: { findings: { [flaggedId]: { verdict } } } } })
-    expect(w.alerts).toContainEqual(expect.objectContaining({ key: `review-fix/${flaggedId}`, text: expect.stringContaining('Hermes') }))
+    expect(w.alerts).toContainEqual(expect.objectContaining({ key: `review-fix/${flaggedId}`,
+      text: expect.stringContaining(verdict === 'fixed' ? 'needs a new render' : 'looks wrong') }))
     expect(w.slackCalls).toEqual([])
   })
 
@@ -1472,21 +1626,47 @@ describe('tick: publisher investigation', () => {
     await w.job().tick()
     during(w)
     const hermes = 'The ticket link on the catalog row needs correcting.'
-    finish(needsFix ? { ...ask, hermes } : ask)
+    finish(needsFix ? { ...ask, field: 'time', hermes, hermes_field: 'ticket_url' } : ask)
     await w.job().tick()
     slot(w)
     await w.job().tick()
     expect(w.broadcasts()).toEqual([{
       method: 'chat.postMessage', channel: w.config.slack.channel, ts: w.draft().slack.ts, reply_broadcast: true,
-      text: `Revisión: investigación\n18 mundos — Montaje anual: ${ask.question}\n<https://baeventos.com/events/${flaggedId}|Evento en BA Eventos>\nPor qué sigue abierta la pregunta: No hay fuentes públicas vinculadas.\nChecked (r1): ${ask.checked}\nRespondé con ✅ o ❌ en la vista previa.`,
+      text: `Review: investigation\n18 mundos — Montaje anual: ${ask.question} No public sources are linked.\nLinks: <https://baeventos.com/events/${flaggedId}|BA Eventos event>\nReact with ✅ or ❌ on the preview.`,
     }])
     expect(w.reviewPosts).toHaveLength(1)
-    expect(w.alerts.some(alert => alert.key === `review-fix/${flaggedId}` && alert.text.includes(hermes))).toBe(needsFix)
+    const fix = w.alerts.find(alert => alert.key === `review-fix/${flaggedId}`)?.text
+    if (needsFix) {
+      expect(fix?.split('\n')[0]).toMatch(/^⚠️ \*Ticket link on /u)
+      expect(fix).toContain(hermes)
+    } else expect(fix).toBeUndefined()
     expect(w.draft().state).toBe('previewed')
     expect(w.threads.posts).toHaveLength(0)
     w.approve()
     await w.job().tick()
     expect(w.draft()).toMatchObject({ revision: 1, state: 'published', threads: { state: 'published' } })
+  })
+
+  it('does not guess the field of a saved repair or post a legacy Spanish exclusion in a mixed decision reply', async () => {
+    const { w, finish } = world(wrong)
+    const questionId = uuid(2)
+    w.verdict = id => id === flaggedId ? wrong : id === questionId ? question : OK
+    const job = w.job()
+    await job.tick()
+    during(w)
+    const url = 'https://venue.example/correction'
+    const quote = 'El evento cambió de sede.'
+    finish({ verdict: 'exclude', reason: quote, hermes: 'Corrige la sede.', checked: `${url} — “${quote}”` }, flaggedId, w.clock.getTime(), false)
+    finish(ask, questionId)
+    await job.tick()
+    const reply = w.broadcasts()[0]?.text
+    expect(reply).toContain('Exclude: The source contradicts a detail on this card.')
+    expect(reply).toContain(ask.question)
+    expect(reply).toContain(`<${url}|Investigation source> — “${quote}”`)
+    expect(reply).not.toContain(`Exclude: ${quote}`)
+    const alert = w.alerts.find(item => item.key === `review-fix/${flaggedId}`)?.text
+    expect(alert?.split('\n')[0]).toMatch(/^⚠️ \*Catalog correction on /u)
+    expect(alert).not.toContain('Corrige la sede.')
   })
 
   it.each([undefined, 'The initial announcement did not list the new venue.'])('includes the excluded event’s correction in a mixed decision reply (checked: %s)', async checked => {
@@ -1498,7 +1678,7 @@ describe('tick: publisher investigation', () => {
     during(w)
     const url = 'https://venue.example/current-correction'
     const reason = 'The venue moved the performance.'
-    finish({ verdict: 'exclude', reason, hermes: `Correct the catalog venue per ${url}`, checked })
+    finish({ verdict: 'exclude', reason, hermes: `Correct the catalog venue per ${url}`, hermes_field: 'venue', checked })
     finish(ask, questionId)
     await w.job().tick()
 
@@ -1506,8 +1686,8 @@ describe('tick: publisher investigation', () => {
     const decision = w.broadcasts()[0]?.text
     expect(decision).toContain(ask.question)
     expect(decision).toContain(`Exclude: ${reason}`)
-    expect(decision).toContain(`<${url}>`)
-    if (checked) expect(decision).toContain(checked)
+    expect(decision).toContain(`<${url}|Investigation source>`)
+    if (checked) expect(decision).not.toContain(checked)
   })
 
   it.each(['not sent', 'ack lost'] as const)('recovers the first ordinary investigation reply part when %s', async failure => {
@@ -1530,11 +1710,11 @@ describe('tick: publisher investigation', () => {
     let interrupted = false
     job.s.slackPost = async (...args) => {
       const receipt = args[4]
-      const interrupt = !interrupted && args[0].startsWith('Revisión: investigación')
+      const interrupt = !interrupted && args[0].startsWith('Review: investigation')
       if (interrupt) {
         interrupted = true
         expect(receipt).toBeDefined()
-        expect(w.draft().pendingReviewReplies?.[0]).toMatchObject({ inFlight: receipt, parts: [args[0], expect.stringContaining('continuación')] })
+        expect(w.draft().pendingReviewReplies?.[0]).toMatchObject({ inFlight: receipt, parts: [args[0], expect.stringContaining('continued')] })
         if (failure === 'not sent') throw new Error('Stopped before the first post reached Slack')
       }
       const response = await post(...args) as { ts: string }
@@ -1553,10 +1733,10 @@ describe('tick: publisher investigation', () => {
     expect(w.draft().pendingReviewReplies).toEqual([])
     expect(w.draft().review?.result?.questionResolution?.fallback).toEqual(before?.result?.questionResolution?.fallback)
     expect(w.draft().review?.investigation?.findings).toEqual(before?.investigation?.findings)
-    const posts = w.reviewPosts.filter(post => post.text.includes('Revisión:'))
+    const posts = w.reviewPosts.filter(post => post.text.includes('Review:'))
     expect(posts[0]?.text).toContain(ask.question)
-    expect(posts.map(post => post.text.split('\n')[0])).toEqual(['Revisión: investigación', 'Revisión: continuación'])
-    for (const link of links) expect(posts.filter(post => post.text.includes(`<${link}>`))).toHaveLength(1)
+    expect(posts.map(post => post.text.split('\n')[0])).toEqual(['Review: investigation', 'Review: continued'])
+    for (const link of links) expect(posts.filter(post => post.text.includes(`<${link}|`))).toHaveLength(1)
     expect(w.broadcasts()).toEqual([])
   })
 
@@ -1572,10 +1752,10 @@ describe('tick: publisher investigation', () => {
     const post = job.s.slackPost
     let notices = 0
     job.s.slackPost = async (...args) => {
-      if (!args[1] && args[0].includes('> Revisión: investigación')) {
+      if (!args[1] && args[0].includes('> Review: investigation')) {
         notices++
         expect(w.draft().pendingReviewReplies?.[0]).toMatchObject({
-          firstDecision: { text: args[0], receipt: args[4], broadcast: false }, parts: [expect.stringContaining('continuación')],
+          firstDecision: { text: args[0], receipt: args[4], broadcast: false }, parts: [expect.stringContaining('continued')],
         })
         throw new Error('Stopped before the notice reached Slack')
       }
@@ -1603,9 +1783,9 @@ describe('tick: publisher investigation', () => {
     finish(ask)
     await job.tick()
 
-    const posts = w.slackCalls.filter(call => call.ts === revised.slack.ts && call.text?.startsWith('Revisión:'))
-    expect(posts.map(post => post.text?.split('\n')[0])).toEqual(['Revisión: investigación', 'Revisión: continuación'])
-    for (const link of links) expect(posts.filter(post => post.text?.includes(`<${link}>`))).toHaveLength(1)
+    const posts = w.slackCalls.filter(call => call.ts === revised.slack.ts && call.text?.startsWith('Review:'))
+    expect(posts.map(post => post.text?.split('\n')[0])).toEqual(['Review: investigation', 'Review: continued'])
+    for (const link of links) expect(posts.filter(post => post.text?.includes(`<${link}|`))).toHaveLength(1)
     expect(w.draft().pendingReviewReplies).toEqual(draft.pendingReviewReplies)
     expect(notices).toBe(1)
     expect(w.broadcasts()).toEqual([])
@@ -1618,19 +1798,19 @@ describe('tick: publisher investigation', () => {
     await job.tick()
     const draft = w.draft()
     const destination = { channel: w.config.slack.channel, threadTs: draft.slack.ts }
-    const older = 'Revisión: primera parte'
-    const newer = 'Revisión: segunda parte'
-    const sentTo = (ts: string | null) => w.slackCalls.filter(call => call.ts === ts && call.text?.startsWith('Revisión:')).map(call => call.text)
+    const older = 'Review: primera parte'
+    const newer = 'Review: segunda parte'
+    const sentTo = (ts: string | null) => w.slackCalls.filter(call => call.ts === ts && call.text?.startsWith('Review:')).map(call => call.text)
     draft.pendingReviewReplies = [
       { ...destination, parts: [older], inFlight: { id: uuid(30), since: w.clock.getTime() } },
       { ...destination, parts: [newer] },
-      { ...destination, threadTs: '99.0', parts: ['Revisión: otro hilo'] },
+      { ...destination, threadTs: '99.0', parts: ['Review: otro hilo'] },
     ]
     writeFileSync(job.draftFile(draft.id), JSON.stringify(draft))
     job.s.slackReviewReceipt = async () => { throw new Error('Could not confirm the first send') }
     await job.tick()
     expect(sentTo(destination.threadTs)).toEqual([])
-    expect(sentTo('99.0')).toEqual(['Revisión: otro hilo'])
+    expect(sentTo('99.0')).toEqual(['Review: otro hilo'])
 
     job.s.slackReviewReceipt = async () => null
     await job.tick()
@@ -1667,8 +1847,8 @@ describe('tick: publisher investigation', () => {
       conclusion: { field: 'barrio', reason: expect.stringContaining('Agronomia') },
     }])
     expect(draft.review?.investigation?.findings?.[flaggedId]?.verdict).toBe('ask') // The original flag is not cleared.
-    const text = w.reviewPosts.find(post => post.text.startsWith('Revisión: investigación'))?.text
-    for (const resource of ['Dato verificado:', wrong.reason, postUrl, '“Av. San Martín 5885”', 'barrio oficial: Agronomia']) expect(text).toContain(resource)
+    const text = w.reviewPosts.find(post => post.text.startsWith('Review: investigation'))?.text
+    for (const resource of ['Verified:', wrong.reason, postUrl, '“Av. San Martín 5885”', 'in Agronomia']) expect(text).toContain(resource)
     expect(text).not.toContain('Which barrio')
     expect(text).not.toContain('Una performance teatral.')
     expect(w.alerts.find(alert => alert.key === `review-fix/${flaggedId}`)?.text).toContain(wrong.reason)
@@ -1714,15 +1894,16 @@ describe('tick: publisher investigation', () => {
     expect(draft.review?.result?.questionResolution?.quick?.records).toMatchObject([{ field: 'price', conclusion: { verdict: 'wrong', reason: priceReason } }])
     expect(draft.review?.result?.questionResolution?.fallback?.records).toMatchObject([{ field: 'barrio', conclusion: { verdict: 'ok' } }])
     expect(draft.review?.investigation?.findings?.[flaggedId]).toMatchObject({ verdict: 'ask' })
-    const thread = w.reviewPosts.find(post => post.text.startsWith('Revisión: investigación'))?.text
-    for (const line of [priceReason, `<${tickets}>\n“${price}”`, `<${venue}>\n“${address}”`, 'barrio oficial: Agronomia']) expect(thread).toContain(line)
+    const thread = w.reviewPosts.find(post => post.text.startsWith('Review: investigation'))?.text
+    for (const line of [priceReason, `<${tickets}|Official page> — “${price}”`, `<${venue}|Official page> — “${address}”`, 'in Agronomia']) expect(thread).toContain(line)
     expect(thread).not.toContain(barrioQuestion)
     expect(w.broadcasts()).toEqual([])
     job.s.alert = alert
     await job.tick()
     expect(reads).toBe(2)
     const fix = w.alerts.find(item => item.key === `review-fix/${flaggedId}`)?.text
-    for (const line of [priceReason, `<${tickets}>\n“${price}”`]) expect(fix).toContain(line)
+    expect(fix?.toLowerCase()).toContain(priceReason.toLowerCase())
+    expect(fix).toContain(`<${tickets}|Official page> — “${price}”`)
     for (const unrelated of [venue, address, 'Agronomia']) expect(fix).not.toContain(unrelated)
   })
 
@@ -1771,7 +1952,7 @@ describe('tick: publisher investigation', () => {
     expect(w.alerts).toHaveLength(0)
     w.investigator!.running = async () => { finish(ok); return false }
     await w.job().tick()
-    expect(w.draft().review?.investigation?.findings?.[flaggedId]).toEqual(ok)
+    expect(w.draft().review?.investigation?.findings?.[flaggedId]).toEqual({ ...ok, proseLanguage: 'en' })
     expect(w.alerts).toHaveLength(0)
   })
 
@@ -1856,7 +2037,7 @@ describe('tick: publisher investigation', () => {
     expect(runs).toHaveLength(2)
     expect(w.draft()).toMatchObject({ revision: 3, exclude: [flaggedId, uuid(2)], reviewRebuilds: { count: 2 } })
     if (verdict === 'question') {
-      expect(w.broadcasts()).toEqual([expect.objectContaining({ text: expect.stringContaining('Not investigated: Two revisions have already been investigated.') })])
+      expect(w.broadcasts()).toEqual([expect.objectContaining({ text: expect.stringContaining('Is 21:00 the start or the doors time?') })])
     } else {
       expect(w.slackCalls).toEqual([])
       expect(w.alerts).toContainEqual(expect.objectContaining({ key: `review-fix/${uuid(3)}` }))
@@ -1985,11 +2166,11 @@ describe('tick: publisher investigation', () => {
     if (silent) expect(text).not.toContain(priceCaption)
     else expect(text).toContain(`“${priceFlyer}”`)
     expect(text).not.toContain('“El abrazo del diseño”')
-    expect(text).toContain('Checked (r2): USIG places this street number in Agronomía.')
-    expect(text).toContain('barrio oficial: Agronomia.')
-    expect(text).not.toContain('falló la consulta oficial.')
+    expect(text).not.toContain('Checked (r')
+    expect(text).toContain('in Agronomia.')
+    expect(text).not.toContain('The USIG address lookup failed.')
     expect(text).not.toContain('Which barrio is correct?')
-    expect(text.match(/Not investigated: Two revisions have already been investigated\./g)).toHaveLength(1)
+    expect(text).not.toContain('Not investigated:')
     expect(text).not.toContain('Checked: Two revisions')
   })
 

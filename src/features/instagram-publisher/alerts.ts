@@ -3,13 +3,16 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { PublishStop } from './approval.ts'
 import { heldEventReason, type SkipReason } from './copy.ts'
-import { addDays, baLocal, englishDates, hhmm, WEEKDAYS_EN } from './format.ts'
+import { addDays, baLocal, englishDates, hhmm, weekdayOf, WEEKDAYS_EN } from './format.ts'
 import { draftId, FORMATS, runWindow, TICK_MS } from './formats.ts'
 import { InstagramError, PROFILE_URL } from './instagram.ts'
 import type { RecordedCheck } from './investigation.ts'
-import type { QuestionEvidenceRef } from './review-resolution.ts'
+import type { ReviewResources } from './review-evidence.ts'
+import { inlineReviewSources, knownReviewField, operatorReviewProse, reviewCardClaim, reviewField, reviewLinkLines, reviewProse, slackLiteral, withReviewLinks } from './review-reply.ts'
+import type { QuestionEvidence, QuestionEvidenceRef } from './review-resolution.ts'
 import type { Draft, Services } from './job.ts'
 import type { Verdict } from './review.ts'
+import type { PostEvent } from './select.ts'
 import { writeJson } from './runtime.ts'
 import type { StickerFailure } from './story-stickers.ts'
 import { isThreadsFormat, threadsWindow } from './threads-copy.ts'
@@ -75,27 +78,100 @@ export function threadsFailed(item: Item, reason: string | null, unclear: boolea
   }
 }
 
-export interface ReviewFixEvidence { checked?: string; recorded?: RecordedCheck; record?: QuestionEvidenceRef }
+export { slackLiteral }
 
-export function reviewFix(draft: Draft, id: string | null, finding: Verdict, { checked, recorded, record }: ReviewFixEvidence = {}) {
-  const issue = [finding.field, finding.reason].filter(Boolean).join(': ')
-  return {
-    key: id ? `review-fix/${id}` : `${draftKey(draft)}/review-fix`,
-    title: 'Publisher review found incorrect content',
-    text: [`⚠️ *Fix a problem found by the publisher review*. ${TRIAGE}`,
-      'Hermes should check the linked evidence and correct the catalog or the publisher.',
-      codes(`Draft ${draft.id} r${draft.revision}`, `Event ${id ?? 'not specific to one event'}`, slackLiteral(issue))].join('\n'),
-    fingerprint: recorded ? JSON.stringify([issue, checked, recorded.finding]) : checked ? JSON.stringify([issue, checked]) : issue,
-    event: id ? { id, flag: finding, card: draft.events.find(event => event.id === id), checked, recorded, record } : undefined,
+export interface ReviewFixEvidence { checked?: string; recorded?: RecordedCheck; record?: QuestionEvidenceRef }
+type ReviewFixDraft = Pick<Draft, 'id' | 'format' | 'from' | 'state' | 'revision' | 'events' | 'exclude' | 'threads'>
+interface ReviewFixCopy extends ReviewFixEvidence {
+  card?: Pick<PostEvent, 'title' | 'date'> & Partial<PostEvent>
+  legacyProse?: boolean
+  evidence?: ReviewResources
+  recordEvidence?: QuestionEvidence
+  detailsFile?: string
+}
+
+const reviewFingerprint = (field: string | null) => `review-field:${reviewField(field).toLowerCase()}`
+
+/** Older open alerts store prose, sometimes as the first entry of an array. Reuse
+ * it for the same field, or keep a fieldless legacy event repair open under its old identity. */
+export function reviewFixFingerprint(finding: Verdict, open?: string, eventRepair = false) {
+  const fingerprint = reviewFingerprint(finding.field)
+  if (!open) return fingerprint
+  const prefix = 'review-field:'
+  if (open.startsWith(prefix)) return reviewFingerprint(open.slice(prefix.length)) === fingerprint ? open : fingerprint
+  let issue: unknown = open
+  if (open.startsWith('[')) {
+    try { issue = JSON.parse(open)[0] } catch { return fingerprint }
+  }
+  if (typeof issue !== 'string') return fingerprint
+  const field = /^([^:]+): /u.exec(issue)?.[1]
+  if (field && (knownReviewField(field) || reviewFingerprint(field) === fingerprint)) {
+    return reviewFingerprint(field) === fingerprint ? open : fingerprint
+  }
+  return eventRepair || issue === finding.reason ? open : fingerprint
+}
+
+function reviewedPostState(draft: ReviewFixDraft, id: string | null) {
+  const post = label(draft)
+  const threads = draft.threads?.state === 'published' ? ' The Threads post already went out.' : ''
+  if (id && draft.exclude.includes(id)) return `The publisher dropped it from the ${post}.${threads}`
+  switch (draft.state) {
+    case 'published': return `The publisher already published the ${post} on Instagram.${threads}`
+    case 'publishing': return `The publisher started publishing the ${post} on Instagram.${threads}`
+    case 'rebuilding': return `The publisher is rebuilding the ${post}.${threads}`
+    case 'held': return `The publisher put the ${post} on hold.${threads}`
+    case 'skipped': return `The publisher skipped the ${post}.${threads}`
+    case 'failed': return `The publisher could not finish the ${post}.${threads}`
+    default: return `The publisher is waiting to publish the ${post}.${threads}`
   }
 }
 
-/** Quote short model and catalog excerpts without allowing Slack mentions or markup. */
-export function slackLiteral(value: string, format: 'plain' | 'quote' = 'plain') {
-  const escaped = value.replace(/[\r\n]+/g, ' ').replaceAll('`', "'")
-    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-  // Slack doesn't interpret emphasis inside code spans. Preserve punctuation in cited text.
-  return format === 'quote' && /[*_~]/u.test(escaped) ? `\`${escaped}\`` : escaped.replace(/[*_~]/g, '')
+export function reviewFix(draft: ReviewFixDraft, id: string | null, finding: Verdict,
+  { checked, recorded, record, card, evidence, recordEvidence, detailsFile, legacyProse = false }: ReviewFixCopy = {}) {
+  const event = id ? draft.events.find(event => event.id === id) : undefined
+  card ??= event
+  const field = legacyProse ? knownReviewField(finding.field) ?? 'content' : reviewField(finding.field)
+  const subject = card ? `“${card.title}” (${WEEKDAYS_EN[weekdayOf(card.date)]!.slice(0, 3)} ${englishDates(card.date, card.date, 'compact')})`
+    : `${id ? 'an event in ' : ''}the ${label(draft)}`
+  const needsRebuild = recorded?.finding.verdict === 'fixed'
+  const title = slackLiteral(`${field[0]!.toUpperCase()}${field.slice(1)} on ${subject} ${needsRebuild ? 'needs a new render' : 'looks wrong'}`)
+  const exclusion = recorded?.finding.verdict === 'exclude' ? recorded.finding : undefined
+  // A source lookup at delivery can add citations, but cannot rewrite the saved finding.
+  const answer = record && !recorded && recordEvidence?.conclusion?.verdict === 'wrong' ? recordEvidence.conclusion : undefined
+  const price = field === 'price' || field === 'free admission'
+  const fix = !legacyProse && answer ? answer.fix : null
+  const shown = answer && (fix?.shown ?? reviewCardClaim(card, field))
+  const correction = answer && (fix?.correction ?? (price ? 'show the verified admission price and any conditions'
+    : `remove the listed ${field} unless the source confirms a replacement`))
+  const notes = [exclusion?.reason, finding.reason, shown, correction]
+  const reason = legacyProse ? `The source contradicts the ${field} shown.` : finding.reason && reviewProse(finding.reason)
+  const sentences: string[] = []
+  const sentence = (prose: string) => /[.!?]$/u.test(prose) ? prose : `${prose}.`
+  if (answer && reason && correction) {
+    const claim = shown && reviewProse(shown).replace(/[.!?]+$/u, '')
+    sentences.push(sentence(claim ? `${claim}; ${reason.replace(/^The /u, 'the ')}` : reason),
+      sentence(`Suggested fix: ${reviewProse(correction)}`))
+  } else if (legacyProse) {
+    sentences.push(!id && field === 'date' ? 'The date on the cover needs correction.'
+      : operatorReviewProse('', finding.field, 'wrong', undefined, card))
+  } else for (const note of notes) {
+    const prose = note && reviewProse(note)
+    if (prose && !sentences.some(sentence => sentence.includes(prose))) sentences.push(sentence(prose))
+  }
+  const detail = sentences.join(' ') || 'The publisher review found an issue. Hermes can inspect the saved details.'
+  const citations = inlineReviewSources(...notes, checked, recorded?.finding.checked)
+  return {
+    key: id ? `review-fix/${id}` : `${draftKey(draft)}/review-fix`,
+    title,
+    text: [`⚠️ *${title}*. ${TRIAGE}`, withReviewLinks(detail), reviewedPostState(draft, id),
+      ...reviewLinkLines(id, detail, evidence, recordEvidence, citations, undefined, Infinity),
+      ...(detailsFile ? [errorCode(slackLiteral(homeRelative(detailsFile), 'quote').replaceAll('`', ''))] : [])].join('\n'),
+    // The alert key already identifies the event or post. Prose, quotes, and revision numbers are not identity.
+    fingerprint: reviewFingerprint(finding.field),
+    revision: draft.revision,
+    finding,
+    event: id ? { id, flag: finding, card: event, checked, recorded, record } : undefined,
+  }
 }
 
 export function investigatorFailed(draft: Draft, reason: string, dir: string) {
