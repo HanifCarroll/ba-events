@@ -1,3 +1,5 @@
+import { socialLink } from './social-links.ts'
+
 const GRAPH = 'https://graph.threads.net'
 export const THREADS_ACCOUNT = 'baeventos.app'
 export const THREADS_REFRESH = `${GRAPH}/refresh_access_token`
@@ -16,7 +18,7 @@ export interface ThreadsMetric {
 }
 
 export interface ThreadsApi {
-  create(text: string): Promise<string>
+  create(text: string, draftId: string): Promise<string>
   status(containerId: string): Promise<string>
   checkLimit(): Promise<void>
   publish(containerId: string): Promise<string>
@@ -71,8 +73,8 @@ export async function threadsApi(token: string, fetchImpl: typeof fetch = fetch)
     return body.data
   }
   return {
-    create: async text => requireId(await request(`${user}/threads`, 'crear contenedor', {
-      media_type: 'TEXT', text, topic_tag: 'Buenos Aires', link_attachment: 'https://baeventos.com',
+    create: async (text, draftId) => requireId(await request(`${user}/threads`, 'crear contenedor', {
+      media_type: 'TEXT', text, topic_tag: 'Buenos Aires', link_attachment: socialLink('/', draftId, 'threads'),
     }, true)),
     status: async id => (await request<{ status: string }>(encodeURIComponent(id), 'estado del contenedor', { fields: 'status,error_message' })).status,
     checkLimit: async () => {

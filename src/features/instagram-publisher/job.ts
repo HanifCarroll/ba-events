@@ -455,7 +455,7 @@ export class Job {
     const draft = this.loadDraft(id)
     if (!draft || draft.format !== 'hoy') throw new Error(`No Hoy draft ${id}; see \`status\``)
     this.verifyFrames(draft)
-    return this.s.composeStory(stickerFrames(draft.frames, draft.events, draft.layout), { previewDir: outDir })
+    return this.s.composeStory(stickerFrames(draft.id, draft.frames, draft.events, draft.layout), { previewDir: outDir })
   }
 
   // Review: the result belongs to one preview, not just the draft ID.
@@ -1486,7 +1486,7 @@ export class Job {
     if (draft.format === 'hoy' && config.linkStickers.hoy && !draft.publish && !draft.stickerFallback) {
       await beforeWrite()
       this.verifyFrames(draft)
-      const frames = stickerFrames(draft.frames, draft.events, draft.layout)
+      const frames = stickerFrames(draft.id, draft.frames, draft.events, draft.layout)
       try {
         await this.s.composeStory(frames, { evidenceDir: this.framesDir(draft.id), beforeShare: async (signal, skippedMentions) => {
           const api = this.s.instagram(token.token.access_token)
@@ -1774,7 +1774,7 @@ export class Job {
       const channel = threads.threadChannel ?? (ts === draft.slack.ts ? previewChannel(draft) : runtime.LEGACY_SLACK_CHANNEL)
       const window = threadsWindow(format, draft.from)
       if (this.delegatedVeto(draft) && stopThreads(threads, 'delegated-skip')) this.save(draft)
-      const advanced = await advanceThreads(threads, window, {
+      const advanced = await advanceThreads(draft.id, threads, window, {
         api,
         now: () => this.s.now(),
         sleep: ms => this.s.sleep(ms),
