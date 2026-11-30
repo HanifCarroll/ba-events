@@ -1,0 +1,918 @@
+{
+ "head": "894af2c7aab458ef829b0d52cd575f13ebef97cd",
+ "base": "a28cf8e107c96b8611607571454ee0e783d3f1cd",
+ "viewports": {
+  "desktop": "1440x900",
+  "phone": "390x844"
+ },
+ "method": "Atlas capture (fixture D1, mocked chat) with axe-core color-contrast run on each captured state; nearWhiteBackgrounds counts visible elements whose computed background is neutral with relative luminance >= 0.8, excluding the two white composers; horizontalOverflowPx is document scrollWidth minus viewport width.",
+ "states": {
+  "about-english-page": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "about-page": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "agenda-english-page": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "agenda-neighborhood-page": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "agenda-neighborhoods": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "agenda-today-page": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "agenda-topic-page": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "app-menu-account": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 1
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "app-menu-guest": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-error": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-event": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-guest-missing": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-new": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-no-results": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-pending": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-results": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-retry": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "chat-return": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "event-actions": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "event-detail": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "event-limited": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 1
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 1
+   }
+  },
+  "event-link-copied": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "event-not-found": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "event-past": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "event-saved": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 1
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 1
+   }
+  },
+  "feedback-form": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "feedback-thanks": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-account-menu": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-chat-composer": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-chat-prefilled": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-english": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": null
+   }
+  },
+  "home-feed-error": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-finde": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-follow": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-free-empty": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-glossary": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-gratis": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-hoy": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-ios": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-musica": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-paging-expanded": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-paging": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-signed-in": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-signed-out": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home-today-empty": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "home": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "install-ios": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "login-link-invalid": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "login-link-sent": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "login-send-error": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "login": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "mcp": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "privacy": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "profile-delete": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "profile-updated": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "profile": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "saved-empty": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "saved-error": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "saved-past-empty": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "saved-past": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "saved-sign-in": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "saved-upcoming-empty": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "saved-upcoming": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "venue-not-found": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  },
+  "venue-page": {
+   "desktop": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   },
+   "phone": {
+    "contrastViolations": 0,
+    "nearWhiteBackgrounds": 0,
+    "horizontalOverflowPx": 0,
+    "baseContrastViolations": 0
+   }
+  }
+ },
+ "notCaptured": {
+  "home-english": "Times out in this sandbox at both base and head (language switch interaction); the homepage look is covered by the other home-* states."
+ }
+}
