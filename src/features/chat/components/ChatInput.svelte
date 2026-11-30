@@ -122,7 +122,7 @@
 					title={!isSupported ? m.chat_dictate_unsupported() : undefined}
 					class="size-11 rounded-xl shrink-0 transition-colors duration-200 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground {!isSupported
 						? 'text-field-muted-foreground/40 cursor-not-allowed'
-						: 'text-field-muted-foreground hover:text-field-accent hover:bg-field-accent/10'} {isListening
+						: 'text-field-muted-foreground hover:text-field-foreground hover:bg-field-foreground/10'} {isListening
 						? 'text-red-700 bg-red-500/15 hover:bg-red-500/25 animate-pulse'
 						: ''}"
 				>
