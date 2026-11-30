@@ -47,8 +47,6 @@
 	<div class="h-full flex flex-col overflow-hidden">
 		<!-- Decorative background elements -->
 		<div class="fixed inset-0 overflow-hidden pointer-events-none">
-			<div class="absolute top-1/4 -left-32 w-64 h-64 bg-primary/5 rounded-full blur-3xl"></div>
-			<div class="absolute bottom-1/4 -right-32 w-96 h-96 bg-accent/5 rounded-full blur-3xl"></div>
 			<!-- Art deco inspired pattern -->
 			<div class="absolute top-20 right-10 w-32 h-32 opacity-[0.03]">
 				<svg viewBox="0 0 100 100" class="w-full h-full">
@@ -212,7 +210,7 @@
 
 						<div class="relative">
 							<div
-								class="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20 border border-primary/20 mb-6"
+								class="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-primary/10 border border-primary/30 mb-6"
 							>
 								<Bookmark class="h-10 w-10 text-primary/80" />
 							</div>

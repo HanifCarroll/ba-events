@@ -211,7 +211,9 @@ export async function mockChat(context, db, origin) {
     const text = empty ? 'No encontré eventos de ópera submarina. Probá con otra actividad o ampliá las fechas.'
       : 'Encontré dos planes de música en vivo en salas chicas de Buenos Aires.';
     if (query.includes('música en vivo') && count === 1) await held;
-    const events = empty ? [] : await Promise.all([known(0), known(3)].map(async (id) => ({ ...await eventByIdD1(db, id), saved: null })));
+    // The second card has no flyer so the capture also shows the card's no-image fallback.
+    const events = empty ? [] : await Promise.all([known(0), known(3)].map(async (id, index) => ({ ...await eventByIdD1(db, id), saved: null,
+      ...(index === 1 ? { image_url: null, image_width: null, image_height: null } : {}) })));
     const canonical = { ...adaptStoredMessageToCanonical({ id: input.assistantClientMessageId, content: text }),
       kind: empty ? 'no_results' : 'recommendations', messageKey: empty ? 'no_results' : 'recommendations', text, events };
     const chunks = [

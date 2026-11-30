@@ -1365,7 +1365,7 @@
       "id": "chat-results",
       "title": "Chat recommendations",
       "route": "/chat/{conversationId}",
-      "description": "Guest conversation with a completed response and event cards",
+      "description": "Guest conversation with a completed response and event cards, one with its flyer and one with the no-image fallback",
       "notes": "Deterministic stream; no model or remote search was called.",
       "viewport": "desktop",
       "area": "chat",

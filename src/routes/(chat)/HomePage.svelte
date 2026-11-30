@@ -212,7 +212,7 @@
 								</button>
 							{/snippet}
 						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" class="w-48">
+						<DropdownMenuContent align="end" class="home-account-menu w-48">
 							<DropdownMenuItem
 								onclick={() => goto('/saved')}
 								class="min-h-11 cursor-pointer hover:bg-primary/10 hover:text-primary focus:bg-primary/10 focus:text-primary"
@@ -269,9 +269,9 @@
 					event.preventDefault()
 					submitQuery()
 				}}
-				class="mt-3 flex w-full max-w-3xl items-center gap-1 rounded-2xl bg-white p-1.5 pl-2 text-foreground sm:gap-2 sm:pl-4"
+				class="mt-3 flex w-full max-w-3xl items-center gap-1 rounded-2xl bg-field p-1.5 pl-2 text-field-foreground sm:gap-2 sm:pl-4"
 			>
-				<Search class="hidden size-5 shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
+				<Search class="hidden size-5 shrink-0 text-field-muted-foreground sm:block" aria-hidden="true" />
 				<label for="landing-composer" class="sr-only">{m.home_composer_label()}</label>
 				<textarea
 					bind:this={landingInput}
@@ -282,7 +282,7 @@
 					onkeydown={handleComposerKeydown}
 					oninput={resizeLandingInput}
 					rows="1"
-					class="min-h-11 w-full min-w-0 flex-1 resize-none overflow-x-hidden bg-transparent px-1 py-2 text-base leading-6 outline-none placeholder:text-muted-foreground sm:!h-11 sm:overflow-hidden sm:py-3 sm:text-sm"
+					class="min-h-11 w-full min-w-0 flex-1 resize-none overflow-x-hidden bg-transparent px-1 py-2 text-base leading-6 outline-none placeholder:text-field-muted-foreground sm:!h-11 sm:overflow-hidden sm:py-3 sm:text-sm"
 				></textarea>
 				<button
 					type="button"
@@ -293,7 +293,7 @@
 					title={!isSupported ? m.chat_dictate_unsupported() : undefined}
 					class="flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors {isListening
 						? 'bg-red-500/15 text-red-500'
-						: 'text-muted-foreground hover:bg-primary/10 hover:text-primary'} disabled:cursor-not-allowed disabled:text-muted-foreground/40"
+						: 'text-field-muted-foreground hover:bg-field-accent/10 hover:text-field-accent'} disabled:cursor-not-allowed disabled:text-field-muted-foreground/40"
 				>
 					<Mic class="size-5" aria-hidden="true" />
 				</button>
@@ -376,6 +376,29 @@
 </div>
 
 <style>
+	/* The account menu is portalled outside .home. It keeps the light popover it had
+	   before the app-wide dark theme, so the homepage looks exactly as it did. */
+	:global(.home-account-menu) {
+		--background: oklch(0.995 0.002 260);
+		--foreground: oklch(0.22 0.025 265);
+		--card: oklch(1 0 0);
+		--card-foreground: oklch(0.22 0.025 265);
+		--popover: oklch(1 0 0);
+		--popover-foreground: oklch(0.18 0.02 60);
+		--primary: oklch(0.48 0.16 275);
+		--primary-foreground: oklch(0.99 0.002 260);
+		--secondary: oklch(0.965 0.008 265);
+		--secondary-foreground: oklch(0.3 0.03 265);
+		--muted: oklch(0.975 0.008 265);
+		--muted-foreground: oklch(0.5 0.025 265);
+		--accent: oklch(0.63 0.22 30);
+		--accent-foreground: oklch(0.99 0.005 85);
+		--destructive: oklch(0.55 0.22 25);
+		--border: oklch(0.91 0.012 265);
+		--input: oklch(0.89 0.015 265);
+		--ring: oklch(0.48 0.16 275);
+	}
+
 	.home {
 		--back-to-top-size: 2.75rem;
 		--back-to-top-right: calc(1rem + env(safe-area-inset-right, 0px));

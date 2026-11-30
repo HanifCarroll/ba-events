@@ -165,11 +165,6 @@
 </svelte:head>
 
 <div class="h-full overflow-y-auto">
-	<div class="fixed inset-0 overflow-hidden pointer-events-none">
-		<div class="absolute top-24 -left-32 w-64 h-64 bg-primary/5 rounded-full blur-3xl"></div>
-		<div class="absolute bottom-24 -right-32 w-96 h-96 bg-accent/5 rounded-full blur-3xl"></div>
-	</div>
-
 	<div class="relative px-5 py-5 sm:px-6 sm:py-6">
 		<div class="mx-auto max-w-4xl">
 			{#if fromChat}
@@ -178,7 +173,7 @@
 					variant="ghost"
 					size="sm"
 					onclick={handleBackToChat}
-					class="-ml-3 mb-5 min-h-11 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+					class="-ml-3 mb-5 min-h-11 text-primary underline-offset-4 hover:bg-transparent hover:text-primary hover:underline"
 				>
 					<ArrowLeft class="h-4 w-4" aria-hidden="true" />
 					{m.event_back_to_chat()}
@@ -213,12 +208,12 @@
 								</Badge>
 							{/if}
 							{#if !hasDescription}
-								<Badge class="bg-amber-500/10 text-amber-600 border-amber-500/20">
+								<Badge class="bg-amber-400/10 text-amber-300 border-amber-400/30">
 									{m.event_limited_info()}
 								</Badge>
 							{/if}
 							{#each event.categories as category (category)}
-								<Badge class="bg-primary/10 text-primary/90 border-primary/20">
+								<Badge class="bg-transparent text-primary border-primary/60">
 									{formatCategoryLabel(category)}
 								</Badge>
 							{/each}
@@ -233,8 +228,8 @@
 					</div>
 
 					<dl class="space-y-3 text-sm text-muted-foreground">
-						<div class="flex items-start gap-3">
-							<Calendar class="mt-0.5 h-4 w-4 shrink-0 text-primary/70" aria-hidden="true" />
+						<div class="flex items-start gap-3 font-medium text-primary">
+							<Calendar class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
 							<dd>
 								{#if event.time_tba}
 									{dateStr} ·
@@ -291,7 +286,7 @@
 							size="lg"
 							disabled={!externalEventUrl}
 							onclick={handleExternalLink}
-							class="min-h-11 w-full"
+							class="min-h-11 w-full border border-primary-foreground font-semibold hover:bg-primary-hover focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring"
 						>
 							<ExternalLink class="h-4 w-4" />
 							{sourceCtaLabel}
@@ -304,14 +299,14 @@
 								eventName={event.name}
 								source="event_detail"
 								showLabel
-								className="border border-border/60 bg-background/50 text-muted-foreground hover:border-primary/30"
+								className="border border-border bg-transparent text-primary hover:border-primary hover:bg-primary-tint"
 							/>
 							<Button
 								type="button"
 								variant="ghost"
 								onclick={handleShare}
 								aria-label={copied ? m.event_copied() : m.event_share()}
-								class="h-9 min-w-0 border border-border/60 bg-background/50 px-2 text-muted-foreground hover:border-primary/30 hover:text-primary"
+								class="h-9 min-w-0 border border-border bg-transparent px-2 text-primary hover:border-primary hover:bg-primary-tint hover:text-primary"
 							>
 								{#if copied}
 									<Check class="h-4 w-4" />
@@ -326,7 +321,7 @@
 								disabled={!mapUrl}
 								onclick={() => mapUrl && openMapsUrl(mapUrl)}
 								aria-label={m.event_open_maps()}
-								class="h-9 min-w-0 border border-border/60 bg-background/50 px-2 text-muted-foreground hover:border-primary/30 hover:text-primary"
+								class="h-9 min-w-0 border border-border bg-transparent px-2 text-primary hover:border-primary hover:bg-primary-tint hover:text-primary"
 							>
 								<MapPin class="h-4 w-4" />
 								<span class="truncate">{m.event_maps()}</span>
@@ -337,7 +332,7 @@
 			</div>
 
 			{#if hasDescription}
-				<div class="mt-6 rounded-2xl border border-border/30 bg-card p-5 sm:p-6 space-y-4">
+				<div class="mt-6 rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
 					<div
 						use:renderMarkdown={displayDescription}
 						class="mx-auto max-w-[70ch] text-sm prose prose-sm prose-warm leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_strong]:text-foreground [&_strong]:font-semibold"

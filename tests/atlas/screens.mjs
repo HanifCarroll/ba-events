@@ -223,6 +223,10 @@ export const scenarios = [
     'chat-results': async ({ p, finishChat }) => {
       finishChat();
       await visible(p.locator('article').filter({ has: heading(p, featured) }).filter({ visible: true }));
+      // Chat cards show the event flyer; wait until it has loaded.
+      const flyer = p.locator('.chat-card-art img').filter({ visible: true }).first();
+      await visible(flyer);
+      await flyer.evaluate((img) => img.decode());
       return yesChat(p);
     },
     'chat-event': async ({ p }) => {

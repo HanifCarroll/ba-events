@@ -8,9 +8,9 @@
   }
 }
 
-/* Light mode - Buenos Aires Sunlight */
+/* Dark theme, carried over from the homepage */
 html {
-  color-scheme: light;
+  color-scheme: dark;
   height: 100%;
 }
 
@@ -49,6 +49,8 @@ code {
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-tint: var(--primary-tint);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -56,6 +58,11 @@ code {
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-field: var(--field);
+  --color-field-foreground: var(--field-foreground);
+  --color-field-muted-foreground: var(--field-muted-foreground);
+  --color-field-accent: var(--field-accent);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -76,47 +83,66 @@ code {
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.995 0.002 260);
-  --foreground: oklch(0.22 0.025 265);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.025 265);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.02 60);
-  --primary: oklch(0.48 0.16 275);
-  --primary-foreground: oklch(0.99 0.002 260);
-  --secondary: oklch(0.965 0.008 265);
-  --secondary-foreground: oklch(0.3 0.03 265);
-  --muted: oklch(0.975 0.008 265);
-  --muted-foreground: oklch(0.5 0.025 265);
+  /* The homepage's dark palette is the only theme (no light/dark toggle). */
+  --background: #101012;
+  --foreground: #f6f6f7;
+  --card: #19191d;
+  --card-foreground: #f6f6f7;
+  --popover: #1d1d23;
+  --popover-foreground: #f6f6f7;
+  --primary: #d0ff36;
+  --primary-foreground: #171a0c;
+  --primary-hover: #bde62f;
+  --primary-tint: #29320c;
+  --secondary: #28282f;
+  --secondary-foreground: #f6f6f7;
+  --muted: #28282f;
+  --muted-foreground: #ccccd4;
+  /* Coral stays for the brand mark only; hover surfaces use --muted. */
   --accent: oklch(0.63 0.22 30);
   --accent-foreground: oklch(0.99 0.005 85);
-  --destructive: oklch(0.55 0.22 25);
-  --border: oklch(0.91 0.012 265);
-  --input: oklch(0.89 0.015 265);
-  --ring: oklch(0.48 0.16 275);
+  --destructive: #ff7b72;
+  --destructive-foreground: #1c0b0a;
+  --border: #3b3b42;
+  --input: #6b6b75;
+  --ring: #d0ff36;
+  /* The white composer fields (homepage Ask box and chat input). */
+  --field: #ffffff;
+  --field-foreground: oklch(0.22 0.025 265);
+  --field-muted-foreground: oklch(0.5 0.025 265);
+  --field-accent: oklch(0.48 0.16 275);
   /* Chart colors - warm spectrum */
   --chart-1: oklch(0.62 0.2 25);
   --chart-2: oklch(0.60 0.13 175);
   --chart-3: oklch(0.65 0.15 75);
   --chart-4: oklch(0.60 0.18 300);
   --chart-5: oklch(0.55 0.15 140);
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.22 0.025 265);
-  --sidebar-primary: oklch(0.48 0.16 275);
-  --sidebar-primary-foreground: oklch(0.99 0.002 260);
-  --sidebar-accent: oklch(0.965 0.018 275);
-  --sidebar-accent-foreground: oklch(0.42 0.15 275);
-  --sidebar-border: oklch(0.91 0.012 265);
-  --sidebar-ring: oklch(0.48 0.16 275);
+  --sidebar: #101012;
+  --sidebar-foreground: #f6f6f7;
+  --sidebar-primary: #d0ff36;
+  --sidebar-primary-foreground: #171a0c;
+  --sidebar-accent: #28282f;
+  --sidebar-accent-foreground: #f6f6f7;
+  --sidebar-border: #3b3b42;
+  --sidebar-ring: #d0ff36;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* Browser autofill paints a light fill; keep autofilled dark fields dark. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--foreground);
+  -webkit-box-shadow: 0 0 0 1000px var(--card) inset;
+  caret-color: var(--foreground);
 }
 
 /* Background container - grain effect removed for performance */
@@ -130,7 +156,7 @@ code {
 }
 
 .glow-gold-subtle {
-  box-shadow: 0 0 0 3px oklch(0.48 0.16 275 / 0.1);
+  box-shadow: 0 0 0 3px rgb(208 255 54 / 0.1);
 }
 
 /* Art deco inspired decorative line */
@@ -157,36 +183,37 @@ code {
 }
 
 ::-webkit-scrollbar-track {
-  background: oklch(0.96 0.005 85);
+  background: #101012;
 }
 
+/* Thumb #6b6b75 is 3.61:1 on the #101012 track; hover #8a8a94 is 5.56:1. */
 ::-webkit-scrollbar-thumb {
-  background: oklch(0.82 0.01 85);
+  background: #6b6b75;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: oklch(0.72 0.01 85);
+  background: #8a8a94;
 }
 
 /* Prose styling for markdown */
 .prose-warm {
-  --tw-prose-body: oklch(0.25 0.02 60);
-  --tw-prose-headings: oklch(0.18 0.02 60);
-  --tw-prose-lead: oklch(0.35 0.015 60);
-  --tw-prose-links: oklch(0.62 0.2 25);
-  --tw-prose-bold: oklch(0.18 0.02 60);
-  --tw-prose-counters: oklch(0.45 0.015 60);
-  --tw-prose-bullets: oklch(0.55 0.01 60);
-  --tw-prose-hr: oklch(0.88 0.01 85);
-  --tw-prose-quotes: oklch(0.25 0.02 60);
-  --tw-prose-quote-borders: oklch(0.62 0.2 25);
-  --tw-prose-captions: oklch(0.45 0.015 60);
-  --tw-prose-code: oklch(0.55 0.18 25);
-  --tw-prose-pre-code: oklch(0.25 0.02 60);
-  --tw-prose-pre-bg: oklch(0.96 0.005 85);
-  --tw-prose-th-borders: oklch(0.88 0.01 85);
-  --tw-prose-td-borders: oklch(0.92 0.005 85);
+  --tw-prose-body: #f6f6f7;
+  --tw-prose-headings: #f6f6f7;
+  --tw-prose-lead: #d5d5db;
+  --tw-prose-links: #d0ff36;
+  --tw-prose-bold: #f6f6f7;
+  --tw-prose-counters: #ccccd4;
+  --tw-prose-bullets: #ccccd4;
+  --tw-prose-hr: #3b3b42;
+  --tw-prose-quotes: #eeeeef;
+  --tw-prose-quote-borders: #d0ff36;
+  --tw-prose-captions: #ccccd4;
+  --tw-prose-code: #d0ff36;
+  --tw-prose-pre-code: #eeeeef;
+  --tw-prose-pre-bg: #19191d;
+  --tw-prose-th-borders: #3b3b42;
+  --tw-prose-td-borders: #28282f;
 }
 
 /* Animated gradient background */

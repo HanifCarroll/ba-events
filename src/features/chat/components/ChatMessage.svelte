@@ -67,7 +67,7 @@
 	>
 		{#if !isUser}
 			<div
-				class="mr-3 mt-1 hidden sm:flex h-7 w-7 shrink-0 items-center justify-center text-accent"
+				class="mr-3 mt-1 hidden sm:flex h-7 w-7 shrink-0 items-center justify-center text-primary"
 			>
 				<Sparkles class="h-5 w-5" aria-hidden="true" />
 			</div>
@@ -139,7 +139,7 @@
 						<li class="flex items-start gap-2 text-sm text-muted-foreground">
 							<span class="mt-0.5 shrink-0">
 								{#if op.outcome === 'applied' || op.outcome === 'already_applied'}
-									<CheckCircle2 class="h-4 w-4 text-accent" />
+									<CheckCircle2 class="h-4 w-4 text-primary" />
 								{:else}
 									<XCircle class="h-4 w-4 text-destructive" />
 								{/if}

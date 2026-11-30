@@ -82,11 +82,9 @@
 				<p class="mb-1.5 px-1 text-sm font-medium text-foreground">{m.home_composer_label()}</p>
 			{/if}
 			<div
-				class="relative flex items-end gap-3 rounded-2xl border bg-card transition-[border-color,box-shadow] duration-200 {isFocused
-					? 'border-primary/50 ring-2 ring-primary/10'
-					: emphasized
-						? 'border-primary/30'
-						: 'border-border/50'} {disabled ? 'opacity-60' : ''}"
+				class="relative flex items-end gap-2 rounded-2xl bg-field p-1.5 text-field-foreground outline-offset-3 {isFocused
+					? 'outline-2 outline-ring'
+					: ''} {disabled ? 'opacity-60' : ''}"
 			>
 				<!-- Auto-growing textarea wrapper using CSS grid trick -->
 				<div
@@ -111,7 +109,7 @@
 						data-1p-ignore="true"
 						aria-autocomplete="none"
 						aria-label={m.chat_input_label()}
-						class="col-start-1 col-end-2 row-start-1 row-end-2 resize-none overflow-y-auto max-h-40 min-h-[46px] bg-transparent px-4 py-3 text-base sm:text-sm text-foreground leading-normal placeholder:text-muted-foreground/60 focus:outline-none disabled:cursor-not-allowed"
+						class="col-start-1 col-end-2 row-start-1 row-end-2 resize-none overflow-y-auto max-h-40 min-h-[46px] bg-transparent px-4 py-3 text-base sm:text-sm text-field-foreground leading-normal placeholder:text-field-muted-foreground focus:outline-none disabled:cursor-not-allowed"
 					></textarea>
 				</div>
 
@@ -122,10 +120,10 @@
 					aria-label={isListening ? m.chat_stop_dictating() : m.chat_dictate()}
 					aria-pressed={isListening}
 					title={!isSupported ? m.chat_dictate_unsupported() : undefined}
-					class="mb-0.5 size-11 rounded-full shrink-0 transition-colors duration-200 flex items-center justify-center {!isSupported
-						? 'text-muted-foreground/40 cursor-not-allowed'
-						: 'text-muted-foreground hover:text-primary hover:bg-primary/10'} {isListening
-						? 'text-red-500 bg-red-500/15 hover:bg-red-500/25 animate-pulse'
+					class="size-11 rounded-xl shrink-0 transition-colors duration-200 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground {!isSupported
+						? 'text-field-muted-foreground/40 cursor-not-allowed'
+						: 'text-field-muted-foreground hover:text-field-foreground hover:bg-field-foreground/10'} {isListening
+						? 'text-red-700 bg-red-500/15 hover:bg-red-500/25 animate-pulse'
 						: ''}"
 				>
 					<Mic class="h-4 w-4" />
@@ -139,7 +137,7 @@
 						type="button"
 						onclick={onStop}
 						aria-label={m.chat_stop_response()}
-						class="mr-0.5 mb-0.5 size-11 rounded-full shrink-0 flex items-center justify-center bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						class="size-11 rounded-xl shrink-0 flex items-center justify-center border border-primary-foreground bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
 					>
 						<Square class="h-4 w-4" aria-hidden="true" />
 					</button>
@@ -148,9 +146,9 @@
 						type="button"
 						onclick={handleSubmit}
 						disabled={!canSubmit}
-						class="mr-0.5 mb-0.5 size-11 rounded-full shrink-0 flex items-center justify-center transition-colors duration-200 {canSubmit
-							? 'bg-primary text-primary-foreground hover:bg-primary/90'
-							: 'bg-muted text-muted-foreground cursor-not-allowed'}"
+						class="size-11 rounded-xl shrink-0 flex items-center justify-center border border-primary-foreground bg-primary text-primary-foreground transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground {canSubmit
+							? 'hover:bg-primary-hover'
+							: 'cursor-not-allowed opacity-60'}"
 					>
 						<Send class="h-4 w-4" />
 						<span class="sr-only">{m.chat_send()}</span>

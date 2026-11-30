@@ -227,7 +227,7 @@
 </script>
 
 <svelte:head>
-	<meta name="theme-color" content={isLandingPage ? '#101012' : '#fafaf8'} />
+	<meta name="theme-color" content="#101012" />
 	<link rel="manifest" href="/manifest.json?v=2" />
 
 	{#if !isEventPage && !isMcpPage && !isDiscoveryPage}

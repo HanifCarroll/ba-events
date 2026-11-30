@@ -140,6 +140,28 @@
 	};
 </script>
 
+{#snippet thumbnail()}
+	<!-- Decorative: the title and the Details link already name and open the event. -->
+	<div class="chat-card-art" aria-hidden="true">
+		{#if event.image_url}
+			<EventArtwork
+				eventId={event.id}
+				imageUrl={event.image_url}
+				imageWidth={event.image_width}
+				imageHeight={event.image_height}
+				sizes="96px"
+				aspectRatio="4 / 5"
+				blurFill
+				class="w-full rounded-none! bg-muted!"
+			/>
+		{:else}
+			<div class="grid aspect-[4/5] w-full place-items-center bg-muted text-muted-foreground">
+				<Calendar class="size-6" />
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
 {#if variant === 'hero'}
 	<!-- ============================================================================= -->
 	<!-- HERO VARIANT - The confident single recommendation -->
@@ -170,6 +192,7 @@
 						</div>
 					{/if}
 					<div class="min-w-0">
+						<p class="mb-1 text-sm font-medium text-primary tabular-nums">{dateStr} · {timeStr}</p>
 						<h3
 							class="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl"
 						>
@@ -185,16 +208,8 @@
 
 				<dl class="mt-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
 					<div class="flex items-center gap-2.5">
-						<Calendar class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<dd>{dateStr}</dd>
-					</div>
-					<div class="flex items-center gap-2.5">
 						<MapPin class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 						<dd>{event.venue_neighborhood || event.venue_name || m.concierge_location_tba()}</dd>
-					</div>
-					<div class="flex items-center gap-2.5">
-						<Clock class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<dd>{timeStr}</dd>
 					</div>
 					<div class="flex items-center gap-2.5">
 						<Ticket class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -223,7 +238,7 @@
 					<a
 						href={detailsHref}
 						onclick={handleDetailsClick}
-						class="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						class="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline"
 					>
 						<Info class="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
 						{m.concierge_event_details()}
@@ -236,7 +251,8 @@
 	<!-- ============================================================================= -->
 	<!-- DEFAULT VARIANT - The original collapsible card -->
 	<!-- ============================================================================= -->
-	<div class="sm:hidden">
+	<div class={source === 'chat' ? 'chat-card flex sm:hidden' : 'sm:hidden'}>
+		{#if source === 'chat'}{@render thumbnail()}{/if}
 		<!-- Mobile -->
 		<article class="rounded-xl bg-card/60 px-3 py-3">
 			<div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -252,7 +268,7 @@
 
 			<div class="mt-2 grid gap-1 text-xs text-muted-foreground">
 				<p class="flex min-w-0 items-center gap-1.5">
-					<MapPin class="h-3.5 w-3.5 shrink-0 text-primary/60" aria-hidden="true" />
+					<MapPin class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 					<span class="truncate">
 						{event.location_hidden
 							? m.event_location_hidden()
@@ -263,14 +279,14 @@
 
 			<div class="mt-2 flex items-center gap-2">
 				<p
-					class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+					class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-primary tabular-nums"
 				>
 					<span class="flex items-center gap-1.5">
-						<Calendar class="h-3.5 w-3.5 text-primary/60" aria-hidden="true" />
+						<Calendar class="h-3.5 w-3.5" aria-hidden="true" />
 						{dateStr}
 					</span>
 					<span class="flex items-center gap-1.5">
-						<Clock class="h-3.5 w-3.5 text-primary/60" aria-hidden="true" />
+						<Clock class="h-3.5 w-3.5" aria-hidden="true" />
 						{timeStr}
 					</span>
 				</p>
@@ -286,7 +302,7 @@
 					<a
 						href={detailsHref}
 						onclick={handleDetailsClick}
-						class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						class="inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline"
 					>
 						<Info class="h-3.5 w-3.5" aria-hidden="true" />
 						<span>{m.event_details_short()}</span>
@@ -296,7 +312,8 @@
 		</article>
 	</div>
 
-	<div class="hidden sm:block">
+	<div class={source === 'chat' ? 'chat-card hidden sm:flex' : 'hidden sm:block'}>
+		{#if source === 'chat'}{@render thumbnail()}{/if}
 		<!-- Desktop -->
 		<article class="border-b border-border/40 py-4 last:border-b-0">
 			<div class="flex items-baseline justify-between gap-4">
@@ -309,10 +326,10 @@
 			</div>
 
 			<p class="mt-1 flex flex-nowrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
-				<span class="shrink-0">{dateStr}</span>
-				<span aria-hidden="true" class="text-muted-foreground/50">·</span>
-				<span class="shrink-0">{timeStr}</span>
-				<span aria-hidden="true" class="text-muted-foreground/50">·</span>
+				<span class="shrink-0 font-medium text-primary tabular-nums">{dateStr}</span>
+				<span aria-hidden="true" class="text-primary">·</span>
+				<span class="shrink-0 font-medium text-primary tabular-nums">{timeStr}</span>
+				<span aria-hidden="true">·</span>
 				<span class="min-w-0 truncate">{placeLabel}</span>
 			</p>
 
@@ -326,7 +343,7 @@
 				<p class="mt-1.5 text-xs text-muted-foreground">
 					{#each contextSegments as segment, index (segment)}
 						{#if index > 0}
-							<span aria-hidden="true" class="mx-1.5 text-muted-foreground/40">·</span>
+							<span aria-hidden="true" class="mx-1.5">·</span>
 						{/if}
 						{segment}
 					{/each}
@@ -348,7 +365,7 @@
 					size="sm"
 					onclick={handleShare}
 					aria-label={copied ? m.event_copied() : m.event_share()}
-					class="h-7 px-2 text-xs text-muted-foreground hover:text-primary hover:bg-primary/10"
+					class="h-7 px-2 text-xs text-muted-foreground hover:text-primary hover:bg-muted"
 				>
 					{#if copied}
 						<Check class="h-3.5 w-3.5" />
@@ -362,14 +379,14 @@
 					variant="ghost"
 					size="sm"
 					onclick={handleDetailsClick}
-					class="h-7 px-2 text-xs text-muted-foreground hover:text-primary hover:bg-primary/10"
+					class="h-7 px-2 text-xs text-muted-foreground hover:text-primary hover:bg-muted"
 				>
 					<Info class="h-3.5 w-3.5" aria-hidden="true" />
 					<span>{m.event_details_short()}</span>
 				</Button>
 				<!-- Comparison-list external actions are quiet outlines, not filled
-				primaries: transparent at rest, restrained indigo border/text,
-				pale indigo hover, and the shared Button focus ring. -->
+				primaries: transparent at rest, lime border/text, a lime-tinted
+				hover surface, and the shared Button focus ring. -->
 				{#if externalUrl}
 					<Button
 						href={externalUrl}
@@ -378,7 +395,7 @@
 						variant="outline"
 						size="sm"
 						onclick={handleExternalClick}
-						class="ml-auto h-7 px-2 text-xs border-primary/40 bg-transparent text-primary shadow-none hover:bg-primary/10 hover:text-primary"
+						class="ml-auto h-7 px-2 text-xs border-primary bg-transparent text-primary shadow-none hover:bg-primary-tint hover:text-primary"
 					>
 						<ExternalLink class="h-3.5 w-3.5" aria-hidden="true" />
 						<span>{externalActionLabel}</span>
@@ -388,3 +405,32 @@
 		</article>
 	</div>
 {/if}
+
+<style>
+	.chat-card {
+		align-items: flex-start;
+		gap: 0.75rem;
+	}
+
+	.chat-card-art {
+		width: 72px;
+		flex-shrink: 0;
+		padding-top: 0.75rem;
+	}
+
+	.chat-card > :global(article) {
+		flex: 1;
+		min-width: 0;
+	}
+
+	@media (width >= 40rem) {
+		.chat-card {
+			gap: 1rem;
+		}
+
+		.chat-card-art {
+			width: 96px;
+			padding-top: 1rem;
+		}
+	}
+</style>
