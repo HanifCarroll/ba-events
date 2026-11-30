@@ -101,8 +101,6 @@
 	<div class="h-full flex flex-col overflow-auto">
 		<!-- Decorative background elements -->
 		<div class="fixed inset-0 overflow-hidden pointer-events-none">
-			<div class="absolute top-1/3 -right-32 w-64 h-64 bg-primary/5 rounded-full blur-3xl"></div>
-			<div class="absolute bottom-1/3 -left-32 w-96 h-96 bg-primary/5 rounded-full blur-3xl"></div>
 			<!-- Art deco corner accent -->
 			<div class="absolute bottom-10 right-10 w-24 h-24 opacity-[0.03]">
 				<svg viewBox="0 0 100 100" class="w-full h-full">
