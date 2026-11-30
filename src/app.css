@@ -186,13 +186,14 @@ input:-webkit-autofill:focus {
   background: #101012;
 }
 
+/* Thumb #6b6b75 is 3.61:1 on the #101012 track; hover #8a8a94 is 5.56:1. */
 ::-webkit-scrollbar-thumb {
-  background: #3b3b42;
+  background: #6b6b75;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #55555e;
+  background: #8a8a94;
 }
 
 /* Prose styling for markdown */
