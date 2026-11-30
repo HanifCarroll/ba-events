@@ -26,7 +26,7 @@
 	<!-- Decorative background elements -->
 	<div class="fixed inset-0 overflow-hidden pointer-events-none">
 		<div class="absolute top-1/4 -left-32 w-64 h-64 bg-primary/5 rounded-full blur-3xl"></div>
-		<div class="absolute bottom-1/4 -right-32 w-96 h-96 bg-accent/5 rounded-full blur-3xl"></div>
+		<div class="absolute bottom-1/4 -right-32 w-96 h-96 bg-primary/5 rounded-full blur-3xl"></div>
 		<div
 			class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] opacity-[0.02]"
 		>
@@ -66,7 +66,7 @@
 		<!-- Header -->
 		<div class="text-center mb-8">
 			<div class="inline-flex items-center gap-2 mb-4">
-				<div class="w-1 h-8 bg-gradient-to-b from-primary to-accent rounded-full"></div>
+				<div class="w-1 h-8 bg-primary rounded-full"></div>
 				<h1 class="font-display text-3xl font-semibold tracking-tight">
 					{m.login_welcome()}
 				</h1>
@@ -133,7 +133,7 @@
 								value={email}
 								oninput={(e) => (email = e.currentTarget.value)}
 								placeholder="you@example.com"
-								class="pl-10 bg-background/50 border-border/50 focus:border-primary/50"
+								class="pl-10 bg-background/50 border-input focus:border-primary"
 								required
 							/>
 						</div>

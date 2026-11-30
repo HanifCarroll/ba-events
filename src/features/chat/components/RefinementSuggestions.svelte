@@ -37,10 +37,10 @@
 				onclick={() => onSelect(suggestion.prompt)}
 				{disabled}
 				class={cn(
-					'inline-flex items-center gap-1.5 px-2 py-1.5',
+					'inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5',
 					'text-xs font-medium rounded-full',
-					'border border-border/50 bg-card/50',
-					'hover:border-primary/30 hover:bg-card hover:text-primary',
+					'border border-primary text-primary',
+					'hover:bg-primary-tint',
 					'transition-all duration-200',
 					'disabled:opacity-50 disabled:cursor-not-allowed'
 				)}

@@ -70,7 +70,7 @@
 			</DialogHeader>
 
 			<Textarea
-				class="min-h-[120px] bg-background/50 border-border/50 focus-visible:border-primary/50 focus-visible:ring-primary/20"
+				class="min-h-[120px] bg-background/50 border-input focus-visible:border-primary focus-visible:ring-primary/20"
 				placeholder={m.feedback_placeholder()}
 				value={feedback}
 				oninput={(e) => send({ type: 'EDIT', message: e.currentTarget.value })}

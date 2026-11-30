@@ -269,9 +269,9 @@
 					event.preventDefault()
 					submitQuery()
 				}}
-				class="mt-3 flex w-full max-w-3xl items-center gap-1 rounded-2xl bg-white p-1.5 pl-2 text-foreground sm:gap-2 sm:pl-4"
+				class="mt-3 flex w-full max-w-3xl items-center gap-1 rounded-2xl bg-field p-1.5 pl-2 text-field-foreground sm:gap-2 sm:pl-4"
 			>
-				<Search class="hidden size-5 shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
+				<Search class="hidden size-5 shrink-0 text-field-muted-foreground sm:block" aria-hidden="true" />
 				<label for="landing-composer" class="sr-only">{m.home_composer_label()}</label>
 				<textarea
 					bind:this={landingInput}
@@ -282,7 +282,7 @@
 					onkeydown={handleComposerKeydown}
 					oninput={resizeLandingInput}
 					rows="1"
-					class="min-h-11 w-full min-w-0 flex-1 resize-none overflow-x-hidden bg-transparent px-1 py-2 text-base leading-6 outline-none placeholder:text-muted-foreground sm:!h-11 sm:overflow-hidden sm:py-3 sm:text-sm"
+					class="min-h-11 w-full min-w-0 flex-1 resize-none overflow-x-hidden bg-transparent px-1 py-2 text-base leading-6 outline-none placeholder:text-field-muted-foreground sm:!h-11 sm:overflow-hidden sm:py-3 sm:text-sm"
 				></textarea>
 				<button
 					type="button"
@@ -293,7 +293,7 @@
 					title={!isSupported ? m.chat_dictate_unsupported() : undefined}
 					class="flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors {isListening
 						? 'bg-red-500/15 text-red-500'
-						: 'text-muted-foreground hover:bg-primary/10 hover:text-primary'} disabled:cursor-not-allowed disabled:text-muted-foreground/40"
+						: 'text-field-muted-foreground hover:bg-field-accent/10 hover:text-field-accent'} disabled:cursor-not-allowed disabled:text-field-muted-foreground/40"
 				>
 					<Mic class="size-5" aria-hidden="true" />
 				</button>

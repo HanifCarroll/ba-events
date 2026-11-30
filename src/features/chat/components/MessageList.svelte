@@ -152,7 +152,7 @@
 			<div class="flex justify-start mb-6 animate-fade-in-up pl-0 sm:pl-10">
 				<div class="px-3 py-2">
 					<div class="flex items-center gap-3 text-muted-foreground">
-						<Sparkles class="h-4 w-4 text-accent animate-pulse-warm" />
+						<Sparkles class="h-4 w-4 text-primary animate-pulse-warm" />
 						<span class="text-sm tracking-wide" data-phase={loadingPhase}>
 							{loadingLabel ?? m.chat_thinking()}
 						</span>
