@@ -39,8 +39,9 @@
 				class={cn(
 					'inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5',
 					'text-xs font-medium rounded-full',
-					'border border-primary text-primary',
-					'hover:bg-primary-tint',
+					'border border-primary-foreground bg-primary text-primary-foreground',
+					'hover:bg-primary-hover',
+					'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
 					'transition-all duration-200',
 					'disabled:opacity-50 disabled:cursor-not-allowed'
 				)}
