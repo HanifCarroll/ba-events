@@ -147,7 +147,7 @@
 	{#if !isLanding}
 	<!-- Mobile header -->
 	<header
-		class="lg:hidden h-16 border-b bg-card flex items-center justify-between gap-3 px-4 shrink-0 z-30"
+		class="lg:hidden h-16 border-b bg-background flex items-center justify-between gap-3 px-4 shrink-0 z-30"
 	>
 		<a href="/" class="flex min-h-10 items-center gap-2 hover:opacity-80 transition-opacity">
 			<BrandLogo />
@@ -171,7 +171,7 @@
 			: 'grid-rows-[0fr]'}"
 	>
 		<div class="overflow-hidden shadow-lg shadow-black/10">
-			<nav class="border-b bg-card px-4 py-3 flex flex-col gap-1" aria-label="Mobile menu">
+			<nav class="border-b bg-background px-4 py-3 flex flex-col gap-1" aria-label="Mobile menu">
 				{#each filteredMainNavItems as item (item.label)}
 					{@render navItem(item, true)}
 				{/each}
@@ -241,7 +241,7 @@
 	{/if}
 
 	<!-- Sidebar (desktop only) -->
-	<aside class="hidden lg:flex flex-col shrink-0 h-full border-r bg-card lg:w-[238px]">
+	<aside class="hidden lg:flex flex-col shrink-0 h-full border-r bg-background lg:w-[238px]">
 		<!-- Sidebar header -->
 		<div class="h-20 flex items-center px-5 shrink-0">
 			<a href="/" class="hover:opacity-80 transition-opacity">
