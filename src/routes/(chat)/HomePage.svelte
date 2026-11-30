@@ -212,7 +212,7 @@
 								</button>
 							{/snippet}
 						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" class="w-48">
+						<DropdownMenuContent align="end" class="home-account-menu w-48">
 							<DropdownMenuItem
 								onclick={() => goto('/saved')}
 								class="min-h-11 cursor-pointer hover:bg-primary/10 hover:text-primary focus:bg-primary/10 focus:text-primary"
@@ -376,6 +376,29 @@
 </div>
 
 <style>
+	/* The account menu is portalled outside .home. It keeps the light popover it had
+	   before the app-wide dark theme, so the homepage looks exactly as it did. */
+	:global(.home-account-menu) {
+		--background: oklch(0.995 0.002 260);
+		--foreground: oklch(0.22 0.025 265);
+		--card: oklch(1 0 0);
+		--card-foreground: oklch(0.22 0.025 265);
+		--popover: oklch(1 0 0);
+		--popover-foreground: oklch(0.18 0.02 60);
+		--primary: oklch(0.48 0.16 275);
+		--primary-foreground: oklch(0.99 0.002 260);
+		--secondary: oklch(0.965 0.008 265);
+		--secondary-foreground: oklch(0.3 0.03 265);
+		--muted: oklch(0.975 0.008 265);
+		--muted-foreground: oklch(0.5 0.025 265);
+		--accent: oklch(0.63 0.22 30);
+		--accent-foreground: oklch(0.99 0.005 85);
+		--destructive: oklch(0.55 0.22 25);
+		--border: oklch(0.91 0.012 265);
+		--input: oklch(0.89 0.015 265);
+		--ring: oklch(0.48 0.16 275);
+	}
+
 	.home {
 		--back-to-top-size: 2.75rem;
 		--back-to-top-right: calc(1rem + env(safe-area-inset-right, 0px));
