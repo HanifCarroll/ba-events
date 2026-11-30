@@ -3,10 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addDays, baInstant, priceLabel } from './format.ts'
+import { parseDraftId } from './formats.ts'
 import { readConfig } from './runtime.ts'
 import type { PostEvent } from './select.ts'
 import { threadsApi } from './threads-api.ts'
-import { threadsPreview, threadsText } from './threads-copy.ts'
+import { isThreadsFormat, threadsPreview, threadsText, threadsWindow } from './threads-copy.ts'
+import { advanceThreads, newThreadsDraft } from './threads-publish.ts'
 import { loadThreadsToken, readThreadsToken } from './threads-token.ts'
 
 const dirs: string[] = []
@@ -169,6 +171,37 @@ describe('Threads Graph requests', () => {
     await expect(client.publish('123')).rejects.toMatchObject({ definitive })
   })
 
+  it.each(['hoy-2026-11-30', 'finde-2026-11-28', 'gratis-2026-11-30'])(
+    'sends a tagged link card for %s without changing its text (AC 3)', async draftId => {
+      const { format, from } = parseDraftId(draftId)
+      if (!isThreadsFormat(format)) throw new Error('Not a Threads format')
+      const window = threadsWindow(format, from)
+      const text = 'Cine en Boedo\n\nMás planes en baeventos.com'
+      const draft = newThreadsDraft(text, true)
+      const limit = { data: [{ quota_usage: 1, config: { quota_total: 250 } }] }
+      const fetcher = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json({ id: '42', username: 'baeventos.app' }))
+        .mockResolvedValueOnce(Response.json(limit))
+        .mockResolvedValueOnce(Response.json({ id: '123' }))
+        .mockResolvedValueOnce(Response.json({ status: 'FINISHED' }))
+        .mockResolvedValueOnce(Response.json(limit))
+        .mockResolvedValueOnce(Response.json({ data: [] }))
+        .mockResolvedValueOnce(Response.json({ id: '456' }))
+        .mockResolvedValueOnce(Response.json({ permalink: 'https://www.threads.net/@baeventos.app/post/456' }))
+      await advanceThreads(draftId, draft, window, {
+        api: () => threadsApi('synthetic', fetcher), now: () => window.publishAt,
+        sleep: async () => {}, save: () => {}, reactions: async () => ({ approved: true, rejected: false }),
+        enabled: () => true, auto: () => true, checkEvents: async () => {}, log: () => {},
+      })
+      expect(draft.state).toBe('published')
+      const create = fetcher.mock.calls.find(([url, init]) => new URL(String(url)).pathname === '/v1.0/42/threads' && init?.method === 'POST')
+      expect(Object.fromEntries(new URLSearchParams(create?.[1]?.body?.toString()))).toEqual({
+        media_type: 'TEXT', text, topic_tag: 'Buenos Aires',
+        link_attachment: `https://baeventos.com/?utm_source=threads&utm_medium=social&utm_campaign=${draftId}`,
+      })
+    },
+  )
+
   it('uses the required text, topic, attachment, quota, publish, and insights endpoints', async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ id: '42', username: 'baeventos.app' }))
@@ -180,7 +213,7 @@ describe('Threads Graph requests', () => {
       .mockResolvedValueOnce(Response.json({ data: [] }))
       .mockResolvedValueOnce(Response.json({ data: [] }))
     const api = await threadsApi('synthetic', fetcher)
-    expect(await api.create('Cine en Boedo')).toBe('123')
+    expect(await api.create('Cine en Boedo', 'hoy-2026-11-30')).toBe('123')
     expect(await api.status('123')).toBe('FINISHED')
     await api.checkLimit()
     expect(await api.publish('123')).toBe('456')
@@ -190,7 +223,10 @@ describe('Threads Graph requests', () => {
     const calls = fetcher.mock.calls.map(([url, init]) => [new URL(String(url)), init] as const)
     expect(calls.map(([url, init]) => `${init?.method} ${url.pathname}`)).toEqual(['GET /v1.0/me', 'POST /v1.0/42/threads', 'GET /v1.0/123',
       'GET /v1.0/me/threads_publishing_limit', 'POST /v1.0/42/threads_publish', 'GET /v1.0/me/threads', 'GET /v1.0/456/insights', 'GET /v1.0/42/threads_insights'])
-    expect(calls[1]![1]?.body?.toString()).toBe('media_type=TEXT&text=Cine+en+Boedo&topic_tag=Buenos+Aires&link_attachment=https%3A%2F%2Fbaeventos.com')
+    const body = new URLSearchParams(calls[1]![1]?.body?.toString())
+    const { origin, pathname } = new URL(body.get('link_attachment')!)
+    body.set('link_attachment', pathname === '/' ? origin : origin + pathname)
+    expect(body.toString()).toBe('media_type=TEXT&text=Cine+en+Boedo&topic_tag=Buenos+Aires&link_attachment=https%3A%2F%2Fbaeventos.com')
     expect(calls[4]![1]?.body?.toString()).toBe('creation_id=123')
     expect(calls[1]![1]?.headers).toEqual({ Authorization: 'Bearer synthetic' })
     expect(calls[2]![0].searchParams.get('fields')).toBe('status,error_message')

@@ -1,8 +1,8 @@
 import { LEGACY_LAYOUT, MENTION_SLACK, STICKER_BAND, STICKER_Y, mentionArea } from './html.ts'
 import { eventFrameTag, type InstagramApi } from './instagram.ts'
 import type { PostEvent } from './select.ts'
+import { socialLink } from './social-links.ts'
 
-const HOME_PAGE = 'https://baeventos.com'
 // Only count frames created close to the click, even if a later tick does the read.
 const SHARE_WINDOW_MS = 5 * 60_000
 /** The frame-pixel rectangle a mention pill must end up inside. */
@@ -30,7 +30,7 @@ export interface StickerFrame {
 }
 
 /** `layout` is the draft's saved layout version; a draft without one gets the positions its older frames were drawn for. */
-export function stickerFrames(frames: string[], events: Array<Pick<PostEvent, 'id' | 'handle' | 'via'>>, layout?: number): StickerFrame[] {
+export function stickerFrames(draftId: string, frames: string[], events: Array<Pick<PostEvent, 'id' | 'handle' | 'via'>>, layout?: number): StickerFrame[] {
   if (events.length < 2 || events.length > 4 || frames.length !== events.length + 2) {
     throw new Error('The Hoy draft does not have a cover, one frame per event, and a closing frame.')
   }
@@ -39,12 +39,12 @@ export function stickerFrames(frames: string[], events: Array<Pick<PostEvent, 'i
   const y = legacy ? LEGACY_LAYOUT.sticker : STICKER_Y
   const band = (kind: keyof typeof STICKER_BAND) => legacy ? {} : { band: STICKER_BAND[kind] }
   return frames.map((path, index) => {
-    if (index === 0) return { path, url: HOME_PAGE, text: 'Ver la agenda', centerY: y.cover, ...band('cover') }
-    if (index === frames.length - 1) return { path, url: HOME_PAGE, text: 'Buscar planes', centerY: y.closing, ...band('closing') }
+    if (index === 0) return { path, url: socialLink('/', draftId, 'cover'), text: 'Ver la agenda', centerY: y.cover, ...band('cover') }
+    if (index === frames.length - 1) return { path, url: socialLink('/', draftId, 'closing'), text: 'Buscar planes', centerY: y.closing, ...band('closing') }
     const event = events[index - 1]!
     const mention = eventFrameTag(events, index, 1920, layout)?.username
     return {
-      path, url: `${HOME_PAGE}/events/${encodeURIComponent(event.id)}`, text: 'Ver evento', centerY: y.event, mention,
+      path, url: socialLink(`/events/${encodeURIComponent(event.id)}`, draftId, 'event'), text: 'Ver evento', centerY: y.event, mention,
       mentionAt: legacy ? LEGACY_LAYOUT.mention : mentionAt(event.via), ...band('event'),
     }
   })
@@ -52,10 +52,11 @@ export function stickerFrames(frames: string[], events: Array<Pick<PostEvent, 'i
 
 type Rect = { x: number; y: number; width: number; height: number }
 
-/** A page-pixel box as frame pixels; the stage is the whole 1080 × 1920 frame. */
+/** Convert a page-pixel box using the 1080 × 1920 frame centred in the preview pane. */
 function inFrame(box: Rect, stage: Rect): Area {
   const px = stage.height / 1920
-  return { left: (box.x - stage.x) / px, right: (box.x + box.width - stage.x) / px, top: (box.y - stage.y) / px, bottom: (box.y + box.height - stage.y) / px }
+  const frameLeft = stage.x + (stage.width - 1080 * px) / 2
+  return { left: (box.x - frameLeft) / px, right: (box.x + box.width - frameLeft) / px, top: (box.y - stage.y) / px, bottom: (box.y + box.height - stage.y) / px }
 }
 
 /**

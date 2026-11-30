@@ -83,7 +83,7 @@ describe.each([['finde', '2026-11-20', 1350, 'carousel'], ['hoy', '2026-11-21', 
 })
 
 describe('story bands', () => {
-  const frames = stickerFrames(['cover', 'a', 'b', 'c', 'd', 'close'], events, LAYOUT_VERSION)
+  const frames = stickerFrames('hoy-2026-11-20', ['cover', 'a', 'b', 'c', 'd', 'close'], events, LAYOUT_VERSION)
   const band = (centerY: number) => [centerY - 80, centerY + 80] as const
 
   it('keeps every link sticker inside the safe band', () => {
