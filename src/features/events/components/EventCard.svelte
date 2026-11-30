@@ -208,16 +208,8 @@
 
 				<dl class="mt-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
 					<div class="flex items-center gap-2.5">
-						<Calendar class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<dd>{dateStr}</dd>
-					</div>
-					<div class="flex items-center gap-2.5">
 						<MapPin class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 						<dd>{event.venue_neighborhood || event.venue_name || m.concierge_location_tba()}</dd>
-					</div>
-					<div class="flex items-center gap-2.5">
-						<Clock class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<dd>{timeStr}</dd>
 					</div>
 					<div class="flex items-center gap-2.5">
 						<Ticket class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
