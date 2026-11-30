@@ -253,7 +253,7 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 
 ### Requirement: Hoy can publish with Instagram link stickers
 
-With `linkStickers.hoy` enabled and no Graph API publish underway for the draft, the job MUST use Business Suite's Share now for Instagram only. Every frame MUST have an Instagram link sticker that leaves the artwork's text clear. The cover links to `https://baeventos.com` with “Ver la agenda”, each event frame to `https://baeventos.com/events/<event id>` with “Ver evento”, and the closing frame to `https://baeventos.com` with “Buscar planes”. If the composer does not support custom text, use its default. The job MUST re-check reactions, deadline, and event validity before Share and never use Business Suite scheduling.
+With `linkStickers.hoy` enabled and no Graph API publish underway for the draft, the job MUST use Business Suite's Share now for Instagram only. Every frame MUST have an Instagram link sticker that leaves the artwork's text clear. The job MUST validate sticker positions against the centred 9:16 frame, not the full preview pane. The cover links to `https://baeventos.com/` with “Ver la agenda”, each event frame to `https://baeventos.com/events/<event id>` with “Ver evento”, and the closing frame to `https://baeventos.com/` with “Buscar planes”. Each sticker URL MUST include `utm_source=instagram`, `utm_medium=story`, `utm_campaign=<draft id>`, and `utm_content=cover`, `event`, or `closing` for its frame. If the composer does not support custom text, use its default. The job MUST re-check reactions, deadline, and event validity before Share and never use Business Suite scheduling.
 
 #### Scenario: R2 is not configured
 - **WHEN** the R2 bucket name or public base URL is missing or blank after trimming
@@ -377,7 +377,7 @@ The text MUST use the copy in `copy.md`, the cards' cleaned titles and price lab
 
 ### Requirement: Threads publishes independently and reconciles unclear sends without duplicates
 
-Threads MUST save its own state, retries, container ID, media ID, permalink, and pending Slack outcome in the draft. The job MUST verify the Threads username is `baeventos.app`, create a `TEXT` container with topic `Buenos Aires` and link `https://baeventos.com`, wait for `FINISHED`, and check the account publishing limit before creating a container and before publishing. A container that is still processing after the tick's polling budget MUST be saved for the next tick without counting a failure.
+Threads MUST save its own state, retries, container ID, media ID, permalink, and pending Slack outcome in the draft. The job MUST verify the Threads username is `baeventos.app`, create a `TEXT` container with topic `Buenos Aires` and a link card at `https://baeventos.com/?utm_source=threads&utm_medium=social&utm_campaign=<draft id>`, wait for `FINISHED`, and check the account publishing limit before creating a container and before publishing. A container that is still processing after the tick's polling budget MUST be saved for the next tick without counting a failure.
 
 #### Scenario: `threads_publish` returns an unclear result
 - **WHEN** the publish sends without a confirmed answer

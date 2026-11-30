@@ -71,7 +71,7 @@ interface Services {
 
 const MAX_FAILURES = 6
 
-export async function advanceThreads(draft: ThreadsDraft, window: ReturnType<typeof threadsWindow>, s: Services) {
+export async function advanceThreads(draftId: string, draft: ThreadsDraft, window: ReturnType<typeof threadsWindow>, s: Services) {
   if (isOpen(draft)) {
     const pendingUntil = draft.attemptedAt ? Math.max(window.cutoff.getTime(), Date.parse(draft.attemptedAt) + TICK_MS) : null
     const fail = (reason: string) => {
@@ -134,7 +134,7 @@ export async function advanceThreads(draft: ThreadsDraft, window: ReturnType<typ
           await api.checkLimit()
           await checkGate()
           if (!s.enabled()) return
-          draft.containerId = await api.create(draft.text!)
+          draft.containerId = await api.create(draft.text!, draftId)
           draft.state = 'publishing'
           s.save()
         }
