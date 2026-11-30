@@ -251,8 +251,8 @@
 	<!-- ============================================================================= -->
 	<!-- DEFAULT VARIANT - The original collapsible card -->
 	<!-- ============================================================================= -->
-	<div class="chat-card flex sm:hidden">
-		{@render thumbnail()}
+	<div class={source === 'chat' ? 'chat-card flex sm:hidden' : 'sm:hidden'}>
+		{#if source === 'chat'}{@render thumbnail()}{/if}
 		<!-- Mobile -->
 		<article class="rounded-xl bg-card/60 px-3 py-3">
 			<div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -312,8 +312,8 @@
 		</article>
 	</div>
 
-	<div class="chat-card hidden sm:flex">
-		{@render thumbnail()}
+	<div class={source === 'chat' ? 'chat-card hidden sm:flex' : 'hidden sm:block'}>
+		{#if source === 'chat'}{@render thumbnail()}{/if}
 		<!-- Desktop -->
 		<article class="border-b border-border/40 py-4 last:border-b-0">
 			<div class="flex items-baseline justify-between gap-4">
