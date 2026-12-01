@@ -1,7 +1,8 @@
 /** Every word the posts and the Slack messages use, built from copy.md (committed next to this file). */
-import { WEEKDAYS_EN, baLocal, dateRange, englishDates, hhmm, longDate, weekdayDay } from './format.ts'
+import { MONTHS_EN, WEEKDAYS_EN, baLocal, dateRange, englishDates, hhmm, longDate, weekdayDay } from './format.ts'
 import { FORMATS, type FormatKey, type RunWindow } from './formats.ts'
 import type { PostEvent } from './select.ts'
+import { threadsPreview, threadsPreviousRevision, type ThreadsPreview } from './threads-copy.ts'
 
 /** The carousels' closing slide. The body names what the post is saved for. */
 export const CLOSING = {
@@ -64,17 +65,62 @@ export function caption(format: FormatKey, window: RunWindow, events: PostEvent[
   ].join('\n\n')
 }
 
-/** `track` names the Reel's music: the message ends with `Music: "{title}" by {artist}.` */
-export function slackPreview(format: FormatKey, window: RunWindow, captionText: string | null, mode: boolean | 'review-hold' | 'closed' | 'already-previewed' | 'threads-only', track?: { title: string; artist: string }): string {
-  const at = baLocal(window.publishAt)
-  const when = `${WEEKDAYS_EN[at.weekday]} at ${hhmm(at)}`
-  const gate = mode === 'closed' ? 'Instagram is no longer waiting for approval.'
-    : mode === 'already-previewed' ? 'This preview only asks about Threads. Use the earlier preview to approve Instagram.'
-    : mode === 'threads-only' ? 'This preview only asks about Threads. Instagram is waiting for a correction.'
-    : mode === 'review-hold' ? 'Review is blocking automatic publishing for now. It can still publish automatically if the review passes. React ✅ to approve this version or ❌ to skip it.'
-      : mode ? `It goes out ${when} unless you react ❌.` : `It goes out ${when} once you react ✅. React ❌ to skip it.`
-  const music = track ? `\n\nMusic: "${track.title}" by ${track.artist}.` : ''
-  return `Instagram draft: ${FORMATS[format].slackName} for ${englishDates(window.from, window.to)}. ${gate}\n\n${captionText ?? 'Stories have no caption.'}${music}`
+export type PreviewGate = 'auto' | 'approval' | 'review-hold'
+export const previewGate = (auto: boolean, reviewed: boolean): PreviewGate => !auto ? 'approval' : reviewed ? 'auto' : 'review-hold'
+
+type InstagramPreview = PreviewGate | 'closed' | 'already-previewed' | 'threads-only'
+interface PreviewOptions {
+  instagram: InstagramPreview
+  threads?: ThreadsPreview
+  previousThreads?: boolean
+  track?: { title: string; artist: string }
+  reviewWait?: string
+}
+
+function previewDates(format: FormatKey, window: RunWindow) {
+  if (format === 'hoy') return 'today'
+  const date = (day: string) => baLocal(`${day}T12:00:00Z`)
+  const from = date(window.from), to = date(window.to)
+  const month = (n: number) => MONTHS_EN[n]!.slice(0, 3)
+  const end = (at: typeof to) => `${WEEKDAYS_EN[at.weekday]!.slice(0, 3)} ${at.day}`
+  const first = `${end(from)}${from.month !== to.month ? ` ${month(from.month)}` : ''}`
+  return `${first} to ${end(to)} ${month(to.month)}`
+}
+
+function previewClock(at: Date, today?: string) {
+  const local = baLocal(at)
+  return `${local.date === today ? '' : `${WEEKDAYS_EN[local.weekday]!.slice(0, 3)} `}${hhmm(local)}`
+}
+
+function previewInstruction(gate: PreviewGate, window: { publishAt: Date; cutoff: Date }, today?: string, subject = 'it') {
+  return gate === 'auto' ? `${subject} goes out at ${previewClock(window.publishAt, today)} unless you react ❌.`
+    : `react ✅ by ${previewClock(window.cutoff, today)} to publish ${subject}, or ❌ to skip ${subject}.`
+}
+
+export function slackPreview(format: FormatKey, window: RunWindow, captionText: string | null,
+  { instagram, threads, previousThreads, track, reviewWait = 'The review is waiting for a fact check.' }: PreviewOptions): string {
+  const today = format === 'hoy' ? window.from : undefined
+  const dates = previewDates(format, window)
+  const hasInstagram = instagram === 'auto' || instagram === 'approval' || instagram === 'review-hold'
+  const lead = hasInstagram ? previewInstruction(instagram, window, today) : threads ? previewInstruction(threads.gate, threads, today) : ''
+  let title = `📸 *${hasInstagram ? FORMATS[format].slackName : 'Threads post'} for ${dates}*: ${lead}`
+  let split = ''
+  if (hasInstagram && threads) {
+    if (instagram !== 'auto' && threads.gate !== 'auto') {
+      title += +threads.cutoff === +window.cutoff ? ' The same reaction applies to the Threads post.'
+        : ` React by ${previewClock(threads.cutoff, today)} to publish the Threads post too.`
+    } else if (instagram === 'auto' && threads.gate === 'auto' && +threads.publishAt === +window.publishAt) {
+      title += ' The Threads post goes out with it.'
+    } else {
+      split = threads.gate === 'auto' ? `The Threads post goes out at ${previewClock(threads.publishAt, today)} unless you react ❌.`
+        : `React ✅ by ${previewClock(threads.cutoff, today)} to publish the Threads post. ❌ skips both.`
+    }
+  }
+  const review = instagram === 'review-hold' || threads?.gate === 'review-hold' ? reviewWait : ''
+  const note = instagram === 'already-previewed' ? 'Use the earlier preview to approve Instagram.'
+    : instagram === 'threads-only' ? 'Instagram is waiting for a correction.' : previousThreads ? threadsPreviousRevision : ''
+  const prose = [title, review, [split, note].filter(Boolean).join(' ')].filter(Boolean).join('\n')
+  return [prose, captionText, threads && threadsPreview(threads.text), track && `Music: "${track.title}" by ${track.artist}.`].filter(Boolean).join('\n\n')
 }
 
 export const delegatedReply = {

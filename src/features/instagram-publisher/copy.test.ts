@@ -6,6 +6,7 @@ import { baInstant } from './format.ts'
 import { runWindow } from './formats.ts'
 import { framesHtml } from './html.ts'
 import type { PostEvent } from './select.ts'
+import { threadsWindow } from './threads-copy.ts'
 
 const approved = readFileSync(new URL('./copy.md', import.meta.url), 'utf8')
 const section = (heading: string) => approved.split(/^## /m).find(block => block.startsWith(heading))!
@@ -27,12 +28,6 @@ const approvedCover = (heading: string, values: Record<string, string>) => {
 }
 const slackSection = section('Slack preview message')
 const [, draftTemplate, , musicTemplate] = slackSection.split('\n```\n')
-const slackDraft = (name: string, dates: string, publish: string, body: string) => {
-  expect(slackSection).toContain(`"${name}"`)
-  return fill(draftTemplate!.replace('{Weekday} at {HH:MM}', publish), {
-    'Format name': name, dates, 'caption, or "Stories have no caption." for Hoy': body,
-  })
-}
 
 const post = (date: string, time: string, title: string, handle: string | null, barrio: string, price: string | null, venue = 'Sala', via = false): PostEvent =>
   ({ id: title, date, startsAt: '', title, time, description: null, venue, barrio, price, handle, artworkRef: null, via })
@@ -154,9 +149,25 @@ describe('Hoy', () => {
 describe('Slack', () => {
   it('tells operators when the post goes out and how to approve or skip it', () => {
     const window = runWindow('finde', '2026-11-20')
-    expect(slackPreview('finde', window, 'CAPTION', false)).toBe(slackDraft('Este finde carousel', 'November 20 to 22', 'Thursday at 12:00', 'CAPTION'))
-    expect(slackPreview('hoy', runWindow('hoy', '2026-11-18'), null, false)).toBe(slackDraft('Hoy story', 'November 18', 'Wednesday at 17:00', 'Stories have no caption.'))
-    expect(slackPreview('finde', window, 'C', true)).toContain('It goes out Thursday at 12:00 unless you react ❌.')
+    const hoy = runWindow('hoy', '2026-11-18')
+    expect(slackPreview('hoy', hoy, null, { instagram: 'approval' })).toBe(draftTemplate!.trim())
+    expect(slackPreview('hoy', hoy, null, { instagram: 'auto' })).toBe('📸 *Hoy story for today*: it goes out at 17:00 unless you react ❌.')
+    expect(slackPreview('hoy', hoy, null, { instagram: 'review-hold' })).toBe(`${draftTemplate!.trim()}\nThe review is waiting for a fact check.`)
+    expect(slackPreview('finde', window, 'C', { instagram: 'auto' })).toBe('📸 *Este finde carousel for Fri 20 to Sun 22 Nov*: it goes out at Thu 12:00 unless you react ❌.\n\nC')
+  })
+
+  it('uses one copy of the Threads post, retaining captions and distinguishing the clocks', () => {
+    const window = runWindow('finde', '2026-12-04')
+    const threads = { ...threadsWindow('finde', window.from), text: 'Este finde: planes en Buenos Aires.' }
+    expect(slackPreview('finde', window, 'CAPTION', { instagram: 'approval', threads: { ...threads, gate: 'approval' } })).toBe(
+      '📸 *Este finde carousel for Fri 4 to Sun 6 Dec*: react ✅ by Fri 18:00 to publish it, or ❌ to skip it. React by Fri 12:00 to publish the Threads post too.\n\nCAPTION\n\n*Threads post*\nEste finde: planes en Buenos Aires.')
+    expect(slackPreview('finde', window, 'CAPTION', { instagram: 'auto', threads: { ...threads, gate: 'auto' } })).toContain('The Threads post goes out with it.')
+    const split = slackPreview('finde', window, 'CAPTION', { instagram: 'review-hold', threads: { ...threads, gate: 'auto' } })
+    expect(split.split('\n\n')[0]?.split('\n')).toEqual([
+      '📸 *Este finde carousel for Fri 4 to Sun 6 Dec*: react ✅ by Fri 18:00 to publish it, or ❌ to skip it.',
+      'The review is waiting for a fact check.', 'The Threads post goes out at Thu 12:00 unless you react ❌.',
+    ])
+    expect(split.split(threads.text)).toHaveLength(2)
   })
 
   it('gives the skip reasons', () => {
@@ -194,9 +205,9 @@ describe('Este finde Reel', () => {
     expect(cardKicker('reel', weekend[1]!)).toBe('Sábado 21 · 11:00 a 16:30')
   })
 
-  it('previews with the Reel name, Friday 12:00, and the track line last', () => {
+  it('previews with the Reel name, Friday 18:00 cutoff, and the track line last', () => {
     const music = fill(musicTemplate!, { title: 'Intención', artist: 'Sapajou' })
-    expect(slackPreview('reel', window, 'CAPTION', false, { title: 'Intención', artist: 'Sapajou' })).toBe(
-      `${slackDraft('Este finde Reel', 'November 20 to 22', 'Friday at 12:00', 'CAPTION')}\n\n${music}`)
+    expect(slackPreview('reel', window, 'CAPTION', { instagram: 'approval', track: { title: 'Intención', artist: 'Sapajou' } })).toBe(
+      `📸 *Este finde Reel for Fri 20 to Sun 22 Nov*: react ✅ by Fri 18:00 to publish it, or ❌ to skip it.\n\nCAPTION\n\n${music.trim()}`)
   })
 })

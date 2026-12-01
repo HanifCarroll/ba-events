@@ -12,7 +12,7 @@ import type { FixReceipt } from './catalog-fix.ts'
 import { PublishStop, checkVeto, checkWrite, decide, readReactions, type Reactions } from './approval.ts'
 import * as alerts from './alerts.ts'
 import { fetchArtwork, type Artwork } from './artwork.ts'
-import { caption as captionFor, delegatedReply, footerHandle, heldText, postedText, skippedMentionsText, skipText, slackPreview, tooFewText, type SkipReason } from './copy.ts'
+import { caption as captionFor, delegatedReply, footerHandle, heldText, postedText, previewGate, skippedMentionsText, skipText, slackPreview, tooFewText, type SkipReason } from './copy.ts'
 import { hasDelegatedVeto, recordDelegatedVeto, type DelegatedDecision, type PreviewThread } from './delegation.ts'
 import { baLocal } from './format.ts'
 import { FORMATS, activeRuns, draftId, parseDraftId, runWindow, type FormatKey, type RunWindow } from './formats.ts'
@@ -23,7 +23,7 @@ import { fixLog, investigatorRunning, startInvestigator, stopInvestigator } from
 import { nextTrack, readTracks, readyTrack, type DraftTrack, type ReadyTrack } from './reel/music.ts'
 import { reelTiming, type ReelTiming } from './reel/project.ts'
 import type { ReviewResources } from './review-evidence.ts'
-import { eventReplyLines, inlineReviewSources, lookupReviewBarrio, operatorReviewProse, reviewLinkState, splitReviewReply, streetForUsig, type ReviewBarrioLookup, type ReviewEventReply, type ReviewPartReceipt, type ReviewReplyDelivery } from './review-reply.ts'
+import { changedCardReply, eventReplyLines, inlineReviewSources, lookupReviewBarrio, operatorReviewProse, splitReviewReply, streetForUsig, type ReviewBarrioLookup, type ReviewEventReply, type ReviewPartReceipt, type ReviewReplyDelivery } from './review-reply.ts'
 import { adjudicateReviewQuestions, evidenceUnavailable, questionRecord, sameQuestion, type QuestionEvidenceStage, type QuestionResolution, type QuestionResolver, type ReviewCitation, type ReviewSubject } from './review-resolution.ts'
 import { allOk, copyHash, validateReview, type ReviewInput, type ReviewResult, type ReviewState, type Reviewer, type Verdict } from './review.ts'
 import * as runtime from './runtime.ts'
@@ -31,7 +31,7 @@ import type { Config, EventNow, TokenCheck } from './runtime.ts'
 import { selectEvents, type CatalogEvent, type PostEvent } from './select.ts'
 import { confirmsStory, liveStories, stickerFrames, StoryComposerError, type ComposeStory, type StickerFailure, type StoryShareAttempt } from './story-stickers.ts'
 import { threadsApi, type ThreadsApi } from './threads-api.ts'
-import { isThreadsFormat, threadsPreview, threadsPreviousRevision, threadsText, threadsWindow } from './threads-copy.ts'
+import { isThreadsFormat, threadsText, threadsWindow, type ThreadsPreview } from './threads-copy.ts'
 import { advanceThreads, newThreadsDraft, retainThreads, stopThreads, type ThreadsDraft } from './threads-publish.ts'
 import { loadThreadsToken, type ThreadsTokenCheck } from './threads-token.ts'
 
@@ -298,6 +298,19 @@ export class Job {
       return this.loadDraft(id)!
     }
     this.queueRebuiltReply(draft)
+    if (current && draft.slack.ts) {
+      const changes = draft.events.flatMap(card => {
+        const before = current.events.find(event => event.id === card.id)
+        const fixes = draft.catalogFixes?.filter(fix => Date.parse(fix.at) >= Date.parse(current.reviewHistory?.at(-1)?.completedAt ?? '')
+          && fix.changes.some(change => change.id === card.id)) ?? []
+        const line = before && changedCardReply(format, before, card, fixes)
+        return line ? [line] : []
+      })
+      if (changes.length) {
+        draft.notify = null // The correction reply replaces the generic rebuild message.
+        ;(draft.pendingReviewReplies ??= []).push({ channel: previewChannel(draft), threadTs: draft.slack.ts, parts: splitReviewReply(changes) })
+      }
+    }
     this.prepareRevision(draft, this.s.config())
     await this.tryReview(draft, this.reviewSlot(draft, built.window, this.openThreadsWindow(draft)))
     await this.sendPreview(draft, built.window)
@@ -413,13 +426,13 @@ export class Job {
     const { format } = draft
     const config = this.s.config()
     const { instagram: includesInstagram, igOpen, igAlreadyShown, threadsSlot, igAuto, threadsAuto, reviewed } = offer
-    const igMode = !igOpen ? 'closed' : igAlreadyShown ? 'already-previewed' : !includesInstagram ? 'threads-only'
-      : igAuto && !reviewed ? 'review-hold' : igAuto
-    let text = slackPreview(format, window, draft.caption, igMode, draft.track ?? undefined)
+    const instagram = !igOpen ? 'closed' : igAlreadyShown ? 'already-previewed' : !includesInstagram ? 'threads-only' : previewGate(igAuto, reviewed)
     const threadsText = offer.threads ? this.currentThreads(draft)?.text : null
-    if (threadsText && threadsSlot) {
-      text += threadsPreview(threadsText, threadsSlot.publishAt, threadsAuto && !reviewed ? 'review-hold' : threadsAuto, includesInstagram)
-    } else if (config.threads.enabled && draft.threads?.mediaId) text += `\n\n${threadsPreviousRevision}`
+    const threads = threadsText && threadsSlot ? { ...threadsSlot, text: threadsText, gate: previewGate(threadsAuto, reviewed) } : undefined
+    const text = slackPreview(format, window, includesInstagram ? draft.caption : null, { instagram, threads,
+      track: includesInstagram ? draft.track ?? undefined : undefined, previousThreads: !threads && config.threads.enabled && Boolean(draft.threads?.mediaId),
+      reviewWait: this.matchingReview(draft) ? 'The review found a detail it could not confirm.' : 'The review is waiting for a fact check.',
+    })
     const files = await this.s.slackUploadFiles(format === 'reel' ? draft.frames.slice(0, 1) : draft.frames, draft.id)
     const share: PreviewShare = { fileIds: files.map(file => file.id), channel: config.slack.channel,
       revision: draft.revision, includesInstagram, includesThreads: Boolean(threadsText) }
@@ -621,7 +634,6 @@ export class Job {
     })
     if (state.investigatorEnabled && flagged(result).length) return this.advanceInvestigation(draft, result, window, threadWindow, open, failures)
     const wrong = result.events.filter(event => event.verdict === 'wrong')
-    const hasError = wrong.length > 0 || result.post.verdict === 'wrong'
     if (wrong.length && this.canRebuildAfterReview(draft, window)) {
       const decision = await reactions()
       const day = baLocal(this.s.now()).date
@@ -631,18 +643,14 @@ export class Job {
     }
     if (!ts || evidenceUnavailable(result.questionResolution?.quick)) return
     const hasQuestion = Boolean(result.post.question || result.events.some(event => event.question))
-    await this.postReviewReply(draft, ts, async () => {
-      if (allOk(result)) return ['Review: no issues found.']
-      const header = hasError ? 'Review: this revision has an error and will not publish automatically.' : 'Review: we need your decision.'
-      const action = hasQuestion ? ['React with ✅ or ❌ on the preview.'] : []
-      const events = flagged(result).map(event => {
+    await this.postReviewReply(draft, ts, async choice => {
+      const events = flagged(result).filter(event => event.question).map(event => {
         const card = draft.events.find(item => item.id === event.id)!
         const record = questionRecord(result.questionResolution?.quick, event.id)
-        const detail = operatorReviewProse(event.question ?? event.reason!, event.field, event.question ? 'question' : 'wrong',
-          record?.conclusion?.verdict === 'wrong' ? record.conclusion.proseLanguage : result.proseLanguage, card)
-        return { id: event.id, title: card.title, detail, flag: event, record }
+        const detail = operatorReviewProse(event.question!, event.field, 'question', result.proseLanguage, card)
+        return { id: event.id, title: card.title, detail, flag: event, record, card }
       })
-      return [header, ...action, ...await this.reviewEventBlocks(draft, events), ...this.postIssueLines(result.post, result.proseLanguage)]
+      return [...await this.reviewEventBlocks(draft, events, choice), ...this.postIssueLines(result.post, choice, result.proseLanguage)]
     }, state, window, hasQuestion)
   }
 
@@ -941,42 +949,24 @@ export class Job {
     if (!hadFindings && !willRebuild && !overridden && open) await this.trySendPreview(draft, window, failures)
     const ts = draft.slack.ts
     const hasQuestion = Boolean(result.post.question)
-    if (ts && !checking) await this.postReviewReply(draft, ts, async () => {
-      const events = request.events.flatMap(event => {
+    if (ts && !checking) await this.postReviewReply(draft, ts, async choice => {
+      if (overridden) return []
+      const events = request.events.flatMap((event): ReviewEventReply[] => {
         const { id, title } = event
-        const item = findings[id]!
-        const answer = questionRecord(result.questionResolution?.fallback, id)
-        const original = questionRecord(result.questionResolution?.quick, id)
-        const rechecked = questionRecord(result.questionResolution?.rechecked, id)
-        const openQuestion = this.investigationQuestion(investigation, event, result)
-        if (item.verdict === 'fixed') return [] // The catalog receipt is private evidence, not an open finding.
+        const item = findings[id]
+        const question = this.investigationQuestion(investigation, event, result)
+        if (item?.verdict !== 'ask' || !question) return []
         const card = request.input.events.find(candidate => candidate.id === id)
-        const prose = (value: string, field: string | null, outcome: Parameters<typeof operatorReviewProse>[2], language?: 'en') =>
-          operatorReviewProse(value, field, outcome, language, card)
-        const verified = (conclusion: NonNullable<typeof answer>['conclusion']) => conclusion
-          ? `Verified: ${prose(conclusion.reason, conclusion.field, conclusion.verdict, conclusion.proseLanguage)}` : null
-        const originalLanguage = original?.conclusion?.verdict === 'wrong' ? original.conclusion.proseLanguage : result.proseLanguage
-        const returningOriginal = item.verdict === 'ask' && openQuestion && openQuestion !== item.question
-        const detail = (item.verdict === 'ask' || rechecked ? verified(answer?.conclusion) : null) ?? (item.verdict === 'ok'
-          ? prose(item.reason, event.field, 'ok', item.proseLanguage)
-          : item.verdict === 'exclude' ? `Exclude: ${prose(item.reason, item.hermes_field ?? (item.hermes ? null : event.field), 'exclude', item.proseLanguage)}`
-            : event.reason && !openQuestion ? prose(event.reason, event.field, 'wrong', originalLanguage)
-              : prose(openQuestion ?? item.question, returningOriginal ? event.field : item.field ?? event.field, 'question',
-                returningOriginal ? result.proseLanguage : item.proseLanguage))
-        const flag = item.verdict === 'ask' ? { field: item.field ?? event.field, question: item.question, reason: null } : event
-        const citations = item.verdict === 'ok' ? inlineReviewSources(item.url, item.checked)
-          : inlineReviewSources(item.checked, item.hermes)
-        const blocks: ReviewEventReply[] = [{ id, title, detail, flag, record: answer ?? original, citations: rechecked ? undefined : citations }]
-        if (rechecked) blocks.push({ id, title, flag: event, record: rechecked, citations,
-          detail: verified(rechecked.conclusion) ?? prose(rechecked.question, rechecked.field, 'question', result.proseLanguage) })
-        if (answer?.conclusion && event.verdict === 'wrong') blocks.push({ id, title, flag: event, record: original,
-          detail: `Still wrong: ${prose(event.reason!, event.field, 'wrong', originalLanguage)}` })
-        return blocks
+        const fallback = questionRecord(result.questionResolution?.fallback, id)
+        const original = Boolean(fallback?.conclusion)
+        const field = original ? event.field : item.field ?? event.field
+        const detail = operatorReviewProse(question, field, 'question', original ? result.proseLanguage : item.proseLanguage, card)
+        const record = original ? questionRecord(result.questionResolution?.rechecked, id) : fallback
+        return [{ id, title, detail, flag: { field, question, reason: null }, record, card,
+          citations: original ? record?.sources.filter(source => source.label === 'Investigation source')
+            .map(source => ({ url: source.url, quote: source.quote ?? '' })) : inlineReviewSources(item.checked) }]
       })
-      const blocks = await this.reviewEventBlocks(draft, events, investigation.fallback)
-      const action = !overridden && (hasAsk || hasQuestion) ? ['React with ✅ or ❌ on the preview.'] : []
-      const lines = [...blocks, ...this.postIssueLines(result.post, result.proseLanguage), ...action]
-      return lines.length ? ['Review: investigation', ...lines] : []
+      return [...await this.reviewEventBlocks(draft, events, choice, investigation.fallback), ...this.postIssueLines(result.post, choice, result.proseLanguage)]
     }, investigation, window, !willRebuild && !overridden && ((hasAsk && !investigation.failure) || hasQuestion))
     if (willRebuild) {
       const latest = await reactions()
@@ -1104,33 +1094,36 @@ export class Job {
     this.save(draft)
   }
 
-  private postIssueLines(post: Verdict, proseLanguage?: 'en') {
-    const problem = post.question ?? post.reason
-    return problem ? [alerts.slackLiteral(operatorReviewProse(problem, post.field, post.question ? 'question' : 'wrong', proseLanguage))] : []
+  private postIssueLines(post: Verdict, choice: string, proseLanguage?: 'en') {
+    return post.question ? [`${alerts.slackLiteral(operatorReviewProse(post.question, post.field, 'question', proseLanguage))} ${choice}`] : []
   }
 
-  private async reviewEventBlocks(draft: Draft, events: ReviewEventReply[], includeCurrent = false) {
+  private async reviewEventBlocks(draft: Draft, events: ReviewEventReply[], choice: string, includeCurrent = false) {
     if (!events.length) return []
     const missing = events.filter(event => !event.record).map(event => ({
       id: event.id, field: event.flag.field, question: event.flag.question ?? event.flag.reason ?? event.detail,
     }))
     const evidence = missing.length ? await this.reviewEvidence(draft, missing.map(item => item.id)) : new Map<string, ReviewResources>()
     const selected = missing.length ? await this.adjudicateQuestions(draft, missing, { evidence, includeCurrent }) : undefined
-    const seen = reviewLinkState()
-    const blocks = events.map(event => eventReplyLines({ ...event, record: event.record ?? questionRecord(selected, event.id) }, evidence.get(event.id), seen))
+    const blocks = events.map(event => eventReplyLines({ ...event, record: event.record ?? questionRecord(selected, event.id) }, evidence.get(event.id), choice))
     return blocks.flatMap((lines, index) => index ? ['', ...lines] : lines)
   }
 
-  private async postReviewReply(draft: Draft, ts: string, build: () => Promise<string[]>, reply: ReviewState | Investigation, window: RunWindow, needsDecision: boolean) {
+  private async postReviewReply(draft: Draft, ts: string, build: (choice: string) => Promise<string[]>, reply: ReviewState | Investigation, window: RunWindow, needsDecision: boolean) {
     const review = draft.review!
     const channel = previewChannel(draft)
     const preview = this.previewThreads(draft).find(preview => preview.ts === ts && preview.channel === channel && preview.revision === draft.revision)
     const approvalOpen = (decision = undecided) => (preview?.instagram && !decision.approved && !SETTLED.includes(draft.state) && this.s.now() < window.cutoff)
       || (preview?.threads && !decision.threadsApproved && this.threadsApprovalOpen(draft))
+    if (!approvalOpen()) return
     const broadcast = channel === runtime.SLACK_ALERTS_CHANNEL
-    const mayNotify = needsDecision && !draft.decisionBroadcastAttempted && !review.homeAttempted && approvalOpen()
+    const mayNotify = needsDecision && !draft.decisionBroadcastAttempted && !review.homeAttempted
     if (!mayNotify && reply.replied) return
-    const lines = await build()
+    const kind = FORMATS[draft.format].kind === 'reel' ? 'Reel' : FORMATS[draft.format].kind
+    const choice = preview?.instagram && preview.threads ? `✅ approves the ${kind} and the Threads post as shown; ❌ skips both.`
+      : preview?.threads ? '✅ approves the Threads post as shown; ❌ skips it and any unsent Instagram post.'
+        : `✅ approves the ${kind} as is; ❌ skips it${this.openThreadsWindow(draft) ? ' and the unsent Threads post' : ''}.`
+    const lines = await build(choice)
     let sendNotice = false
     let prefix = ''
     if (mayNotify) {
@@ -1140,7 +1133,8 @@ export class Job {
       }
       // Read reactions after the evidence and permalink lookups so the decision check stays current.
       const decision = await this.readDecision(draft)
-      sendNotice = !decision.rejected && Boolean(approvalOpen(decision))
+      if (decision.rejected || !approvalOpen(decision)) return
+      sendNotice = true
     }
     if (!sendNotice && reply.replied) return
     const replyWasSent = reply.replied
@@ -1912,15 +1906,17 @@ export async function dryRun(format: FormatKey, from: string, outDir: string, { 
   rmSync(work, { recursive: true, force: true })
   writeFileSync(join(outDir, 'caption.txt'), `${built.caption ?? 'Stories have no caption.'}\n`)
   const config = job.s.config()
-  let preview = slackPreview(format, built.window, built.caption, config.auto[format], built.track ?? undefined)
+  let threadsOffer: ThreadsPreview | undefined
   if ((config.threads.enabled || threads) && isThreadsFormat(format)) {
     const text = threadsText(format, built.events)
     if (!text) console.log('No Threads text: the minimum event list does not fit in 500 characters.')
     else {
       writeFileSync(threadsFile, text)
-      preview += threadsPreview(text, threadsWindow(format, from).publishAt, config.threads.auto[format])
+      threadsOffer = { ...threadsWindow(format, from), text, gate: previewGate(config.threads.auto[format], true) }
     }
   }
+  const preview = slackPreview(format, built.window, built.caption,
+    { instagram: previewGate(config.auto[format], true), track: built.track ?? undefined, threads: threadsOffer })
   writeFileSync(join(outDir, 'slack.txt'), `${preview}\n`)
   if (built.track) console.log(`Track: ${built.track.id} ("${built.track.title}" by ${built.track.artist}), ${built.timing!.total} s at ${built.timing!.bpm} BPM`)
   console.log(`${names.join(', ')} and the caption written to ${outDir}`)
