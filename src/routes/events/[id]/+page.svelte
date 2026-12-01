@@ -21,7 +21,8 @@
 	import { formatDoorsTime, formatEventTime, formatShortDate } from '#shared/lib/utils/formatting.ts';
 	import { getEventUrl, resolveSiteUrl } from '#shared/lib/utils/url.ts';
 	import { openMapsUrl } from '#shared/lib/utils/maps.ts';
-	import { track } from '#shared/lib/analytics.ts';
+	import { track, trackEventAgendaClick } from '#shared/lib/analytics.ts';
+	import type { buildEventDetailData } from '#features/events/lib/event-detail-data.ts';
 	import { getEventResponseId } from '#features/events/lib/event-detail-navigation.ts';
 	import { getLocale } from '#paraglide/runtime.js';
 	import { pickDisplayDescription } from '#features/events/lib/description-presentation.ts';
@@ -41,9 +42,13 @@
 	let {
 		data,
 		isChatOverlay = false
-	}: PageProps & { isChatOverlay?: boolean } = $props();
+	}: Omit<PageProps, 'data'> & {
+		data: ReturnType<typeof buildEventDetailData> & Partial<Pick<PageProps['data'], 'agendaFollowUp'>>;
+		isChatOverlay?: boolean;
+	} = $props();
 
 	const event = $derived(data.event);
+	const followUp = $derived(isChatOverlay ? undefined : data.agendaFollowUp);
 	const responseId = $derived(getEventResponseId(page.state, event.id));
 	const locale = getLocale() as 'en' | 'es';
 	const ogLocale = locale === 'es' ? 'es_AR' : 'en_US';
@@ -164,6 +169,19 @@
 		'script>'}
 </svelte:head>
 
+{#snippet agendaLink(agenda: NonNullable<typeof followUp>)}
+	<div>
+		{#if agenda.ended}<p class="text-sm text-muted-foreground">{m.event_ended()}</p>{/if}
+		<a
+			href={agenda.href}
+			hreflang="es"
+			data-sveltekit-reload={locale === 'en' ? '' : undefined}
+			onclick={() => trackEventAgendaClick(event.id, agenda.kind)}
+			class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+		>{agenda.kind === 'barrio' ? m.event_barrio_agenda() : m.event_weekly_agenda()}</a>
+	</div>
+{/snippet}
+
 <div class="h-full overflow-y-auto">
 	<div class="relative px-5 py-5 sm:px-6 sm:py-6">
 		<div class="mx-auto max-w-4xl">
@@ -281,6 +299,7 @@
 					</dl>
 
 					<div class="space-y-2.5">
+						{#if followUp?.ended}{@render agendaLink(followUp)}{/if}
 						<Button
 							type="button"
 							size="lg"
@@ -291,6 +310,7 @@
 							<ExternalLink class="h-4 w-4" />
 							{sourceCtaLabel}
 						</Button>
+						{#if followUp && !followUp.ended}{@render agendaLink(followUp)}{/if}
 
 						<div class="grid grid-cols-3 gap-2">
 							<SaveEventButton

@@ -24,6 +24,8 @@ Run `node scripts/check-home-paging-browser.mjs <local-url>` with Chrome install
 
 Seed an isolated local build with a free, in-scope, scheduled listing with artwork that started on the previous Buenos Aires day and ends after the current time. With Playwright Chromium installed, run `node scripts/check-agenda-start-date-browser.mjs <local-url> <ongoing-event-id> <start-iso>` to verify that the homepage and `/agenda/gratis` show En curso and its actual start date at 390 and 1440 CSS pixels, with the card under Hoy on mobile with JavaScript disabled.
 
+To check the event-to-agenda funnel, compile Paraglide, build with `PUBLIC_POSTHOG_KEY=` and `PUBLIC_POSTHOG_HOST=https://analytics.invalid`, then run `node scripts/check-event-agenda-browser.mjs` with Playwright Chromium installed. The script seeds local D1, runs the built app and PostHog SDK with a fixture key, and intercepts every request. It verifies both navigation and named events without using a live analytics property.
+
 Tests of D1 SQL run against a fresh in-memory Miniflare D1 with `migrations/` applied (`freshD1()` in `tests/support/d1.ts`). See [D1 baseline](d1.md).
 
 ## Atlas capture

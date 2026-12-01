@@ -412,13 +412,15 @@
       "title": "Event detail",
       "route": "/events/{eventId}",
       "description": "Full page opened from agenda; signed out",
-      "notes": "The synthetic listing shows Anticipada $10.000. The ticket seller link is not followed.",
+      "notes": "The upcoming synthetic listing shows Anticipada $10.000 and a secondary link to the Almagro agenda. The ticket seller link is not followed.",
       "viewport": "desktop",
       "area": "event",
       "phone": {
         "image": "shots/phone/event-detail.png"
       },
       "sources": [
+        "src/features/discovery/lib/place-pages.ts",
+        "src/features/events/lib/home-feed.ts",
         "atlas/capture.sh",
         "messages/en.json",
         "messages/es.json",
@@ -489,7 +491,7 @@
       "id": "event-actions",
       "title": "Event details and actions",
       "route": "/events/{eventId}",
-      "description": "Standalone details with date, venue, tickets, save, and share controls.",
+      "description": "Standalone details with date, venue, tickets, a barrio agenda link, and save and share controls.",
       "notes": "",
       "viewport": "desktop",
       "area": "event",
@@ -497,6 +499,8 @@
         "image": "shots/phone/event-actions.png"
       },
       "sources": [
+        "src/features/discovery/lib/place-pages.ts",
+        "src/features/events/lib/home-feed.ts",
         "atlas/capture.sh",
         "messages/en.json",
         "messages/es.json",
@@ -1095,6 +1099,8 @@
         "image": "shots/phone/event-limited.png"
       },
       "sources": [
+        "src/features/discovery/lib/place-pages.ts",
+        "src/features/events/lib/home-feed.ts",
         "atlas/capture.sh",
         "messages/en.json",
         "messages/es.json",
@@ -3098,7 +3104,7 @@
       "id": "event-past",
       "title": "Past event detail",
       "route": "/events/{eventId}",
-      "description": "Past event still available from its direct link",
+      "description": "A finished event keeps its original details and source action and links to current listings in the barrio.",
       "notes": "",
       "viewport": "desktop",
       "area": "event",
@@ -3106,6 +3112,8 @@
         "image": "shots/phone/event-past.png"
       },
       "sources": [
+        "src/features/discovery/lib/place-pages.ts",
+        "src/features/events/lib/home-feed.ts",
         "atlas/capture.sh",
         "messages/en.json",
         "messages/es.json",
@@ -4456,7 +4464,7 @@
       "id": "agenda-neighborhood-page",
       "title": "Neighborhood agenda",
       "route": "/agenda/barrio/almagro",
-      "description": "Listings and information for Almagro.",
+      "description": "Current Almagro listings after following a finished event’s barrio agenda link.",
       "image": "shots/desktop/agenda-neighborhood-page.png",
       "viewport": "desktop",
       "phone": {
@@ -4464,6 +4472,8 @@
       },
       "area": "discovery",
       "sources": [
+        "src/features/events/lib/event-detail-data.ts",
+        "src/routes/events/[id]/+page.svelte",
         "atlas/capture.sh",
         "messages/en.json",
         "messages/es.json",
@@ -4813,7 +4823,7 @@
         },
         {
           "from": "event-detail",
-          "action": "Scrolls to the venue, ticket, and share buttons",
+          "action": "Scrolls to the venue, ticket action, barrio agenda link, and share button",
           "to": "event-actions"
         },
         {
@@ -4870,6 +4880,24 @@
           "action": "Opens a shared link with an unknown event ID",
           "to": "event-not-found",
           "kind": "error"
+        }
+      ]
+    },
+    {
+      "id": "find-plans-after-an-event",
+      "name": "Find current plans after a finished event",
+      "goal": "Follow the barrio link from the finished event and open a current listing.",
+      "area": "event",
+      "steps": [
+        {
+          "from": "event-past",
+          "action": "Taps Ver qué hay en este barrio beside the finished notice",
+          "to": "agenda-neighborhood-page"
+        },
+        {
+          "from": "agenda-neighborhood-page",
+          "action": "Taps the Jam de la Esquina card to see the event",
+          "to": "event-detail"
         }
       ]
     },

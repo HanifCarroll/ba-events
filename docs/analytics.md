@@ -7,13 +7,15 @@ PostHog respects Do Not Track and Global Privacy Control. Google Analytics respe
 
 | Event | Properties | Why |
 | --- | --- | --- |
-| `$pageview` | PostHog standard page properties | Which production pages people reach |
+| `$pageview` | PostHog standard page properties | Initial views and pathname changes on production; query-only and hash-only changes do not trigger another PostHog view |
 | `chat:message_sent` | `message_length`, `has_history`, `locale` | Chat demand |
 | `chat:response_received` | `duration_ms`, `events_returned`, `response_id`, `response_kind`, `locale` | Completed replies and speed |
 | `chat:feedback_shown` | `response_id`, `response_kind`, `events_returned`, `locale` | Completed replies with a visible feedback offer |
 | `chat:helpfulness_rated` | `response_id`, `response_kind`, `events_returned`, `rating`, `previous_rating`, `locale` | Explicit helpful/not-helpful feedback |
 | `chat:event_clicked` | `event_id`, `position`, `source`, optional `response_id`, `locale` | Recommendation engagement |
-| `event:link_clicked` | `event_id`, `link_type`, optional `response_id`, `locale` | Ticket or RSVP intent |
+| `event:link_clicked` | `event_id`, `link_type`, optional `response_id`, `locale` | The detail’s external action; `source` is informational, unlike `ticket`, `rsvp`, or `register` |
+| `event:agenda_clicked` | `event_id`, `surface: event_detail`, `link_kind: barrio \| city`, `locale` | Activation of the standalone detail’s agenda link; `event_id` identifies the detail the visitor left |
+| `agenda:card_clicked` | `event_id`, `surface: home \| discovery`, `link_kind: event_detail \| source`, `locale` | Opening the detail from a displayed Agenda Card, or activating the card's direct Source Link; `event_id` identifies the listing the card links to even for grouped cards |
 | `event:saved` / `event:unsaved` | `event_id`, `source`, optional `response_id`, `locale` | Saved-event value |
 | `chat:error` | `error_type`, `locale` | Customer-visible chat failures |
 | `feedback:submitted` | `locale` | Feedback volume |
@@ -101,6 +103,8 @@ The core funnel is:
 1. `chat:message_sent`
 2. `chat:event_clicked`
 3. `event:saved` or `event:link_clicked`
+
+For the event-to-agenda funnel in PostHog, use an event-detail `$pageview`, `event:agenda_clicked`, an agenda `$pageview`, `agenda:card_clicked` filtered to `link_kind = 'event_detail'`, and another event-detail `$pageview`, ordered within an existing session. The two click IDs refer to different steps, not a join key between them. Break down the exit from detail by `barrio` vs. `city`, and the card action by `home` vs. `discovery`. Count `link_kind = 'source'` separately; it is neither a detail open nor a purchase, registration, or RSVP. The new actions are PostHog-only and add no destination path, Barrio name, referrer, source URL, title, or chat attribution. They measure browser click handlers, not successful arrivals. JavaScript-disabled, opted-out, and blocked SDK traffic is unobserved, as are actions from the browser context menu and non-primary mouse clicks. Homepage header flyers, other barrio links, and chat cards are not Agenda Card actions. GA4 retains its existing view and outcome behavior.
 
 The MCP funnel is:
 

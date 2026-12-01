@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ArrowUpRight, MessageCircle } from 'lucide-svelte'
 	import { on } from 'svelte/events'
+	import { trackAgendaCardClick, type AgendaCardSurface } from '#shared/lib/analytics.ts'
 	import * as m from '#paraglide/messages.js'
 	import { formatDoorsTime, formatShortDate, formatTime } from '#shared/lib/utils/formatting.ts'
 	import { formatPrice } from '../lib/format-price.ts'
@@ -9,10 +10,11 @@
 	import { HOME_ARTWORK_SIZES } from '../lib/artwork-delivery.ts'
 	import EventArtwork from './EventArtwork.svelte'
 
-	let { event, index, displayDay, onAsk }: {
+	let { event, index, displayDay, surface, onAsk }: {
 		event: HomeAgendaCardEvent
 		index: number
 		displayDay: string
+		surface: AgendaCardSurface
 		onAsk?: (event: HomeAgendaEvent) => void
 	} = $props()
 	let expanded = $state<string | null>(null)
@@ -85,7 +87,7 @@
 
 <article data-section="event-card" class="agenda-card flex min-w-0 flex-col border-b border-[#3b3b42] pb-3">
 	<div class="card-content group relative">
-		<a href={`/events/${encodeURIComponent(event.id)}`} class="card-art block after:absolute after:inset-0 after:z-1">
+		<a href={`/events/${encodeURIComponent(event.id)}`} onclick={() => trackAgendaCardClick(event.id, surface, 'event_detail')} class="card-art block after:absolute after:inset-0 after:z-1">
 			<EventArtwork
 				eventId={event.id}
 				imageUrl={event.image_url}
@@ -127,6 +129,7 @@
 		{#if event.sourceUrl}
 			<a
 				href={event.sourceUrl}
+				onclick={() => trackAgendaCardClick(event.id, surface, 'source')}
 				aria-label={sourceIsPost ? m.home_view_post_for_event({ name: event.name }) : m.home_view_event_named({ name: event.name })}
 				class="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 whitespace-nowrap text-[#ccccd4] underline-offset-4 hover:text-white hover:underline focus-visible:underline md:px-0"
 			>
