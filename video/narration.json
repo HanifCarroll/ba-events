@@ -1,0 +1,14 @@
+[
+  {
+    "clip": "clips/01-upcoming.webm",
+    "text": "For an upcoming event, the ticket button stays prominent. Below it, the neighborhood link leads to current listings."
+  },
+  {
+    "clip": "clips/02-finished-to-barrio.webm",
+    "text": "This event has ended. The original details and source stay available. Tap the link beside the notice to see what’s on in Almagro."
+  },
+  {
+    "clip": "clips/03-agenda-to-event.webm",
+    "text": "From the Almagro agenda, tap a current listing to see its details and ticket link."
+  }
+]
