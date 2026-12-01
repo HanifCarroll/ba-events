@@ -297,8 +297,10 @@ export function changedCardReply(card: PostEvent, changes: PendingCardChange[]) 
   const claims = new Set(changes.map(({ field, before, after }) => field === 'end time' && after ? `now shows only ${after} (no source confirms the end time)`
     : after ? `now shows “${after}” (the source supports the corrected ${field})`
       : `no longer shows “${before}” (the source does not support the old ${field})`))
-  // shortSource prefers quotes to bare links while keeping each quote paired with its own URL.
-  const sources = [...changes.flatMap(change => change.receiptSources), ...changes.flatMap(change => change.sources)]
+  // Promote a saved quote only when it belongs to the receipt's exact URL.
+  const receipts = changes.flatMap(change => change.receiptSources.map(receipt => receipt.quote.trim() ? receipt
+    : change.sources.find(source => source.url === receipt.url && source.quote.trim()) ?? receipt))
+  const sources = [...receipts, ...changes.flatMap(change => change.sources)]
   return `Changed: ${slackLiteral(card.title, 'quote')}: ${slackLiteral([...claims].join('; '), 'quote')}.\n${shortSource(card.id, sources)}`
 }
 

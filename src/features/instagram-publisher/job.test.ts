@@ -1516,7 +1516,7 @@ describe('tick: publisher investigation', () => {
     expect(w.slackCalls.filter(call => call.method === 'chat.postMessage')).toEqual([])
   })
 
-  it.each(['replacement', 'first preview', 'no replacement', 'recovered replacement', 'different quoted source'] as const)('routes a visible correction and keeps its evidence (%s)', async delivery => {
+  it.each(['replacement', 'first preview', 'no replacement', 'recovered replacement', 'different quoted source', 'matching quote after unrelated caption'] as const)('routes a visible correction and keeps its evidence (%s)', async delivery => {
     const { w, runs, finish } = world(wrong)
     w.config.auto.finde = delivery === 'first preview'
     const job = w.job()
@@ -1533,8 +1533,10 @@ describe('tick: publisher investigation', () => {
       allOccurrences: false, at: w.clock.toISOString(), evidence,
       changes: [{ id: flaggedId, from: 'Entrenamiento canino.', to: summary }] }
     writeFileSync(join(runs[0]!.dir, 'fixes.jsonl'), `${JSON.stringify({ state: 'applied', receipt })}\n`)
+    const observations = delivery === 'matching quote after unrelated caption'
+      ? [{ postUrl: 'https://www.instagram.com/p/synthetic-program/', caption: 'Puertas a las 19', publishedAt: null, excerpts: [] }] : []
     if (evidence === url) writeFileSync(join(runs[0]!.dir, 'evidence.json'), JSON.stringify({ events: [{ id: flaggedId, source: {
-      address: null, observations: [], officialPages: [{ url, fields: ['summary'], excerpt: summary }],
+      address: null, observations, officialPages: [{ url, fields: ['summary'], excerpt: summary }],
     } }] }))
     finish({ verdict: 'fixed', fixes: [receipt.operation], ...(evidence === url ? {} : { checked }) })
     w.verdict = () => OK
