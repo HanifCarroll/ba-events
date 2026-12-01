@@ -1516,6 +1516,36 @@ describe('tick: publisher investigation', () => {
     expect(w.slackCalls.filter(call => call.method === 'chat.postMessage')).toEqual([])
   })
 
+  it('rebuilds the card with only its confirmed start after the investigator clears an unsupported end', async () => {
+    const flag = { verdict: 'question', field: 'ends_at', reason: null, question: 'Does a source confirm the 23:30 end time?' } satisfies Verdict
+    const { w, runs, finish } = world(flag)
+    w.config.auto.finde = false
+    const event = w.catalog[0]!
+    event.endsAt = baInstant('2026-11-20', 23, 30).toISOString()
+    await w.job().tick()
+    const ts = w.draft().slack.ts
+    expect(w.draft().events.find(card => card.id === flaggedId)?.time).toBe('21:00 a 23:30')
+    during(w)
+    const url = 'https://www.passline.com/eventos/synthetic-program'
+    const quote = 'La función comienza a las 21:00.'
+    const receipt = { operation: uuid(22), id: flaggedId, field: 'ends_at', from: event.endsAt, to: null,
+      allOccurrences: false, at: w.clock.toISOString(), evidence: `${url} — “${quote}” No end time listed.`, changes: [{ id: flaggedId, from: event.endsAt, to: null }] }
+    event.endsAt = null
+    writeFileSync(join(runs[0]!.dir, 'fixes.jsonl'), `${JSON.stringify({ state: 'applied', receipt })}\n`)
+    finish({ verdict: 'fixed', fixes: [receipt.operation] })
+    w.verdict = () => OK
+    await w.job().tick()
+    await w.job().tick()
+    expect(w.draft()).toMatchObject({ revision: 2, catalogFixes: [receipt] })
+    expect(w.draft().events.find(card => card.id === flaggedId)?.time).toBe('21:00')
+    const replacement = w.draft().slack.ts
+    expect(replacement).toBeTruthy()
+    expect(replacement).not.toBe(ts)
+    expect(w.reviewPosts).toEqual([{ threadTs: replacement,
+      text: `Changed: 18 mundos — Montaje anual: now shows only 21:00 (no source confirms the end time).\n<${url}|Passline> — “${quote}”` }])
+    expect(w.broadcasts()).toEqual([])
+  })
+
   it.each(['replacement', 'first preview', 'no replacement', 'recovered replacement', 'different quoted source', 'matching quote after unrelated caption'] as const)('routes a visible correction and keeps its evidence (%s)', async delivery => {
     const { w, runs, finish } = world(wrong)
     w.config.auto.finde = delivery === 'first preview'

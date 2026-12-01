@@ -6,6 +6,8 @@ import { reconcileCatalog } from '#shared/lib/db/vector-sync.ts'
 import { freshD1 } from '../../../tests/support/d1.ts'
 import { fakeVectorize } from '../../../tests/support/vectorize.ts'
 import { applyCatalogFix, type CatalogQuery, type FixInput } from './catalog-fix.ts'
+import { timeLabel } from './format.ts'
+import { writeEvent } from '#shared/lib/db/event-write.ts'
 
 const old = 'Entrenamiento canino.'
 const corrected = 'Un montaje de teatro físico.'
@@ -140,5 +142,59 @@ describe('catalog-fix on real D1', () => {
     await applyCatalogFix(query, correction, () => randomUUID())
     expect(await query('SELECT starts_at FROM events WHERE id = ?', [ids[7]!])).toEqual([{ starts_at: '2026-12-10T00:30:00.000Z' }])
     expect(await query('SELECT event_id FROM vector_metadata_sync WHERE event_id = ?', [ids[7]!])).toEqual([{ event_id: ids[7] }])
+  })
+
+  it('clears just the flagged end time, locks it, and keeps the start and search data', async () => {
+    const { ids, input, document } = await fixture()
+    const start = '2026-12-03T00:00:00.000Z', end = '2026-12-03T02:30:00.000Z'
+    const evidence = 'https://venue.example/program — “La función empieza a las 21:00.” No end time listed.'
+    const setEnd = (id: string, value: string) => db.prepare('UPDATE events SET ends_at = ? WHERE id = ?').bind(value, id).run()
+    await setEnd(input.id, end)
+    await setEnd(ids[1]!, '2026-12-04T02:30:00.000Z')
+    const operation = randomUUID()
+    const correction = { ...input, field: 'ends_at', from: end, to: null, allOccurrences: false, evidence } satisfies FixInput
+    const beforeCommit = vi.fn(() => operation)
+    await expect(applyCatalogFix(query, { ...correction, to: '2026-12-03T02:00:00.000Z' }, beforeCommit)).rejects.toThrow('only be cleared')
+    await expect(applyCatalogFix(query, { ...correction, from: null }, beforeCommit)).rejects.toThrow('current end time')
+    await expect(applyCatalogFix(query, { ...correction, evidence: '' }, beforeCommit)).rejects.toThrow('evidence')
+    expect(beforeCommit).not.toHaveBeenCalled()
+    expect(timeLabel(start, end)).toBe('21:00 a 23:30')
+    expect(await applyCatalogFix(query, correction, beforeCommit)).toEqual([{ id: input.id, from: end, to: null }])
+    const row = await db.prepare('SELECT starts_at, ends_at, search_document, embedding_version FROM events WHERE id = ?')
+      .bind(input.id).first<{ starts_at: string; ends_at: string | null; search_document: string; embedding_version: number }>()
+    expect(row).toEqual({ starts_at: start, ends_at: null, search_document: document, embedding_version: CURRENT_EMBEDDING_VERSION })
+    expect(timeLabel(row!.starts_at, row!.ends_at)).toBe('21:00')
+    expect(await query('SELECT ends_at FROM events WHERE id = ?', [ids[1]!])).toEqual([{ ends_at: '2026-12-04T02:30:00.000Z' }])
+    expect(await query('SELECT field FROM publisher_field_lock WHERE event_id = ? AND operation = ?', [input.id, operation])).toEqual([{ field: 'ends_at' }])
+    await expect(setEnd(input.id, end)).rejects.toThrow('Publisher-corrected event field is locked')
+    expect(await writeEvent(db, null, { id: input.id, writer: 'importer', patch: { ends_at: end } })).toMatchObject({ applied: [], kept: ['ends_at'] })
+    expect(await query('SELECT event_id FROM vector_sync WHERE event_id = ? UNION SELECT event_id FROM vector_metadata_sync WHERE event_id = ?', [input.id, input.id])).toEqual([])
+    await expect(applyCatalogFix(query, correction, () => randomUUID())).rejects.toThrow('stale --from')
+  })
+
+  it('clears matching scheduled occurrences atomically and refuses any differing end clock or local day', async () => {
+    const { ids, unrelated, input } = await fixture()
+    const end = (i: number) => `2026-12-${String(i + 3).padStart(2, '0')}T02:30:00.000Z`
+    const read = (id: string) => db.prepare('SELECT ends_at FROM events WHERE id = ?').bind(id).first('ends_at')
+    const set = (id: string, value: string) => db.prepare('UPDATE events SET ends_at = ? WHERE id = ?').bind(value, id).run()
+    await db.batch([...ids, unrelated].map((id, i) => db.prepare('UPDATE events SET ends_at = ? WHERE id = ?').bind(end(i), id)))
+    const correction = { ...input, field: 'ends_at', from: end(0), to: null } satisfies FixInput
+    for (const different of ['2026-12-10T03:30:00.000Z', '2026-12-11T02:30:00.000Z']) {
+      await set(ids[7]!, different)
+      await expect(applyCatalogFix(query, correction, () => randomUUID())).rejects.toThrow('same old end clock and local day offset')
+      expect(await read(ids[0]!)).toBe(end(0))
+    }
+    await set(ids[7]!, end(7))
+    const race = randomUUID()
+    await expect(applyCatalogFix(query, correction, async () => {
+      await set(ids[7]!, '2026-12-10T02:20:00.000Z')
+      return race
+    })).rejects.toThrow('catalog changed before the write')
+    expect(await read(ids[0]!)).toBe(end(0))
+    expect(await query('SELECT operation FROM publisher_catalog_fixes WHERE operation = ?', [race])).toEqual([])
+    await set(ids[7]!, end(7))
+    expect(await applyCatalogFix(query, correction, () => randomUUID())).toHaveLength(ids.length)
+    for (const id of ids) expect(await read(id)).toBeNull()
+    expect(await read(unrelated)).toBe(end(ids.length))
   })
 })
