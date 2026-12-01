@@ -23,7 +23,7 @@ import { fixLog, investigatorRunning, startInvestigator, stopInvestigator } from
 import { nextTrack, readTracks, readyTrack, type DraftTrack, type ReadyTrack } from './reel/music.ts'
 import { reelTiming, type ReelTiming } from './reel/project.ts'
 import type { ReviewResources } from './review-evidence.ts'
-import { changedCardReply, eventReplyLines, inlineReviewSources, knownReviewField, lookupReviewBarrio, operatorReviewProse, reviewProse, slackLiteral, sourceReadings, splitReviewReply, streetForUsig, type ReviewBarrioLookup, type ReviewEventReply, type ReviewPartReceipt, type ReviewReplyDelivery } from './review-reply.ts'
+import { cardChangeStillVisible, changedCardReply, eventReplyLines, inlineReviewSources, knownReviewField, lookupReviewBarrio, operatorReviewProse, reviewProse, slackLiteral, sourceReadings, splitReviewReply, streetForUsig, visibleCardChange, type PendingCardChange, type ReviewBarrioLookup, type ReviewEventReply, type ReviewPartReceipt, type ReviewReplyDelivery } from './review-reply.ts'
 import { adjudicateReviewQuestions, evidenceUnavailable, questionRecord, sameQuestion, type QuestionEvidenceStage, type QuestionResolution, type QuestionResolver, type ReviewCitation, type ReviewSubject } from './review-resolution.ts'
 import { allOk, copyHash, validateReview, type ReviewInput, type ReviewResult, type ReviewState, type Reviewer, type Verdict } from './review.ts'
 import * as runtime from './runtime.ts'
@@ -67,7 +67,7 @@ export interface Draft {
   pendingReviewFixes?: ReturnType<typeof alerts.reviewFix>[]
   pendingReviewReplies?: ReviewReplyDelivery[]
   /** A Catalog Correction waits for the rebuilt revision's preview decision before choosing a thread. */
-  pendingCardChanges?: string[]
+  pendingCardChanges?: PendingCardChange[]
   investigationCount?: number
   catalogFixes?: FixReceipt[]
   /** The active preview can outlive its revision. A pending share does not replace it until confirmed. */
@@ -358,6 +358,9 @@ export class Job {
   }
 
   private prepareCardChanges(previous: Draft, draft: Draft) {
+    const carried = previous.pendingCardChanges?.filter(change =>
+      cardChangeStillVisible(draft.format, draft.events.find(card => card.id === change.id), change))
+    if (carried?.length) draft.pendingCardChanges = carried
     const review = previous.reviewHistory?.at(-1)
     const revision = draft.revision - 1
     if (review?.revision !== revision || !draft.catalogFixes?.length) return
@@ -380,19 +383,24 @@ export class Job {
     const sourceByFix = new Map(fixes.map(fix => [fix.operation, sources(fix)]))
     const changes = cards.flatMap(card => {
       const before = previous.events.find(event => event.id === card.id)
-      const matches = fixes.filter(fix => fix.changes.some(change => change.id === card.id))
-      const evidence = matches.flatMap(fix => sourceByFix.get(fix.operation) ?? [])
-      const line = before && changedCardReply(draft.format, before, card, matches, evidence)
-      return line ? [line] : []
+      if (!before) return []
+      return fixes.flatMap(fix => {
+        if (!fix.changes.some(change => change.id === card.id)) return []
+        const change = visibleCardChange(draft.format, before, card, fix, sourceByFix.get(fix.operation) ?? [])
+        return change ? [change] : []
+      })
     })
-    if (changes.length) draft.pendingCardChanges = changes
+    if (changes.length) (draft.pendingCardChanges ??= []).push(...changes)
   }
 
   private routeCardChanges(draft: Draft) {
-    if (!draft.pendingCardChanges?.length || !draft.slack.ts || this.pendingPreview(draft)) return
-    const parts = splitReviewReply(draft.pendingCardChanges)
-    const pending = draft.pendingReviewReplies ??= []
-    pending.push({ channel: previewChannel(draft), threadTs: draft.slack.ts, parts })
+    const changes = draft.pendingCardChanges
+    if (!changes?.length || !draft.slack.ts || this.pendingPreview(draft)) return
+    const parts = splitReviewReply(draft.events.flatMap(card => {
+      const matching = changes.filter(change => change.id === card.id)
+      return matching.length ? [changedCardReply(card, matching)] : []
+    }))
+    if (parts.length) (draft.pendingReviewReplies ??= []).push({ channel: previewChannel(draft), threadTs: draft.slack.ts, parts })
     delete draft.pendingCardChanges
     this.save(draft)
   }

@@ -1516,7 +1516,7 @@ describe('tick: publisher investigation', () => {
     expect(w.slackCalls.filter(call => call.method === 'chat.postMessage')).toEqual([])
   })
 
-  it.each(['replacement', 'first preview', 'no replacement', 'recovered replacement'] as const)('routes a visible correction and keeps its evidence (%s)', async delivery => {
+  it.each(['replacement', 'first preview', 'no replacement', 'recovered replacement', 'different quoted source'] as const)('routes a visible correction and keeps its evidence (%s)', async delivery => {
     const { w, runs, finish } = world(wrong)
     w.config.auto.finde = delivery === 'first preview'
     const job = w.job()
@@ -1528,14 +1528,15 @@ describe('tick: publisher investigation', () => {
     w.catalog[0]!.summary = summary
     const url = 'https://venue.example/program'
     const checked = `${url} — “${summary}”`
+    const evidence = delivery === 'replacement' ? 'Retained flyer, second slide.' : delivery === 'different quoted source' ? 'https://flyer.example/post' : url
     const receipt = { operation: uuid(21), id: flaggedId, field: 'description_summary_es', from: 'Entrenamiento canino.', to: summary,
-      allOccurrences: false, at: w.clock.toISOString(), evidence: delivery === 'replacement' ? 'Retained flyer, second slide.' : url,
+      allOccurrences: false, at: w.clock.toISOString(), evidence,
       changes: [{ id: flaggedId, from: 'Entrenamiento canino.', to: summary }] }
     writeFileSync(join(runs[0]!.dir, 'fixes.jsonl'), `${JSON.stringify({ state: 'applied', receipt })}\n`)
-    if (delivery !== 'replacement') writeFileSync(join(runs[0]!.dir, 'evidence.json'), JSON.stringify({ events: [{ id: flaggedId, source: {
+    if (evidence === url) writeFileSync(join(runs[0]!.dir, 'evidence.json'), JSON.stringify({ events: [{ id: flaggedId, source: {
       address: null, observations: [], officialPages: [{ url, fields: ['summary'], excerpt: summary }],
     } }] }))
-    finish({ verdict: 'fixed', fixes: [receipt.operation], ...(delivery === 'replacement' ? { checked } : {}) })
+    finish({ verdict: 'fixed', fixes: [receipt.operation], ...(evidence === url ? {} : { checked }) })
     w.verdict = () => OK
     if (delivery === 'no replacement') w.config.auto.finde = true
     if (delivery === 'first preview') {
@@ -1560,6 +1561,58 @@ describe('tick: publisher investigation', () => {
     expect(w.reviewPosts).toEqual([{ threadTs: target,
       text: `Changed: 18 mundos — Montaje anual: now shows “${summary}” (the source supports the corrected Spanish summary).\n<${url}|venue.example> — “${summary}”` }])
     expect(w.broadcasts()).toEqual([])
+  })
+
+  it.each(['earlier thread', 'replacement preview', 'removed card', 'reversed correction'] as const)('checks a pending correction against the final card after two rebuilds (%s)', async outcome => {
+    const { w, runs, finish } = world(wrong)
+    const job = w.job()
+    const review = w.reviewer
+    w.reviewer = async () => { throw new Error('Review temporarily unavailable') }
+    await job.tick()
+    const original = w.draft().slack.ts
+    expect(original).toBeTruthy()
+    w.reviewer = review
+    during(w, 10)
+    await job.tick()
+    during(w)
+    const other = uuid(2)
+    const card = w.catalog[0]!
+    const from = card.summary
+    const summary = 'Un montaje de teatro físico.'
+    const url = 'https://venue.example/program'
+    const receipt = { operation: uuid(21), id: flaggedId, field: 'description_summary_es', from, to: summary,
+      allOccurrences: false, at: w.clock.toISOString(), evidence: `${url} — “${summary}”`, changes: [{ id: flaggedId, from, to: summary }] }
+    writeFileSync(join(runs[0]!.dir, 'fixes.jsonl'), `${JSON.stringify({ state: 'applied', receipt })}\n`)
+    card.summary = summary
+    finish({ verdict: 'fixed', fixes: [receipt.operation] })
+    w.verdict = id => id === other ? wrong : OK
+    during(w, 16)
+    await job.tick()
+    expect(runs).toHaveLength(2)
+    expect(w.draft()).toMatchObject({ revision: 2, slack: { ts: original, revision: 1 } })
+    expect(w.draft().events.find(event => event.id === flaggedId)?.description).toBe(summary)
+    expect(w.reviewPosts).toEqual([])
+
+    during(w, 20)
+    finish(exclude, other)
+    w.verdict = () => OK
+    if (outcome === 'removed card') w.catalog = w.catalog.filter(event => event.id !== flaggedId)
+    if (outcome === 'reversed correction') card.summary = from
+    if (outcome === 'replacement preview') w.reviewer = async input => { w.config.auto.finde = false; return review(input) }
+    await job.tick()
+    await job.tick()
+    const final = w.draft()
+    expect(final).toMatchObject({ revision: 3, exclude: [other] })
+    const finalCard = final.events.find(event => event.id === flaggedId)
+    if (outcome === 'removed card' || outcome === 'reversed correction') {
+      expect(finalCard?.description).toBe(outcome === 'removed card' ? undefined : from)
+      expect(w.reviewPosts).toEqual([])
+    } else {
+      expect(finalCard?.description).toBe(summary)
+      expect(final.slack.revision).toBe(outcome === 'replacement preview' ? 3 : 1)
+      expect(w.reviewPosts).toEqual([{ threadTs: final.slack.ts,
+        text: `Changed: 18 mundos — Montaje anual: now shows “${summary}” (the source supports the corrected Spanish summary).\n<${url}|venue.example> — “${summary}”` }])
+    }
   })
 
   it('keeps the verified 18 mundos performance after a catalog fix, rebuilds, and reviews the new card', async () => {

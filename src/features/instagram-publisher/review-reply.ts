@@ -271,25 +271,35 @@ export function eventReplyLines(item: ReviewEventReply, evidence: ReviewResource
   return [`${slackLiteral(item.title, 'quote')}: ${slackLiteral(detail, 'quote')} ${choice}\n${shortSource(item.id, sources)}`]
 }
 
-/** Only report what actually changed on a rebuilt card, not a catalog-only change or an excluded event. */
-export function changedCardReply(format: FormatKey, before: PostEvent, after: PostEvent, fixes: FixReceipt[], sources: ReviewCitation[]) {
-  const claims = new Set<string>()
-  const citations: ReviewCitation[] = []
-  for (const fix of fixes) {
-    const field = reviewField(fix.field)
-    if (format === 'reel' && field === 'Spanish summary') continue
-    const old = cardText(before, field, format), next = cardText(after, field, format)
-    if (old === next || (!old && !next)) continue
-    const change = field === 'end time' && next ? `now shows only ${next} (no source confirms the end time)`
-      : next ? `now shows “${next}” (the source supports the corrected ${field})`
-        : `no longer shows “${old}” (the source does not support the old ${field})`
-    claims.add(change)
-    citations.push(...inlineReviewSources(fix.evidence))
-  }
-  if (!claims.size) return null
-  // A receipt may cite a URL without quoting it. Prefer that source, using the saved quote if available.
-  const preferred = citations.map(citation => citation.quote ? citation : sources.find(source => source.url === citation.url && source.quote) ?? citation)
-  return `Changed: ${slackLiteral(after.title, 'quote')}: ${slackLiteral([...claims].join('; '), 'quote')}.\n${shortSource(after.id, preferred.length ? preferred : sources)}`
+export interface PendingCardChange {
+  id: string
+  field: string
+  before: string | null
+  after: string | null
+  receiptSources: ReviewCitation[]
+  sources: ReviewCitation[]
+}
+
+/** Only record what actually changed on a rebuilt card, not a catalog-only change. */
+export function visibleCardChange(format: FormatKey, before: PostEvent, after: PostEvent, fix: FixReceipt, sources: ReviewCitation[]): PendingCardChange | null {
+  const field = reviewField(fix.field)
+  if (format === 'reel' && field === 'Spanish summary') return null
+  const old = cardText(before, field, format) || null, next = cardText(after, field, format) || null
+  if (old === next) return null
+  return { id: after.id, field, before: old, after: next, receiptSources: inlineReviewSources(fix.evidence), sources }
+}
+
+export function cardChangeStillVisible(format: FormatKey, card: PostEvent | undefined, change: PendingCardChange) {
+  return Boolean(card && (cardText(card, change.field, format) || null) === change.after)
+}
+
+export function changedCardReply(card: PostEvent, changes: PendingCardChange[]) {
+  const claims = new Set(changes.map(({ field, before, after }) => field === 'end time' && after ? `now shows only ${after} (no source confirms the end time)`
+    : after ? `now shows “${after}” (the source supports the corrected ${field})`
+      : `no longer shows “${before}” (the source does not support the old ${field})`))
+  // shortSource prefers quotes to bare links while keeping each quote paired with its own URL.
+  const sources = [...changes.flatMap(change => change.receiptSources), ...changes.flatMap(change => change.sources)]
+  return `Changed: ${slackLiteral(card.title, 'quote')}: ${slackLiteral([...claims].join('; '), 'quote')}.\n${shortSource(card.id, sources)}`
 }
 
 /** Keep each item and its source together, continuing in the same thread when Slack's budget runs out. */
