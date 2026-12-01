@@ -90,7 +90,7 @@ export async function applyCatalogFix(query: CatalogQuery, input: FixInput, befo
       if (baLocal(row.starts_at).date !== baLocal(replacement).date || (row.ends_at && replacement >= row.ends_at)) {
         throw new Error('The corrected start would change the event day or reach its end time.')
       }
-    } else if (field === 'ends_at' && utcTime(old)) {
+    } else if (field === 'ends_at' && typeof old === 'string' && utcTime(old)) {
       if (!utcTime(row.ends_at) || row.ends_at.slice(11) !== old.slice(11) ||
         endDayOffset(row.starts_at, row.ends_at) !== endDayOffset(anchor.starts_at, old)) {
         throw new Error('Catalog correction refused: every occurrence must have the same old end clock and local day offset.')
