@@ -1,4 +1,5 @@
 import { addDays, baInstant, baLocal, displayTitle, hhmm } from './format.ts'
+import type { PreviewGate } from './copy.ts'
 import type { FormatKey } from './formats.ts'
 import type { PostEvent } from './select.ts'
 
@@ -70,21 +71,17 @@ export function threadsText(format: ThreadsFormat, events: PostEvent[]): string 
   }
 }
 
-export function threadsPreview(text: string, slot: Date, mode: boolean | 'review-hold' = false, sharedApproval = true) {
-  const time = hhmm(baLocal(slot))
-  const gate = mode === 'review-hold' ? 'puede publicarse automáticamente si pasa la revisión; reaccioná ✅ para aprobar esta versión o ❌ para omitirla'
-    : mode ? `se publica solo a las ${time} salvo que reacciones ❌`
-      : `se publica con ${sharedApproval ? 'el mismo ✅' : 'un ✅ en este mensaje'}, ${time}`
+export interface ThreadsPreview { text: string; gate: PreviewGate; publishAt: Date; cutoff: Date }
+
+export function threadsPreview(text: string) {
   const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  // Slack only decodes &amp;, &lt;, and &gt;. Quote a code block for literal styling delimiters;
-  // split any embedded triple backticks with a zero-width space so they cannot close the block.
-  const quote = /[*_~`]/u.test(escaped)
-    ? `>>> \`\`\`\n${escaped.replace(/`(?=``)/g, '`\u200b')}\n\`\`\``
-    : escaped.split('\n').map(line => `> ${line}`).join('\n')
-  return `\n\nThreads (${gate}):\n${quote}`
+  // The file share gets one initial_comment. Don't use a block quote there: Slack can show
+  // that quote as a separate block alongside the unquoted comment. Keep one plain copy.
+  const body = /[*_~`]/u.test(escaped) ? `\`\`\`\n${escaped.replace(/`(?=``)/g, '`\u200b')}\n\`\`\`` : escaped
+  return `*Threads post*\n${body}`
 }
 
-export const threadsPreviousRevision = 'Threads ya se publicó con la versión anterior.'
+export const threadsPreviousRevision = 'The earlier version already went out on Threads.'
 
 export const threadsReplies = {
   published: (permalink: string) => `Threads: publicado ${permalink}`,

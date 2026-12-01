@@ -136,19 +136,17 @@ The event cards have no description line, no handle, and no "baeventos.com" foot
 
 ## Publisher Review in Slack
 
-A fix alert opens with `⚠️ *{Field} on “{event title}” ({weekday month day}) looks wrong*. {triage}`. It gives the current finding and suggested fix, says what the publisher did with the post, and shows the Event Listing and Source Links with at most one short quote per source. Its last line points Hermes to the private details file. Post-wide issues name the Social Format instead of an event. Review replies use a one-line verdict or question and the same English link labels, without past findings or checked notes.
+A fix alert opens with `⚠️ *{Field} on “{event title}” ({weekday month day}) looks wrong*. {triage}`. It gives the current finding and suggested fix, says what the publisher did with the post, and shows the Event Listing and Source Links with at most one short quote per source. Its last line points Hermes to the private details file. Post-wide issues name the Social Format instead of an event. Review replies show only open questions for Hanif and Catalog Corrections visible on rebuilt cards. An open question gives the card text and the outcome of ✅ or ❌. A correction starts `Changed: {event}: {what changed} ({why}).` Each item has at most one source link labeled by site, with a short quote if available. Use the BA Eventos Event Listing only when no public source exists. Correct findings stay private.
 
 ## Slack preview message (in English, for Hanif)
 
 When a revision needs approval, the preview goes to #alerts by default as a new top-level message, with every frame or slide attached in order:
 
 ```
-Instagram draft: {Format name} for {dates}. It goes out {Weekday} at {HH:MM} once you react ✅. React ❌ to skip it.
-
-{caption, or "Stories have no caption." for Hoy}
+📸 *Hoy story for today*: react ✅ by 17:00 to publish it, or ❌ to skip it.
 ```
 
-Use these format names in the message: "Hoy story", "Este finde carousel", "Gratis esta semana carousel", and "Este finde Reel".
+Use these format names in the message: "Hoy story", "Este finde carousel", "Gratis esta semana carousel", and "Este finde Reel". Use `today` for Hoy and weekday and date ranges for other formats. For auto mode say `it goes out at {time} unless you react ❌.` For a review hold keep the approval instruction and add one line about what the review still needs. Keep the caption for formats that have one.
 
 A Reel's preview attaches the video instead of frames, and its message ends with a line naming the track:
 
@@ -201,17 +199,9 @@ Gratis esta semana en Buenos Aires: {n} planes.
 Lista completa: baeventos.com
 ```
 
-Slack preview, appended after the existing preview text:
-```
-Threads (se publica con el mismo ✅, {HH:MM}):
-{the exact Threads text, as a quote block}
-```
+In Slack show the exact Threads text once under `*Threads post*`. Use one verdict naming both destinations when they share a gate. Keep both deadlines if they differ. If only one destination needs approval, name it and its deadline first. Give the other destination's instruction separately in English. Keep the Instagram caption, labeled when Threads leads. If Instagram already has a preview, direct Hanif to the earlier preview to approve it. A ❌ on either preview still stops any unsent publication.
 
-When Instagram already has its own preview, say `This preview only asks about Threads. Use the earlier preview to approve Instagram.` Use `Threads (se publica con un ✅ en este mensaje, {HH:MM}):` instead of `el mismo ✅`. A ❌ on either preview still stops the draft.
-
-With auto mode on, use this heading instead: `Threads (se publica solo a las {HH:MM} salvo que reacciones ❌):`.
-
-On an Instagram rebuild after Threads has published, use `Threads ya se publicó con la versión anterior.` instead of the quote. If the send is still unclear, Threads was skipped or failed, or the Threads cutoff has passed without a publish, omit the Threads section.
+On an Instagram rebuild after Threads has published, say `The earlier version already went out on Threads.` instead of showing that text again. If the send is still unclear, Threads was skipped or failed, or the Threads cutoff has passed without a publish, omit the Threads section.
 
 Outcome replies in the original preview's thread:
 - `Threads: publicado {permalink}`

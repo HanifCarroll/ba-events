@@ -94,10 +94,9 @@ describe('Threads text fitting', () => {
     expect(event.title).toBe('@laba.arg invita a (@vecinas) y @cine')
   })
 
-  it('quotes styling delimiters and escapes Slack control characters without changing the public text', () => {
+  it('shows styling delimiters literally without a Slack blockquote or a second copy', () => {
     const text = 'Cine *en* _el_ ~patio~ `de noche` & <cine>'
-    const preview = threadsPreview(text, baInstant('2026-11-20', 12))
-    expect(preview).toContain('>>> ```\nCine *en* _el_ ~patio~ `de noche` &amp; &lt;cine&gt;\n```')
+    expect(threadsPreview(text)).toBe('*Threads post*\n```\nCine *en* _el_ ~patio~ `de noche` &amp; &lt;cine&gt;\n```')
   })
 
   it('refuses to cut venue or barrio names if even the minimum list cannot fit', () => {

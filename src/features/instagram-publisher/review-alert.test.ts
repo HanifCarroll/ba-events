@@ -73,7 +73,7 @@ describe('publisher review copy', () => {
     ].join('\n'))
   })
 
-  it('labels a barrio finding in English in both the alert and the thread', () => {
+  it('keeps the English barrio alert and shows only one relevant source for a decision', () => {
     const detail = 'The card says Palermo, but USIG lists Av. Example 1234 in Almagro.'
     const url = 'https://usig.example/address'
     const barrio = { ...record, topic: 'barrio', field: 'barrio', question: detail,
@@ -83,9 +83,13 @@ describe('publisher review copy', () => {
     const alert = reviewFix({ ...draft, exclude: [], events: [] }, id, flag, { card, recordEvidence: barrio })
     expect(alert.text).toContain('*Neighborhood on “Open Mic by Nati Lagos” (Sun Nov 29) looks wrong*')
     expect(alert.text).toContain('The publisher is waiting to publish the Hoy story for Nov 29.')
-    expect(eventReplyLines({ id, title: card.title, detail, flag, record: barrio }, undefined)).toEqual([
-      `Open Mic by Nati Lagos: ${detail}`,
-      `Links: <https://baeventos.com/events/${id}|BA Eventos event> · <${sourceUrl}|Source post> · <${url}|USIG address lookup>`,
+    const choice = '✅ approves the story as is; ❌ skips it.'
+    const item = { id, title: card.title, detail, flag: { ...flag, question: detail }, record: barrio }
+    expect(eventReplyLines(item, undefined, choice, 'hoy')).toEqual([
+      `Open Mic by Nati Lagos: ${detail} USIG lists AV. EXAMPLE 1234 in Almagro. ${choice}\n<${url}|usig.example> — “Almagro”`,
+    ])
+    expect(eventReplyLines({ ...item, record: undefined }, undefined, choice, 'hoy')).toEqual([
+      `Open Mic by Nati Lagos: ${detail} ${choice}\n<https://baeventos.com/events/${id}|BA Eventos event>`,
     ])
   })
 })

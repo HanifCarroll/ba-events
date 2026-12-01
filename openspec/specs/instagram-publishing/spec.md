@@ -90,6 +90,11 @@ The Reel MUST be one 1080 × 1920 H.264/AAC MP4 at 30 fps, drafted Thursday 18:0
 ### Requirement: Slack previews request approval only when needed
 While approval is open, a rendered draft MUST request approval in a top-level Slack preview when an enabled publication needs Hanif's ✅. This includes manual mode, an unavailable review, and unresolved questions requiring Hanif's decision. A confirmed error alone does not require his decision. If Threads later needs approval and its text was not shown, the new preview MUST show its text and request only the missing approval. A ✅ applies only to the destinations and content revision it showed and does not replace approval for unchanged Instagram content. The preview MUST attach every frame (for a Reel, the video, and a last line naming the track). It MUST use `slack.channel` from publisher config, defaulting to #alerts (`C0CG3EGKKP1`), and save that channel with the preview. Existing previews without a stored channel MUST keep using #ba-eventos (`C0CHBCSEV3R`). Only Hanif's ✅ and ❌ reactions on an existing preview count as Slack decisions; bot reactions and thread replies do not. Hermes may record Hanif's explicit decision using the local publisher CLI. Routine outcomes MUST only reply under an existing preview. Failures continue through the alert path.
 
+#### Scenario: The preview gives one clear publishing instruction
+- **WHEN** the publisher sends a Social Preview
+- **THEN** its first line starts with one emoji and a bold format and date, and states the scheduled Buenos Aires time for auto mode or the actual approval cutoff for manual mode or review hold
+- **AND** a review hold names the unresolved fact when known without promising automatic publication. When only one destination needs approval, it leads. The preview uses English instructions in at most three lines, keeps any Instagram caption even in a Threads-only approval, and shows the Threads text once. Shared gates use one verdict that names both destinations and does not hide an earlier cutoff
+
 #### Scenario: Hanif reacts ❌
 - **WHEN** Hanif's ❌ is on any preview of the draft before the post goes out, including an earlier revision or a preview for only one destination
 - **THEN** the draft is skipped, even if it later qualified for auto mode, and the thread gets "Skipped: you reacted ❌"
@@ -161,7 +166,7 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 
 #### Scenario: The reviewer accepts every event and the post
 - **WHEN** the reviewer returns all `ok` for the saved revision
-- **THEN** the job saves the result, model, and timestamps, uses the normal auto rules without running that successful review again, and reports the result in Slack only if a preview exists
+- **THEN** the job saves the result, model, and timestamps, uses the normal auto rules without running that successful review again, and sends no all-clear reply
 
 #### Scenario: The quick review flags events
 - **WHEN** a new review reports any event as `wrong` or `question`, an open destination still needs review, and Hanif has not vetoed the draft
@@ -183,7 +188,7 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 
 #### Scenario: The investigation completes
 - **WHEN** every flagged event is resolved as `ok` with evidence, or the investigator returns `fixed`, `exclude`, or `ask` entries
-- **THEN** the job replies with each flagged event's conclusion and review resources if a preview exists or if the findings require one
+- **THEN** the job replies only with open questions that need Hanif and changes actually shown on rebuilt cards when there is a preview thread. Correct findings and agent-only fixes do not produce a Slack reply
 - **AND** all `ok` clears the event gate for that exact revision only; a `fixed` or `exclude` result without any `ask` rebuilds with cumulative exclusions and a fresh review when the approval and cutoff rules allow it. It rebuilds at most twice per draft per Buenos Aires day; if too few qualify it skips in the old thread
 - **AND** a confirmed error the investigator cannot correct is excluded and the evidence and requested correction go to Hermes without blocking the rebuild
 - **AND** an investigator's `ask` or an unresolved quick-review question after the investigation limit requires ✅, even when Hermes also gets a fix request
@@ -205,7 +210,7 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 - **THEN** the publisher asks its configured reviewer model to check every linked source's full caption and stored excerpts, regardless of intake tags, and all official page excerpts
 - **AND** it may clear or confirm the flag only with a public URL and a verified verbatim quote about the flagged fact. For an address or barrio question, the model must identify a quoted street and number for this event's performance venue, not a ticket office or another location. The publisher verifies that both values appear verbatim in the cited quote without interpreting its layout. The reviewer checks that they are the complete street and number of the same performance address. The publisher uses USIG only when the public sources agree. It compares the official USIG barrio directly with the card for a barrio question; the catalog's own address cannot substitute for public proof. It records the original question, conclusion, and citations on that revision
 - **AND** an investigator's unresolved event question uses the same check before a decision notice. Verification includes public URL and verbatim excerpt pairs from checked notes, exclusion evidence, and referenced fix receipts for that occurrence. Earlier verdicts and bare URLs do not establish facts. If the investigator’s question concerns a different field and has an answer, the publisher checks any original question against the investigation excerpts before asking it again. It reports a verified answer without releasing a different open or confirmed flag. A confirmed contradiction goes to Hermes even when a replacement can be built immediately. An answer never overrides a hold for an unreconciled catalog correction
-- **AND** the publisher saves the checked source URLs, selected verbatim quotes, conclusion or unresolved question, and recorded investigation history for the current event occurrence and field. It uses that same evidence record in mixed replies and queued fix alerts, not a second read of the catalog. It reports each verified answer or confirmed error with that field’s own record
+- **AND** the publisher saves the checked source URLs, selected verbatim quotes, conclusion or unresolved question, and recorded investigation history for the current event occurrence and field. It uses that same evidence record in mixed replies and queued fix alerts, not a second read of the catalog. It keeps each verified answer or confirmed error with that field’s own record in private evidence; it does not reprint resolved answers in Slack
 - **AND** if all linked public sources were checked and the question remains open, the reply states what the sources did not establish. If a source read, verifier, or official barrio lookup fails, the job keeps that check open and retries it while approval remains open without replacing completed sibling records. It does not ask Hanif to resolve a failed check
 
 #### Scenario: An unresolved review needs Hanif's decision
@@ -216,8 +221,8 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 
 #### Scenario: A review reply asks for a decision or reports a problem
 - **WHEN** the job sends a quick-review or investigation reply with an event question or problem
-- **THEN** for each flagged event it gives a one-line verdict or specific question, with English labels for the Event Listing, public Source Posts, and official pages. The links show at most one excerpt of at most 120 characters per source, preferring a quote selected for this finding over the start of the caption or available excerpt. The reply does not repeat quotes or show earlier findings or checked notes
-- **AND** for an address or barrio flag with a verified performance address, it includes the USIG lookup link. An open question says what the sources could not confirm, when known
+- **THEN** each open question names the Event and quotes the disputed text as it appears on the card when available, says what ✅ and ❌ can still affect, and explains what the sources could not confirm when known. Each visible Catalog Correction on a rebuilt card starts with `Changed:` and says what changed and why. It replies under the replacement preview if there is one, or under the earlier preview if no replacement was sent
+- **AND** each item shows at most one link labeled by site with an excerpt of at most 120 characters. It prefers evidence selected for that finding or correction (including USIG where appropriate) and uses the BA Eventos Event Listing only when no source link exists. Full evidence stays in the private review-fixes JSON even when no fix alert is queued
 - **AND** a review-fix alert names the event, its date, and the field (or the Social Format and date for a post-wide issue), states the latest finding and suggested fix, and says what the publisher already did. A past Catalog Correction is not a new error; if a saved render still needs rebuilding, the alert says that instead
 - **AND** the fix alert ends with a private local details path for Hermes. The file preserves the draft and event IDs, revisions, investigator checks, and Catalog Corrections, even if a rebuild omitted the event. Rephrasing an open finding does not change its fingerprint
 - **AND** untrusted text cannot inject Slack formatting or mentions. The job saves every part of an ordinary multipart reply before sending and reconciles uncertain sends, including its first part, before retrying. Overflow continues in order in its Slack thread without cutting links or broadcasting a second decision notice. An unreconciled send does not block delivery to other threads
@@ -244,7 +249,7 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 #### Scenario: The review is unavailable or Hanif decides explicitly
 - **WHEN** the review cannot return a valid result
 - **THEN** the job retries while a channel can still publish, and alerts Hermes if there is no result starting 30 minutes before the first eligible slot
-- **AND** a preview distinguishes manual mode from an automatic post that a later passing review could release without ✅
+- **AND** the preview names the approval cutoff and, for an automatic publication held by review, what the review is waiting for
 - **AND** an in-time ✅ overrides a missing, `question`, or `wrong` review for its own preview; ❌ still wins, and review never bypasses the existing deadlines, event checks, or publish reconciliation
 
 #### Scenario: An operator inspects a review
