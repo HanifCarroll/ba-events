@@ -56,6 +56,27 @@ it('backfills historical publisher authority once, and supports legacy receipt w
   } finally { await dispose() }
 }, 30_000)
 
+it('preserves old receipts and their locks when end-time corrections are added', async () => {
+  const { db, dispose } = await freshD1('0012_intake_plans_event_id.sql')
+  try {
+    await event(db, 'migration')
+    await fix(db, 'legacy-correction', 'name', [change('migration', 'From receipt')])
+    const read = async (sql: string) => (await db.prepare(sql).all()).results
+    const receipts = await read('SELECT rowid, * FROM publisher_catalog_fixes')
+    const events = await read('SELECT * FROM events')
+    const savedLocks = await locks(db)
+    await applyD1Migration(db, '0013_publisher_clear_end_time.sql')
+    expect(await read('SELECT rowid, * FROM publisher_catalog_fixes')).toEqual(receipts)
+    expect(await read('SELECT * FROM events')).toEqual(events)
+    expect(await locks(db)).toEqual(savedLocks)
+    await expect(fix(db, 'not-intake', 'ends_at', [change('migration', null)])).rejects.toThrow('must clear an existing end time')
+    await expect(fix(db, 'set-end', 'ends_at', [change('migration', future)])).rejects.toThrow('must clear an existing end time')
+    expect(await read('SELECT operation FROM publisher_fix_context')).toEqual([])
+    await fix(db, 'legacy-still-works', 'name', [change('migration', 'New title')])
+    expect(await locks(db)).toEqual([{ ...savedLocks[0], operation: 'legacy-still-works' }])
+  } finally { await dispose() }
+}, 30_000)
+
 it('queues a mixed write from accepted search facts and keeps manual repair from changing a corrected field', async () => {
   const { db, dispose } = await freshD1()
   try {

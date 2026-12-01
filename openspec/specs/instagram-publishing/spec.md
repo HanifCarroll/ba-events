@@ -238,8 +238,9 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 - **AND** before the time limit, the job does not infer a crash from a missing result without two consecutive unsuccessful unit checks
 
 #### Scenario: The investigator corrects the catalog
-- **WHEN** direct evidence proves a catalog value is wrong for a flagged event
-- **THEN** only the narrow correction command can change title, start time, price, free flag, display or summary descriptions, or cancel an event; it changes only matching scheduled rows whose old values still agree with the request
+- **WHEN** direct evidence proves a catalog value is wrong for a flagged Event, or checked sources do not confirm the end time shown on its card
+- **THEN** only the narrow correction command can change title, start time, price, free flag, display or summary descriptions, cancel an Event, or clear an existing end time. It changes only matching scheduled intake rows whose old values still agree with the request
+- **AND** the investigator cites the evidence and clears an unconfirmed end time to `null` rather than asking Hanif. It never sets or moves an end time. A group clear requires the same old end clock and same Buenos Aires day offset from each start. A rebuilt card reports the visible change in its preview thread if one exists
 - **AND** it maintains derived search data, queues changed search text or vector metadata for reconciliation, logs every correction in publisher state and the draft, and refers unsupported corrections to Hermes
 - **AND** a correction that only changes vector metadata reuses the existing vector values during reconcile and never replaces an outstanding document repair
 - **AND** each publisher correction atomically locks that field for each affected event. Intake plans made before the correction become stale; a fresh intake plan with direct evidence may change other fields but keeps the locked value. A later publisher correction may replace it

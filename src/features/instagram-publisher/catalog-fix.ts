@@ -5,16 +5,22 @@ import { baLocal } from './format.ts'
 export const eventId = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
 export const line = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\x00-\x1f\x7f]+$/u)
 export const fixFields = ['description_display_es', 'description_display_en', 'description_summary_es', 'description_summary_en',
-  'name', 'starts_at', 'price', 'is_free', 'status'] as const satisfies readonly EventColumn[]
+  'name', 'starts_at', 'price', 'is_free', 'status', 'ends_at'] as const satisfies readonly EventColumn[]
+const utcTime = (value: string | null): value is string =>
+  Boolean(value && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value)
 export const fixInput = z.strictObject({ id: eventId, field: z.enum(fixFields), from: z.string().max(4000).nullable(),
-  to: z.string().max(4000).nullable(), evidence: line(500), allOccurrences: z.boolean() })
+  to: z.string().max(4000).nullable(), evidence: line(500), allOccurrences: z.boolean() }).superRefine(({ field, from, to }, ctx) => {
+  if (field !== 'ends_at') return
+  if (!utcTime(from)) ctx.addIssue({ code: 'custom', path: ['from'], message: 'Use the current end time as a UTC ISO timestamp with milliseconds.' })
+  if (to !== null) ctx.addIssue({ code: 'custom', path: ['to'], message: 'An end time can only be cleared to null.' })
+})
 export type FixInput = z.infer<typeof fixInput>
 export interface FixReceipt extends FixInput { operation: string; at: string; changes: { id: string; from: string | number | null; to: string | number | null }[] }
 export type CatalogQuery = (sql: string, params: string[]) => Promise<unknown[]>
 export class StaleCatalogFix extends Error {}
 
 // Keep the SQL projection order used in the investigator's JSON evidence; event-columns.test.ts checks membership.
-const fields = [...fixFields, 'description_es', 'description_en', 'ends_at', 'venue_id', 'time_tba', 'is_all_day', 'categories', 'facets',
+const fields = [...fixFields.filter(field => field !== 'ends_at'), 'description_es', 'description_en', 'ends_at', 'venue_id', 'time_tba', 'is_all_day', 'categories', 'facets',
   'search_document', 'embedding_version', 'updated_at'] as const satisfies readonly EventColumn[]
 const columns = fields.map(field => `e.${field}`).join(', ')
 const fromEvents = 'FROM events e LEFT JOIN venues v ON v.id = e.venue_id'
@@ -44,7 +50,7 @@ function value(field: FixInput['field'], raw: string | null) {
     throw new Error('is_free must be 0 or 1.')
   }
   if (field === 'starts_at') {
-    if (raw && Number.isFinite(Date.parse(raw)) && new Date(raw).toISOString() === raw) return raw
+    if (utcTime(raw)) return raw
     throw new Error('Use a UTC ISO timestamp with milliseconds for starts_at.')
   }
   return raw
@@ -73,6 +79,7 @@ export async function applyCatalogFix(query: CatalogQuery, input: FixInput, befo
   // The investigator also imports this module for validation and reads. Load the write gateway only for a correction.
   const { writePublisherCorrection } = await import('#shared/lib/db/event-write.ts')
   const changes: FixReceipt['changes'] = []
+  const endDayOffset = (start: string, end: string) => Date.parse(baLocal(end).date) - Date.parse(baLocal(start).date)
   const updates = rows.map(row => {
     let replacement = next
     if (field === 'starts_at' && typeof old === 'string' && typeof next === 'string') {
@@ -82,6 +89,11 @@ export async function applyCatalogFix(query: CatalogQuery, input: FixInput, befo
       replacement = new Date(Date.parse(row.starts_at) + Date.parse(next) - Date.parse(old)).toISOString()
       if (baLocal(row.starts_at).date !== baLocal(replacement).date || (row.ends_at && replacement >= row.ends_at)) {
         throw new Error('The corrected start would change the event day or reach its end time.')
+      }
+    } else if (field === 'ends_at' && utcTime(old)) {
+      if (!utcTime(row.ends_at) || row.ends_at.slice(11) !== old.slice(11) ||
+        endDayOffset(row.starts_at, row.ends_at) !== endDayOffset(anchor.starts_at, old)) {
+        throw new Error('Catalog correction refused: every occurrence must have the same old end clock and local day offset.')
       }
     } else if (row[field] !== old) throw new Error('Catalog correction refused: stale --from on an occurrence.')
     const updated = rowSchema.parse({ ...row, [field]: replacement })

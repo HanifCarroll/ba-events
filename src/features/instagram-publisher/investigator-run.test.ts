@@ -115,9 +115,11 @@ it('keeps the guarded catalog lock closed before and after a Threads-only approv
   })
 })
 
-it('rejects catalog corrections after an Instagram approval or a veto', () => {
+const clearEnd = (id: string) => ({ ...cancellation(id), field: 'ends_at', from: '2026-12-03T02:30:00.000Z', to: null })
+
+it.each([cancellation, clearEnd])('rejects catalog corrections after an Instagram approval or a veto (%o)', correction => {
   withInvestigationFixture(({ state, id, dir, draftFile, eventId, draft, receipt, invoke }) => {
-    const fix = cancellation(eventId)
+    const fix = correction(eventId)
     mkdirSync(join(dir, 'catalog-fix.lock'))
     writeFileSync(draftFile, JSON.stringify({ ...draft, approvedSeenAt: receipt.at,
       delegatedApprovals: [{ ...receipt, preview: { ...receipt.preview, instagram: true } }] }))
@@ -126,6 +128,15 @@ it('rejects catalog corrections after an Instagram approval or a veto', () => {
     writeFileSync(draftFile, JSON.stringify(draft))
     recordDelegatedVeto(state, id, receipt)
     expect(invoke('catalog-fix', fix)).toEqual(inactive)
+  })
+})
+
+it('rejects moving an end time and refuses a clear for an unflagged event', () => {
+  withInvestigationFixture(({ eventId, invoke }) => {
+    expect(invoke('catalog-fix', { ...clearEnd(eventId), to: '2026-12-03T02:00:00.000Z' }))
+      .toEqual([{ type: 'text', text: 'to: An end time can only be cleared to null.' }])
+    expect(invoke('catalog-fix', clearEnd('00000000-0000-4000-8000-000000000099')))
+      .toEqual([{ type: 'text', text: 'Only flagged events can be corrected.' }])
   })
 })
 
