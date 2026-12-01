@@ -93,7 +93,7 @@ While approval is open, a rendered draft MUST request approval in a top-level Sl
 #### Scenario: The preview gives one clear publishing instruction
 - **WHEN** the publisher sends a Social Preview
 - **THEN** its first line starts with one emoji and a bold format and date, and states the scheduled Buenos Aires time for auto mode or the actual approval cutoff for manual mode or review hold
-- **AND** a review hold says what the review still needs without promising automatic publication. The preview uses English instructions in at most three lines, keeps any Instagram caption, and shows the Threads text once. Shared approval instructions are combined without hiding an earlier Threads cutoff
+- **AND** a review hold names the unresolved fact when known without promising automatic publication. When only one destination needs approval, it leads. The preview uses English instructions in at most three lines, keeps any Instagram caption even in a Threads-only approval, and shows the Threads text once. Shared gates use one verdict that names both destinations and does not hide an earlier cutoff
 
 #### Scenario: Hanif reacts ❌
 - **WHEN** Hanif's ❌ is on any preview of the draft before the post goes out, including an earlier revision or a preview for only one destination
@@ -221,8 +221,8 @@ After rendering, the publisher MUST review the still frames (for a Reel, its cov
 
 #### Scenario: A review reply asks for a decision or reports a problem
 - **WHEN** the job sends a quick-review or investigation reply with an event question or problem
-- **THEN** each open question names the Event and disputed card text when available, says what ✅ and ❌ do, and explains what the sources could not confirm when known. Each visible Catalog Correction on a rebuilt card starts with `Changed:` and says what changed and why
-- **AND** each item shows at most one link labeled by site with an excerpt of at most 120 characters. It prefers a source selected for that finding (including USIG where appropriate) and uses the BA Eventos Event Listing only when no source link exists. Full evidence stays private
+- **THEN** each open question names the Event and quotes the disputed text as it appears on the card when available, says what ✅ and ❌ can still affect, and explains what the sources could not confirm when known. Each visible Catalog Correction on a rebuilt card starts with `Changed:` and says what changed and why. It replies under the replacement preview if there is one, or under the earlier preview if no replacement was sent
+- **AND** each item shows at most one link labeled by site with an excerpt of at most 120 characters. It prefers evidence selected for that finding or correction (including USIG where appropriate) and uses the BA Eventos Event Listing only when no source link exists. Full evidence stays in the private review-fixes JSON even when no fix alert is queued
 - **AND** a review-fix alert names the event, its date, and the field (or the Social Format and date for a post-wide issue), states the latest finding and suggested fix, and says what the publisher already did. A past Catalog Correction is not a new error; if a saved render still needs rebuilding, the alert says that instead
 - **AND** the fix alert ends with a private local details path for Hermes. The file preserves the draft and event IDs, revisions, investigator checks, and Catalog Corrections, even if a rebuild omitted the event. Rephrasing an open finding does not change its fingerprint
 - **AND** untrusted text cannot inject Slack formatting or mentions. The job saves every part of an ordinary multipart reply before sending and reconciles uncertain sends, including its first part, before retrying. Overflow continues in order in its Slack thread without cutting links or broadcasting a second decision notice. An unreconciled send does not block delivery to other threads

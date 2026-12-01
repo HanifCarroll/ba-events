@@ -1,5 +1,6 @@
 import { NEIGHBORHOODS } from '#shared/lib/types.ts'
 import type { FixReceipt } from './catalog-fix.ts'
+import { cardDay } from './copy.ts'
 import { englishDates } from './format.ts'
 import type { FormatKey } from './formats.ts'
 import type { PostEvent } from './select.ts'
@@ -84,17 +85,18 @@ export function knownReviewField(field: string | null) {
   return reviewFields.has(label) ? label : undefined
 }
 
-function cardText(card: Partial<PostEvent> | undefined, field: string) {
+function cardText(card: Partial<PostEvent> | undefined, field: string, format?: FormatKey) {
   if (!card) return undefined
   const values: Record<string, string | null | undefined> = { title: card.title, 'start time': card.time, 'end time': card.time,
     neighborhood: card.barrio, venue: card.venue, summary: card.description, 'Spanish summary': card.description,
     description: card.description, price: card.price, 'free admission': card.price,
-    date: card.date && englishDates(card.date, card.date, 'compact'), handle: card.handle && `@${card.handle}` }
+    date: card.date && (format ? cardDay(format, card.date) : englishDates(card.date, card.date, 'compact')),
+    handle: card.handle && `@${card.handle}` }
   return Object.hasOwn(values, field) ? values[field] : undefined
 }
 
-export function reviewCardClaim(card: Partial<PostEvent> | undefined, field: string) {
-  const value = cardText(card, field)
+export function reviewCardClaim(card: Partial<PostEvent> | undefined, field: string, format?: FormatKey) {
+  const value = cardText(card, field, format)
   if ((field === 'price' || field === 'free admission') && value) return `The card shows “${value}”`
   return value ? `The card shows “${value}” as the ${field}` : undefined
 }
@@ -102,10 +104,10 @@ export function reviewCardClaim(card: Partial<PostEvent> | undefined, field: str
 /** Older records have no language contract. Describe their saved outcome and displayed fact in English;
  * the original prose stays in private state and the evidence excerpts remain verbatim. */
 export function operatorReviewProse(value: string, field: string | null, outcome: 'question' | 'wrong' | 'exclude' | 'ok',
-  language?: 'en', card?: Partial<PostEvent>) {
+  language?: 'en', card?: Partial<PostEvent>, format?: FormatKey) {
   if (language === 'en') return reviewProse(value)
   const label = knownReviewField(field) ?? 'content'
-  const claim = reviewCardClaim(card, label)
+  const claim = reviewCardClaim(card, label, format)
   if (outcome === 'question') {
     const name = label === 'price' ? 'admission price' : label
     return claim ? `${claim}. Is the ${name} correct?` : `Can you confirm the ${name} shown on the preview?`
@@ -255,9 +257,9 @@ function shortSource(id: string, sources: ReviewCitation[]) {
   return `${slackLink(url, siteName(url))}${excerpt ? ` — “${slackLiteral(excerpt, 'quote')}”` : ''}`
 }
 
-export function eventReplyLines(item: ReviewEventReply, evidence: ReviewResources | undefined, choice: string) {
+export function eventReplyLines(item: ReviewEventReply, evidence: ReviewResources | undefined, choice: string, format: FormatKey) {
   const field = reviewField(item.flag.field)
-  const text = cardText(item.card, field)
+  const text = cardText(item.card, field, format)
   const context = openQuestionContext(item.record)
   const question = reviewProse(item.detail)
   const unconfirmedEnd = field === 'end time' && text && item.record?.state === 'complete' && !item.record.conclusion
@@ -270,13 +272,13 @@ export function eventReplyLines(item: ReviewEventReply, evidence: ReviewResource
 }
 
 /** Only report what actually changed on a rebuilt card, not a catalog-only change or an excluded event. */
-export function changedCardReply(format: FormatKey, before: PostEvent, after: PostEvent, fixes: FixReceipt[]) {
+export function changedCardReply(format: FormatKey, before: PostEvent, after: PostEvent, fixes: FixReceipt[], sources: ReviewCitation[]) {
   const claims = new Set<string>()
   const citations: ReviewCitation[] = []
   for (const fix of fixes) {
     const field = reviewField(fix.field)
     if (format === 'reel' && field === 'Spanish summary') continue
-    const old = cardText(before, field), next = cardText(after, field)
+    const old = cardText(before, field, format), next = cardText(after, field, format)
     if (old === next || (!old && !next)) continue
     const change = field === 'end time' && next ? `now shows only ${next} (no source confirms the end time)`
       : next ? `now shows “${next}” (the source supports the corrected ${field})`
@@ -285,7 +287,9 @@ export function changedCardReply(format: FormatKey, before: PostEvent, after: Po
     citations.push(...inlineReviewSources(fix.evidence))
   }
   if (!claims.size) return null
-  return `Changed: ${slackLiteral(after.title, 'quote')}: ${slackLiteral([...claims].join('; '), 'quote')}.\n${shortSource(after.id, citations)}`
+  // A receipt may cite a URL without quoting it. Prefer that source, using the saved quote if available.
+  const preferred = citations.map(citation => citation.quote ? citation : sources.find(source => source.url === citation.url && source.quote) ?? citation)
+  return `Changed: ${slackLiteral(after.title, 'quote')}: ${slackLiteral([...claims].join('; '), 'quote')}.\n${shortSource(after.id, preferred.length ? preferred : sources)}`
 }
 
 /** Keep each item and its source together, continuing in the same thread when Slack's budget runs out. */

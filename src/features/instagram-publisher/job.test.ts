@@ -1,6 +1,6 @@
 /** Drives `tick` and `regenerate` through the draft lifecycle with fake Slack, D1, R2, rendering, and Instagram. */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -401,6 +401,10 @@ describe('tick: draft review', () => {
     expect(w.alerts).toEqual([expect.objectContaining({ key: `draft/${draft.id}/review-fix`, text: expect.stringContaining(postWrong.reason) })])
     if (outcome === 'manual Threads') {
       expect(draft.slack.previews).toEqual([expect.objectContaining({ instagram: false, threads: true })])
+      const preview = w.slackPosts.find(post => !post.threadTs)?.text
+      expect(preview?.split('\n')[0]).toMatch(/^📸 \*Threads post .*react ✅ by Fri 12:00/u)
+      expect(preview).toContain(`*Instagram caption*\n${draft.caption}`)
+      expect(preview).toContain('Instagram is waiting for a correction.')
       w.approve()
     } else expect(w.slackCalls).toEqual([])
 
@@ -425,6 +429,42 @@ describe('tick: draft review', () => {
         expect(w.slackCalls).toEqual([])
       } else expect(w.threads.posts).toHaveLength(1)
     }
+  })
+
+  it('names the held fact and event in the parent preview', async () => {
+    const w = world()
+    w.catalog[0]!.endsAt = baInstant('2026-11-20', 23, 30).toISOString()
+    w.verdict = id => id === badId ? { ...question, field: 'ends_at', question: 'Does the show end at 23:30?' } : OK
+    await w.job().tick()
+    const first = w.slackPosts.find(post => !post.threadTs)?.text
+    expect(first?.split('\n')[1]).toBe('The review still needs to check the end time for 18 mundos — Montaje anual.')
+    expect(w.broadcasts()[0]?.text).toContain('the card says “21:00 a 23:30”')
+  })
+
+  it('quotes the exact date printed on the weekend card', async () => {
+    const w = world()
+    w.verdict = id => id === uuid(2) ? { ...question, field: 'date', question: 'Is the event scheduled for this day?' } : OK
+    await w.job().tick()
+    const notice = w.broadcasts()[0]?.text
+    expect(notice).toContain('Evento 2: The card says “Sábado 21”. Is the event scheduled for this day?')
+    expect(notice).not.toContain('“Nov 21”')
+  })
+
+  it('does not offer a Threads reaction after its cutoff on a shared preview', async () => {
+    const w = world()
+    const review = w.reviewer
+    w.reviewer = async () => { throw new Error('Review temporarily unavailable') }
+    await w.job().tick()
+    expect(w.draft().slack.previews).toEqual([expect.objectContaining({ instagram: true, threads: true })])
+    w.reviewer = review
+    w.verdict = id => id === badId ? question : OK
+    w.at('2026-11-20', 13)
+    await w.job().tick()
+    const notice = w.broadcasts()[0]?.text
+    expect(notice).toContain('✅ approves the carousel as is; ❌ skips it.')
+    expect(notice).not.toContain('Threads')
+    expect(w.ig.published).toEqual([])
+    expect(w.threads.posts).toEqual([])
   })
 
   it.each(['question', 'wrong'] as const)('shows just one source for a quick-review %s, or routes it to Hermes', async verdict => {
@@ -1011,7 +1051,7 @@ describe('tick: draft review', () => {
     w.reviewer = async () => { throw new Error('Review temporarily unavailable') }
     await w.job().tick()
     const preview = w.slackPosts[0]?.text
-    expect(preview).toContain('react ✅ by Fri 18:00')
+    expect(preview).toContain('react ✅ by Fri 12:00 for both or by Fri 18:00 for Instagram only')
     expect(preview).toContain('The review is waiting for a fact check.')
     expect(preview).not.toContain('publish automatically')
     w.reviewer = review
@@ -1296,11 +1336,12 @@ describe('tick: publisher investigation', () => {
     finish(unanswered, other)
     const url = 'https://venue.example.org/corrected-program'
     const quote = '21:00: comienzo de la función con el acto de apertura.'
+    const excerpt = `${quote} La información adicional de la sala queda en el registro privado.`
     let reads = 0
     job.s.reviewResources = async ids => {
       reads++
       return new Map(ids.map(id => [id, { address: null, observations: [], officialPages: id === flaggedId && reads === 1
-        ? [{ url, excerpt: quote, fields: ['time'] }] : [] }]))
+        ? [{ url, excerpt, fields: ['time'] }] : [] }]))
     }
     job.s.resolveQuestions = (input, subjects) => resolveReviewQuestionsWithOpenAI(DEFAULT_REVIEW, 'synthetic', 'test', input, subjects, async (_url, request) =>
       JSON.parse(String(request?.body)).text.format.name === 'publisher_citation_check' ? modelResponse({ direct: [flaggedId], venue: [] })
@@ -1317,6 +1358,14 @@ describe('tick: publisher investigation', () => {
     expect(text).toContain(unanswered.question)
     expect(text).not.toContain(url)
     expect(text).not.toContain(answered.question)
+    expect(w.alerts.filter(alert => alert.key.startsWith('review-fix/'))).toEqual([])
+    const file = join(w.dir, 'review-fixes', `${w.draft().id}-r1.json`)
+    const archive = JSON.parse(readFileSync(file, 'utf8')).drafts[w.draft().id]
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(archive).toMatchObject({ review: { questionResolution: { fallback: saved?.result?.questionResolution?.fallback } },
+      checks: { [flaggedId]: [{ revision: 1, finding: answered }], [other]: [{ revision: 1, finding: unanswered }] },
+      questionSources: { [flaggedId]: { officialPages: [{ url, excerpt }] } },
+      findings: { [flaggedId]: { verdict: 'ok' }, [other]: unanswered } })
   })
 
   it.each(['publish', 'reject', 'slack-down'])('keeps a visible thread through a silent rebuild (%s)', async action => {
@@ -1467,26 +1516,48 @@ describe('tick: publisher investigation', () => {
     expect(w.slackCalls.filter(call => call.method === 'chat.postMessage')).toEqual([])
   })
 
-  it('reports only visible changes on an investigator rebuild in the existing thread', async () => {
+  it.each(['replacement', 'first preview', 'no replacement', 'recovered replacement'] as const)('routes a visible correction and keeps its evidence (%s)', async delivery => {
     const { w, runs, finish } = world(wrong)
-    w.config.auto.finde = false
-    await w.job().tick()
+    w.config.auto.finde = delivery === 'first preview'
+    const job = w.job()
+    await job.tick()
     const ts = w.draft().slack.ts
-    expect(ts).toBeTruthy()
+    expect(Boolean(ts)).toBe(delivery !== 'first preview')
     during(w)
     const summary = 'Un montaje de teatro físico.'
     w.catalog[0]!.summary = summary
     const url = 'https://venue.example/program'
+    const checked = `${url} — “${summary}”`
     const receipt = { operation: uuid(21), id: flaggedId, field: 'description_summary_es', from: 'Entrenamiento canino.', to: summary,
-      allOccurrences: false, at: w.clock.toISOString(), evidence: `${url} — “${summary}”`, changes: [{ id: flaggedId, from: 'Entrenamiento canino.', to: summary }] }
+      allOccurrences: false, at: w.clock.toISOString(), evidence: delivery === 'replacement' ? 'Retained flyer, second slide.' : url,
+      changes: [{ id: flaggedId, from: 'Entrenamiento canino.', to: summary }] }
     writeFileSync(join(runs[0]!.dir, 'fixes.jsonl'), `${JSON.stringify({ state: 'applied', receipt })}\n`)
-    finish({ verdict: 'fixed', fixes: [receipt.operation] })
+    if (delivery !== 'replacement') writeFileSync(join(runs[0]!.dir, 'evidence.json'), JSON.stringify({ events: [{ id: flaggedId, source: {
+      address: null, observations: [], officialPages: [{ url, fields: ['summary'], excerpt: summary }],
+    } }] }))
+    finish({ verdict: 'fixed', fixes: [receipt.operation], ...(delivery === 'replacement' ? { checked } : {}) })
     w.verdict = () => OK
-    await w.job().tick()
-    await w.job().tick()
+    if (delivery === 'no replacement') w.config.auto.finde = true
+    if (delivery === 'first preview') {
+      const review = w.reviewer
+      w.reviewer = async input => { w.config.auto.finde = false; return review(input) }
+    }
+    const shareTs = job.s.slackShareTs
+    if (delivery === 'recovered replacement') job.s.slackShareTs = async () => null
+    await job.tick()
+    if (delivery === 'recovered replacement') {
+      expect(w.draft().slack.pending?.revision).toBe(2)
+      expect(w.reviewPosts).toEqual([])
+      job.s.slackShareTs = shareTs
+    }
+    await job.tick()
+    await job.tick()
     expect(w.draft()).toMatchObject({ revision: 2, catalogFixes: [receipt] })
     expect(w.draft().events.find(event => event.id === flaggedId)?.description).toBe(summary)
-    expect(w.reviewPosts).toEqual([{ threadTs: ts,
+    const target = w.draft().slack.ts
+    expect(target).toBeTruthy()
+    expect(target === ts).toBe(delivery === 'no replacement')
+    expect(w.reviewPosts).toEqual([{ threadTs: target,
       text: `Changed: 18 mundos — Montaje anual: now shows “${summary}” (the source supports the corrected Spanish summary).\n<${url}|venue.example> — “${summary}”` }])
     expect(w.broadcasts()).toEqual([])
   })
@@ -4205,7 +4276,7 @@ describe('Threads in the publisher tick', () => {
     w.catalog = weekend().slice(0, 2).map(event => ({ ...event, startsAt: baInstant('2026-11-17', 20).toISOString() }))
     w.at('2026-11-17', 11, 20)
     await w.job().tick()
-    expect(w.slackPosts[0]?.text).toContain('The Threads post goes out at 11:30 unless you react ❌.')
+    expect(w.slackPosts[0]?.text).toContain('Threads goes out at 11:30 without a ✅.')
     expect(w.threads.calls).toEqual([])
     w.at('2026-11-17', 11, 30)
     await w.job().tick()

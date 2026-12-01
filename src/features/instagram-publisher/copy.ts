@@ -37,8 +37,10 @@ export function cover(format: FormatKey, window: RunWindow, count: number): Cove
   }
 }
 
+export const cardDay = (format: FormatKey, date: string) => format === 'hoy' ? 'Hoy' : weekdayDay(date)
+
 /** The card kicker: "Hoy · 21:00" in a story, "Viernes 20 · 21:00" in a carousel or the Reel. CSS sets it in caps. */
-export const cardKicker = (format: FormatKey, event: PostEvent) => `${format === 'hoy' ? 'Hoy' : weekdayDay(event.date)} · ${event.time}`
+export const cardKicker = (format: FormatKey, event: PostEvent) => `${cardDay(format, event.date)} · ${event.time}`
 
 /** The card footer's tag text: "@handle", or "Vía @handle" when the handle isn't the venue's own account. */
 export const footerHandle = (event: Pick<PostEvent, 'handle' | 'via'>) => event.handle ? `${event.via ? 'Vía ' : ''}@${event.handle}` : ''
@@ -92,9 +94,9 @@ function previewClock(at: Date, today?: string) {
   return `${local.date === today ? '' : `${WEEKDAYS_EN[local.weekday]!.slice(0, 3)} `}${hhmm(local)}`
 }
 
-function previewInstruction(gate: PreviewGate, window: { publishAt: Date; cutoff: Date }, today?: string, subject = 'it') {
-  return gate === 'auto' ? `${subject} goes out at ${previewClock(window.publishAt, today)} unless you react ❌.`
-    : `react ✅ by ${previewClock(window.cutoff, today)} to publish ${subject}, or ❌ to skip ${subject}.`
+function previewInstruction(gate: PreviewGate, window: { publishAt: Date; cutoff: Date }, today?: string) {
+  return gate === 'auto' ? `it goes out at ${previewClock(window.publishAt, today)} unless you react ❌.`
+    : `react ✅ by ${previewClock(window.cutoff, today)} to publish it, or ❌ to skip it.`
 }
 
 export function slackPreview(format: FormatKey, window: RunWindow, captionText: string | null,
@@ -102,25 +104,41 @@ export function slackPreview(format: FormatKey, window: RunWindow, captionText: 
   const today = format === 'hoy' ? window.from : undefined
   const dates = previewDates(format, window)
   const hasInstagram = instagram === 'auto' || instagram === 'approval' || instagram === 'review-hold'
-  const lead = hasInstagram ? previewInstruction(instagram, window, today) : threads ? previewInstruction(threads.gate, threads, today) : ''
-  let title = `📸 *${hasInstagram ? FORMATS[format].slackName : 'Threads post'} for ${dates}*: ${lead}`
+  const threadsLead = !hasInstagram || (instagram === 'auto' && threads && threads.gate !== 'auto')
+  const formatName = FORMATS[format].slackName
+  let name = threadsLead ? 'Threads post' : formatName
+  let lead = threadsLead && threads ? previewInstruction(threads.gate, threads, today)
+    : hasInstagram ? previewInstruction(instagram, window, today) : ''
   let split = ''
   if (hasInstagram && threads) {
-    if (instagram !== 'auto' && threads.gate !== 'auto') {
-      title += +threads.cutoff === +window.cutoff ? ' The same reaction applies to the Threads post.'
-        : ` React by ${previewClock(threads.cutoff, today)} to publish the Threads post too.`
-    } else if (instagram === 'auto' && threads.gate === 'auto' && +threads.publishAt === +window.publishAt) {
-      title += ' The Threads post goes out with it.'
+    if (instagram === 'auto' && threads.gate === 'auto') {
+      name = `${formatName} and Threads post`
+      const at = previewClock(window.publishAt, today)
+      lead = +threads.publishAt === +window.publishAt ? `both go out at ${at} unless you react ❌.`
+        : `Instagram goes out at ${at} and Threads at ${previewClock(threads.publishAt, today)} unless you react ❌.`
+    } else if (instagram !== 'auto' && threads.gate !== 'auto') {
+      name = `${formatName} and Threads post`
+      const earlier = threads.cutoff < window.cutoff ? threads.cutoff : window.cutoff
+      const later = threads.cutoff < window.cutoff ? window.cutoff : threads.cutoff
+      const laterName = threads.cutoff < window.cutoff ? 'Instagram' : 'Threads'
+      const deadline = previewClock(earlier, today)
+      lead = +earlier === +later ? `react ✅ by ${deadline} to publish both, or ❌ to skip both.`
+        : `react ✅ by ${deadline} for both or by ${previewClock(later, today)} for ${laterName} only; ❌ skips either post that hasn’t gone out.`
     } else {
-      split = threads.gate === 'auto' ? `The Threads post goes out at ${previewClock(threads.publishAt, today)} unless you react ❌.`
-        : `React ✅ by ${previewClock(threads.cutoff, today)} to publish the Threads post. ❌ skips both.`
+      const other = threadsLead ? 'Instagram' : 'Threads'
+      const schedule = threadsLead ? window : threads
+      const cutoff = previewClock(threadsLead ? threads.cutoff : window.cutoff, today)
+      lead = `react ✅ by ${cutoff} to publish it; ❌ skips either post that hasn’t gone out.`
+      split = `${other} goes out at ${previewClock(schedule.publishAt, today)} without a ✅.`
     }
   }
+  const title = `📸 *${name} for ${dates}*: ${lead}`
   const review = instagram === 'review-hold' || threads?.gate === 'review-hold' ? reviewWait : ''
   const note = instagram === 'already-previewed' ? 'Use the earlier preview to approve Instagram.'
     : instagram === 'threads-only' ? 'Instagram is waiting for a correction.' : previousThreads ? threadsPreviousRevision : ''
   const prose = [title, review, [split, note].filter(Boolean).join(' ')].filter(Boolean).join('\n')
-  return [prose, captionText, threads && threadsPreview(threads.text), track && `Music: "${track.title}" by ${track.artist}.`].filter(Boolean).join('\n\n')
+  const caption = captionText && threadsLead ? `*Instagram caption*\n${captionText}` : captionText
+  return [prose, caption, threads && threadsPreview(threads.text), track && `Music: "${track.title}" by ${track.artist}.`].filter(Boolean).join('\n\n')
 }
 
 export const delegatedReply = {

@@ -160,14 +160,35 @@ describe('Slack', () => {
     const window = runWindow('finde', '2026-12-04')
     const threads = { ...threadsWindow('finde', window.from), text: 'Este finde: planes en Buenos Aires.' }
     expect(slackPreview('finde', window, 'CAPTION', { instagram: 'approval', threads: { ...threads, gate: 'approval' } })).toBe(
-      '📸 *Este finde carousel for Fri 4 to Sun 6 Dec*: react ✅ by Fri 18:00 to publish it, or ❌ to skip it. React by Fri 12:00 to publish the Threads post too.\n\nCAPTION\n\n*Threads post*\nEste finde: planes en Buenos Aires.')
-    expect(slackPreview('finde', window, 'CAPTION', { instagram: 'auto', threads: { ...threads, gate: 'auto' } })).toContain('The Threads post goes out with it.')
+      '📸 *Este finde carousel and Threads post for Fri 4 to Sun 6 Dec*: react ✅ by Fri 12:00 for both or by Fri 18:00 for Instagram only; ❌ skips either post that hasn’t gone out.\n\nCAPTION\n\n*Threads post*\nEste finde: planes en Buenos Aires.')
+    const sharedAuto = slackPreview('finde', window, 'CAPTION', { instagram: 'auto', threads: { ...threads, gate: 'auto' } })
+    expect(sharedAuto.split('\n')[0]).toBe('📸 *Este finde carousel and Threads post for Fri 4 to Sun 6 Dec*: both go out at Thu 12:00 unless you react ❌.')
     const split = slackPreview('finde', window, 'CAPTION', { instagram: 'review-hold', threads: { ...threads, gate: 'auto' } })
     expect(split.split('\n\n')[0]?.split('\n')).toEqual([
-      '📸 *Este finde carousel for Fri 4 to Sun 6 Dec*: react ✅ by Fri 18:00 to publish it, or ❌ to skip it.',
-      'The review is waiting for a fact check.', 'The Threads post goes out at Thu 12:00 unless you react ❌.',
+      '📸 *Este finde carousel for Fri 4 to Sun 6 Dec*: react ✅ by Fri 18:00 to publish it; ❌ skips either post that hasn’t gone out.',
+      'The review is waiting for a fact check.', 'Threads goes out at Thu 12:00 without a ✅.',
     ])
     expect(split.split(threads.text)).toHaveLength(2)
+  })
+
+  it('leads with Threads when only Threads needs approval', () => {
+    const window = runWindow('finde', '2026-12-04')
+    const threads = { ...threadsWindow('finde', window.from), text: 'Un plan para el finde.', gate: 'approval' } as const
+    const preview = slackPreview('finde', window, 'CAPTION', { instagram: 'auto', threads })
+    expect(preview.split('\n').slice(0, 2)).toEqual([
+      '📸 *Threads post for Fri 4 to Sun 6 Dec*: react ✅ by Fri 12:00 to publish it; ❌ skips either post that hasn’t gone out.',
+      'Instagram goes out at Thu 12:00 without a ✅.',
+    ])
+    expect(preview).toContain('*Instagram caption*\nCAPTION')
+  })
+
+  it('uses one verdict with one cutoff when review holds Hoy and Threads', () => {
+    const window = runWindow('hoy', '2026-12-01')
+    const threads = { ...threadsWindow('hoy', window.from), text: 'Un plan para hoy.', gate: 'review-hold' } as const
+    expect(slackPreview('hoy', window, null, { instagram: 'review-hold', threads }).split('\n').slice(0, 2)).toEqual([
+      '📸 *Hoy story and Threads post for today*: react ✅ by 17:00 to publish both, or ❌ to skip both.',
+      'The review is waiting for a fact check.',
+    ])
   })
 
   it('gives the skip reasons', () => {

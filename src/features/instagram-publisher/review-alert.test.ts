@@ -85,10 +85,10 @@ describe('publisher review copy', () => {
     expect(alert.text).toContain('The publisher is waiting to publish the Hoy story for Nov 29.')
     const choice = '✅ approves the story as is; ❌ skips it.'
     const item = { id, title: card.title, detail, flag: { ...flag, question: detail }, record: barrio }
-    expect(eventReplyLines(item, undefined, choice)).toEqual([
+    expect(eventReplyLines(item, undefined, choice, 'hoy')).toEqual([
       `Open Mic by Nati Lagos: ${detail} USIG lists AV. EXAMPLE 1234 in Almagro. ${choice}\n<${url}|usig.example> — “Almagro”`,
     ])
-    expect(eventReplyLines({ ...item, record: undefined }, undefined, choice)).toEqual([
+    expect(eventReplyLines({ ...item, record: undefined }, undefined, choice, 'hoy')).toEqual([
       `Open Mic by Nati Lagos: ${detail} ${choice}\n<https://baeventos.com/events/${id}|BA Eventos event>`,
     ])
   })

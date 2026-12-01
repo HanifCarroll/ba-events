@@ -199,7 +199,7 @@ Gratis esta semana en Buenos Aires: {n} planes.
 Lista completa: baeventos.com
 ```
 
-In Slack show the exact Threads text once under `*Threads post*`. Combine shared approval on the first line and state the separate Threads cutoff if it differs. Give different publishing instructions separately, in English. If Instagram already has a preview, direct Hanif to the earlier preview to approve it. A ❌ on either preview still stops any unsent publication.
+In Slack show the exact Threads text once under `*Threads post*`. Use one verdict naming both destinations when they share a gate. Keep both deadlines if they differ. If only one destination needs approval, name it and its deadline first. Give the other destination's instruction separately in English. Keep the Instagram caption, labeled when Threads leads. If Instagram already has a preview, direct Hanif to the earlier preview to approve it. A ❌ on either preview still stops any unsent publication.
 
 On an Instagram rebuild after Threads has published, say `The earlier version already went out on Threads.` instead of showing that text again. If the send is still unclear, Threads was skipped or failed, or the Threads cutoff has passed without a publish, omit the Threads section.
 
