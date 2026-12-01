@@ -82,9 +82,10 @@ async function seed(db, postersByKey, artwork, fixture) {
     const music = [0, 3, 6, 9, 16, 18, 22, 28, 30, 33].includes(i);
     const limited = i === 32;
     const past = i === 33;
-    const venue = limited ? null : `capture-venue-${i % venues.length}`;
+    const venue = limited ? null : `capture-venue-${past ? 0 : i % venues.length}`;
     const starts = (past ? startToday(19, 0, -3) : limited ? startToday(19, 0, 8) :
-      i < 6 ? startToday(firstHour, i * 5) : startToday(16 + (i % 6), 0, Math.min(5, Math.floor(i / 6)))).toISOString();
+      i < 6 ? (fixture === 'event-funnel' ? startToday(14, i * 5, 1) : startToday(firstHour, i * 5)) :
+        startToday(16 + (i % 6), 0, Math.min(5, Math.floor(i / 6)))).toISOString();
     const es = i === 0 ? 'Una noche de música en vivo en una sala chica de Almagro. Hay una primera ronda con el ensamble de la casa y una segunda abierta a quienes quieran sumarse.' : limited ? null : 'Una propuesta de cultura independiente en Buenos Aires. Consultá la programación y los detalles con la sala.';
     const en = i === 0 ? 'An evening of live music in a small Almagro venue. The house ensemble plays first, then the floor opens to anyone who wants to join.' : limited ? null : 'An independent arts event in Buenos Aires. Ask the venue about the programme and further details.';
     const key = createHash('sha256').update(artwork[i]).digest('hex') + '.png';
@@ -99,7 +100,8 @@ async function seed(db, postersByKey, artwork, fixture) {
         Number(free), image, image ? 640 : null, image ? 800 : null,
         limited ? 'luma' : i === 0 ? 'passline' : 'ba_tourism', status,
         JSON.stringify(music ? { eventType: ['concert'] } : {}), JSON.stringify(music ? ['music'] : []),
-        Number(limited), Number(limited), i === 0 ? 'https://tickets.example.test/jam' : null, `${name} ${es ?? ''}`).run();
+        Number(limited), Number(limited), i === 0 ? 'https://tickets.example.test/jam' : past ? 'https://source.example.test/tarde' : null,
+        `${name} ${es ?? ''}`).run();
   }
   const priceEvidence = JSON.stringify({ intent: 'create', price_kind: 'fixed', price_ars: 10000, price_advance: true });
   await db.batch([
@@ -131,7 +133,7 @@ async function closeServer(server) {
   await closed;
 }
 
-export async function withLocalApp(flyers, fixture, run) {
+export async function withLocalApp(flyers, fixture, run, publicEnv = {}) {
   const { db, dispose } = await freshD1();
   const mail = [];
   const artwork = new Map();
@@ -146,7 +148,7 @@ export async function withLocalApp(flyers, fixture, run) {
   try {
     await seed(db, artwork, flyers, fixture);
     const app = new Server(manifest);
-    await app.init({ env: { PUBLIC_POSTHOG_KEY: '', PUBLIC_POSTHOG_HOST: 'https://analytics.invalid' } });
+    await app.init({ env: { PUBLIC_POSTHOG_KEY: '', PUBLIC_POSTHOG_HOST: 'https://analytics.invalid', ...publicEnv } });
     const env = {
       DB: db, CANONICAL_HOST: '127.0.0.1', AUTH_SECRET: 'local-fixture-' + crypto.randomUUID(),
       GOOGLE_CLIENT_ID: 'atlas-fixture', GOOGLE_CLIENT_SECRET: 'atlas-local-fixture',

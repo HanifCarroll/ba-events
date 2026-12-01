@@ -1,0 +1,126 @@
+import { load } from 'cheerio'
+import { Effect } from 'effect'
+import { render } from 'svelte/server'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { getStandaloneEventDetailDataEffect } from '#features/events/api/detail.server.ts'
+import { barrioPaths } from '#features/discovery/lib/place-pages.ts'
+import { paraglideMiddleware } from '#paraglide/server.js'
+import { useCloudflareBindings } from '#shared/lib/db/search-bindings.server.ts'
+import { freshD1 } from '../../../../tests/support/d1.ts'
+import EventPage from './+page.svelte'
+
+vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('https://baeventos.com/events/fixture') } }))
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }))
+vi.mock('#features/auth/hooks/auth-context.svelte.ts', () => ({ useAuthContext: () => ({ loading: false, user: null }) }))
+
+const asOf = '2026-11-27T22:00:00.000Z'
+const soon = '2026-11-27T23:00:00.000Z'
+const started = '2026-11-27T21:00:00.000Z'
+const localMidnight = '2026-11-27T03:00:00.000Z'
+const timing = [
+  { id: 'upcoming', start: soon, ended: false },
+  { id: 'ongoing', start: started, end: '2026-11-28T06:00:00.000Z', ended: false },
+  { id: 'no-end-yet', start: started, ended: false },
+  { id: 'explicit-end', start: started, end: asOf, ended: true },
+  { id: 'inferred-end', start: '2026-11-27T19:00:00.000Z', ended: true },
+  { id: 'all-day', start: localMidnight, allDay: true, ended: false },
+  { id: 'time-tba', start: localMidnight, tba: true, ended: false },
+  { id: 'doors-only', start: '2026-11-26T03:00:00.000Z', tba: true, doors: '2026-11-27T02:00:00.000Z', ended: false, now: '2026-11-27T06:59:00.000Z' },
+  { id: 'date-ended', start: '2026-11-26T03:00:00.000Z', tba: true, ended: true },
+  { id: 'past', start: started, status: 'past', ended: true },
+  { id: 'canceled', start: started, end: asOf, status: 'canceled', ended: false },
+  { id: 'postponed', start: started, end: asOf, status: 'postponed', ended: false },
+] satisfies readonly { id: string; start: string; end?: string; doors?: string; allDay?: boolean; tba?: boolean; status?: string; ended: boolean; now?: string }[]
+
+let fixture: Awaited<ReturnType<typeof freshD1>>
+beforeAll(async () => {
+  fixture = await freshD1()
+  useCloudflareBindings({ DB: fixture.db })
+  const { db } = fixture
+  await db.batch([
+    db.prepare("INSERT INTO venues (id, name, neighborhood, address) VALUES ('public', 'Sala de Ejemplo', 'Almagro', 'Calle Ejemplo 10')"),
+    db.prepare("INSERT INTO venues (id, name, neighborhood, address) VALUES ('private', 'Sala privada', 'Villa Crespo', 'Calle Privada 99')"),
+    ...timing.map(row => db.prepare(`INSERT INTO events (id, name, source, venue_id, starts_at, ends_at, doors_at, is_all_day, time_tba, status, ticket_url)
+      VALUES (?, 'Evento de ejemplo', 'passline', 'public', ?, ?, ?, ?, ?, ?, 'https://tickets.example.test/archive')`)
+      .bind(row.id, row.start, row.end ?? null, row.doors ?? null, Number(row.allDay ?? false), Number(row.tba ?? false), row.status ?? 'scheduled')),
+    ...[
+      ['hidden', 'private', 1, 0], ['unconfirmed', 'private', 0, 1], ['unknown', null, 0, 0],
+    ].map(([id, venue, hidden, tba]) => db.prepare(`INSERT INTO events (id, name, source, venue_id, starts_at, location_hidden, location_tba)
+      VALUES (?, 'Evento de ejemplo', 'passline', ?, ?, ?, ?)`).bind(id, venue, soon, hidden, tba)),
+  ])
+}, 60_000)
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+afterAll(async () => {
+  useCloudflareBindings({})
+  await fixture?.dispose()
+})
+
+async function detail(id: string, locale: 'es' | 'en', { overlay = false, now = asOf } = {}) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(now))
+  const request = new Request(`https://baeventos.com/events/${id}`, { headers: { cookie: `PARAGLIDE_LOCALE=${locale}` } })
+  const response = await paraglideMiddleware(request, async () => {
+    const data = await Effect.runPromise(getStandaloneEventDetailDataEffect(id))
+    const { head, body } = await render(EventPage, { props: { data, params: { id }, form: null, isChatOverlay: overlay } })
+    return new Response(`<html><head>${head}</head><body>${body}</body></html>`)
+  })
+  return load(await response.text())
+}
+
+const barrioPath = '/agenda/barrio/almagro'
+const weekPath = '/agenda/esta-semana'
+
+describe('standalone event detail', () => {
+  it.each(timing)('uses the Agenda cutoff and catalog status for $id', async ({ id, ended, now }) => {
+    const $ = await detail(id, 'es', { now })
+    const link = $(`a[href="${barrioPath}"]`)
+    expect(link.toArray()).toHaveLength(1)
+    expect(link.text()).toBe('Ver qué hay en este barrio')
+    expect(link.parent().text().includes('Este evento ya terminó.')).toBe(ended)
+    const external = $('button').filter((_, button) => $(button).text().includes('Passline'))
+    expect(external.prop('disabled')).toBe(false)
+    const content = $('section[aria-labelledby="event-title"]').text()
+    expect(content.indexOf(link.text()) < content.indexOf(external.text())).toBe(ended)
+    expect($('link[rel="canonical"]').attr('href')).toBe(`https://baeventos.com/events/${id}`)
+  })
+
+  it.each(['hidden', 'unconfirmed', 'unknown'])('uses the city agenda without disclosing a barrio for %s', async id => {
+    const $ = await detail(id, 'es')
+    expect($(`a[href="${weekPath}"]`).text()).toBe('Ver la agenda de esta semana')
+    expect($('a[href^="/agenda/barrio/"]')).toHaveLength(0)
+    const data = await Effect.runPromise(getStandaloneEventDetailDataEffect(id))
+    for (const location of ['Villa Crespo', 'Sala privada', 'Calle Privada 99']) {
+      expect($.html()).not.toContain(location)
+      expect(JSON.stringify(data)).not.toContain(location)
+    }
+  })
+
+  it('uses the city agenda if a public venue has no matching barrio path', async () => {
+    // D1 accepts only official barrios; simulate a missing discovery mapping instead.
+    vi.spyOn(barrioPaths, 'get').mockReturnValue(undefined)
+    const $ = await detail('upcoming', 'es')
+    expect($(`a[href="${weekPath}"]`).text()).toBe('Ver la agenda de esta semana')
+    expect($('a[href^="/agenda/barrio/"]')).toHaveLength(0)
+    expect($.html()).not.toContain('Almagro')
+    expect($.html()).toContain('Sala de Ejemplo')
+  })
+
+  it('localizes the barrio, city, and finished copy in English', async () => {
+    const $past = await detail('past', 'en')
+    expect($past(`a[href="${barrioPath}"]`).parent().text()).toContain('This event has ended.')
+    expect($past(`a[href="${barrioPath}"]`).text()).toBe('See what’s on in this neighborhood')
+    const $city = await detail('hidden', 'en')
+    expect($city(`a[href="${weekPath}"]`).text()).toBe('See this week’s agenda')
+  })
+
+  it('does not show either new element in a chat overlay', async () => {
+    const $ = await detail('past', 'es', { overlay: true })
+    expect($('a[href^="/agenda/"]')).toHaveLength(0)
+    expect($('body').text()).not.toContain('Este evento ya terminó.')
+    expect($('body').text()).toContain('Volver al chat')
+  })
+})

@@ -16,6 +16,8 @@ const noChat = (p) => p.getByText('No encontré eventos de ópera submarina. Pro
 const loginEmail = (p) => p.getByLabel('Correo electrónico');
 const sendLink = (p) => button(p, 'Enviar enlace mágico');
 const eventTitle = (p) => p.locator('h1#event-title');
+const barrioAgenda = (p) => link(p, 'Ver qué hay en este barrio');
+const finished = (p) => copy(p, 'Este evento ya terminó.');
 const save = (p) => button(p, 'Guardar');
 const saved = (p) => button(p, 'Guardado: Quitar de guardados');
 const signIn = (p) => link(p, 'Entrar');
@@ -181,9 +183,11 @@ export const scenarios = [
       await firstCard(p).getByRole('link').first().click();
       await p.waitForURL(`**${event()}`);
       await visible(copy(p, 'Anticipada $10.000'));
+      assert.equal(await finished(p).count(), 0);
+      await visible(barrioAgenda(p));
       return heading(p, featured);
     },
-    'event-actions': async ({ p }) => center(link(p, 'Iniciá sesión para guardar eventos')),
+    'event-actions': async ({ p }) => center(barrioAgenda(p)),
     'event-link-copied': async ({ p, origin, event }) => {
       // Warm up the visual assets before the short-lived button label changes.
       await waitForVisualAssets(p);
@@ -195,7 +199,8 @@ export const scenarios = [
   } },
   { steps: { 'event-limited': async ({ p, go, event }) => {
     await go(event('limited'));
-    return copy(p, 'La ubicación se comparte después de registrarte');
+    await visible(copy(p, 'La ubicación se comparte después de registrarte'));
+    return link(p, 'Ver la agenda de esta semana');
   } } },
   { steps: { 'event-not-found': async ({ p, go, event }) => {
     assert.equal((await go(event('missing')))?.status(), 404);
@@ -325,7 +330,8 @@ export const scenarios = [
     },
     'event-past': async ({ p, go, event }) => {
       assert.equal((await go(event('past')))?.status(), 200);
-      return eventTitle(p);
+      await visible(finished(p));
+      return center(barrioAgenda(p));
     },
     'saved-past': async ({ p, go }) => {
       await bookmark(p);
@@ -438,11 +444,21 @@ export const scenarios = [
       return p.getByRole('heading', { level: 1 });
     },
   } },
+  { steps: {
+    'agenda-neighborhood-page': async ({ p, go, event }) => {
+      assert.equal((await go(event('past')))?.status(), 200);
+      await visible(finished(p));
+      await waitForRouter(p);
+      await barrioAgenda(p).click();
+      await p.waitForURL('**/agenda/barrio/almagro');
+      await visible(firstCard(p));
+      return p.getByRole('heading', { level: 1 });
+    },
+  } },
   ...Object.entries({
     'agenda-today-page': '/agenda/hoy',
     'agenda-topic-page': '/agenda/musica-en-vivo',
     'agenda-neighborhoods': '/agenda/barrios',
-    'agenda-neighborhood-page': '/agenda/barrio/almagro',
     'venue-page': '/lugares/sala-del-pasaje',
     'agenda-english-page': '/en/things-to-do-this-weekend',
     'about-page': '/que-es-ba-eventos',

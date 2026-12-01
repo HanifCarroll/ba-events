@@ -16,6 +16,19 @@ Event detail time ranges SHALL show the end date when it differs from the start 
 - **WHEN** start and end timestamps fall on different UTC dates but the same Buenos Aires date
 - **THEN** the end remains time-only in the active locale
 
+### Requirement: Standalone event details link to a current agenda
+A standalone event detail SHALL keep its existing URL, event facts, metadata, and external action. It SHALL offer a localized, crawlable secondary link to the existing agenda for its confirmed public Barrio, or to `/agenda/esta-semana` when the Barrio is absent, unconfirmed, hidden, or unmatched. Non-public location fields SHALL NOT enter the standalone HTML or the link's analytics. Chat overlays SHALL NOT show this secondary action or a finished notice.
+
+#### Scenario: A visitor opens an archived event
+- **WHEN** the listing is past, or is scheduled and has reached the Agenda's existing occurrence cutoff
+- **THEN** the page identifies it as finished directly beside the current-agenda link and keeps the original external action available
+- **AND** an upcoming or ongoing event does not show this notice, date-only events follow the Agenda's cutoff, and canceled or postponed events are not described as finished
+
+#### Scenario: A visitor follows a link to or from the agenda
+- **WHEN** the visitor activates the standalone detail's agenda link, or an Agenda Card's event-detail or Source Link
+- **THEN** navigation works without JavaScript or analytics, and with analytics permitted each activation records one PostHog action with the existing event ID, bounded surface, and link kind
+- **AND** a Source Link action is distinct from opening a detail or selecting its existing external action, and does not imply a ticket purchase or RSVP
+
 ### Requirement: The homepage introduces independent culture
 The homepage SHALL use the active locale for the independent-culture title, description, headline, and a single short subtitle. It SHALL keep Instagram and Telegram links in the follow section and SHALL NOT present an invented example conversation.
 

@@ -10,7 +10,7 @@
 	import { getSiteUrl } from '#shared/lib/utils/url.ts'
 	import { discoveryLocale } from '#features/discovery/lib/discovery-locale.ts'
 	import { parseHomeFilter } from '#features/events/lib/home-feed.ts'
-	import { initializeGoogleAnalytics, isAnalyticsEnabled } from '#shared/lib/analytics.ts'
+	import { initializeGoogleAnalytics, isPostHogEnabled } from '#shared/lib/analytics.ts'
 	import { redactReplayNetworkRequest } from '#shared/lib/replay-network.ts'
 	import MainLayout from '#shared/ui/MainLayout.svelte'
 	import EventPage from './events/[id]/+page.svelte'
@@ -55,7 +55,7 @@
 	// plain $effect is the faithful equivalent — it never touches the render
 	// tree. Runs once per app lifetime via the module-instance guard.
 	$effect(() => {
-		if (!browser || posthogInitStarted || !isAnalyticsEnabled()) return
+		if (!browser || posthogInitStarted || !isPostHogEnabled()) return
 		posthogInitStarted = true
 		let cancelled = false
 
@@ -67,13 +67,14 @@
 				posthog.init(PUBLIC_POSTHOG_KEY, {
 					api_host: PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
 					defaults: '2025-05-24',
-					capture_pageview: true,
+					// Capture the initial view and client path changes, not query or hash changes.
+					capture_pageview: 'history_change',
 					capture_pageleave: true,
 					autocapture: { capture_copied_text: false },
 					mask_all_text: true,
 					mask_all_element_attributes: true,
 					disable_capture_url_hashes: true,
-					property_denylist: ['$title', '$referrer', '$initial_referrer', '$session_referrer', '$session_entry_referrer'],
+					property_denylist: ['title', '$title', '$referrer', '$initial_referrer', '$session_referrer', '$session_entry_referrer'],
 					save_referrer: false,
 					mask_personal_data_properties: true,
 					// Keep named masking aligned with auth/intake query parameters.
@@ -132,9 +133,12 @@
 					locale: getLocale(),
 					is_admin: isAdmin
 				})
-			} else {
-				// Reset on logout to unlink future anonymous events.
+			} else if (posthogClient.get_property('$user_state') === 'identified') {
+				// Reset on logout, not on every anonymous page load. The SDK reset also clears consent.
+				const consent = posthogClient.get_explicit_consent_status()
 				posthogClient.reset()
+				if (consent === 'denied') posthogClient.opt_out_capturing()
+				if (consent === 'granted') posthogClient.opt_in_capturing({ captureEventName: false })
 			}
 		}
 

@@ -11,6 +11,8 @@ export type AnalyticsEvent =
   | 'event:saved'
   | 'event:unsaved'
   | 'event:link_clicked'
+  | 'event:agenda_clicked'
+  | 'agenda:card_clicked'
   | 'feedback:submitted'
   | 'telegram:link_clicked'
   | 'mcp:signpost_clicked'
@@ -33,6 +35,11 @@ let lastPageLocation = ''
 
 export function isAnalyticsEnabled(): boolean {
   return browser && ANALYTICS_HOSTS.has(window.location.hostname)
+}
+
+export function isPostHogEnabled(): boolean {
+  return isAnalyticsEnabled() && navigator.doNotTrack !== '1' &&
+    !(navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl
 }
 
 export function isGoogleAnalyticsOutcome(event: AnalyticsEvent): boolean {
@@ -95,10 +102,9 @@ export function track(
   event: AnalyticsEvent,
   properties?: Record<string, unknown>
 ) {
-  if (!isAnalyticsEnabled()) return
-  if (navigator.doNotTrack === '1' || (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return
+  if (!isPostHogEnabled()) return
 
-  if (navigator.doNotTrack !== '1' && isGoogleAnalyticsOutcome(event)) {
+  if (isGoogleAnalyticsOutcome(event)) {
     ;(window as AnalyticsWindow).gtag?.('event', event.replaceAll(':', '_'), {
       locale: getLocale(),
       transport_type: 'beacon',
@@ -113,4 +119,14 @@ export function track(
       })
     }
   }).catch(() => { /* Analytics outages must not interrupt product controls. */ })
+}
+
+export type AgendaCardSurface = 'home' | 'discovery'
+
+export function trackEventAgendaClick(eventId: string, kind: 'barrio' | 'city'): void {
+  track('event:agenda_clicked', { event_id: eventId, surface: 'event_detail', link_kind: kind })
+}
+
+export function trackAgendaCardClick(eventId: string, surface: AgendaCardSurface, kind: 'event_detail' | 'source'): void {
+  track('agenda:card_clicked', { event_id: eventId, surface, link_kind: kind })
 }
