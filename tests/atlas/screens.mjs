@@ -16,7 +16,7 @@ const noChat = (p) => p.getByText('No encontré eventos de ópera submarina. Pro
 const loginEmail = (p) => p.getByLabel('Correo electrónico');
 const sendLink = (p) => button(p, 'Enviar enlace mágico');
 const eventTitle = (p) => p.locator('h1#event-title');
-const barrioAgenda = (p) => link(p, 'Ver qué hay en este barrio');
+const barrioAgenda = (p) => link(p, /^Ver qué hay en /);
 const finished = (p) => copy(p, 'Este evento ya terminó.');
 const save = (p) => button(p, 'Guardar');
 const saved = (p) => button(p, 'Guardado: Quitar de guardados');

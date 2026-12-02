@@ -17,7 +17,7 @@
       },
       {
         "question": "¿Cómo saco entradas?",
-        "answer": "BA Eventos no vende entradas. Cada ficha enlaza a la publicación de la sala o a la página donde se venden las entradas. Ahí están el precio y la forma de reservar."
+        "answer": "BA Eventos no vende entradas. Cada ficha enlaza a la publicación de la sala o a la página donde se venden las entradas, que dicen el precio y la forma de reservar."
       }
     ]
   },
@@ -35,11 +35,11 @@
       },
       {
         "question": "¿Hay recitales gratis?",
-        "answer": "Sí, cuando la fuente no cobra entrada. Esos eventos llevan la etiqueta «Gratis» y también aparecen en [eventos gratis](/agenda/gratis). Las fechas «a la gorra» no cuentan como gratis."
+        "answer": "Sí, cuando la fuente no cobra entrada. Los recitales gratis llevan la etiqueta «Gratis» y también aparecen en [eventos gratis](/agenda/gratis). Las fechas «a la gorra» no cuentan como gratis."
       },
       {
         "question": "¿Puedo buscar por género o por barrio?",
-        "answer": "Escribile al chat algo como «jazz el jueves en San Telmo». El chat busca en la misma agenda por fecha, barrio, presupuesto e intereses."
+        "answer": "Escribile al chat algo como «jazz el jueves en San Telmo». El chat de BA Eventos busca eventos por fecha, barrio, presupuesto e intereses."
       }
     ]
   },
@@ -48,19 +48,19 @@
     "description": "Ferias en Buenos Aires esta semana y las próximas, con fecha, lugar y barrio, según lo que publican salas, centros culturales y organizadores.",
     "heading": "Ferias en Buenos Aires",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Esta semana, BA Eventos tiene {{n_semana}} en {{n_lugares}} de Buenos Aires. La lista sale de lo que publican las salas, los centros culturales y los organizadores que seguimos, así que no incluye todas las ferias de la ciudad. Más abajo están las próximas fechas.",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_semana}} en {{n_lugares}} de Buenos Aires. La lista de ferias de BA Eventos sale de lo que publican las salas, los centros culturales y los organizadores que sigue, así que no incluye todas las ferias de la ciudad. Las fechas posteriores al {{ultimo_dia}} están en «Más adelante».",
     "empty": "Por ahora no tenemos ferias cargadas. Mirá la [agenda del fin de semana](/agenda/fin-de-semana) o preguntale al chat.",
     "faq": [
       {
         "question": "¿Qué ferias hay este fin de semana en Buenos Aires?",
-        "answer": "Las ferias del fin de semana aparecen en esta página y en la [agenda del fin de semana](/agenda/fin-de-semana). BA Eventos solo lista las ferias que publican las fuentes que sigue, así que algunas ferias de la ciudad no aparecen."
+        "answer": "BA Eventos muestra las ferias del fin de semana en su página de ferias y en la [agenda del fin de semana](/agenda/fin-de-semana). BA Eventos solo lista las ferias que publican las fuentes que sigue, así que algunas ferias de la ciudad no aparecen."
       },
       {
         "question": "¿Las ferias son gratis?",
         "answer": "Depende de cada feria. Si la fuente dice que es gratis, la ficha lleva la etiqueta «Gratis». Si no lo dice, la ficha muestra «Precio a confirmar»."
       }
     ],
-    "emptyLater": "Todavía no encontramos ferias para esta semana. La próxima que tenemos es el {{proxima_fecha}}. Más abajo están las próximas fechas, y en la [agenda del fin de semana](/agenda/fin-de-semana) hay otras propuestas.",
+    "emptyLater": "Todavía no encontramos ferias para esta semana. La próxima que tenemos es el {{proxima_fecha}}. Las próximas fechas están en «Más adelante», y en la [agenda del fin de semana](/agenda/fin-de-semana) hay otras propuestas.",
     "laterHeading": "Más adelante"
   },
   "/agenda/muestras": {
@@ -68,19 +68,19 @@
     "description": "Muestras y exposiciones de arte en Buenos Aires esta semana, con fechas, lugar y barrio, según lo que publican salas y centros culturales.",
     "heading": "Muestras de arte en Buenos Aires",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Esta semana, BA Eventos tiene {{n_semana}} de arte en {{n_lugares}} de Buenos Aires. Algunas abren un solo día y otras siguen varias semanas; cada ficha dice las fechas y el horario cuando la fuente los publica. La lista no incluye todas las muestras de la ciudad, solo las que publican los lugares que seguimos.",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_semana}} de arte en {{n_lugares}} de Buenos Aires. Algunas muestras abren un solo día y otras siguen varias semanas; cada ficha dice las fechas y el horario cuando la fuente los publica. La lista de muestras de BA Eventos no incluye todas las muestras de la ciudad, solo las que publican los lugares que sigue.",
     "empty": "Por ahora no tenemos muestras cargadas. Mirá la [agenda de esta semana](/agenda/esta-semana) o preguntale al chat.",
     "faq": [
       {
         "question": "¿Qué muestras de arte hay ahora en Buenos Aires?",
-        "answer": "Esta página lista las muestras que BA Eventos tiene cargadas para esta semana y las próximas, a partir de lo que publican los lugares que sigue. No incluye todas las muestras de la ciudad."
+        "answer": "BA Eventos lista las muestras de arte que publican los lugares que sigue, con las fechas de cada una. La lista no incluye todas las muestras de la ciudad."
       },
       {
         "question": "¿Cuánto cuesta entrar a una muestra?",
         "answer": "Depende de cada lugar. Si la fuente dice que es gratis, la ficha lleva la etiqueta «Gratis». Si no publicó el precio, la ficha dice «Precio a confirmar»."
       }
     ],
-    "emptyLater": "Todavía no encontramos muestras para esta semana. La próxima que tenemos empieza el {{proxima_fecha}}. Más abajo están las próximas fechas.",
+    "emptyLater": "Todavía no encontramos muestras para esta semana. La próxima que tenemos empieza el {{proxima_fecha}}. Las próximas fechas están en «Más adelante».",
     "laterHeading": "Más adelante"
   },
   "/agenda/poesia": {
@@ -88,7 +88,7 @@
     "description": "Ciclos de poesía, lecturas y micrófonos abiertos en Buenos Aires esta semana y las próximas, con sala, barrio, horario y enlace a la fuente.",
     "heading": "Poesía y lecturas en Buenos Aires",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Esta semana, BA Eventos tiene {{n_semana}} de poesía o lecturas en {{n_lugares}} de Buenos Aires. Son ciclos de poesía, lecturas y micrófonos abiertos que publican las salas y los centros culturales que seguimos. Más abajo están las próximas fechas.",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_semana}} de poesía o lecturas en {{n_lugares}} de Buenos Aires. Las fechas incluyen ciclos de poesía, lecturas y micrófonos abiertos que publican las salas y los centros culturales que sigue BA Eventos. Las fechas posteriores al {{ultimo_dia}} están en «Más adelante».",
     "empty": "Por ahora no tenemos ciclos de poesía cargados. Mirá la [agenda de esta semana](/agenda/esta-semana) o preguntale al chat.",
     "faq": [
       {
@@ -100,7 +100,7 @@
         "answer": "En un micrófono abierto, cualquiera puede anotarse para leer, tocar o actuar un rato. Para leer, preguntá en la sala o en la publicación cómo anotarte."
       }
     ],
-    "emptyLater": "Todavía no encontramos lecturas para esta semana. La próxima que tenemos es el {{proxima_fecha}}. Más abajo están las próximas fechas.",
+    "emptyLater": "Todavía no encontramos lecturas para esta semana. La próxima que tenemos es el {{proxima_fecha}}. Las próximas fechas están en «Más adelante».",
     "laterHeading": "Más adelante"
   },
   "/agenda/tango": {
@@ -108,7 +108,7 @@
     "description": "Recitales y shows de tango en Buenos Aires esta semana, con sala, barrio y horario. Para milongas y clases, te contamos dónde buscar.",
     "heading": "Tango en vivo en Buenos Aires",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Esta semana, BA Eventos tiene {{n_semana}} de tango en {{n_lugares}} de Buenos Aires. La lista junta los eventos de tango que publican las salas que seguimos. BA Eventos casi no lista milongas; para bailar, mirá la guía de [Hoy Milonga](https://www.hoy-milonga.com/buenos-aires/es).",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_semana}} de tango en {{n_lugares}} de Buenos Aires. La lista de tango de BA Eventos junta los eventos que publican las salas que sigue. BA Eventos casi no lista milongas; para bailar, mirá la guía de [Hoy Milonga](https://www.hoy-milonga.com/buenos-aires/es).",
     "empty": "Por ahora no tenemos tango cargado. Para milongas, prácticas y shows, [Hoy Milonga](https://www.hoy-milonga.com/buenos-aires/es) publica una agenda de tango de Buenos Aires.",
     "faq": [
       {
@@ -117,7 +117,7 @@
       },
       {
         "question": "¿Dónde escuchar tango en vivo?",
-        "answer": "Esta página lista los eventos de tango que publican las salas que sigue BA Eventos. Cada ficha dice la sala, el barrio y el horario. También podés preguntarle al chat: «tango en vivo este sábado»."
+        "answer": "BA Eventos lista los eventos de tango en vivo que publican las salas que sigue. Cada ficha dice la sala, el barrio y el horario. También podés preguntarle al chat: «tango en vivo este sábado»."
       }
     ],
     "emptyLater": "Todavía no encontramos tango para esta semana. La próxima fecha que tenemos es el {{proxima_fecha}}. Para milongas y prácticas, [Hoy Milonga](https://www.hoy-milonga.com/buenos-aires/es) publica una agenda de tango de Buenos Aires.",

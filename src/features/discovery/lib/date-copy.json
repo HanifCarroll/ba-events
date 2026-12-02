@@ -4,7 +4,7 @@
     "description": "Teatro, música en vivo, ferias y poesía para hoy en Buenos Aires. Cada evento tiene horario, lugar y un enlace a la fuente. Gratis y sin cuenta.",
     "heading": "Qué hacer hoy en Buenos Aires",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Hoy, {{hoy}}, la agenda de BA Eventos tiene {{n_eventos}} en {{n_lugares}} de Buenos Aires. Son obras de teatro, recitales, ferias, lecturas y otras actividades que publican salas, centros culturales y organizadores. {{frase_gratis}} Cada ficha muestra horario, lugar y barrio, y enlaza a la publicación o la página de entradas.",
+    "intro": "Hoy, {{hoy}}, la agenda de BA Eventos tiene {{n_eventos}} en {{n_lugares}} de Buenos Aires. Los eventos incluyen obras de teatro, recitales, ferias, lecturas y otras actividades que publican salas, centros culturales y organizadores. {{frase_gratis}} Cada ficha muestra horario, lugar y barrio, y enlaza a la publicación o la página de entradas.",
     "empty": "Todavía no encontramos eventos para hoy. La próxima fecha con eventos es el {{proxima_fecha}}. Mirá la [agenda de esta semana](/agenda/esta-semana) o preguntale al chat.",
     "faq": [
       {
@@ -43,7 +43,7 @@
       },
       {
         "question": "¿Hay ferias este fin de semana?",
-        "answer": "Cuando una sala o un organizador publica una feria, aparece en esta lista y en la página de [ferias](/agenda/ferias). BA Eventos no lista todas las ferias de la ciudad; muestra las que publican las fuentes que sigue."
+        "answer": "Cuando una sala o un organizador publica una feria, la feria aparece en la agenda del fin de semana de BA Eventos y en la página de [ferias](/agenda/ferias). BA Eventos no lista todas las ferias de la ciudad; muestra las que publican las fuentes que sigue."
       },
       {
         "question": "¿Puedo ver el fin de semana en otro idioma?",
@@ -61,11 +61,11 @@
     "faq": [
       {
         "question": "¿Hay una página que junte todos los eventos de Buenos Aires?",
-        "answer": "Ninguna página junta todos. BA Eventos junta esta semana {{n_eventos}} de {{n_lugares}}, con foco en cultura independiente. Para festivales y actividades de la Ciudad, la [agenda de Turismo de Buenos Aires](https://turismo.buenosaires.gob.ar/es/eventos) es la fuente oficial. Para la cartelera de teatro, [Alternativa Teatral](https://www.alternativateatral.com/) publica funciones y vende entradas."
+        "answer": "Ninguna página junta todos. Hasta el {{ultimo_dia}}, BA Eventos junta {{n_eventos}} de {{n_lugares}}, con foco en cultura independiente. Para festivales y actividades de la Ciudad, la [agenda de Turismo de Buenos Aires](https://turismo.buenosaires.gob.ar/es/eventos) es la fuente oficial. Para la cartelera de teatro, [Alternativa Teatral](https://www.alternativateatral.com/) publica funciones y vende entradas."
       },
       {
         "question": "¿Cuál es la mejor página para saber qué hacer en Buenos Aires?",
-        "answer": "Depende de lo que busques. BA Eventos sirve para teatro, música en vivo, ferias y poesía de la semana, y tiene un chat para preguntar por barrio, fecha o presupuesto. Es gratis y no hace falta crear una cuenta. No cubre todo: solo muestra lo que publican las fuentes que sigue."
+        "answer": "Depende de lo que busques. BA Eventos sirve para teatro, música en vivo, ferias y poesía de la semana, y tiene un chat para preguntar por barrio, fecha o presupuesto. BA Eventos es gratis y no hace falta crear una cuenta. La agenda no cubre todo: solo muestra lo que publican las fuentes que sigue BA Eventos."
       },
       {
         "question": "¿De dónde salen los eventos?",
@@ -82,20 +82,20 @@
     "description": "Eventos gratis en Buenos Aires esta semana: teatro, música en vivo, ferias y muestras sin entrada, con horario y barrio. Sin contar los «a la gorra».",
     "heading": "Planes gratis en Buenos Aires",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_gratis}} en Buenos Aires, en {{n_lugares}}. {{n_gratis_hoy}} Gratis quiere decir que la fuente no pide entrada ni contribución. Los eventos «a la gorra» no están en esta lista, porque en esos eventos la sala pasa la gorra al final.",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_gratis}} en Buenos Aires, en {{n_lugares}}. {{n_gratis_hoy}} Gratis quiere decir que la fuente no pide entrada ni contribución. Los eventos «a la gorra» no están en la lista de eventos gratis de BA Eventos, porque en un evento «a la gorra» la sala pasa la gorra al final.",
     "empty": "Todavía no encontramos nada gratis para esta semana. Mirá la [agenda de esta semana](/agenda/esta-semana): algunos eventos tienen precio «a confirmar» y pueden terminar siendo gratis.",
     "faq": [
       {
         "question": "¿Qué planes gratis hay hoy en Buenos Aires?",
-        "answer": "Los eventos gratis de hoy aparecen primero en esta página. Cada uno tiene la etiqueta «Gratis», el horario, la sala y el barrio. Si la lista de hoy está vacía, mirá los días siguientes."
+        "answer": "La página de eventos gratis de BA Eventos muestra primero los de hoy. Cada evento gratis tiene la etiqueta «Gratis», el horario, la sala y el barrio. Si la lista de hoy está vacía, mirá los días siguientes."
       },
       {
         "question": "¿Qué significa «a la gorra»?",
-        "answer": "«A la gorra» quiere decir que no hay entrada fija. Al final pasan la gorra y dejás lo que puedas. BA Eventos los marca como «A la gorra» y no los cuenta como gratis."
+        "answer": "«A la gorra» quiere decir que no hay entrada fija. Al final pasan la gorra y dejás lo que puedas. BA Eventos etiqueta los eventos «a la gorra» como «A la gorra» y no los cuenta como gratis."
       },
       {
         "question": "¿Hay que reservar o sacar entrada en los eventos gratis?",
-        "answer": "Depende de cada evento. Algunos piden inscripción o entrada gratuita, y otros son de acceso libre. Abrí el enlace de la ficha para ver qué pide la fuente."
+        "answer": "La reserva depende de cada evento. Algunos piden inscripción o entrada gratuita, y otros son de acceso libre. Abrí el enlace de la ficha para ver qué pide la fuente."
       }
     ]
   }

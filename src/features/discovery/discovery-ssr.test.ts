@@ -110,6 +110,19 @@ describe('initial discovery HTML', () => {
     }
   })
 
+  it('dates the barrio count and names the venue in its listing answer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(asOf)
+    try {
+      const barrio = await loadBarrioPage('almagro', () => {}, false)
+      expect(barrio.intro).toMatch(/^Hasta el \p{L}+ \d{1,2} de \p{L}+, BA Eventos tiene \d+ eventos? en \d+ lugar(es)? de Almagro\./u)
+      const venue = await loadVenuePage('sala-de-ejemplo', () => {}, false)
+      expect(venue.faq[0].answer).toMatch(/^BA Eventos tiene \d+ eventos? en Sala de Ejemplo; el próximo es el \p{L}+ \d{1,2} de \p{L}+\./u)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(preferenceSources)('renders English agendas, cards, and nav with Spanish %s', async source => {
     for (const [path, label, alternate, alternateLabel] of [
       ['/en/things-to-do-this-weekend', 'This weekend', '/en/free-events-this-week', 'Free'],

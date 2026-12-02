@@ -43,7 +43,7 @@ export function buildAgendaPage(input: {
     }),
   }
   let intro = cards.length ? copy.intro : laterCards.length ? copy.emptyLater : copy.empty
-  if (cards.length && !laterCards.length) intro = intro?.replace(' Más abajo están las próximas fechas.', '')
+  if (cards.length && !laterCards.length) intro = intro?.replace(' Las fechas posteriores al {{ultimo_dia}} están en «Más adelante».', '')
   if (path === '/agenda/esta-semana' && !cards.some(isFreeAdmission)) intro = intro?.replace(' Hay {{n_gratis}}.', '')
   return {
     day: snapshot.window.day, lang, path, canonical: getSiteUrl() + path, sections, jsonLd, info: input.info ?? [],

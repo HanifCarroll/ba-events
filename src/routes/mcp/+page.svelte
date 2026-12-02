@@ -74,7 +74,7 @@
 				<ol class="mt-4 list-decimal space-y-3 pl-6 leading-7 text-muted-foreground">
 					<li>{m.mcp_claude_step_open()}</li>
 					<li>{m.mcp_claude_step_add()}</li>
-					<li>{m.mcp_claude_step_url()}</li>
+					<li class="[overflow-wrap:anywhere]">{m.mcp_claude_step_url({ endpoint })}</li>
 					<li>{m.mcp_claude_step_auth()}</li>
 					<li>{m.mcp_claude_step_enable()}</li>
 				</ol>
@@ -86,7 +86,7 @@
 				<h2 id="connect-heading" class="font-display text-2xl">{m.mcp_connect_title()}</h2>
 				<ol class="mt-4 list-decimal space-y-3 pl-6 leading-7 text-muted-foreground">
 					<li>{m.mcp_chatgpt_step_open()}</li>
-					<li>{m.mcp_chatgpt_step_add()}</li>
+					<li class="[overflow-wrap:anywhere]">{m.mcp_chatgpt_step_add({ endpoint })}</li>
 					<li>{m.mcp_chatgpt_step_auth()}</li>
 					<li>{m.mcp_chatgpt_step_install()}</li>
 					<li>{m.mcp_chatgpt_step_enable()}</li>
