@@ -1,3 +1,3 @@
-# Proof for the AI citation copy PR
-
-Each image stacks Before (main bb8b15d) over After (claude/ai-citation-copy e1f435f), captured from local builds of the seeded Atlas fixture in the ba-events sandbox.
+Before/after screenshots for the AI citation copy PR.
+Before: main bb8b15d. After: claude/ai-citation-copy c628a2b.
+Seeded Atlas fixtures (synthetic events and venues: the default set, no-free, and no-today) on a local build, 1100 px wide.
