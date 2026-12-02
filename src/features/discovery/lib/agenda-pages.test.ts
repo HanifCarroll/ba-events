@@ -81,7 +81,10 @@ describe('public date agendas', () => {
       for (const template of [definition.copy.intro, definition.copy.emptyLater ?? '', definition.copy.empty ?? '']) {
         const text = fillCopy(template, values)
         expect(text, path).not.toMatch(/\b(0|undefined) (eventos? gratis|fechas? gratis|free events?)\b/)
+        expect(text, path).not.toMatch(/ {2}/)
         if (template) expect(text, path).toContain('BA Eventos')
+        // The first sentence of an empty text names BA Eventos itself, so a dropped date sentence fails here.
+        if (template && template !== definition.copy.intro) expect(text.split(/(?<=[.!?]) /u)[0], path).toContain('BA Eventos')
       }
     }
   })

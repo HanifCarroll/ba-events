@@ -8,7 +8,7 @@
 			title: 'Privacy policy',
 			intro:
 				'The BA Eventos privacy policy explains what BA Eventos collects, why BA Eventos uses it, and the choices available to you.',
-			updated: 'Last updated: October 14, 2026',
+			updated: 'Last updated: December 1, 2026',
 			sections: [
 				{
 					title: 'Information we collect',
@@ -16,7 +16,7 @@
 						'If you create an account, we receive your email address and basic profile information. Google sign-in may provide your name and profile image. BA Eventos uses your email address and profile information only to create your account, authenticate you, and display your profile.',
 						'If you are signed in, we store your saved events, language preference, profile name, and chat conversations. Guest chat history is stored in your browser. To troubleshoot failures, we also keep a protected server-side diagnostic copy of guest chat text, language, IP address, and request details for up to 30 days.',
 						'When you send feedback, we store the message and, if you are signed in, your user ID. We may email the feedback to the site operator so it can be reviewed.',
-						'In the Telegram private-chat pilot, we process your Telegram user and chat identifiers and the messages you send. For identity, BA Eventos stores only a one-way HMAC, not your raw Telegram identifiers, username, or name; BA Eventos stores Telegram conversation messages only after the bot shows a privacy notice and you continue using it, and keeps them for no more than 30 days. Telegram is not linked to a BA Eventos account, and event saving is unavailable there.'
+						'In the Telegram private-chat pilot, we process your Telegram user and chat identifiers and the messages you send. For identity, BA Eventos stores only a one-way HMAC, not your raw Telegram identifiers, username, or name; BA Eventos stores Telegram conversation messages after the bot shows a privacy notice and you continue using it, and keeps them for no more than 30 days. Telegram is not linked to a BA Eventos account, and event saving is unavailable there.'
 					]
 				},
 				{
@@ -29,13 +29,13 @@
 				{
 					title: 'Chat and AI processing',
 					body: [
-						'Your chat messages, including Telegram messages, are sent to AI service providers, including DeepSeek and OpenAI, when needed to understand your request, search events, and generate a response. The BA Eventos Telegram bot shows a privacy notice describing how AI providers process your messages; continued use indicates agreement. The webhook uses a transient encrypted handoff to deliver requests. Do not include sensitive personal information in a chat message.'
+						'Your chat messages, including Telegram messages, are sent to AI service providers, including DeepSeek and OpenAI, when needed to understand your request, search events, and generate a response. The BA Eventos Telegram bot shows a privacy notice that says the bot uses AI and that chats may be stored for up to 30 days; continued use indicates agreement with the BA Eventos privacy policy. The webhook uses a transient encrypted handoff to deliver requests. Do not include sensitive personal information in a chat message.'
 					]
 				},
 				{
 					title: 'Product analytics',
 					body: [
-						'On baeventos.com, PostHog records page views, interaction and scroll metadata, session replays, and limited product events such as message length, response time, event clicks, saves, optional helpfulness ratings linked by an opaque response identifier, errors, and language. Session replay records page text, attributes and entered values without masking. People with access to our PostHog recordings can view that content. Google Analytics records acquisition, redacted page paths, and the same limited product outcomes without user IDs. We do not include email addresses, chat text, search text, feedback text, or error messages in custom analytics events. PostHog respects Do Not Track and Global Privacy Control. Google Analytics respects Do Not Track.'
+						'On baeventos.com, PostHog records page views, interaction and scroll metadata, session replays, and limited product events such as message length, response time, event clicks, saves, optional helpfulness ratings linked by an opaque response identifier, errors, and language. Session replay records page text, attributes and entered values without masking. People with access to the BA Eventos PostHog recordings can view the recorded page text, attributes, and entered values. Google Analytics records acquisition, redacted page paths, and the same limited product outcomes that PostHog records, without user IDs. We do not include email addresses, chat text, search text, feedback text, or error messages in custom analytics events. PostHog respects Do Not Track and Global Privacy Control. Google Analytics respects Do Not Track.'
 					]
 				},
 				{
@@ -63,7 +63,7 @@
 			title: 'Política de privacidad',
 			intro:
 				'La política de privacidad de BA Eventos explica qué recopila BA Eventos, para qué lo usa y qué opciones tenés.',
-			updated: 'Última actualización: 14 de octubre de 2026',
+			updated: 'Última actualización: 1 de diciembre de 2026',
 			sections: [
 				{
 					title: 'Información que recopilamos',
@@ -71,7 +71,7 @@
 						'Si creás una cuenta, recibimos tu correo electrónico e información básica de perfil. El acceso con Google puede proporcionar tu nombre y foto de perfil. BA Eventos usa tu correo electrónico y tu información de perfil únicamente para crear tu cuenta, autenticarte y mostrar tu perfil.',
 						'Si iniciás sesión, guardamos tus eventos, preferencia de idioma, nombre de perfil y conversaciones. El historial de chat de invitado se guarda en tu navegador. Para diagnosticar fallas, también conservamos una copia protegida en el servidor con el texto del chat, idioma, dirección IP y detalles de la solicitud durante un máximo de 30 días.',
 						'Cuando enviás comentarios, guardamos el mensaje y, si iniciaste sesión, tu identificador de usuario. Podemos enviar el comentario por correo al responsable del sitio para revisarlo.',
-						'En el piloto de chat privado de Telegram, procesamos tus identificadores de usuario y chat de Telegram y los mensajes que enviás. Para la identidad, BA Eventos guarda únicamente un HMAC unidireccional, no tus identificadores sin procesar, usuario ni nombre de Telegram; BA Eventos guarda los mensajes de Telegram solo después de que el bot muestra un aviso de privacidad y continuás usándolo, y los conserva como máximo 30 días. No vinculamos Telegram con una cuenta de BA Eventos y allí no se pueden guardar eventos.'
+						'En el piloto de chat privado de Telegram, procesamos tus identificadores de usuario y chat de Telegram y los mensajes que enviás. Para la identidad, BA Eventos guarda únicamente un HMAC unidireccional, no tus identificadores sin procesar, usuario ni nombre de Telegram; BA Eventos guarda los mensajes de Telegram después de que el bot muestra un aviso de privacidad y continuás usándolo, y los conserva como máximo 30 días. No vinculamos Telegram con una cuenta de BA Eventos y allí no se pueden guardar eventos.'
 					]
 				},
 				{
@@ -84,13 +84,13 @@
 				{
 					title: 'Chat y procesamiento con IA',
 					body: [
-						'Tus mensajes, incluidos los mensajes de Telegram, se envían a proveedores de IA, incluidos DeepSeek y OpenAI, cuando es necesario para interpretar tu pedido, buscar eventos y generar una respuesta. El bot de Telegram de BA Eventos muestra un aviso de privacidad sobre cómo los proveedores de IA procesan tus mensajes; al continuar usándolo, indicás tu acuerdo. El webhook usa una transferencia cifrada transitoria para entregar las solicitudes. No incluyas información personal sensible en un mensaje.'
+						'Tus mensajes, incluidos los mensajes de Telegram, se envían a proveedores de IA, incluidos DeepSeek y OpenAI, cuando es necesario para interpretar tu pedido, buscar eventos y generar una respuesta. El bot de Telegram de BA Eventos muestra un aviso de privacidad que dice que el bot usa IA y que los chats pueden guardarse hasta 30 días; al continuar usándolo, indicás tu acuerdo con la política de privacidad de BA Eventos. El webhook usa una transferencia cifrada transitoria para entregar las solicitudes. No incluyas información personal sensible en un mensaje.'
 					]
 				},
 				{
 					title: 'Analítica del producto',
 					body: [
-						'En baeventos.com, PostHog registra visitas de páginas, metadatos de interacción y desplazamiento, repeticiones de sesión y eventos limitados del producto, como longitud del mensaje, tiempo de respuesta, clics en eventos, guardados, valoraciones opcionales de utilidad vinculadas por un identificador opaco de respuesta, errores e idioma. Las repeticiones de sesión registran el texto de las páginas, atributos y valores ingresados sin ocultarlos. Las personas con acceso a nuestras grabaciones de PostHog pueden ver ese contenido. Google Analytics registra la adquisición, rutas de página protegidas y los mismos resultados limitados del producto sin identificadores de usuario. No incluimos correos electrónicos, texto de chats o búsquedas, comentarios ni mensajes de error en eventos de analítica personalizados. Google Analytics respeta Do Not Track.'
+						'En baeventos.com, PostHog registra visitas de páginas, metadatos de interacción y desplazamiento, repeticiones de sesión y eventos limitados del producto, como longitud del mensaje, tiempo de respuesta, clics en eventos, guardados, valoraciones opcionales de utilidad vinculadas por un identificador opaco de respuesta, errores e idioma. Las repeticiones de sesión registran el texto de las páginas, atributos y valores ingresados sin ocultarlos. Las personas con acceso a las grabaciones de PostHog de BA Eventos pueden ver el texto de las páginas, los atributos y los valores ingresados que se graban. Google Analytics registra la adquisición, rutas de página protegidas y los mismos resultados limitados del producto que registra PostHog, sin identificadores de usuario. No incluimos correos electrónicos, texto de chats o búsquedas, comentarios ni mensajes de error en eventos de analítica personalizados. Google Analytics respeta Do Not Track.'
 					]
 				},
 				{

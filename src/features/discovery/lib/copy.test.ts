@@ -46,3 +46,16 @@ describe('discovery copy read out of context', () => {
     expect(unnamed).toEqual([])
   })
 })
+
+describe('barrio empty text', () => {
+  it('keeps every sentence and names BA Eventos, the barrio, and the dates', () => {
+    const template = places['/agenda/barrio/{slug}'].empty.replace('lo que hay en {{barrios_vecinos}}, o la', 'la')
+    const values: Record<string, string> = {
+      barrio: 'Almagro', hoy: 'martes 1 de diciembre', ultimo_dia: 'lunes 7 de diciembre', proxima_fecha: 'miércoles 9 de diciembre',
+    }
+    const filled = sentences(template).map(sentence => sentence.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? '{{missing}}'))
+    expect(filled.join(' ')).not.toContain('{{missing}}')
+    expect(filled[0]).toBe('BA Eventos no tiene eventos en Almagro entre hoy, martes 1 de diciembre, y el lunes 7 de diciembre.')
+    expect(filled[1]).toBe('En BA Eventos, la próxima fecha con eventos en Almagro es el miércoles 9 de diciembre.')
+  })
+})
