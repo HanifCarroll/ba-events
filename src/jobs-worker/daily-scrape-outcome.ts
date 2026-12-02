@@ -334,20 +334,26 @@ export interface StepRunner {
 }
 
 const RATE_LIMIT = /rate limited \(429\)(?:; retry after (\d+)s)?/
+const TRANSIENT_NETWORK_ERROR = /\b(?:net::ERR_(?:CONNECTION_(?:RESET|CLOSED|REFUSED|TIMED_OUT)|TIMED_OUT|NAME_NOT_RESOLVED|EMPTY_RESPONSE)|ECONNRESET|ETIMEDOUT)\b/
+const NETWORK_RETRY_BASE_SECONDS = 2 * 60
 export const RATE_LIMIT_DEFAULT_SECONDS = 5 * 60
 export const RATE_LIMIT_MAX_SECONDS = 30 * 60
 
 /**
- * Wait before retrying a source step. A rate limit (the message
- * `LumaRateLimitError` writes; only the message crosses the step boundary)
- * waits for `Retry-After`, or 5 then 10 minutes without one, between 30 s and
- * 30 min. Anything else keeps Trigger.dev's 1 s exponential backoff. Used with
- * `backoff: 'constant'`, so Workflows applies the returned delay as is.
+ * Only the error message crosses the step boundary. A Luma 429 waits for
+ * `Retry-After`, or 5 then 10 minutes without one, clamped to 30 s through
+ * 30 min. Recognized network errors wait 2 then 4 minutes. All other errors
+ * wait 1 then 2 seconds. With `backoff: 'constant'`, Workflows uses each delay
+ * as returned, between attempts rather than inside the per-attempt timeout.
  */
 export const sourceRetryDelay: RetryDelay = ({ ctx, error }) => {
   const doubling = 2 ** Math.max(0, ctx.attempt - 1)
-  const limited = RATE_LIMIT.exec(error?.message ?? '')
-  if (!limited) return `${doubling} seconds`
+  const message = error?.message ?? ''
+  const limited = RATE_LIMIT.exec(message)
+  if (!limited) {
+    const baseSeconds = TRANSIENT_NETWORK_ERROR.test(message) ? NETWORK_RETRY_BASE_SECONDS : 1
+    return `${baseSeconds * doubling} seconds`
+  }
   const wanted = limited[1] === undefined ? RATE_LIMIT_DEFAULT_SECONDS * doubling : Number(limited[1])
   return `${Math.min(RATE_LIMIT_MAX_SECONDS, Math.max(30, wanted))} seconds`
 }
