@@ -28,7 +28,7 @@ export async function loadBarrioPage(slug: string, setHeaders: (headers: Record<
   return buildAgendaPage({
     path: `/agenda/barrio/${slug}`, lang: 'es', snapshot, copy: adjusted, current, later: [],
     values: {
-      barrio, n_eventos: count(cards.length, 'evento'), n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
+      barrio, hoy: listDate(snapshot.window.start), n_eventos: count(cards.length, 'evento'), n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
       ultimo_dia: listDate(Date.parse(snapshot.window.end) - 1),
       frase_hoy: todayCards.length ? `Hoy, ${listDate(snapshot.window.start)}, BA Eventos tiene ${count(todayCards.length, 'evento')} en ${barrio}.`
         : `Hoy, ${listDate(snapshot.window.start)}, BA Eventos no tiene eventos en ${barrio}.`,

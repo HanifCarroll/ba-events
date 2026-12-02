@@ -116,6 +116,7 @@ describe('initial discovery HTML', () => {
     try {
       const barrio = await loadBarrioPage('almagro', () => {}, false)
       expect(barrio.intro).toMatch(/^Hasta el \p{L}+ \d{1,2} de \p{L}+, BA Eventos tiene \d+ eventos? en \d+ lugar(es)? de Almagro\./u)
+      expect(barrio.intro).toMatch(/\. Hoy, \p{L}+ \d{1,2} de \p{L}+, BA Eventos (tiene \d+ eventos?|no tiene eventos) en Almagro\. /u)
       const venue = await loadVenuePage('sala-de-ejemplo', () => {}, false)
       expect(venue.faq[0].answer).toMatch(/^Hoy, \p{L}+ \d{1,2} de \p{L}+, BA Eventos tiene \d+ eventos? por venir en Sala de Ejemplo; el próximo es el \p{L}+ \d{1,2} de \p{L}+\./u)
     } finally {

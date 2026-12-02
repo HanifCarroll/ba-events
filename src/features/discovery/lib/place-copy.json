@@ -4,8 +4,8 @@
     "description": "Teatro, música en vivo, ferias y poesía en {{barrio}}, Buenos Aires: lo que hay hoy y en los próximos 7 días, con horario, lugar y precio.",
     "heading": "Qué hacer en {{barrio}} esta semana",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de {{barrio}}. {{frase_hoy}} La agenda de {{barrio}} en BA Eventos junta teatro, música en vivo, ferias y otras actividades que publican sus salas y organizadores. Cada ficha muestra horario, lugar y precio cuando la fuente lo publica.",
-    "empty": "Todavía no encontramos eventos en {{barrio}} para esta semana. La próxima fecha que tenemos es el {{proxima_fecha}}. Mientras tanto, mirá lo que hay en {{barrios_vecinos}}, o la [agenda de esta semana](/agenda/esta-semana).",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de {{barrio}}. {{frase_hoy}} La agenda de {{barrio}} en BA Eventos junta teatro, música en vivo, ferias y otras actividades que publican las salas y los organizadores de {{barrio}}. Cada ficha muestra horario, lugar y precio cuando la fuente lo publica.",
+    "empty": "BA Eventos no tiene eventos en {{barrio}} entre hoy, {{hoy}}, y el {{ultimo_dia}}. La próxima fecha de BA Eventos en {{barrio}} es el {{proxima_fecha}}. Mientras tanto, mirá lo que hay en {{barrios_vecinos}}, o la [agenda de esta semana](/agenda/esta-semana).",
     "faq": [
       {
         "question": "¿Qué hay esta noche en {{barrio}}?",

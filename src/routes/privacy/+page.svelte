@@ -16,7 +16,7 @@
 						'If you create an account, we receive your email address and basic profile information. Google sign-in may provide your name and profile image. We use this information only to create your account, authenticate you, and display your profile.',
 						'If you are signed in, we store your saved events, language preference, profile name, and chat conversations. Guest chat history is stored in your browser. To troubleshoot failures, we also keep a protected server-side diagnostic copy of guest chat text, language, IP address, and request details for up to 30 days.',
 						'When you send feedback, we store the message and, if you are signed in, your user ID. We may email the feedback to the site operator so it can be reviewed.',
-						'In the Telegram private-chat pilot, we process your Telegram user and chat identifiers and the messages you send. For identity, BA Eventos stores only a one-way HMAC, not your raw Telegram identifiers, username, or name; conversation messages are stored for the retention period below after the bot shows a privacy notice and you continue using it. Telegram is not linked to a BA Eventos account, and event saving is unavailable there.'
+						'In the Telegram private-chat pilot, we process your Telegram user and chat identifiers and the messages you send. For identity, BA Eventos stores only a one-way HMAC, not your raw Telegram identifiers, username, or name; BA Eventos stores Telegram conversation messages only after the bot shows a privacy notice and you continue using it, and keeps them for no more than 30 days. Telegram is not linked to a BA Eventos account, and event saving is unavailable there.'
 					]
 				},
 				{
@@ -54,7 +54,7 @@
 				{
 					title: 'Changes',
 					body: [
-						'We may update this policy when the product or its data practices change. The “Last updated” date shows the latest revision.'
+						'BA Eventos may update its privacy policy when the BA Eventos product or its data practices change. The “Last updated” date shows when BA Eventos last revised its privacy policy.'
 					]
 				}
 			]
@@ -71,7 +71,7 @@
 						'Si creás una cuenta, recibimos tu correo electrónico e información básica de perfil. El acceso con Google puede proporcionar tu nombre y foto de perfil. Usamos esta información únicamente para crear tu cuenta, autenticarte y mostrar tu perfil.',
 						'Si iniciás sesión, guardamos tus eventos, preferencia de idioma, nombre de perfil y conversaciones. El historial de chat de invitado se guarda en tu navegador. Para diagnosticar fallas, también conservamos una copia protegida en el servidor con el texto del chat, idioma, dirección IP y detalles de la solicitud durante un máximo de 30 días.',
 						'Cuando enviás comentarios, guardamos el mensaje y, si iniciaste sesión, tu identificador de usuario. Podemos enviar el comentario por correo al responsable del sitio para revisarlo.',
-						'En el piloto de chat privado de Telegram, procesamos tus identificadores de usuario y chat de Telegram y los mensajes que enviás. Para la identidad, BA Eventos guarda únicamente un HMAC unidireccional, no tus identificadores sin procesar, usuario ni nombre de Telegram; los mensajes se guardan durante el plazo indicado abajo después de que el bot muestra un aviso de privacidad y continuás usándolo. No vinculamos Telegram con una cuenta de BA Eventos y allí no se pueden guardar eventos.'
+						'En el piloto de chat privado de Telegram, procesamos tus identificadores de usuario y chat de Telegram y los mensajes que enviás. Para la identidad, BA Eventos guarda únicamente un HMAC unidireccional, no tus identificadores sin procesar, usuario ni nombre de Telegram; BA Eventos guarda los mensajes de Telegram solo después de que el bot muestra un aviso de privacidad y continuás usándolo, y los conserva como máximo 30 días. No vinculamos Telegram con una cuenta de BA Eventos y allí no se pueden guardar eventos.'
 					]
 				},
 				{
@@ -109,7 +109,7 @@
 				{
 					title: 'Cambios',
 					body: [
-						'Podemos actualizar esta política cuando cambien el producto o sus prácticas de datos. La fecha de «Última actualización» indica la última revisión.'
+						'BA Eventos puede actualizar su política de privacidad cuando cambien el producto o sus prácticas de datos. La fecha de «Última actualización» indica cuándo BA Eventos revisó por última vez su política de privacidad.'
 					]
 				}
 			]

@@ -84,7 +84,8 @@ export function agendaCopyValues(snapshot: DiscoverySnapshot, selection: AgendaS
     n_eventos: currentCount, n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
     n_salas: count(venueCount(cards), 'sala'),
     n_semana: count(cards.length, topic === 'ferias' ? 'feria' : topic === 'muestras' ? 'muestra' : 'fecha'),
-    n_gratis: free.length ? count(free.length, 'evento gratis', 'eventos gratis') : undefined, n_cuentas: count(sourceCount, 'cuenta'),
+    n_gratis: !free.length ? undefined : topic === 'musica-en-vivo' ? count(free.length, 'fecha gratis', 'fechas gratis')
+      : count(free.length, 'evento gratis', 'eventos gratis'), n_cuentas: count(sourceCount, 'cuenta'),
     generos_top: genres.length === 3 ? new Intl.ListFormat('es').format(genres) : undefined,
     n_gratis_hoy: todayFree ? count(todayFree, 'evento gratis', 'eventos gratis') : undefined,
     barrios_top: barrios.length === 3 ? new Intl.ListFormat('es').format(barrios) : undefined,

@@ -4,8 +4,8 @@
     "description": "Theater, live music, fairs, and poetry in Buenos Aires from Friday to Sunday, with times, neighborhoods, and links to each venue's own post.",
     "heading": "Things to do in Buenos Aires this weekend",
     "updated": "Updated {{updated_at}}",
-    "intro": "From {{friday}} to {{sunday}}, BA Eventos lists {{n_events}} at {{n_venues}} in Buenos Aires. BA Eventos covers theater, live music, fairs, poetry readings, and events at cultural centers, taken from what venues and organizers post. From {{friday}} to {{sunday}}, BA Eventos lists {{n_free}} in Buenos Aires. Most listings come from Spanish-language posts, so many event names are in Spanish.",
-    "empty": "We haven't found anything for this weekend yet. The next date with events is {{next_date}}. See the [Spanish weekly agenda](/agenda/esta-semana) or ask the chat in English.",
+    "intro": "From {{friday}}, to {{sunday}}, BA Eventos lists {{n_events}} at {{n_venues}} in Buenos Aires. BA Eventos covers theater, live music, fairs, poetry readings, and events at cultural centers, taken from what venues and organizers post. From {{friday}}, to {{sunday}}, BA Eventos lists {{n_free}} in Buenos Aires. Most listings come from Spanish-language posts, so many event names are in Spanish.",
+    "empty": "BA Eventos has no events listed yet from {{friday}}, to {{sunday}}. The next date with events on BA Eventos is {{next_date}}. See the [Spanish weekly agenda](/agenda/esta-semana) or ask the chat in English.",
     "faq": [
       {
         "question": "What is there to do in Buenos Aires this weekend?",
@@ -31,7 +31,7 @@
     "heading": "Free events in Buenos Aires this week",
     "updated": "Updated {{updated_at}}",
     "intro": "Through {{last_day}}, BA Eventos lists {{n_free}} in Buenos Aires, at {{n_venues}}. Today, {{today}}, BA Eventos lists {{n_free_today}} in Buenos Aires. Free means the source asks for no ticket and no contribution. Events «a la gorra», where someone passes the hat at the end, aren't on the BA Eventos free list.",
-    "empty": "We haven't found anything free this week yet. Check the [weekend listings](/en/things-to-do-this-weekend): some events show «Price TBA» and may turn out to be free.",
+    "empty": "BA Eventos has no free events listed yet from {{today}}, through {{last_day}}. Check the [weekend listings](/en/things-to-do-this-weekend): some events show «Price TBA» and may turn out to be free.",
     "faq": [
       {
         "question": "What free things are there to do in Buenos Aires this week?",

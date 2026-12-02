@@ -23,7 +23,7 @@ function strings(value: unknown, path: string): [string, string][] {
 }
 
 // The same sentence split fillCopy uses.
-const sentences = (text: string) => text.split(/(?<=[.!?]) (?=[A-ZÁÉÍÓÚ¿¡])/u)
+const sentences = (text: string) => text.replace('{{frase_hoy}} ', '').split(/(?<=[.!?]) (?=[A-ZÁÉÍÓÚ¿¡])/u)
 
 const copy = strings({ about, dates, english: englishAgenda, places, topics }, '')
 const messages = strings({ messages: { es: spanish, en: english } }, '').filter(([path]) => !controls.has(path))
@@ -37,5 +37,12 @@ describe('discovery copy read out of context', () => {
     const undated = copy.flatMap(([path, text]) => sentences(text)
       .filter(sentence => count.test(sentence) && !date.test(sentence)).map(sentence => `${path}: ${sentence}`))
     expect(undated).toEqual([])
+  })
+
+  it('names BA Eventos in every sentence that states a count or the next date', () => {
+    const next = /\{\{(proxima_fecha|next_date)\}\}/
+    const unnamed = copy.flatMap(([path, text]) => sentences(text)
+      .filter(sentence => (count.test(sentence) || next.test(sentence)) && !sentence.includes('BA Eventos')).map(sentence => `${path}: ${sentence}`))
+    expect(unnamed).toEqual([])
   })
 })
