@@ -67,8 +67,26 @@ describe('public date agendas', () => {
     const intro = fillCopy(definition.copy.intro, values)
     expect(intro).toContain('Hoy, viernes 27 de noviembre, la agenda de BA Eventos tiene 1 evento')
     expect(intro).toContain('Cada ficha muestra horario')
-    expect(intro).not.toContain('Hay 0 eventos gratis')
+    expect(intro).not.toContain('0 eventos gratis')
     expect(intro).not.toContain('{{')
+  })
+
+  it('drops every free-count sentence on every agenda page when nothing is free', () => {
+    const snapshot = { ...fixture('2026-11-27T03:00:00.000Z'), events: events.filter(event => event.id !== 'sunday') }
+    expect(select('/agenda/gratis').current.length).toBeGreaterThan(0)
+    expect(selectAgendaPage(snapshot, agendaPages['/agenda/gratis']).current).toEqual([])
+    for (const [path, definition] of Object.entries(agendaPages)) {
+      const values = agendaCopyValues(snapshot, selectAgendaPage(snapshot, definition), 3, definition.topic)
+      expect([values.n_gratis, values.n_gratis_hoy, values.n_free, values.n_free_today], path).toEqual([undefined, undefined, undefined, undefined])
+      for (const template of [definition.copy.intro, definition.copy.emptyLater ?? '', definition.copy.empty ?? '']) {
+        const text = fillCopy(template, values)
+        expect(text, path).not.toMatch(/\b(0|undefined) (eventos? gratis|fechas? gratis|free events?)\b/)
+        expect(text, path).not.toMatch(/ {2}/)
+        if (template) expect(text, path).toContain('BA Eventos')
+        // The first sentence of an empty text names BA Eventos itself, so a dropped date sentence fails here.
+        if (template && template !== definition.copy.intro) expect(text.split(/(?<=[.!?]) /u)[0], path).toContain('BA Eventos')
+      }
+    }
   })
 })
 

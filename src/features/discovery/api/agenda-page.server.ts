@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit'
 import { getEnabledInstagramSourceCount } from '#shared/lib/db/client.server.ts'
 import { getEventUrl, getSiteUrl, resolveSiteUrl } from '#shared/lib/utils/url.ts'
-import { groupOccurrences, HOME_FEED_HEADERS, isFreeAdmission, type HomeAgendaCardEvent } from '#features/events/lib/home-feed.ts'
+import { groupOccurrences, HOME_FEED_HEADERS, type HomeAgendaCardEvent } from '#features/events/lib/home-feed.ts'
 import { buildEventJsonLd } from '#features/events/lib/event-summary.ts'
 import { readDiscoveryAgenda } from './read-agenda.server.ts'
 import { agendaCopyValues, agendaPages, selectAgendaPage, type DiscoverySnapshot } from '../lib/agenda-pages.ts'
@@ -42,9 +42,7 @@ export function buildAgendaPage(input: {
       return { '@type': 'ListItem', position: i + 1, item }
     }),
   }
-  let intro = cards.length ? copy.intro : laterCards.length ? copy.emptyLater : copy.empty
-  if (cards.length && !laterCards.length) intro = intro?.replace(' Más abajo están las próximas fechas.', '')
-  if (path === '/agenda/esta-semana' && !cards.some(isFreeAdmission)) intro = intro?.replace(' Hay {{n_gratis}}.', '')
+  const intro = cards.length ? copy.intro : laterCards.length ? copy.emptyLater : copy.empty
   return {
     day: snapshot.window.day, lang, path, canonical: getSiteUrl() + path, sections, jsonLd, info: input.info ?? [],
     ...pageCopy(copy, values),

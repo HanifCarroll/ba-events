@@ -28,8 +28,10 @@ export async function loadBarrioPage(slug: string, setHeaders: (headers: Record<
   return buildAgendaPage({
     path: `/agenda/barrio/${slug}`, lang: 'es', snapshot, copy: adjusted, current, later: [],
     values: {
-      barrio, n_eventos: count(cards.length, 'evento'), n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
-      frase_hoy: todayCards.length ? `Hoy hay ${todayCards.length}.` : `Hoy no hay eventos cargados en ${barrio}.`,
+      barrio, hoy: listDate(snapshot.window.start), n_eventos: count(cards.length, 'evento'), n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
+      ultimo_dia: listDate(Date.parse(snapshot.window.end) - 1),
+      frase_hoy: todayCards.length ? `Hoy, ${listDate(snapshot.window.start)}, BA Eventos tiene ${count(todayCards.length, 'evento')} en ${barrio}.`
+        : `Hoy, ${listDate(snapshot.window.start)}, BA Eventos no tiene eventos en ${barrio}.`,
       barrios_vecinos: links || undefined, proxima_fecha: next ? listDate(next.starts_at) : undefined,
       fecha_actualizacion: readDate(snapshot.asOf),
     },
@@ -75,7 +77,7 @@ export async function loadVenuePage(slug: string, setHeaders: (headers: Record<s
       path: `/lugares/${slug}`, lang: 'es', snapshot, current, later: [],
       copy: barrio ? page : { ...page, description: page.description.replace(', {{barrio}}', ''),
         intro: page.intro.replace(', en {{barrio}}', '') },
-      values: { venue: venue.name, direccion: address || undefined, barrio,
+      values: { venue: venue.name, direccion: address || undefined, barrio, hoy: listDate(snapshot.window.start),
         n_proximos: count(cards.length, 'evento'), proxima_fecha: listDate(firstDay), fecha_actualizacion: readDate(snapshot.asOf) },
       sections: [{ cards: cards.slice(0, 30) }], info,
   })

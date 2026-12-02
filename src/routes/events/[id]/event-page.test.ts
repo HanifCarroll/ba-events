@@ -79,7 +79,7 @@ describe('standalone event detail', () => {
     const $ = await detail(id, 'es', { now })
     const link = $(`a[href="${barrioPath}"]`)
     expect(link.toArray()).toHaveLength(1)
-    expect(link.text()).toBe('Ver qué hay en este barrio')
+    expect(link.text()).toBe('Ver qué hay en Almagro')
     expect(link.parent().text().includes('Este evento ya terminó.')).toBe(ended)
     const external = $('button').filter((_, button) => $(button).text().includes('Passline'))
     expect(external.prop('disabled')).toBe(false)
@@ -112,7 +112,7 @@ describe('standalone event detail', () => {
   it('localizes the barrio, city, and finished copy in English', async () => {
     const $past = await detail('past', 'en')
     expect($past(`a[href="${barrioPath}"]`).parent().text()).toContain('This event has ended.')
-    expect($past(`a[href="${barrioPath}"]`).text()).toBe('See what’s on in this neighborhood')
+    expect($past(`a[href="${barrioPath}"]`).text()).toBe('See what’s on in Almagro')
     const $city = await detail('hidden', 'en')
     expect($city(`a[href="${weekPath}"]`).text()).toBe('See this week’s agenda')
   })

@@ -178,7 +178,7 @@
 			data-sveltekit-reload={locale === 'en' ? '' : undefined}
 			onclick={() => trackEventAgendaClick(event.id, agenda.kind)}
 			class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-		>{agenda.kind === 'barrio' ? m.event_barrio_agenda() : m.event_weekly_agenda()}</a>
+		>{agenda.kind === 'barrio' && event.venue_neighborhood ? m.event_barrio_agenda({ barrio: event.venue_neighborhood }) : m.event_weekly_agenda()}</a>
 	</div>
 {/snippet}
 

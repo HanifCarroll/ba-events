@@ -4891,7 +4891,7 @@
       "steps": [
         {
           "from": "event-past",
-          "action": "Taps Ver qué hay en este barrio beside the finished notice",
+          "action": "Taps Ver qué hay en <barrio> beside the finished notice",
           "to": "agenda-neighborhood-page"
         },
         {

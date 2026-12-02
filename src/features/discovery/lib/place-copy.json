@@ -4,12 +4,12 @@
     "description": "Teatro, música en vivo, ferias y poesía en {{barrio}}, Buenos Aires: lo que hay hoy y en los próximos 7 días, con horario, lugar y precio.",
     "heading": "Qué hacer en {{barrio}} esta semana",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "En los próximos 7 días, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de {{barrio}}. {{frase_hoy}} La lista junta teatro, música en vivo, ferias y otras actividades que publican las salas y los organizadores del barrio. Cada ficha muestra horario, lugar y precio cuando la fuente lo publica.",
-    "empty": "Todavía no encontramos eventos en {{barrio}} para esta semana. La próxima fecha que tenemos es el {{proxima_fecha}}. Mientras tanto, mirá lo que hay en {{barrios_vecinos}}, o la [agenda de esta semana](/agenda/esta-semana).",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de {{barrio}}. {{frase_hoy}} La agenda de {{barrio}} en BA Eventos junta teatro, música en vivo, ferias y otras actividades que publican las salas y los organizadores de {{barrio}}. Cada ficha muestra horario, lugar y precio cuando la fuente lo publica.",
+    "empty": "BA Eventos no tiene eventos en {{barrio}} entre hoy, {{hoy}}, y el {{ultimo_dia}}. En BA Eventos, la próxima fecha con eventos en {{barrio}} es el {{proxima_fecha}}. Mientras tanto, mirá lo que hay en {{barrios_vecinos}}, o la [agenda de esta semana](/agenda/esta-semana).",
     "faq": [
       {
         "question": "¿Qué hay esta noche en {{barrio}}?",
-        "answer": "Los eventos de hoy en {{barrio}} aparecen primero en esta página, bajo «Hoy en {{barrio}}». La lista saca los que ya terminaron. Si buscás algo puntual, preguntale al chat, por ejemplo «¿Qué hay esta noche en {{barrio}}?»."
+        "answer": "La agenda de {{barrio}} en BA Eventos muestra primero los eventos de hoy y saca los que ya terminaron. Si buscás algo puntual, preguntale al chat, por ejemplo «¿Qué hay esta noche en {{barrio}}?»."
       },
       {
         "question": "¿Cómo sabe BA Eventos en qué barrio es cada evento?",
@@ -28,11 +28,11 @@
     "description": "Próximos eventos en {{venue}}, {{barrio}}, Buenos Aires: fechas, horarios, precios y enlaces a la publicación de la sala.",
     "heading": "{{venue}}: próximos eventos",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "{{venue}} está en {{direccion}}, en {{barrio}}, Buenos Aires. BA Eventos tiene {{n_proximos}} en {{venue}}; el próximo es el {{proxima_fecha}}. Las fechas salen de lo que publica la sala o de las agendas que importamos.",
+    "intro": "{{venue}} está en {{direccion}}, en {{barrio}}, Buenos Aires. Hoy, {{hoy}}, BA Eventos tiene {{n_proximos}} por venir en {{venue}}; el próximo es el {{proxima_fecha}}. Las fechas de {{venue}} salen de lo que publica la sala o de las agendas que importa BA Eventos.",
     "faq": [
       {
-        "question": "¿Qué hay esta semana en {{venue}}?",
-        "answer": "La lista de arriba muestra los próximos eventos de {{venue}} que tiene BA Eventos, con fecha, horario y precio cuando la sala los publica. Antes de ir, confirmá los datos en el enlace de cada ficha."
+        "question": "¿Qué próximos eventos hay en {{venue}}?",
+        "answer": "Hoy, {{hoy}}, BA Eventos tiene {{n_proximos}} por venir en {{venue}}; el próximo es el {{proxima_fecha}}. Cada ficha muestra fecha, horario y precio cuando la sala los publica. Antes de ir, confirmá los datos en el enlace de cada ficha."
       },
       {
         "question": "¿Cómo consigo entradas para {{venue}}?",
