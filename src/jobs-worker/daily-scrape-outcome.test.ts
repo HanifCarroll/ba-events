@@ -19,6 +19,8 @@ import {
 import { SOURCES as SOURCE_JOBS } from './source-health.ts'
 import { LumaRateLimitError } from '#features/import/scrapers/luma/http.ts'
 
+const BA_TOURISM_CONNECTION_RESET = 'BA Tourism: ImportOperationError: page.goto: net::ERR_CONNECTION_RESET at https://turismo.buenosaires.gob.ar/es/article/que-hacer-esta-semana'
+
 const okRun = (taskIdentifier: string, stats: Record<string, number> = {}) => ({
   taskIdentifier,
   ok: true,
@@ -353,6 +355,20 @@ describe('importAllSources', () => {
     expect(waits['import luma']).toEqual([`${RATE_LIMIT_DEFAULT_SECONDS} seconds`, '120 seconds'])
     expect(waits['import meetup']).toEqual(['1 seconds'])
   })
+
+  it('retries BA Tourism after a two-minute wait and records a successful import', async () => {
+    const { step, attempts, waits } = fakeStep(1000)
+    const output = { eventsInserted: 1 }
+    const outcomes = await importAllSources(step, SOURCE_JOBS, () => '10 minutes', async (id) => {
+      if (id !== 'ba-tourism') return {}
+      if (attempts['import ba-tourism'] === 1) throw new Error(BA_TOURISM_CONNECTION_RESET)
+      return output
+    })
+
+    expect(attempts['import ba-tourism']).toBe(2)
+    expect(waits['import ba-tourism']).toEqual(['120 seconds'])
+    expect(outcomes).toContainEqual({ taskIdentifier: 'ba-tourism', ok: true, output })
+  })
 })
 
 describe('sourceRetryDelay', () => {
@@ -365,6 +381,26 @@ describe('sourceRetryDelay', () => {
     expect(delay(1, 'Luma rate limited (429); retry after 90s')).toBe('90 seconds')
     expect(delay(1, 'Luma rate limited (429); retry after 0s')).toBe('30 seconds')
     expect(delay(2, 'Luma rate limited (429); retry after 7200s')).toBe('1800 seconds')
+  })
+  it('waits 120 s then 240 s for the BA Tourism connection reset', () => {
+    expect(delay(1, BA_TOURISM_CONNECTION_RESET)).toBe('120 seconds')
+    expect(delay(2, BA_TOURISM_CONNECTION_RESET)).toBe('240 seconds')
+  })
+  it.each([
+    'net::ERR_CONNECTION_CLOSED',
+    'net::ERR_CONNECTION_REFUSED',
+    'net::ERR_CONNECTION_TIMED_OUT',
+    'net::ERR_TIMED_OUT',
+    'net::ERR_NAME_NOT_RESOLVED',
+    'net::ERR_EMPTY_RESPONSE',
+    'ECONNRESET',
+    'ETIMEDOUT',
+  ])('backs off in minutes for %s', (code) => {
+    expect(delay(1, `Source connection failed: ${code}`)).toBe('120 seconds')
+    expect(delay(2, `Source connection failed: ${code}`)).toBe('240 seconds')
+  })
+  it('does not match a longer error code with the same prefix', () => {
+    expect(delay(1, 'net::ERR_CONNECTION_RESET_EXAMPLE')).toBe('1 seconds')
   })
   it('keeps the 1 s exponential backoff for other errors', () => {
     expect(delay(1, 'boom')).toBe('1 seconds')

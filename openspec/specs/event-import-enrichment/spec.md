@@ -202,8 +202,12 @@ Daily imports SHALL acquire the full configured discovery window without deferri
 
 #### Scenario: A source rate-limits the jobs Worker
 - **WHEN** a source answers 429
-- **THEN** its step waits for `Retry-After`, or minutes when absent, before retrying within its time budget, rather than spending its attempts within seconds
-- **AND** other errors keep the short exponential backoff
+- **THEN** its step waits for `Retry-After`, or minutes when absent, rather than spending its attempts within seconds
+
+#### Scenario: A source encounters a transient network failure
+- **WHEN** a source step fails with a recognized network error code in its message (for example, Chromium `net::ERR_CONNECTION_RESET` or Node `ECONNRESET`)
+- **THEN** the step waits two minutes before the first retry and four minutes before the second, without changing the two-retry limit or the per-attempt timeout
+- **AND** errors other than rate limits and recognized network failures keep the one-second then two-second backoff
 
 #### Scenario: A discovery day or page fails
 - **WHEN** bounded acquisition retries cannot complete a required page or day
