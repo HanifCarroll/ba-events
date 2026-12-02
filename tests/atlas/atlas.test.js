@@ -111,20 +111,30 @@ test('a new SvelteKit page without a map entry or exclusion is reported', () => 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Atlas flows have unique IDs and continuous steps with valid state and area references', () => {
+test('Atlas flows have valid shapes, unique IDs, and continuous steps with valid references', () => {
   const states = checkIds(manifest.states);
   const areas = checkIds(manifest.areas);
   checkIds(manifest.flows);
-  for (const { id, area, steps, branches = [] } of manifest.flows) {
+  for (const flow of manifest.flows) {
+    const { id, area, steps, branches } = flow;
+    expect(Object.keys(flow).sort(), id).toEqual(['area', 'branches', 'goal', 'id', 'name', 'steps']);
+    expect(Array.isArray(steps), `${id}: steps`).toBe(true);
+    expect(Array.isArray(branches), `${id}: branches`).toBe(true);
     expect(areas.has(area), id).toBe(true);
     expect(steps.length, id).toBeGreaterThan(0);
+    for (const [index, step] of steps.entries()) {
+      expect(Object.keys(step).sort(), `${id}: steps[${index}]`).toEqual(['action', 'from', 'to']);
+      if (index > 0) expect(step.from, id).toBe(steps[index - 1].to);
+    }
+    for (const [index, branch] of branches.entries()) {
+      expect(Object.keys(branch).sort(), `${id}: branches[${index}]`).toEqual(['action', 'from', 'kind', 'to']);
+      expect(['alt', 'error', 'empty'], id).toContain(branch.kind);
+    }
     for (const { from, to, action } of [...steps, ...branches]) {
       expect(states.has(from), `${id}: ${from}`).toBe(true);
       expect(states.has(to), `${id}: ${to}`).toBe(true);
       expect(action.trim(), id).not.toBe('');
     }
-    for (let i = 1; i < steps.length; i++) expect(steps[i].from, id).toBe(steps[i - 1].to);
-    for (const { kind } of branches) expect(['alt', 'error', 'empty']).toContain(kind);
   }
 });
 

@@ -4899,7 +4899,8 @@
           "action": "Taps the Jam de la Esquina card to see the event",
           "to": "event-detail"
         }
-      ]
+      ],
+      "branches": []
     },
     {
       "id": "ask-for-plans",
