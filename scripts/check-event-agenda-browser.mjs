@@ -80,7 +80,7 @@ try {
         await link(p, 'BA Eventos').click()
         await p.waitForURL(site + '/')
       } else {
-        const onward = link(p, /^Ver qué hay en /)
+        const onward = link(p, 'Ver qué hay en Almagro')
         assert.ok((await onward.boundingBox()).height >= 44)
         await onward.focus()
         await onward.press('Enter')
@@ -158,7 +158,7 @@ try {
         await p.context().addCookies([{ name: 'PARAGLIDE_LOCALE', value: 'en', url: site }])
         await p.goto(site + past)
         await p.getByText('This event has ended.', { exact: true }).waitFor()
-        await link(p, /^See what’s on in /).tap()
+        await link(p, 'See what’s on in Almagro').tap()
         await p.waitForURL(site + barrio)
         assert.equal(await p.locator('html').getAttribute('lang'), 'es')
         assert.equal((await p.context().cookies(site)).find(cookie => cookie.name === 'PARAGLIDE_LOCALE')?.value, 'en')
@@ -166,7 +166,7 @@ try {
       })
       await run({ javaScriptEnabled: false }, async p => {
         await p.goto(site + past)
-        await link(p, /^Ver qué hay en /).tap()
+        await link(p, 'Ver qué hay en Almagro').tap()
         await p.waitForURL(site + barrio)
         await card(p).tap()
         await p.waitForURL(site + featured)

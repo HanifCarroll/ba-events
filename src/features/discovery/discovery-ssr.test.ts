@@ -117,7 +117,7 @@ describe('initial discovery HTML', () => {
       const barrio = await loadBarrioPage('almagro', () => {}, false)
       expect(barrio.intro).toMatch(/^Hasta el \p{L}+ \d{1,2} de \p{L}+, BA Eventos tiene \d+ eventos? en \d+ lugar(es)? de Almagro\./u)
       const venue = await loadVenuePage('sala-de-ejemplo', () => {}, false)
-      expect(venue.faq[0].answer).toMatch(/^BA Eventos tiene \d+ eventos? en Sala de Ejemplo; el próximo es el \p{L}+ \d{1,2} de \p{L}+\./u)
+      expect(venue.faq[0].answer).toMatch(/^Hoy, \p{L}+ \d{1,2} de \p{L}+, BA Eventos tiene \d+ eventos? por venir en Sala de Ejemplo; el próximo es el \p{L}+ \d{1,2} de \p{L}+\./u)
     } finally {
       vi.useRealTimers()
     }
@@ -153,7 +153,7 @@ describe('initial discovery HTML', () => {
 
   it('groups the same ongoing free card and count under Today in English', async () => {
     const $ = load(await requestAgenda('/en/free-events-this-week', 'cookie', 'es'))
-    expect($('[data-section="discovery-page"] > p').text()).toContain('1 is today.')
+    expect($('[data-section="discovery-page"] > p').text()).toMatch(/Today, \w+, \w+ \d{1,2}, BA Eventos lists 1 free event in Buenos Aires\./)
     const cards = $('[data-section="event-card"]')
     expect(cards.length).toBe(1)
     expect(cards.first().prev('[data-section="day"]').text()).toBe('Today')
@@ -161,7 +161,7 @@ describe('initial discovery HTML', () => {
 
   it('puts a single ongoing free event under Today and counts it once', async () => {
     const html = await requestAgenda('/agenda/gratis', 'cookie')
-    expect(html).toContain('Hoy hay 1.')
+    expect(html).toMatch(/Hoy, \p{L}+ \d{1,2} de \p{L}+, BA Eventos tiene 1 evento gratis en Buenos Aires\./u)
     expect(html.match(/<article\b[^>]*data-section="event-card"/g)).toHaveLength(1)
     expect(html).toMatch(/<h2 data-section="day"[^>]*>Hoy<\/h2>\s*<article.*?href="\/events\/ongoing-exhibition"/s)
     expect(html).not.toMatch(/<h2 data-section="day"[^>]*>jueves/i)

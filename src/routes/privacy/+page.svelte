@@ -54,7 +54,7 @@
 				{
 					title: 'Changes',
 					body: [
-						'We may update this policy when the product or its data practices change. The date above shows the latest revision.'
+						'We may update this policy when the product or its data practices change. The “Last updated” date shows the latest revision.'
 					]
 				}
 			]
@@ -109,7 +109,7 @@
 				{
 					title: 'Cambios',
 					body: [
-						'Podemos actualizar esta política cuando cambien el producto o sus prácticas de datos. La fecha de arriba indica la última revisión.'
+						'Podemos actualizar esta política cuando cambien el producto o sus prácticas de datos. La fecha de «Última actualización» indica la última revisión.'
 					]
 				}
 			]

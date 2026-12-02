@@ -188,7 +188,7 @@
   "mcp_claude_title": "Connect in Claude",
   "mcp_claude_step_open": "In Claude on web or desktop, open Customize → Connectors.",
   "mcp_claude_step_add": "Choose + Add → Add custom connector and name it BA Eventos.",
-  "mcp_claude_step_url": "Paste the endpoint {endpoint}. Continue past the detected authentication settings.",
+  "mcp_claude_step_url": "Paste {endpoint} as the endpoint and continue past the detected authentication settings.",
   "mcp_claude_step_auth": "Select No sign in under Authentication, then finish with Add.",
   "mcp_claude_step_enable": "In a chat, open + → Connectors and enable BA Eventos.",
   "mcp_claude_workspace_note": "In a Team or Enterprise workspace, an owner may need to add it first.",

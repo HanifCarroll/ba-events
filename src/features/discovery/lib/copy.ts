@@ -19,7 +19,7 @@ const placeholder = /\{\{([a-z_]+)\}\}/g
 
 /** Missing optional text omits the sentence that needs it, not just the placeholder. */
 export function fillCopy(template: string, values: CopyValues) {
-  const text = template.replace(/\{\{(frase_gratis|n_gratis_hoy|frase_hoy|free_sentence|today_sentence)\}\} ?/g,
+  const text = template.replace(/\{\{(frase_hoy)\}\} ?/g,
     (_, key: string) => values[key] ? `${values[key]} ` : '')
   return text.split(/(?<=[.!?]) (?=[A-ZÁÉÍÓÚ¿¡])/u)
     .filter(sentence => Array.from(sentence.matchAll(placeholder)).every(match => values[match[1]] !== undefined))

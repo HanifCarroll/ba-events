@@ -188,7 +188,7 @@
   "mcp_claude_title": "Conectalo en Claude",
   "mcp_claude_step_open": "En Claude, en la web o en escritorio, abrí Customize → Connectors.",
   "mcp_claude_step_add": "Elegí + Add → Add custom connector y llamalo BA Eventos.",
-  "mcp_claude_step_url": "Pegá el endpoint {endpoint}. Avanzá después de revisar la autenticación detectada.",
+  "mcp_claude_step_url": "Pegá {endpoint} como endpoint y avanzá después de revisar la autenticación detectada.",
   "mcp_claude_step_auth": "Elegí No sign in en Authentication y terminá con Add.",
   "mcp_claude_step_enable": "En un chat, abrí + → Connectors y activá BA Eventos.",
   "mcp_claude_workspace_note": "En un espacio Team o Enterprise, un propietario puede tener que agregarlo primero.",

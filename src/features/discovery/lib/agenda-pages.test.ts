@@ -67,8 +67,24 @@ describe('public date agendas', () => {
     const intro = fillCopy(definition.copy.intro, values)
     expect(intro).toContain('Hoy, viernes 27 de noviembre, la agenda de BA Eventos tiene 1 evento')
     expect(intro).toContain('Cada ficha muestra horario')
-    expect(intro).not.toContain('Hay 0 eventos gratis')
+    expect(intro).not.toContain('0 eventos gratis')
     expect(intro).not.toContain('{{')
+  })
+
+  it('drops a free-count sentence on every agenda page when nothing is free', () => {
+    const snapshot = fixture('2026-11-27T03:00:00.000Z')
+    let checked = 0
+    for (const [path, definition] of Object.entries(agendaPages)) {
+      const values = agendaCopyValues(snapshot, selectAgendaPage(snapshot, definition), 3, definition.topic)
+      if (values.n_gratis || values.n_free) continue
+      checked++
+      for (const template of [definition.copy.intro, definition.copy.emptyLater ?? '', definition.copy.empty ?? '']) {
+        const text = fillCopy(template, values)
+        expect(text, path).not.toMatch(/\b0 (eventos? gratis|free events?)\b/)
+        expect(text, path).not.toContain('{{')
+      }
+    }
+    expect(checked).toBeGreaterThan(0)
   })
 })
 
