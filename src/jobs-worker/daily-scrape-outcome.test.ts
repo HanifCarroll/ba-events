@@ -318,7 +318,7 @@ describe('importAllSources', () => {
     })
     const results = mapBatchRunsToResults(outcomes, SOURCE_JOBS)
 
-    expect(attempts['import meetup']).toBe(3)
+    expect(attempts['import meetup']).toBe(5)
     expect(finished.sort()).toEqual(['ba-tourism', 'luma'])
     expect(results.map(result => [result.source, result.success])).toEqual([['Meetup', false], ['BA Tourism', true], ['Luma', true]])
     expect(results[0].error).toBe('import meetup timed out')
@@ -369,6 +369,36 @@ describe('importAllSources', () => {
     expect(waits['import ba-tourism']).toEqual(['120 seconds'])
     expect(outcomes).toContainEqual({ taskIdentifier: 'ba-tourism', ok: true, output })
   })
+
+  it('recovers BA Tourism on attempt four after waits of 2, 10, and 30 minutes', async () => {
+    const { step, attempts, waits } = fakeStep(1000)
+    const output = { eventsInserted: 1 }
+    const outcomes = await importAllSources(step, SOURCE_JOBS, () => '10 minutes', async (id) => {
+      if (id !== 'ba-tourism') return {}
+      if (attempts['import ba-tourism'] < 4) throw new Error(BA_TOURISM_CONNECTION_RESET)
+      return output
+    })
+
+    expect(attempts['import ba-tourism']).toBe(4)
+    expect(waits['import ba-tourism']).toEqual(['120 seconds', '600 seconds', '1800 seconds'])
+    expect(outcomes).toContainEqual({ taskIdentifier: 'ba-tourism', ok: true, output })
+  })
+
+  it('records BA Tourism as failed after five resets while Meetup and Luma succeed', async () => {
+    const { step, attempts, waits } = fakeStep(1000)
+    const outcomes = await importAllSources(step, SOURCE_JOBS, () => '10 minutes', async (id) => {
+      if (id === 'ba-tourism') throw new Error(BA_TOURISM_CONNECTION_RESET)
+      return {}
+    })
+
+    expect(attempts).toEqual({ 'import meetup': 1, 'import ba-tourism': 5, 'import luma': 1 })
+    expect(waits).toEqual({ 'import ba-tourism': ['120 seconds', '600 seconds', '1800 seconds', '2700 seconds'] })
+    expect(outcomes).toEqual([
+      { taskIdentifier: 'meetup', ok: true, output: {} },
+      { taskIdentifier: 'ba-tourism', ok: false, error: BA_TOURISM_CONNECTION_RESET },
+      { taskIdentifier: 'luma', ok: true, output: {} },
+    ])
+  })
 })
 
 describe('sourceRetryDelay', () => {
@@ -376,15 +406,18 @@ describe('sourceRetryDelay', () => {
   it('backs off in minutes for a rate limit without Retry-After', () => {
     expect(delay(1, 'Luma rate limited (429)')).toBe('300 seconds')
     expect(delay(2, 'Luma rate limited (429)')).toBe('600 seconds')
+    expect(delay(3, 'Luma rate limited (429)')).toBe('1200 seconds')
+    expect(delay(4, 'Luma rate limited (429)')).toBe('1800 seconds')
   })
   it('honors Retry-After, clamped to 30 s .. 30 min', () => {
     expect(delay(1, 'Luma rate limited (429); retry after 90s')).toBe('90 seconds')
     expect(delay(1, 'Luma rate limited (429); retry after 0s')).toBe('30 seconds')
     expect(delay(2, 'Luma rate limited (429); retry after 7200s')).toBe('1800 seconds')
   })
-  it('waits 120 s then 240 s for the BA Tourism connection reset', () => {
-    expect(delay(1, BA_TOURISM_CONNECTION_RESET)).toBe('120 seconds')
-    expect(delay(2, BA_TOURISM_CONNECTION_RESET)).toBe('240 seconds')
+  it('waits 120, 600, 1800, and 2700 seconds for the BA Tourism connection reset', () => {
+    expect([1, 2, 3, 4].map(attempt => delay(attempt, BA_TOURISM_CONNECTION_RESET))).toEqual([
+      '120 seconds', '600 seconds', '1800 seconds', '2700 seconds',
+    ])
   })
   it.each([
     'net::ERR_CONNECTION_CLOSED',
@@ -397,7 +430,7 @@ describe('sourceRetryDelay', () => {
     'ETIMEDOUT',
   ])('backs off in minutes for %s', (code) => {
     expect(delay(1, `Source connection failed: ${code}`)).toBe('120 seconds')
-    expect(delay(2, `Source connection failed: ${code}`)).toBe('240 seconds')
+    expect(delay(2, `Source connection failed: ${code}`)).toBe('600 seconds')
   })
   it('does not match a longer error code with the same prefix', () => {
     expect(delay(1, 'net::ERR_CONNECTION_RESET_EXAMPLE')).toBe('1 seconds')
@@ -405,5 +438,7 @@ describe('sourceRetryDelay', () => {
   it('keeps the 1 s exponential backoff for other errors', () => {
     expect(delay(1, 'boom')).toBe('1 seconds')
     expect(delay(2, 'boom')).toBe('2 seconds')
+    expect(delay(3, 'boom')).toBe('4 seconds')
+    expect(delay(4, 'boom')).toBe('8 seconds')
   })
 })

@@ -197,17 +197,18 @@ Daily imports SHALL acquire the full configured discovery window without deferri
 #### Scenario: Daily discovery acquires its complete configured source window
 - **WHEN** daily discovery acquires its complete configured source window
 - **THEN** the daily run SHALL import Meetup, BA Tourism, and Luma, each as its own retried Workflow step, concurrently and without an overall instance deadline, so a source that fails or times out on every attempt does not prevent the others or finalization from running.
+- **AND** each source step SHALL allow up to four retries (five attempts), with its existing per-attempt timeout.
 - **AND** Daily enrichment chains SHALL be sized to their observed eligible set.
 - **AND** Meetup date filtering SHALL include the complete last calendar day in Buenos Aires time.
 
 #### Scenario: A source rate-limits the jobs Worker
 - **WHEN** a source answers 429
-- **THEN** its step waits for `Retry-After`, or minutes when absent, rather than spending its attempts within seconds
+- **THEN** its step honors `Retry-After` when supplied, or doubles a five-minute base wait on each retry, clamping each wait to 30 seconds through 30 minutes
 
 #### Scenario: A source encounters a transient network failure
 - **WHEN** a source step fails with a recognized network error code in its message (for example, Chromium `net::ERR_CONNECTION_RESET` or Node `ECONNRESET`)
-- **THEN** the step waits two minutes before the first retry and four minutes before the second, without changing the two-retry limit or the per-attempt timeout
-- **AND** errors other than rate limits and recognized network failures keep the one-second then two-second backoff
+- **THEN** the step waits 2, 10, 30, and 45 minutes before retries one through four, respectively
+- **AND** errors other than rate limits and recognized network failures keep the one-second doubling backoff (1, 2, 4, and 8 seconds)
 
 #### Scenario: A discovery day or page fails
 - **WHEN** bounded acquisition retries cannot complete a required page or day

@@ -335,24 +335,26 @@ export interface StepRunner {
 
 const RATE_LIMIT = /rate limited \(429\)(?:; retry after (\d+)s)?/
 const TRANSIENT_NETWORK_ERROR = /\b(?:net::ERR_(?:CONNECTION_(?:RESET|CLOSED|REFUSED|TIMED_OUT)|TIMED_OUT|NAME_NOT_RESOLVED|EMPTY_RESPONSE)|ECONNRESET|ETIMEDOUT)\b/
-const NETWORK_RETRY_BASE_SECONDS = 2 * 60
+const NETWORK_RETRY_DELAYS_SECONDS = [120, 600, 1800, 2700] as const
 export const RATE_LIMIT_DEFAULT_SECONDS = 5 * 60
 export const RATE_LIMIT_MAX_SECONDS = 30 * 60
 
 /**
- * Only the error message crosses the step boundary. A Luma 429 waits for
- * `Retry-After`, or 5 then 10 minutes without one, clamped to 30 s through
- * 30 min. Recognized network errors wait 2 then 4 minutes. All other errors
- * wait 1 then 2 seconds. With `backoff: 'constant'`, Workflows uses each delay
- * as returned, between attempts rather than inside the per-attempt timeout.
+ * Only the error message crosses the step boundary. Recognized network errors
+ * wait 2, 10, 30, and 45 minutes (87 minutes total). The four retries apply to
+ * every error: other fast failures retry within seconds (1, 2, 4, and 8 s),
+ * and a Luma 429 only adds waits under the existing policy. It honors
+ * `Retry-After`, or doubles from 5 min without it, clamped to 30 s through
+ * 30 min per wait. With `backoff: 'constant'`, Workflows uses each delay
+ * between attempts, outside the per-attempt timeout.
  */
 export const sourceRetryDelay: RetryDelay = ({ ctx, error }) => {
   const doubling = 2 ** Math.max(0, ctx.attempt - 1)
   const message = error?.message ?? ''
   const limited = RATE_LIMIT.exec(message)
   if (!limited) {
-    const baseSeconds = TRANSIENT_NETWORK_ERROR.test(message) ? NETWORK_RETRY_BASE_SECONDS : 1
-    return `${baseSeconds * doubling} seconds`
+    const networkDelay = TRANSIENT_NETWORK_ERROR.test(message) ? NETWORK_RETRY_DELAYS_SECONDS[ctx.attempt - 1] : undefined
+    return `${networkDelay ?? doubling} seconds`
   }
   const wanted = limited[1] === undefined ? RATE_LIMIT_DEFAULT_SECONDS * doubling : Number(limited[1])
   return `${Math.min(RATE_LIMIT_MAX_SECONDS, Math.max(30, wanted))} seconds`
@@ -371,7 +373,10 @@ export async function importAllSources<Id extends string>(
 ): Promise<BatchRunLike[]> {
   return Promise.all(sources.map(async ({ id }) => {
     try {
-      const output = await step.do(`import ${id}`, { retries: { limit: 2, delay: sourceRetryDelay, backoff: 'constant' }, timeout: budget(id) }, () => importOne(id))
+      const output = await step.do(`import ${id}`, {
+        retries: { limit: NETWORK_RETRY_DELAYS_SECONDS.length, delay: sourceRetryDelay, backoff: 'constant' },
+        timeout: budget(id),
+      }, () => importOne(id))
       return { taskIdentifier: id, ok: true, output }
     } catch (error) {
       return { taskIdentifier: id, ok: false, error: error instanceof Error ? error.message : String(error) }
