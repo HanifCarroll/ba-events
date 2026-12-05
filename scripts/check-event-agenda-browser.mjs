@@ -89,8 +89,6 @@ try {
         await p.waitForURL(site + barrio)
       }
       assert.equal(await p.evaluate(() => window.fixtureDocument), initialDocument, 'The first navigation is client-side')
-      // Read the real gtag queue; no GA script or property setting is used.
-        .map(entry => ({ path: entry[2].page_path, location: entry[2].page_location })))
       await card(p).tap()
       await p.waitForURL(site + featured)
       await p.getByRole('heading', { name: 'Jam de la Esquina', exact: true }).waitFor()
@@ -102,6 +100,14 @@ try {
       const expectedPaths = [past, baseline ? '/' : barrio, featured]
       assert.deepEqual(paths(), baseline ? [past] : expectedPaths)
       assert.doesNotMatch(JSON.stringify(events), /fixture(QuerySecret|HashSecret|LaterHash)/)
+      for (const { properties } of events) {
+        for (const key of ['$referrer', '$initial_referrer', '$session_referrer', '$session_entry_referrer']) {
+          const val = properties?.[key]
+          if (typeof val === 'string' && val && val !== '$direct') {
+            assert.match(val, /^https?:\/\/[^/]+\/$/, `Referrer ${key} must be origin-only: ${val}`)
+          }
+        }
+      }
       console.log(`${baseline ? 'BASELINE' : 'PASS'} PostHog pageviews`, JSON.stringify(paths()))
       if (baseline) return
       assert.ok(events.every(({ properties }) => !Object.hasOwn(properties, 'title') && !Object.hasOwn(properties, '$title')))

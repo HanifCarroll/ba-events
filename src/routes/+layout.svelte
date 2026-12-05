@@ -44,22 +44,34 @@
 	// PostHog is loaded dynamically client-side only to avoid SSR issues.
 	let posthogInstance: typeof import('posthog-js').default | null = null
 	let posthogInitStarted = false
+	let lastTrackedPathname = ''
 	const posthogReadyCallbacks = new Set<() => void>()
 	function notifyPosthogReady() {
 		for (const callback of posthogReadyCallbacks) callback()
 	}
 
+	function syncPageAnalytics(pathname: string, status: number) {
+		setCurrentPageStatus(status)
+		const ph = posthogInstance
+		if (!ph) return
+		if (status >= 400) {
+			lastTrackedPathname = ''
+			ph.stopSessionRecording()
+			return
+		}
+		if (!isPostHogEnabled() || ph.has_opted_out_capturing()) return
+		ph.startSessionRecording()
+		if (pathname !== lastTrackedPathname) {
+			lastTrackedPathname = pathname
+			ph.capture('$pageview')
+		}
+	}
+
 	$effect(() => {
 		if (!browser) return
+		const pathname = page.url.pathname
 		const status = page.status
-		setCurrentPageStatus(status)
-		if (posthogInstance) {
-			if (status >= 400) {
-				posthogInstance.stopSessionRecording()
-			} else if (isPostHogEnabled() && !posthogInstance.has_opted_out_capturing()) {
-				posthogInstance.startSessionRecording()
-			}
-		}
+		syncPageAnalytics(pathname, status)
 	})
 
 	$effect(() => {
@@ -83,7 +95,7 @@
 					api_host: '/_m',
 					ui_host: 'https://us.posthog.com',
 					defaults: '2025-05-24',
-					capture_pageview: 'history_change',
+					capture_pageview: false,
 					capture_pageleave: true,
 					autocapture: { capture_copied_text: false },
 					mask_all_text: true,
@@ -112,6 +124,7 @@
 					}
 				})
 				posthogInstance = posthog
+				syncPageAnalytics(page.url.pathname, page.status)
 				notifyPosthogReady()
 			}
 		})

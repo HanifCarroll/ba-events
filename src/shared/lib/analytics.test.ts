@@ -119,4 +119,20 @@ describe("agenda actions", () => {
       expect(capture).not.toHaveBeenCalled()
     },
   )
+
+  it("drops events and disables capture when current page status is >= 400 and restores on 200", () => {
+    vi.stubGlobal("window", { location: { hostname: "baeventos.com" }, localStorage: { getItem: () => null, setItem: () => {} } })
+    vi.stubGlobal("navigator", { doNotTrack: "0", globalPrivacyControl: false, webdriver: false })
+    setCurrentPageStatus(200)
+    expect(isPostHogEnabled()).toBe(true)
+    expect(sanitizePostHogEvent({ uuid: "1", event: "$pageview", properties: {} } as never)).not.toBeNull()
+
+    setCurrentPageStatus(404)
+    expect(isPostHogEnabled()).toBe(false)
+    expect(sanitizePostHogEvent({ uuid: "2", event: "$pageview", properties: {} } as never)).toBeNull()
+
+    setCurrentPageStatus(200)
+    expect(isPostHogEnabled()).toBe(true)
+    expect(sanitizePostHogEvent({ uuid: "3", event: "$pageview", properties: {} } as never)).not.toBeNull()
+  })
 })

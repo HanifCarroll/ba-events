@@ -1,7 +1,7 @@
 # BA Eventos analytics
 
 BA Eventos uses PostHog for a small, privacy-conscious product funnel. PostHog is enabled only on `baeventos.com` and `www.baeventos.com`.
-PostHog is proxied through `/_m` on `baeventos.com`, keeps referring domains while scrubbing full referrer URLs to origin-only, and excludes admin browsers (`ba_events.analytics.internal`), `navigator.webdriver`, Do Not Track, and Global Privacy Control. Google Analytics has been removed. Session replay runs by default with all form inputs and passwords masked (`maskAllInputs: true`, `maskInputOptions.password: true`), with no consent banner.
+PostHog is proxied through `/_m` on `baeventos.com`, keeps referring domains while scrubbing full referrer URLs to origin-only, and excludes admin browsers (`ba_events.analytics.internal`), `navigator.webdriver`, Do Not Track, and Global Privacy Control. Session replay runs by default with all form inputs and passwords masked (`maskAllInputs: true`, `maskInputOptions.password: true`), with no consent banner.
 
 ## What is collected
 
@@ -22,7 +22,7 @@ PostHog is proxied through `/_m` on `baeventos.com`, keeps referring domains whi
 | `mcp:signpost_clicked` | `source`, `locale` | Homepage MCP interest |
 | `mcp:endpoint_copied` | `locale` | MCP setup intent |
 
-Authenticated people are identified with their application user ID, locale, and admin status. Email stays in D1 and is not sent to PostHog.
+Authenticated people are identified with their application user ID, locale, and admin status. Email stays in D1 and is not sent in PostHog identity or named-event properties.
 
 PostHog also collects autocaptured interaction metadata, page-leave and scroll-depth data, heatmap positions, and session replays. Automatic interactions explicitly mask element text and attributes (`mask_all_text=true`, `mask_all_element_attributes=true`), and copied-text capture is disabled. Named outcome events remain available. The owner-approved session replay policy keeps replay on by default with no consent banner and masks all form inputs and passwords (`maskAllInputs: true`, `maskInputOptions: { password: true }`, `maskTextSelector: ''`, `maskAllElementAttributes: false`). Visible page content (including submitted chat text rendered on the page) remains visible in recordings, while form controls and password fields stay masked. See [PostHog's replay privacy controls](https://posthog.com/docs/session-replay/privacy). Project settings still control which sessions record. Previously masked recordings cannot recover content that was never sent. PostHog omits page titles and strips automatically captured URL fragments. Known auth/search query names are masked with the SDK’s `mask_personal_data_properties` and `custom_personal_data_properties`; referring domains are kept while full referrer URLs are scrubbed to origin-only in `before_send` and the `/_m` reverse proxy strips incoming HTTP `Referer` headers. This list is explicit: newly introduced query fields need privacy review. Separately supplied custom fields, replay/network URL coverage and historical data remain separate surfaces; verify deployed payloads before claiming complete telemetry redaction.
 
@@ -90,7 +90,7 @@ If delivery fails, the feedback remains saved and the person sees a successful s
 
 ## Reporting
 
-Use PostHog directly for detailed product behavior and acquisition reporting, alongside Cloudflare Web Analytics for cookieless edge baselines. Google Analytics has been removed. Do not build a second analytics dashboard.
+Use PostHog directly for detailed product behavior and acquisition reporting, alongside Cloudflare Web Analytics for cookieless edge baselines. Do not build a second analytics dashboard.
 
 Use explicit UTC bounds for receipts timestamped in UTC, for example
 `timestamp >= toDateTime('2026-10-14 23:28:40', 'UTC')`. BA's PostHog project
