@@ -1,90 +1,130 @@
-import { getLocale } from '#paraglide/runtime.js'
-import { browser } from '$app/env'
+import type { CaptureResult } from "posthog-js"
+import { getLocale } from "#paraglide/runtime.js"
+import { browser } from "$app/env"
 
 export type AnalyticsEvent =
-  | 'chat:message_sent'
-  | 'chat:response_received'
-  | 'chat:feedback_shown'
-  | 'chat:helpfulness_rated'
-  | 'chat:event_clicked'
-  | 'chat:error'
-  | 'event:saved'
-  | 'event:unsaved'
-  | 'event:link_clicked'
-  | 'event:agenda_clicked'
-  | 'agenda:card_clicked'
-  | 'feedback:submitted'
-  | 'telegram:link_clicked'
-  | 'mcp:signpost_clicked'
-  | 'mcp:endpoint_copied'
+  | "chat:message_sent"
+  | "chat:response_received"
+  | "chat:feedback_shown"
+  | "chat:helpfulness_rated"
+  | "chat:event_clicked"
+  | "chat:error"
+  | "event:saved"
+  | "event:unsaved"
+  | "event:link_clicked"
+  | "event:agenda_clicked"
+  | "agenda:card_clicked"
+  | "feedback:submitted"
+  | "telegram:link_clicked"
+  | "mcp:signpost_clicked"
+  | "mcp:endpoint_copied"
+
+export type ReplayConsentState = "pending" | "granted" | "denied"
+
+export const INTERNAL_BROWSER_KEY = "ba_events.analytics.internal"
+export const REPLAY_CONSENT_KEY = "ba_events.replay.consent"
+const ANALYTICS_HOSTS = new Set(["baeventos.com", "www.baeventos.com"])
+const REFERRER_KEYS = [
+  "$referrer",
+  "$initial_referrer",
+  "$session_referrer",
+  "$session_entry_referrer",
+] as const
 
 // Lazy-loaded PostHog instance (client-side only)
-let posthogInstance: typeof import('posthog-js').default | null = null
-let posthogPromise: Promise<typeof import('posthog-js').default> | null = null
-const ANALYTICS_HOSTS = new Set(['baeventos.com', 'www.baeventos.com'])
-const GA_MEASUREMENT_ID = 'G-CXEY3D4SW6'
-const CAMPAIGN_PARAMETERS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']
-const GA_OUTCOME_EVENTS = new Set<AnalyticsEvent>([
-  'chat:response_received',
-  'chat:event_clicked',
-  'event:saved',
-  'event:link_clicked',
-])
-type AnalyticsWindow = Window & { dataLayer?: unknown[][]; gtag?: (...args: unknown[]) => void }
-let lastPageLocation = ''
+let posthogInstance: typeof import("posthog-js").default | null = null
+let posthogPromise: Promise<typeof import("posthog-js").default> | null = null
+let internalActivity = false
+
+function isInternalBrowser(): boolean {
+  if (internalActivity) return true
+  try {
+    return window.localStorage.getItem(INTERNAL_BROWSER_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+export function excludeInternalBrowser(): void {
+  internalActivity = true
+  try {
+    window.localStorage.setItem(INTERNAL_BROWSER_KEY, "1")
+  } catch {
+    // Storage is best effort.
+  }
+  if (posthogInstance) {
+    posthogInstance.stopSessionRecording()
+    posthogInstance.opt_out_capturing()
+  }
+}
 
 export function isAnalyticsEnabled(): boolean {
   return browser && ANALYTICS_HOSTS.has(window.location.hostname)
 }
 
 export function isPostHogEnabled(): boolean {
-  return isAnalyticsEnabled() && navigator.doNotTrack !== '1' &&
-    !(navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl
+  if (!isAnalyticsEnabled()) return false
+  if (isInternalBrowser()) return false
+  if (navigator.webdriver) return false
+  if (navigator.doNotTrack === "1") return false
+  if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return false
+  return true
 }
 
-export function isGoogleAnalyticsOutcome(event: AnalyticsEvent): boolean {
-  return GA_OUTCOME_EVENTS.has(event)
+export function toOriginOnly(value: unknown): unknown {
+  if (typeof value !== "string" || !value || value === "$direct") return value
+  try {
+    return `${new URL(value).origin}/`
+  } catch {
+    return value
+  }
 }
 
-export function initializeGoogleAnalytics(pageUrl = window.location.href): void {
-  if (!isAnalyticsEnabled() || navigator.doNotTrack === '1') return
-  const analyticsWindow = window as AnalyticsWindow
-  analyticsWindow.dataLayer ||= []
-  analyticsWindow.gtag ||= (...args: unknown[]) => analyticsWindow.dataLayer?.push(args)
-  if (!document.querySelector(`script[src*="${GA_MEASUREMENT_ID}"]`)) {
-    const script = document.createElement('script')
-    script.async = true
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`
-    document.head.appendChild(script)
-    analyticsWindow.gtag('js', new Date())
-    analyticsWindow.gtag('config', GA_MEASUREMENT_ID, {
-      allow_ad_personalization_signals: false,
-      allow_google_signals: false,
-      anonymize_ip: true,
-      send_page_view: false,
-    })
+function sanitizeReferrers(record?: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (!record) return record
+  const next = { ...record }
+  for (const key of REFERRER_KEYS) {
+    if (key in next) next[key] = toOriginOnly(next[key])
   }
-  const source = new URL(pageUrl)
-  const pageLocation = new URL(source.pathname, 'https://baeventos.com')
-  for (const key of CAMPAIGN_PARAMETERS) {
-    const value = source.searchParams.get(key)
-    if (value) pageLocation.searchParams.set(key, value)
+  return next
+}
+
+export function sanitizePostHogEvent(event: CaptureResult | null): CaptureResult | null {
+  if (!event) return null
+  return {
+    ...event,
+    properties: sanitizeReferrers(event.properties) ?? {},
+    ...(event.$set ? { $set: sanitizeReferrers(event.$set) } : {}),
+    ...(event.$set_once ? { $set_once: sanitizeReferrers(event.$set_once) } : {}),
   }
-  if (pageLocation.href === lastPageLocation) return
-  lastPageLocation = pageLocation.href
-  analyticsWindow.gtag('event', 'page_view', {
-    page_location: pageLocation.href,
-    page_path: pageLocation.pathname,
-    page_title: document.title,
-  })
+}
+
+export function readReplayConsent(): ReplayConsentState {
+  if (!browser) return "pending"
+  try {
+    const stored = window.localStorage.getItem(REPLAY_CONSENT_KEY)
+    if (stored === "granted" || stored === "denied") return stored
+  } catch {
+    // Storage unavailable: treat as pending without recording.
+  }
+  return "pending"
+}
+
+export function writeReplayConsent(state: "granted" | "denied"): void {
+  if (!browser) return
+  try {
+    window.localStorage.setItem(REPLAY_CONSENT_KEY, state)
+  } catch {
+    // Storage is best effort.
+  }
 }
 
 async function getPostHog() {
-  if (!isAnalyticsEnabled()) return null
+  if (!isPostHogEnabled()) return null
   if (posthogInstance) return posthogInstance
 
   if (!posthogPromise) {
-    posthogPromise = import('posthog-js').then(m => {
+    posthogPromise = import("posthog-js").then((m) => {
       posthogInstance = m.default
       return m.default
     })
@@ -98,35 +138,33 @@ async function getPostHog() {
  * Automatically includes locale in all events.
  * No-op during SSR.
  */
-export function track(
-  event: AnalyticsEvent,
-  properties?: Record<string, unknown>
-) {
+export function track(event: AnalyticsEvent, properties?: Record<string, unknown>) {
   if (!isPostHogEnabled()) return
 
-  if (isGoogleAnalyticsOutcome(event)) {
-    ;(window as AnalyticsWindow).gtag?.('event', event.replaceAll(':', '_'), {
-      locale: getLocale(),
-      transport_type: 'beacon',
+  getPostHog()
+    .then((posthog) => {
+      if (posthog) {
+        posthog.capture(event, {
+          ...properties,
+          locale: getLocale(),
+        })
+      }
     })
-  }
-
-  getPostHog().then(posthog => {
-    if (posthog) {
-      posthog.capture(event, {
-        ...properties,
-        locale: getLocale(),
-      })
-    }
-  }).catch(() => { /* Analytics outages must not interrupt product controls. */ })
+    .catch(() => {
+      /* Analytics outages must not interrupt product controls. */
+    })
 }
 
-export type AgendaCardSurface = 'home' | 'discovery'
+export type AgendaCardSurface = "home" | "discovery"
 
-export function trackEventAgendaClick(eventId: string, kind: 'barrio' | 'city'): void {
-  track('event:agenda_clicked', { event_id: eventId, surface: 'event_detail', link_kind: kind })
+export function trackEventAgendaClick(eventId: string, kind: "barrio" | "city"): void {
+  track("event:agenda_clicked", { event_id: eventId, surface: "event_detail", link_kind: kind })
 }
 
-export function trackAgendaCardClick(eventId: string, surface: AgendaCardSurface, kind: 'event_detail' | 'source'): void {
-  track('agenda:card_clicked', { event_id: eventId, surface, link_kind: kind })
+export function trackAgendaCardClick(
+  eventId: string,
+  surface: AgendaCardSurface,
+  kind: "event_detail" | "source",
+): void {
+  track("agenda:card_clicked", { event_id: eventId, surface, link_kind: kind })
 }

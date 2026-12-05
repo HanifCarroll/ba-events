@@ -3,14 +3,22 @@
 	import { untrack } from 'svelte'
 	import { page } from '$app/state'
 	import { browser, dev } from '$app/env'
-	import { PUBLIC_POSTHOG_KEY, PUBLIC_POSTHOG_HOST } from '$app/env/public'
+	import { PUBLIC_POSTHOG_KEY } from '$app/env/public'
 	import { initAuthContext, getAuthState } from '#features/auth/hooks/auth-context.svelte.ts'
 	import { getLocale } from '#paraglide/runtime.js'
 	import * as m from '#paraglide/messages.js'
 	import { getSiteUrl } from '#shared/lib/utils/url.ts'
 	import { discoveryLocale } from '#features/discovery/lib/discovery-locale.ts'
 	import { parseHomeFilter } from '#features/events/lib/home-feed.ts'
-	import { initializeGoogleAnalytics, isPostHogEnabled } from '#shared/lib/analytics.ts'
+	import {
+		excludeInternalBrowser,
+		isPostHogEnabled,
+		readReplayConsent,
+		sanitizePostHogEvent,
+		writeReplayConsent,
+		type ReplayConsentState,
+	} from '#shared/lib/analytics.ts'
+	import ReplayConsentBanner from '#shared/ui/ReplayConsentBanner.svelte'
 	import { redactReplayNetworkRequest } from '#shared/lib/replay-network.ts'
 	import MainLayout from '#shared/ui/MainLayout.svelte'
 	import EventPage from './events/[id]/+page.svelte'
@@ -39,24 +47,37 @@
 	// PostHog is loaded dynamically client-side only to avoid SSR issues.
 	let posthogInstance: typeof import('posthog-js').default | null = null
 	let posthogInitStarted = false
+	let replayConsent = $state<ReplayConsentState>('denied')
+	let showReplayBanner = $derived(browser && isPostHogEnabled() && page.status < 400 && replayConsent === 'pending')
 
-	// PostHogIdentify can't rely on being re-run by a remount (PostHogInit is a
-	// non-wrapping sibling in the legacy), so it registers itself here and
-	// PostHogInit notifies it once the client instance is ready.
+	function handleAcceptReplay() {
+		replayConsent = 'granted'
+		writeReplayConsent('granted')
+		if (posthogInstance) {
+			posthogInstance.opt_in_capturing()
+			posthogInstance.startSessionRecording()
+		}
+	}
+
+	function handleDeclineReplay() {
+		replayConsent = 'denied'
+		writeReplayConsent('denied')
+		if (posthogInstance) {
+			posthogInstance.stopSessionRecording()
+			posthogInstance.opt_out_capturing()
+		}
+	}
+
 	const posthogReadyCallbacks = new Set<() => void>()
 	function notifyPosthogReady() {
 		for (const callback of posthogReadyCallbacks) callback()
 	}
 
-	// Client-only init. The legacy PostHogInit rendered nothing on purpose so it
-	// would NOT wrap children (a conditionally-mounted provider made React
-	// unmount/remount the whole tree when the async import resolved, replaying
-	// every entrance animation). In Svelte there is no provider remount, so a
-	// plain $effect is the faithful equivalent — it never touches the render
-	// tree. Runs once per app lifetime via the module-instance guard.
 	$effect(() => {
-		if (!browser || posthogInitStarted || !isPostHogEnabled()) return
+		if (!browser || posthogInitStarted || page.status >= 400 || !isPostHogEnabled()) return
 		posthogInitStarted = true
+		const storedConsent = readReplayConsent()
+		replayConsent = storedConsent
 		let cancelled = false
 
 		import('posthog-js').then((posthogModule) => {
@@ -65,19 +86,20 @@
 
 			if (PUBLIC_POSTHOG_KEY && !posthogInstance) {
 				posthog.init(PUBLIC_POSTHOG_KEY, {
-					api_host: PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
+					api_host: '/_m',
+					ui_host: 'https://us.posthog.com',
 					defaults: '2025-05-24',
-					// Capture the initial view and client path changes, not query or hash changes.
+					cookieless_mode: 'on_reject',
 					capture_pageview: 'history_change',
 					capture_pageleave: true,
 					autocapture: { capture_copied_text: false },
 					mask_all_text: true,
 					mask_all_element_attributes: true,
 					disable_capture_url_hashes: true,
-					property_denylist: ['title', '$title', '$referrer', '$initial_referrer', '$session_referrer', '$session_entry_referrer'],
-					save_referrer: false,
+					property_denylist: ['title', '$title'],
+					save_referrer: true,
+					before_send: sanitizePostHogEvent,
 					mask_personal_data_properties: true,
-					// Keep named masking aligned with auth/intake query parameters.
 					custom_personal_data_properties: [
 						'code', 'token', 'token_hash', 'access_token', 'refresh_token',
 						'email', 'password', 'error_description', 'redirect', 'next',
@@ -85,17 +107,24 @@
 					],
 					respect_dnt: true,
 					disable_surveys: true,
+					disable_session_recording: storedConsent !== 'granted',
 					session_recording: {
-						maskAllInputs: false, maskInputOptions: { password: false },
+						maskAllInputs: true, maskInputOptions: { password: true },
 						maskTextSelector: '', maskAllElementAttributes: false,
 						recordHeaders: false, recordBody: false,
 						maskCapturedNetworkRequestFn: redactReplayNetworkRequest,
 					},
 					loaded: (ph) => {
-						// Expose globally for debugging.
 						;(window as unknown as Record<string, unknown>).posthog = ph
 						if (dev) {
 							ph.opt_out_capturing()
+							return
+						}
+						if (storedConsent === 'granted') {
+							ph.opt_in_capturing()
+							ph.startSessionRecording()
+						} else {
+							ph.stopSessionRecording()
 						}
 					}
 				})
@@ -107,10 +136,6 @@
 		return () => {
 			cancelled = true
 		}
-	})
-
-	$effect(() => {
-		initializeGoogleAnalytics(page.url.href)
 	})
 
 	// Identify users when auth state changes (legacy PostHogIdentify). The saved
@@ -127,7 +152,13 @@
 			const posthogClient = posthogInstance
 			if (!posthogClient) return
 
-			if (user) {
+			if (isAdmin) {
+				excludeInternalBrowser()
+				posthogClient.stopSessionRecording()
+				posthogClient.opt_out_capturing()
+				return
+			}
+			if (user && posthogClient.get_explicit_consent_status() === 'granted') {
 				// Keep PostHog pseudonymous: account email stays in the identity store.
 				posthogClient.identify(user.id, {
 					locale: getLocale(),
@@ -289,6 +320,10 @@
 			</div>
 		{/if}
 	</div>
+{/if}
+
+{#if showReplayBanner}
+	<ReplayConsentBanner onAccept={handleAcceptReplay} onDecline={handleDeclineReplay} />
 {/if}
 
 <Toaster position="bottom-right" richColors />

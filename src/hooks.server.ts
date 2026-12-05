@@ -9,6 +9,11 @@ import { getSessionUserEffect } from '#features/auth/api/session.server.ts';
 import { useD1Binding } from '#shared/lib/db/d1-binding.server.ts';
 import { useCloudflareBindings } from '#shared/lib/db/search-bindings.server.ts';
 import { readOnlyResponse } from '#shared/lib/db/read-only.ts';
+import {
+	isRetiredBloggerPath,
+	PROXY_PREFIX,
+	proxyPosthogRequest,
+} from '#shared/lib/posthog-proxy.server.ts';
 
 const CANONICAL_HOST = 'baeventos.com';
 
@@ -114,4 +119,31 @@ export const handleReadOnly: Handle = ({ event, resolve }) => {
 	return readOnlyResponse(env, event.request.method, pathname, !!event.locals.user) ?? resolve(event);
 };
 
-export const handle = sequence(handleCanonicalOrigin, handleCloudflareBackend, handleSession, handleReadOnly, handleLocaleSync, handleParaglide);
+const handlePosthogProxy: Handle = ({ event, resolve }) => {
+	const { pathname } = event.url;
+	if (pathname === PROXY_PREFIX || pathname.startsWith(`${PROXY_PREFIX}/`)) {
+		return proxyPosthogRequest(event.request);
+	}
+	return resolve(event);
+};
+
+const handleRetiredBloggerPaths: Handle = ({ event, resolve }) => {
+	if (isRetiredBloggerPath(event.url.pathname)) {
+		return new Response('Gone', {
+			status: 410,
+			headers: { 'cache-control': 'public, max-age=86400' },
+		});
+	}
+	return resolve(event);
+};
+
+export const handle = sequence(
+	handleCanonicalOrigin,
+	handlePosthogProxy,
+	handleRetiredBloggerPaths,
+	handleCloudflareBackend,
+	handleSession,
+	handleReadOnly,
+	handleLocaleSync,
+	handleParaglide,
+);

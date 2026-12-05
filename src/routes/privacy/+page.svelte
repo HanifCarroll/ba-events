@@ -35,7 +35,7 @@
 				{
 					title: 'Product analytics',
 					body: [
-						'On baeventos.com, PostHog records page views, interaction and scroll metadata, session replays, and limited product events such as message length, response time, event clicks, saves, optional helpfulness ratings linked by an opaque response identifier, errors, and language. Session replay records page text, attributes and entered values without masking. People with access to the BA Eventos PostHog recordings can view the recorded page text, attributes, and entered values. Google Analytics records acquisition, redacted page paths, and the same limited product outcomes that PostHog records, without user IDs. We do not include email addresses, chat text, search text, feedback text, or error messages in custom analytics events. PostHog respects Do Not Track and Global Privacy Control. Google Analytics respects Do Not Track.'
+						'On baeventos.com, PostHog (proxied through baeventos.com) and Cloudflare Web Analytics record cookieless page views, referring domains, and limited product events such as message length, response time, event clicks, agenda clicks, saves, optional helpfulness ratings linked by an opaque response identifier, errors, and language. Session replay is opt-in and runs when you accept cookies in the consent banner; all form inputs and passwords stay masked in recordings. We do not include email addresses, full referring URLs, chat text, search text, feedback text, or error messages in custom analytics events. PostHog respects Do Not Track and Global Privacy Control.'
 					]
 				},
 				{
@@ -90,7 +90,7 @@
 				{
 					title: 'Analítica del producto',
 					body: [
-						'En baeventos.com, PostHog registra visitas de páginas, metadatos de interacción y desplazamiento, repeticiones de sesión y eventos limitados del producto, como longitud del mensaje, tiempo de respuesta, clics en eventos, guardados, valoraciones opcionales de utilidad vinculadas por un identificador opaco de respuesta, errores e idioma. Las repeticiones de sesión registran el texto de las páginas, atributos y valores ingresados sin ocultarlos. Las personas con acceso a las grabaciones de PostHog de BA Eventos pueden ver el texto de las páginas, los atributos y los valores ingresados que se graban. Google Analytics registra la adquisición, rutas de página protegidas y los mismos resultados limitados del producto que registra PostHog, sin identificadores de usuario. No incluimos correos electrónicos, texto de chats o búsquedas, comentarios ni mensajes de error en eventos de analítica personalizados. Google Analytics respeta Do Not Track.'
+						'En baeventos.com, PostHog (enviado a través de baeventos.com) y Cloudflare Web Analytics registran visitas sin cookies, dominios de origen y eventos limitados del producto, como longitud del mensaje, tiempo de respuesta, clics en eventos y agendas, guardados, valoraciones opcionales de utilidad vinculadas por un identificador opaco de respuesta, errores e idioma. Las grabaciones de sesión son opcionales y se activan cuando aceptás las cookies en el aviso; todos los campos ingresados y contraseñas se mantienen ocultos en las grabaciones. No incluimos correos electrónicos, direcciones completas de origen, texto de chats o búsquedas, comentarios ni mensajes de error en eventos de analítica personalizados. PostHog respeta Do Not Track y Global Privacy Control.'
 					]
 				},
 				{
