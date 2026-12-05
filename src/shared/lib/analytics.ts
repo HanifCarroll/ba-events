@@ -19,10 +19,8 @@ export type AnalyticsEvent =
   | "mcp:signpost_clicked"
   | "mcp:endpoint_copied"
 
-export type ReplayConsentState = "pending" | "granted" | "denied"
 
 export const INTERNAL_BROWSER_KEY = "ba_events.analytics.internal"
-export const REPLAY_CONSENT_KEY = "ba_events.replay.consent"
 const ANALYTICS_HOSTS = new Set(["baeventos.com", "www.baeventos.com"])
 const REFERRER_KEYS = [
   "$referrer",
@@ -96,26 +94,6 @@ export function sanitizePostHogEvent(event: CaptureResult | null): CaptureResult
     properties: sanitizeReferrers(event.properties) ?? {},
     ...(event.$set ? { $set: sanitizeReferrers(event.$set) } : {}),
     ...(event.$set_once ? { $set_once: sanitizeReferrers(event.$set_once) } : {}),
-  }
-}
-
-export function readReplayConsent(): ReplayConsentState {
-  if (!browser) return "pending"
-  try {
-    const stored = window.localStorage.getItem(REPLAY_CONSENT_KEY)
-    if (stored === "granted" || stored === "denied") return stored
-  } catch {
-    // Storage unavailable: treat as pending without recording.
-  }
-  return "pending"
-}
-
-export function writeReplayConsent(state: "granted" | "denied"): void {
-  if (!browser) return
-  try {
-    window.localStorage.setItem(REPLAY_CONSENT_KEY, state)
-  } catch {
-    // Storage is best effort.
   }
 }
 

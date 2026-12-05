@@ -35,7 +35,7 @@
 				{
 					title: 'Product analytics',
 					body: [
-						'On baeventos.com, PostHog (proxied through baeventos.com) and Cloudflare Web Analytics record cookieless page views, referring domains, and limited product events such as message length, response time, event clicks, agenda clicks, saves, optional helpfulness ratings linked by an opaque response identifier, errors, and language. Session replay is opt-in and runs when you accept cookies in the consent banner; all form inputs and passwords stay masked in recordings. We do not include email addresses, full referring URLs, chat text, search text, feedback text, or error messages in custom analytics events. PostHog respects Do Not Track and Global Privacy Control.'
+						'On baeventos.com, PostHog (proxied through baeventos.com) and Cloudflare Web Analytics record page views, referring domains, session replays, and limited product events such as message length, response time, event clicks, agenda clicks, saves, optional helpfulness ratings linked by an opaque response identifier, errors, and language. Session replay masks all form inputs and passwords so entered values are not recorded. We do not include email addresses, full referring URLs, chat text, search text, feedback text, or error messages in custom analytics events. PostHog respects Do Not Track and Global Privacy Control.'
 					]
 				},
 				{
@@ -90,7 +90,7 @@
 				{
 					title: 'Analítica del producto',
 					body: [
-						'En baeventos.com, PostHog (enviado a través de baeventos.com) y Cloudflare Web Analytics registran visitas sin cookies, dominios de origen y eventos limitados del producto, como longitud del mensaje, tiempo de respuesta, clics en eventos y agendas, guardados, valoraciones opcionales de utilidad vinculadas por un identificador opaco de respuesta, errores e idioma. Las grabaciones de sesión son opcionales y se activan cuando aceptás las cookies en el aviso; todos los campos ingresados y contraseñas se mantienen ocultos en las grabaciones. No incluimos correos electrónicos, direcciones completas de origen, texto de chats o búsquedas, comentarios ni mensajes de error en eventos de analítica personalizados. PostHog respeta Do Not Track y Global Privacy Control.'
+						'En baeventos.com, PostHog (enviado a través de baeventos.com) y Cloudflare Web Analytics registran visitas de páginas, dominios de origen, grabaciones de sesión y eventos limitados del producto, como longitud del mensaje, tiempo de respuesta, clics en eventos y agendas, guardados, valoraciones opcionales de utilidad vinculadas por un identificador opaco de respuesta, errores e idioma. Las grabaciones de sesión ocultan todos los campos de formulario y contraseñas para que los valores ingresados no se registren. No incluimos correos electrónicos, direcciones completas de origen, texto de chats o búsquedas, comentarios ni mensajes de error en eventos de analítica personalizados. PostHog respeta Do Not Track y Global Privacy Control.'
 					]
 				},
 				{

@@ -13,12 +13,8 @@
 	import {
 		excludeInternalBrowser,
 		isPostHogEnabled,
-		readReplayConsent,
 		sanitizePostHogEvent,
-		writeReplayConsent,
-		type ReplayConsentState,
 	} from '#shared/lib/analytics.ts'
-	import ReplayConsentBanner from '#shared/ui/ReplayConsentBanner.svelte'
 	import { redactReplayNetworkRequest } from '#shared/lib/replay-network.ts'
 	import MainLayout from '#shared/ui/MainLayout.svelte'
 	import EventPage from './events/[id]/+page.svelte'
@@ -47,27 +43,6 @@
 	// PostHog is loaded dynamically client-side only to avoid SSR issues.
 	let posthogInstance: typeof import('posthog-js').default | null = null
 	let posthogInitStarted = false
-	let replayConsent = $state<ReplayConsentState>('denied')
-	let showReplayBanner = $derived(browser && isPostHogEnabled() && page.status < 400 && replayConsent === 'pending')
-
-	function handleAcceptReplay() {
-		replayConsent = 'granted'
-		writeReplayConsent('granted')
-		if (posthogInstance) {
-			posthogInstance.opt_in_capturing()
-			posthogInstance.startSessionRecording()
-		}
-	}
-
-	function handleDeclineReplay() {
-		replayConsent = 'denied'
-		writeReplayConsent('denied')
-		if (posthogInstance) {
-			posthogInstance.stopSessionRecording()
-			posthogInstance.opt_out_capturing()
-		}
-	}
-
 	const posthogReadyCallbacks = new Set<() => void>()
 	function notifyPosthogReady() {
 		for (const callback of posthogReadyCallbacks) callback()
@@ -76,8 +51,6 @@
 	$effect(() => {
 		if (!browser || posthogInitStarted || page.status >= 400 || !isPostHogEnabled()) return
 		posthogInitStarted = true
-		const storedConsent = readReplayConsent()
-		replayConsent = storedConsent
 		let cancelled = false
 
 		import('posthog-js').then((posthogModule) => {
@@ -89,7 +62,6 @@
 					api_host: '/_m',
 					ui_host: 'https://us.posthog.com',
 					defaults: '2025-05-24',
-					cookieless_mode: 'on_reject',
 					capture_pageview: 'history_change',
 					capture_pageleave: true,
 					autocapture: { capture_copied_text: false },
@@ -107,7 +79,6 @@
 					],
 					respect_dnt: true,
 					disable_surveys: true,
-					disable_session_recording: storedConsent !== 'granted',
 					session_recording: {
 						maskAllInputs: true, maskInputOptions: { password: true },
 						maskTextSelector: '', maskAllElementAttributes: false,
@@ -116,16 +87,7 @@
 					},
 					loaded: (ph) => {
 						;(window as unknown as Record<string, unknown>).posthog = ph
-						if (dev) {
-							ph.opt_out_capturing()
-							return
-						}
-						if (storedConsent === 'granted') {
-							ph.opt_in_capturing()
-							ph.startSessionRecording()
-						} else {
-							ph.stopSessionRecording()
-						}
+						if (dev) ph.opt_out_capturing()
 					}
 				})
 				posthogInstance = posthog
@@ -320,10 +282,6 @@
 			</div>
 		{/if}
 	</div>
-{/if}
-
-{#if showReplayBanner}
-	<ReplayConsentBanner onAccept={handleAcceptReplay} onDecline={handleDeclineReplay} />
 {/if}
 
 <Toaster position="bottom-right" richColors />

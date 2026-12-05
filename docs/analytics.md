@@ -1,7 +1,7 @@
 # BA Eventos analytics
 
 BA Eventos uses PostHog for a small, privacy-conscious product funnel. PostHog is enabled only on `baeventos.com` and `www.baeventos.com`.
-PostHog is proxied through `/_m` on `baeventos.com`, runs cookieless by default (`cookieless_mode: 'on_reject'`), keeps referring domains while scrubbing full referrer URLs to origin-only, and excludes admin browsers (`ba_events.analytics.internal`), `navigator.webdriver`, Do Not Track, and Global Privacy Control. Google Analytics has been removed. Session replay requires opt-in consent and always masks all form inputs and passwords (`maskAllInputs: true`, `maskInputOptions.password: true`).
+PostHog is proxied through `/_m` on `baeventos.com`, keeps referring domains while scrubbing full referrer URLs to origin-only, and excludes admin browsers (`ba_events.analytics.internal`), `navigator.webdriver`, Do Not Track, and Global Privacy Control. Google Analytics has been removed. Session replay runs by default with all form inputs and passwords masked (`maskAllInputs: true`, `maskInputOptions.password: true`), with no consent banner.
 
 ## What is collected
 
