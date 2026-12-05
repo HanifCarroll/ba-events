@@ -33,6 +33,11 @@ const REFERRER_KEYS = [
 let posthogInstance: typeof import("posthog-js").default | null = null
 let posthogPromise: Promise<typeof import("posthog-js").default> | null = null
 let internalActivity = false
+let currentPageStatus = 200
+
+export function setCurrentPageStatus(status: number): void {
+  currentPageStatus = status
+}
 
 function isInternalBrowser(): boolean {
   if (internalActivity) return true
@@ -62,6 +67,7 @@ export function isAnalyticsEnabled(): boolean {
 
 export function isPostHogEnabled(): boolean {
   if (!isAnalyticsEnabled()) return false
+  if (currentPageStatus >= 400) return false
   if (isInternalBrowser()) return false
   if (navigator.webdriver) return false
   if (navigator.doNotTrack === "1") return false
@@ -88,7 +94,7 @@ function sanitizeReferrers(record?: Record<string, unknown>): Record<string, unk
 }
 
 export function sanitizePostHogEvent(event: CaptureResult | null): CaptureResult | null {
-  if (!event) return null
+  if (!event || currentPageStatus >= 400) return null
   return {
     ...event,
     properties: sanitizeReferrers(event.properties) ?? {},

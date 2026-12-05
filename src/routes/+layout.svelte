@@ -14,6 +14,7 @@
 		excludeInternalBrowser,
 		isPostHogEnabled,
 		sanitizePostHogEvent,
+		setCurrentPageStatus,
 	} from '#shared/lib/analytics.ts'
 	import { redactReplayNetworkRequest } from '#shared/lib/replay-network.ts'
 	import MainLayout from '#shared/ui/MainLayout.svelte'
@@ -49,7 +50,27 @@
 	}
 
 	$effect(() => {
-		if (!browser || posthogInitStarted || page.status >= 400 || !isPostHogEnabled()) return
+		if (!browser) return
+		const status = page.status
+		setCurrentPageStatus(status)
+		if (posthogInstance) {
+			if (status >= 400) {
+				posthogInstance.stopSessionRecording()
+			} else if (isPostHogEnabled() && !posthogInstance.has_opted_out_capturing()) {
+				posthogInstance.startSessionRecording()
+			}
+		}
+	})
+
+	$effect(() => {
+		if (!browser) return
+		const authState = getAuthState()
+		if (authState.isAdmin) {
+			excludeInternalBrowser()
+			return
+		}
+		setCurrentPageStatus(page.status)
+		if (posthogInitStarted || page.status >= 400 || !isPostHogEnabled()) return
 		posthogInitStarted = true
 		let cancelled = false
 
@@ -120,18 +141,17 @@
 				posthogClient.opt_out_capturing()
 				return
 			}
-			if (user && posthogClient.get_explicit_consent_status() === 'granted') {
+			if (user && !posthogClient.has_opted_out_capturing()) {
 				// Keep PostHog pseudonymous: account email stays in the identity store.
 				posthogClient.identify(user.id, {
 					locale: getLocale(),
 					is_admin: isAdmin
 				})
-			} else if (posthogClient.get_property('$user_state') === 'identified') {
-				// Reset on logout, not on every anonymous page load. The SDK reset also clears consent.
-				const consent = posthogClient.get_explicit_consent_status()
+			} else if (!user && posthogClient.get_property('$user_state') === 'identified') {
+				// Reset on logout, not on every anonymous page load.
+				const optedOut = posthogClient.has_opted_out_capturing()
 				posthogClient.reset()
-				if (consent === 'denied') posthogClient.opt_out_capturing()
-				if (consent === 'granted') posthogClient.opt_in_capturing({ captureEventName: false })
+				if (optedOut) posthogClient.opt_out_capturing()
 			}
 		}
 

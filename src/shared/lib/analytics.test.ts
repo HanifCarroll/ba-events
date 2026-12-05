@@ -3,6 +3,7 @@ import {
   INTERNAL_BROWSER_KEY,
   isPostHogEnabled,
   sanitizePostHogEvent,
+  setCurrentPageStatus,
   toOriginOnly,
   track,
   trackAgendaCardClick,

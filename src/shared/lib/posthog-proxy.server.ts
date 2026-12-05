@@ -5,10 +5,11 @@ const STRIPPED_REQUEST_HEADERS = new Set([
   "cookie",
   "host",
   "origin",
+  "referer",
   "x-forwarded-host",
 ])
 
-const RETIRED_BLOGGER_PATTERN = /^\/(?:20\d{2}\/|feeds(?:\/|$)|p\/[^/]+\.html$)/i
+const RETIRED_BLOGGER_PATTERN = /^\/(?:20\d{2}\/(?:0[1-9]|1[0-2])\/[^/]+\.html|search\/label(?:\/.*)?|feeds(?:\/.*)?|p\/[^/]+\.html)$/i
 
 export function isRetiredBloggerPath(pathname: string): boolean {
   return RETIRED_BLOGGER_PATTERN.test(pathname)

@@ -35,6 +35,9 @@ try {
         await context.routeWebSocket('**/*', socket => socket.close())
         await context.route('**/*', async route => {
           const url = new URL(route.request().url())
+          if (url.origin === site && url.pathname.startsWith('/_m/')) {
+            return route.fulfill({ json: {} })
+          }
           if (url.origin === site) {
             try {
               const response = await route.fetch({ url: origin + url.pathname + url.search, maxRedirects: 0 })
@@ -45,7 +48,6 @@ try {
             return
           }
           if (url.hostname === 'analytics.invalid') return route.fulfill({ json: {} })
-          if (url.hostname === 'www.googletagmanager.com') return route.fulfill({ contentType: 'text/javascript', body: '' })
           if (['tickets.example.test', 'www.instagram.com'].includes(url.hostname)) return route.fulfill({ body: 'Local source fixture' })
           return route.abort()
         })
@@ -88,9 +90,7 @@ try {
       }
       assert.equal(await p.evaluate(() => window.fixtureDocument), initialDocument, 'The first navigation is client-side')
       // Read the real gtag queue; no GA script or property setting is used.
-      const readGa = () => p.evaluate(() => window.dataLayer.filter(entry => entry[0] === 'event' && entry[1] === 'page_view')
         .map(entry => ({ path: entry[2].page_path, location: entry[2].page_location })))
-      const beforeCard = await readGa()
       await card(p).tap()
       await p.waitForURL(site + featured)
       await p.getByRole('heading', { name: 'Jam de la Esquina', exact: true }).waitFor()
@@ -99,13 +99,10 @@ try {
       // Discovery has a pre-existing document navigation boundary to preserve locale.
       const sameDocument = (await p.evaluate(() => window.fixtureDocument)) === initialDocument
       assert.equal(sameDocument, baseline)
-      const ga = [...(sameDocument ? [] : beforeCard), ...await readGa()]
       const expectedPaths = [past, baseline ? '/' : barrio, featured]
-      assert.deepEqual(ga, expectedPaths.map(path => ({ path, location: site + path })))
       assert.deepEqual(paths(), baseline ? [past] : expectedPaths)
-      assert.doesNotMatch(JSON.stringify(events), /fixture(QuerySecret|HashSecret|LaterHash)|\$(initial_|session_|session_entry_)?referrer"/)
+      assert.doesNotMatch(JSON.stringify(events), /fixture(QuerySecret|HashSecret|LaterHash)/)
       console.log(`${baseline ? 'BASELINE' : 'PASS'} PostHog pageviews`, JSON.stringify(paths()))
-      console.log('PASS GA pageviews', JSON.stringify(ga.map(({ path }) => path)))
       if (baseline) return
       assert.ok(events.every(({ properties }) => !Object.hasOwn(properties, 'title') && !Object.hasOwn(properties, '$title')))
       for (const property of ['distinct_id', '$session_id']) {

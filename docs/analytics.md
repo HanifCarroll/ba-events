@@ -24,13 +24,13 @@ PostHog is proxied through `/_m` on `baeventos.com`, keeps referring domains whi
 
 Authenticated people are identified with their application user ID, locale, and admin status. Email stays in D1 and is not sent to PostHog.
 
-PostHog also collects autocaptured interaction metadata, page-leave and scroll-depth data, heatmap positions, and session replays. Automatic interactions explicitly mask element text and attributes (`mask_all_text=true`, `mask_all_element_attributes=true`), and copied-text capture is disabled. Named outcome events remain available. The owner-approved session replay policy disables text, input and DOM-attribute masking locally (`maskAllInputs=false`, `maskInputOptions.password=false`, `maskTextSelector=''`, `maskAllElementAttributes=false`). New recordings can include page content and entered values; authorized replay viewers can see them. See [PostHog's replay privacy controls](https://posthog.com/docs/session-replay/privacy). Project settings still control which sessions record. Previously masked recordings cannot recover content that was never sent. PostHog omits page titles and strips automatically captured URL fragments. Known auth/search query names are masked with the SDK’s `mask_personal_data_properties` and `custom_personal_data_properties`; referrer collection is disabled and referrer event properties are denied. This list is explicit: newly introduced query fields need privacy review. Separately supplied custom fields, replay/network URL coverage and historical data remain separate surfaces; verify deployed payloads before claiming complete telemetry redaction.
+PostHog also collects autocaptured interaction metadata, page-leave and scroll-depth data, heatmap positions, and session replays. Automatic interactions explicitly mask element text and attributes (`mask_all_text=true`, `mask_all_element_attributes=true`), and copied-text capture is disabled. Named outcome events remain available. The owner-approved session replay policy keeps replay on by default with no consent banner and masks all form inputs and passwords (`maskAllInputs: true`, `maskInputOptions: { password: true }`, `maskTextSelector: ''`, `maskAllElementAttributes: false`). Visible page content (including submitted chat text rendered on the page) remains visible in recordings, while form controls and password fields stay masked. See [PostHog's replay privacy controls](https://posthog.com/docs/session-replay/privacy). Project settings still control which sessions record. Previously masked recordings cannot recover content that was never sent. PostHog omits page titles and strips automatically captured URL fragments. Known auth/search query names are masked with the SDK’s `mask_personal_data_properties` and `custom_personal_data_properties`; referring domains are kept while full referrer URLs are scrubbed to origin-only in `before_send` and the `/_m` reverse proxy strips incoming HTTP `Referer` headers. This list is explicit: newly introduced query fields need privacy review. Separately supplied custom fields, replay/network URL coverage and historical data remain separate surfaces; verify deployed payloads before claiming complete telemetry redaction.
 
 Replay network performance capture removes query strings, fragments and embedded username/password values from document-navigation and request URLs, preserving host/path, status and timings. Header and body capture are explicitly disabled. This uses the existing SDK's `maskCapturedNetworkRequestFn`; it does not modify requests, page text, inputs or unmasked DOM link attributes. Ordinary event URL masking remains separate, and historical recordings retain their original content. See [network recording](https://posthog.com/docs/session-replay/network-recording).
 
 ## What is deliberately not collected
 
-- Chat text, search text, feedback text, error messages, or input values in named product-event properties. Unmasked session replays can contain visible page text and entered values under the owner-approved policy above.
+- Chat text, search text, feedback text, error messages, or input values in named product-event properties. Session replays mask all form inputs and passwords, though visible page text (including rendered chat replies) can still appear in recordings.
 - PostHog surveys
 - Localhost and preview traffic
 - Server-side agent, tool, fallback, or execution-trace telemetry
@@ -55,7 +55,7 @@ to the selected event in browser navigation state and never enters link URLs;
 unrelated details clear it. Direct links/new tabs may lack that browser context.
 Custom events
 honor Do Not Track and Global Privacy Control. Ratings contain no prose, free-text
-feedback, source content or credentials and are excluded from GA4. Telegram and
+feedback, source content or credentials. Telegram and
 external MCP clients do not currently collect this web feedback.
 
 For each reporting cohort, exclude admins and use unique response IDs, never raw
@@ -90,7 +90,7 @@ If delivery fails, the feedback remains saved and the person sees a successful s
 
 ## Reporting
 
-Use PostHog directly for detailed product behavior. GA4 is limited to acquisition, page paths, and the existing browser outcome events so OpenSEO can report the acquisition-to-outcome funnel. Do not build a second analytics dashboard.
+Use PostHog directly for detailed product behavior and acquisition reporting, alongside Cloudflare Web Analytics for cookieless edge baselines. Google Analytics has been removed. Do not build a second analytics dashboard.
 
 Use explicit UTC bounds for receipts timestamped in UTC, for example
 `timestamp >= toDateTime('2026-10-14 23:28:40', 'UTC')`. BA's PostHog project
@@ -104,7 +104,7 @@ The core funnel is:
 2. `chat:event_clicked`
 3. `event:saved` or `event:link_clicked`
 
-For the event-to-agenda funnel in PostHog, use an event-detail `$pageview`, `event:agenda_clicked`, an agenda `$pageview`, `agenda:card_clicked` filtered to `link_kind = 'event_detail'`, and another event-detail `$pageview`, ordered within an existing session. The two click IDs refer to different steps, not a join key between them. Break down the exit from detail by `barrio` vs. `city`, and the card action by `home` vs. `discovery`. Count `link_kind = 'source'` separately; it is neither a detail open nor a purchase, registration, or RSVP. The new actions are PostHog-only and add no destination path, Barrio name, referrer, source URL, title, or chat attribution. They measure browser click handlers, not successful arrivals. JavaScript-disabled, opted-out, and blocked SDK traffic is unobserved, as are actions from the browser context menu and non-primary mouse clicks. Homepage header flyers, other barrio links, and chat cards are not Agenda Card actions. GA4 retains its existing view and outcome behavior.
+For the event-to-agenda funnel in PostHog, use an event-detail `$pageview`, `event:agenda_clicked`, an agenda `$pageview`, `agenda:card_clicked` filtered to `link_kind = 'event_detail'`, and another event-detail `$pageview`, ordered within an existing session. The two click IDs refer to different steps, not a join key between them. Break down the exit from detail by `barrio` vs. `city`, and the card action by `home` vs. `discovery`. Count `link_kind = 'source'` separately; it is neither a detail open nor a purchase, registration, or RSVP. The new actions are PostHog-only and add no destination path, Barrio name, referrer, source URL, title, or chat attribution. They measure browser click handlers, not successful arrivals. JavaScript-disabled, opted-out, and blocked SDK traffic is unobserved, as are actions from the browser context menu and non-primary mouse clicks. Homepage header flyers, other barrio links, and chat cards are not Agenda Card actions.
 
 The MCP funnel is:
 

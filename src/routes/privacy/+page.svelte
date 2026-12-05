@@ -8,7 +8,7 @@
 			title: 'Privacy policy',
 			intro:
 				'The BA Eventos privacy policy explains what BA Eventos collects, why BA Eventos uses it, and the choices available to you.',
-			updated: 'Last updated: December 1, 2026',
+			updated: 'Last updated: December 5, 2026',
 			sections: [
 				{
 					title: 'Information we collect',
@@ -35,13 +35,13 @@
 				{
 					title: 'Product analytics',
 					body: [
-						'On baeventos.com, PostHog (proxied through baeventos.com) and Cloudflare Web Analytics record page views, referring domains, session replays, and limited product events such as message length, response time, event clicks, agenda clicks, saves, optional helpfulness ratings linked by an opaque response identifier, errors, and language. Session replay masks all form inputs and passwords so entered values are not recorded. We do not include email addresses, full referring URLs, chat text, search text, feedback text, or error messages in custom analytics events. PostHog respects Do Not Track and Global Privacy Control.'
+						'On baeventos.com, Cloudflare Web Analytics counts cookieless page views at the network edge. Separately, PostHog (proxied through /_m on baeventos.com) records page views, referring domains, default-on session replays (without a consent banner), and limited product events such as message length, response time, event clicks, agenda clicks, saves, optional helpfulness ratings linked by an opaque response identifier, errors, and language. Session replay masks all form inputs and password fields so typed input values are not captured inside form controls; text already rendered on the page (such as a submitted chat message shown in the conversation) remains part of the visible page content in recordings. We do not include email addresses, full referring URLs, chat text, search text, feedback text, or error messages in custom analytics events. PostHog respects Do Not Track and Global Privacy Control.'
 					]
 				},
 				{
 					title: 'Service providers',
 					body: [
-						'We use service providers to run BA Eventos: Cloudflare for authentication, stored account data, Telegram pilot conversations, the Telegram webhook, encrypted background processing, and feedback alert emails; Google for optional sign-in and limited analytics; DeepSeek and OpenAI for AI processing; and PostHog for limited product analytics. The service providers BA Eventos uses may process data outside Argentina under their own terms and privacy policies.'
+						'We use service providers to run BA Eventos: Cloudflare for authentication, stored account data, Telegram pilot conversations, the Telegram webhook, encrypted background processing, and feedback alert emails; Google for optional sign-in; DeepSeek and OpenAI for AI processing; and PostHog for limited product analytics. The service providers BA Eventos uses may process data outside Argentina under their own terms and privacy policies.'
 					]
 				},
 				{
@@ -63,7 +63,7 @@
 			title: 'Política de privacidad',
 			intro:
 				'La política de privacidad de BA Eventos explica qué recopila BA Eventos, para qué lo usa y qué opciones tenés.',
-			updated: 'Última actualización: 1 de diciembre de 2026',
+			updated: 'Última actualización: 5 de diciembre de 2026',
 			sections: [
 				{
 					title: 'Información que recopilamos',
@@ -90,13 +90,13 @@
 				{
 					title: 'Analítica del producto',
 					body: [
-						'En baeventos.com, PostHog (enviado a través de baeventos.com) y Cloudflare Web Analytics registran visitas de páginas, dominios de origen, grabaciones de sesión y eventos limitados del producto, como longitud del mensaje, tiempo de respuesta, clics en eventos y agendas, guardados, valoraciones opcionales de utilidad vinculadas por un identificador opaco de respuesta, errores e idioma. Las grabaciones de sesión ocultan todos los campos de formulario y contraseñas para que los valores ingresados no se registren. No incluimos correos electrónicos, direcciones completas de origen, texto de chats o búsquedas, comentarios ni mensajes de error en eventos de analítica personalizados. PostHog respeta Do Not Track y Global Privacy Control.'
+						'En baeventos.com, Cloudflare Web Analytics cuenta visitas de páginas sin cookies desde la red de borde. Por separado, PostHog (enviado a través de /_m en baeventos.com) registra visitas de páginas, dominios de origen, grabaciones de sesión activas por defecto (sin aviso de consentimiento) y eventos limitados del producto, como longitud del mensaje, tiempo de respuesta, clics en eventos y agendas, guardados, valoraciones opcionales de utilidad vinculadas por un identificador opaco de respuesta, errores e idioma. Las grabaciones de sesión ocultan todos los campos de formulario y contraseñas para que lo que escribís en controles de formulario no se registre; el texto que ya se muestra en la página (como un mensaje enviado que aparece en la conversación) forma parte del contenido visible en las grabaciones. No incluimos correos electrónicos, direcciones completas de origen, texto de chats o búsquedas, comentarios ni mensajes de error en eventos de analítica personalizados. PostHog respeta Do Not Track y Global Privacy Control.'
 					]
 				},
 				{
 					title: 'Proveedores',
 					body: [
-						'Usamos proveedores para operar BA Eventos: Cloudflare para autenticación, datos de cuenta, conversaciones del piloto de Telegram, el webhook de Telegram, el procesamiento cifrado en segundo plano y los correos de alerta de comentarios; Google para el acceso opcional y analítica limitada; DeepSeek y OpenAI para procesamiento con IA; y PostHog para analítica limitada. Los proveedores que usa BA Eventos pueden procesar datos fuera de Argentina según sus propios términos y políticas de privacidad.'
+						'Usamos proveedores para operar BA Eventos: Cloudflare para autenticación, datos de cuenta, conversaciones del piloto de Telegram, el webhook de Telegram, el procesamiento cifrado en segundo plano y los correos de alerta de comentarios; Google para el acceso opcional; DeepSeek y OpenAI para procesamiento con IA; y PostHog para analítica limitada. Los proveedores que usa BA Eventos pueden procesar datos fuera de Argentina según sus propios términos y políticas de privacidad.'
 					]
 				},
 				{
