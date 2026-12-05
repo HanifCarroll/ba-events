@@ -240,7 +240,7 @@ Completed web assistant responses SHALL offer localized, accessible Helpful and 
 - **AND** analytics is best effort and does not claim durable submission
 
 ### Requirement: Helpfulness and engagement analytics use limited correlated metadata
-Analytics SHALL record visible feedback offers separately from explicit ratings. Feedback events SHALL contain only an opaque canonical response identifier, response kind, event count, locale, and selected/previous ratings. Completed replies and their card interactions SHALL share the response identifier. Custom feedback analytics SHALL honor Do Not Track and Global Privacy Control. Ratings SHALL NOT be forwarded to Google Analytics.
+Analytics SHALL record visible feedback offers separately from explicit ratings. Feedback events SHALL contain only an opaque canonical response identifier, response kind, event count, locale, and selected/previous ratings. Completed replies and their card interactions SHALL share the response identifier. Custom feedback analytics SHALL honor Do Not Track and Global Privacy Control.
 
 #### Scenario: A person interacts with a rated reply's card
 - **WHEN** a card click, successful save or unsave, or external-link click belongs to a completed chat response
@@ -260,13 +260,13 @@ Supported historical message contracts SHALL be adapted at read time to the curr
 - **WHEN** a v2 or v3 row is read
 - **THEN** it is adapted with legacy provenance while the stored row remains unchanged
 
-### Requirement: Product session replay records unmasked content
+### Requirement: Product session replay masks form inputs and passwords
 
-Under the owner-approved replay policy, the browser analytics SDK SHALL explicitly disable replay text, input (including password-type input) and DOM-attribute masking. New recordings can contain page content and entered values. Automatic interaction events, named outcomes, URL redaction and AI trace redaction remain separate policies.
+Under the owner-approved replay policy, the browser analytics SDK SHALL enable session replay by default without a consent banner while masking all form inputs and password fields (`maskAllInputs: true`, `maskInputOptions: { password: true }`). Visible page text remains unmasked (`maskTextSelector: ""`, `maskAllElementAttributes: false`). Automatic interaction events, named outcomes, URL redaction and AI trace redaction remain separate policies.
 
-#### Scenario: A recording captures a page with private text and form values
+#### Scenario: A recording captures a page with form inputs and visible content
 - **WHEN** browser analytics initializes session replay
-- **THEN** local SDK configuration disables text, input and DOM-attribute masking before replay transmission
+- **THEN** local SDK configuration enables `maskAllInputs: true` and `maskInputOptions.password: true` before replay transmission
 - **AND** the rendered interface and explicit outcome events retain their existing behavior
 
 ### Requirement: Automatic interactions exclude content
@@ -280,7 +280,7 @@ Browser automatic interaction capture SHALL mask element text and element attrib
 
 ### Requirement: Replay network timing URLs exclude private URL content
 
-Replay network capture SHALL remove all URL query strings, fragments and embedded username/password values from its telemetry copy, including initial document navigation. Network status and timing metadata SHALL remain available. Invalid or non-HTTP(S) URLs SHALL be omitted. Header/body recording SHALL be explicitly disabled. Page text, input values and DOM attributes retain the owner-approved unmasked policy; historical telemetry is unchanged.
+Replay network capture SHALL remove all URL query strings, fragments and embedded username/password values from its telemetry copy, including initial document navigation. Network status and timing metadata SHALL remain available. Invalid or non-HTTP(S) URLs SHALL be omitted. Header/body recording SHALL be explicitly disabled. Form inputs and passwords remain masked while visible page text stays unmasked under the owner-approved replay policy; historical telemetry is unchanged.
 
 #### Scenario: A page navigation or request contains private URL values
 - **WHEN** replay captures document navigation or a network timing entry with URL query, fragment or embedded credentials
@@ -290,12 +290,12 @@ Replay network capture SHALL remove all URL query strings, fragments and embedde
 
 ### Requirement: Browser event telemetry excludes sensitive URLs and titles
 
-The browser SDK SHALL mask declared sensitive query names, strip captured URL fragments, omit PostHog page titles and disable referrer collection. Named outcomes and the first-party interface SHALL remain unchanged. These event controls do not imply replay-content masking. New query fields SHALL receive privacy review; historical telemetry remains unchanged.
+The browser SDK SHALL mask declared sensitive query names, strip captured URL fragments, omit PostHog page titles, keep referring domains while scrubbing full referrer URLs to origin-only, and proxy requests through `/_m` with incoming HTTP `Referer` stripped. Named outcomes and the first-party interface SHALL remain unchanged. These event controls do not imply replay-content masking. New query fields SHALL receive privacy review; historical telemetry remains unchanged.
 
 #### Scenario: A private page contains descriptive attributes or a fragment
 - **WHEN** browser analytics initializes
 - **THEN** SDK configuration leaves replay attributes unmasked, strips captured URL fragments and excludes page titles from PostHog events
-- **AND** named sensitive query masking and referrer exclusion are configured, while deployed payload verification remains a separate check
+- **AND** named sensitive query masking and origin-only referrer scrubbing are configured, while deployed payload verification remains a separate check
 
 ## Verification
 
