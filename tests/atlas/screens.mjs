@@ -8,7 +8,7 @@ const link = (p, name) => p.getByRole('link', { name, exact: true });
 const visible = (locator) => locator.waitFor({ state: 'visible' });
 const filter = (p, name) => link(p.locator('[data-section="filters"]'), name);
 const firstCard = (p) => p.locator('[data-section="event-card"]').first();
-const homeTitle = (p) => heading(p, 'Cultura independiente en Buenos Aires, esta semana.');
+const homeTitle = (p) => heading(p, 'Cultura independiente en Buenos Aires, hoy y esta semana');
 const composer = (p) => p.locator('#landing-composer');
 const chatTextbox = (p) => p.getByRole('textbox', { name: 'Mensaje para BA Eventos' });
 const yesChat = (p) => p.getByText('Encontré dos planes de música en vivo en salas chicas de Buenos Aires.', { exact: true });
@@ -212,7 +212,7 @@ export const scenarios = [
   { steps: {
     'home-chat-composer': async ({ p, go }) => {
       await go('/');
-      return center(heading(p, '¿Buscás algo puntual? Preguntá.'));
+      return center(heading(p, 'Buscá por barrio, día o plan'));
     },
     'home-chat-prefilled': async ({ p }) => {
       await button(firstCard(p), `Preguntar sobre ${featured}`).click();

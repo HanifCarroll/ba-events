@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agendaEvent } from '../../../../tests/support/home-agenda.ts'
 import { formatDoorsTime, formatEventCardTime } from '#shared/lib/utils/formatting.ts'
-import { homeWindow, nextHomeViewChange, pageHomeView, parseHomeFilter, selectHomeView } from './home-feed.ts'
+import { formatHomeVenueCount, homeWindow, nextHomeViewChange, pageHomeView, parseHomeFilter, selectHomeView } from './home-feed.ts'
 
 const monday = homeWindow(new Date('2026-11-24T02:59:59.999Z'))
 const asOf = Date.parse(monday.start)
@@ -198,5 +198,20 @@ describe('homepage agenda views', () => {
     const agenda = { window: monday, asOf, events: [play, gig, workshop] }
     expect(selectHomeView(agenda, 'teatro')).toEqual({ events: [play], empty: null })
     expect(selectHomeView(agenda, 'musica')).toEqual({ events: [gig], empty: null })
+  })
+})
+
+describe('formatHomeVenueCount', () => {
+  it('formats exact multiples of 10 cleanly and rounds non-multiples down with over/más de', () => {
+    expect(formatHomeVenueCount(190, 'es')).toBe('190 salas')
+    expect(formatHomeVenueCount(190, 'en')).toBe('190 venues')
+    expect(formatHomeVenueCount(194, 'es')).toBe('más de 190 salas')
+    expect(formatHomeVenueCount(194, 'en')).toBe('over 190 venues')
+    expect(formatHomeVenueCount(155, 'es')).toBe('más de 150 salas')
+    expect(formatHomeVenueCount(155, 'en')).toBe('over 150 venues')
+    expect(formatHomeVenueCount(1, 'es')).toBe('1 sala')
+    expect(formatHomeVenueCount(1, 'en')).toBe('1 venue')
+    expect(formatHomeVenueCount(0, 'es')).toBe('más de 150 salas')
+    expect(formatHomeVenueCount(0, 'en')).toBe('over 150 venues')
   })
 })

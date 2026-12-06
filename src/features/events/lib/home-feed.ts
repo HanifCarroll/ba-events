@@ -198,3 +198,15 @@ export function toCompactHomeCard(event: HomeAgendaEvent): HomeEventCard {
   const { id, name, starts_at, time_tba, image_url, image_width, image_height, venue_name, venue_neighborhood, price, is_free } = event
   return { id, name, starts_at, time_tba, image_url, image_width, image_height, venue_name, venue_neighborhood, price, is_free }
 }
+
+export function formatHomeVenueCount(count: number, locale: 'es' | 'en'): string {
+  const effective = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0
+  if (!effective) return locale === 'en' ? 'over 150 venues' : 'más de 150 salas'
+  const rounded = Math.floor(effective / 10) * 10
+  if (rounded >= 10 && rounded < effective) {
+    return locale === 'en' ? `over ${rounded} venues` : `más de ${rounded} salas`
+  }
+  return locale === 'en'
+    ? `${effective} ${effective === 1 ? 'venue' : 'venues'}`
+    : `${effective} ${effective === 1 ? 'sala' : 'salas'}`
+}

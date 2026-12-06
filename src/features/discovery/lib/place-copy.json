@@ -4,7 +4,7 @@
     "description": "Teatro, música en vivo, ferias y poesía en {{barrio}}, Buenos Aires: lo que hay hoy y en los próximos 7 días, con horario, lugar y precio.",
     "heading": "Qué hacer en {{barrio}} hoy y esta semana",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de {{barrio}}. {{frase_hoy}} La agenda de {{barrio}} en BA Eventos junta teatro, música en vivo, ferias y otras actividades que publican las salas y los organizadores de {{barrio}}. Cada ficha muestra horario, lugar y precio cuando la fuente lo publica.",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de {{barrio}}. {{frase_hoy}}",
     "empty": "BA Eventos no tiene eventos en {{barrio}} entre hoy, {{hoy}}, y el {{ultimo_dia}}. En BA Eventos, la próxima fecha con eventos en {{barrio}} es el {{proxima_fecha}}. Mientras tanto, mirá lo que hay en {{barrios_vecinos}}, o la [agenda de esta semana](/agenda/esta-semana).",
     "faq": [
       {
@@ -30,7 +30,7 @@
     "description": "Próximos eventos en {{venue}}, {{barrio}}, Buenos Aires: fechas, horarios, precios y enlaces a la publicación de la sala.",
     "heading": "{{venue}}: próximos eventos",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "{{venue}} está en {{direccion}}, en {{barrio}}, Buenos Aires. Hoy, {{hoy}}, BA Eventos tiene {{n_proximos}} por venir en {{venue}}; el próximo es el {{proxima_fecha}}. Las fechas de {{venue}} salen de lo que publica la sala o de las agendas que importa BA Eventos.",
+    "intro": "{{venue}} está en {{direccion}}, en {{barrio}}, Buenos Aires. Hoy, {{hoy}}, BA Eventos tiene {{n_proximos}} por venir en {{venue}}; el próximo es el {{proxima_fecha}}.",
     "faq": [
       {
         "question": "¿Qué próximos eventos hay en {{venue}}?",
@@ -51,7 +51,7 @@
     "description": "Independent theater, live music, fairs, and exhibitions in {{barrio}}, Buenos Aires today and over the next 7 days, with times, venues, and prices.",
     "heading": "Things to do in {{barrio}} today and this week",
     "updated": "Updated {{updated_at}}",
-    "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} at {{n_venues}} in {{barrio}}. {{frase_hoy}} The {{barrio}} agenda on BA Eventos collects theater, live music, fairs, and other events posted by venues and organizers in {{barrio}}. Most venues post in Spanish, so many event names are in Spanish.",
+    "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} at {{n_venues}} in {{barrio}} (most listings keep their Spanish titles). {{frase_hoy}}",
     "empty": "BA Eventos has no events listed in {{barrio}} between today, {{today}}, and {{last_day}}. On BA Eventos, the next date with events in {{barrio}} is {{next_date}}. Meanwhile, check what's on in {{other_barrios}}, or see [things to do this weekend](/en/things-to-do-this-weekend).",
     "faq": [
       {

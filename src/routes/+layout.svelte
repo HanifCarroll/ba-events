@@ -183,14 +183,14 @@
 	// Locale-specific title & descriptions (voseo for es, plain for en).
 	const SEO: Record<AppLocale, { title: string; description: string }> = {
 		en: {
-			title: 'BA Events - Discover Buenos Aires',
+			title: 'BA Eventos - Independent culture in Buenos Aires',
 			description:
-				"Discover events in Buenos Aires based on when, where, and what you're into. Culture, music, food, markets, and more."
+				'Discover independent culture in Buenos Aires: theater, live music, fairs, poetry, and cultural centers.'
 		},
 		es: {
-			title: 'BA Eventos - Descubrí Buenos Aires',
+			title: 'BA Eventos - Cultura independiente en Buenos Aires',
 			description:
-				'Descubrí eventos en Buenos Aires según cuándo, dónde y qué te interesa. Cultura, música, gastronomía, mercados y más.'
+				'Descubrí cultura independiente en Buenos Aires: teatro, música en vivo, ferias, poesía y centros culturales.'
 		}
 	}
 

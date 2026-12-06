@@ -42,6 +42,8 @@ const pageExclusions = {
   '/register': 'Redirects to /login; it renders no independent screen.',
   '/en/free-events-this-week': 'Uses the same agenda and controls as the English Weekend agenda; home-gratis covers the free selection.',
   '/en/things-to-do-today': 'Uses the same agenda and controls as agenda-english-page and agenda-today-page.',
+  '/en/today': 'Redirects permanently to /en/things-to-do-today; it renders no independent screen.',
+  '/en/this-week': 'Uses the same agenda and controls as agenda-english-page.',
   '/en/palermo': 'Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).',
   '/en/recoleta': 'Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).',
 };

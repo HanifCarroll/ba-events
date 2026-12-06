@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { ArrowUp, CalendarDays, Camera, Mic, Search, Ticket, Send } from 'lucide-svelte'
+	import { ArrowUp, Camera, MapPin, Mic, Music, Search, Ticket, Send } from 'lucide-svelte'
 	import * as m from '#paraglide/messages.js'
 	import { toast } from 'svelte-sonner'
 	import { getLocale } from '#paraglide/runtime.js'
 	import { useSpeech } from '#features/chat/lib/speech.svelte.ts'
 	import type { LandingPromptHandler } from '#features/chat/lib/landing-prompt.ts'
-	import { parseHomeFilter, type HomeAgendaPage, type HomeAgendaEvent, type HomeViewPage } from '#features/events/lib/home-feed.ts'
+	import { formatHomeVenueCount, parseHomeFilter, type HomeAgendaPage, type HomeAgendaEvent, type HomeViewPage } from '#features/events/lib/home-feed.ts'
 	import HomeAgenda from '#features/events/components/HomeAgenda.svelte'
 	import DiscoveryFooter from '#features/discovery/components/DiscoveryFooter.svelte'
 	import HomeFlyerCollage from '#features/events/components/HomeFlyerCollage.svelte'
@@ -26,10 +26,12 @@
 
 	let {
 		onSelectPrompt,
-		homeAgenda = null
+		homeAgenda = null,
+		sourceCount = 0
 	}: {
 		onSelectPrompt: LandingPromptHandler
 		homeAgenda?: HomeAgendaPage | null
+		sourceCount?: number
 	} = $props()
 
 	const auth = useAuthContext()
@@ -38,6 +40,7 @@
 	const url = $derived(new URL(page.url.href))
 	const filter = $derived(parseHomeFilter(url.searchParams.get('f')))
 	const placeholder = $derived(m.home_chat_placeholder())
+	const venues = $derived(formatHomeVenueCount(sourceCount, getLocale() === 'en' ? 'en' : 'es'))
 	const view: HomeViewPage = $derived(homeAgenda?.view ?? { events: [], empty: 'feed', total: 0 })
 	const flyers = $derived(homeAgenda?.flyers ?? [])
 	let refreshPending = false
@@ -251,7 +254,7 @@
 				<h1 bind:this={headline} tabindex="-1" class={['max-w-[28ch] font-display text-[clamp(1.875rem,8.2vw,2.25rem)] leading-[1.02] font-semibold tracking-tight max-md:text-balance md:text-5xl lg:text-6xl', !flyers.length && 'md:max-w-none']}>
 					{m.landing_title()}
 				</h1>
-				<p class="mt-2 max-w-3xl text-sm text-[#d5d5db] max-md:text-pretty sm:text-base">{m.home_intro_subtitle()}</p>
+				<p class="mt-2 max-w-3xl text-sm text-[#d5d5db] max-md:text-pretty sm:text-base">{m.home_intro_subtitle({ venues })}</p>
 			</div>
 			{#if flyers.length}<HomeFlyerCollage {flyers} />{/if}
 		</div>
@@ -308,17 +311,24 @@
 			<div class="mt-3 flex flex-wrap justify-center gap-2">
 				<button
 					type="button"
-					onclick={() => sendPrompt(m.landing_prompt_today())}
+					onclick={() => sendPrompt(m.home_prompt_chip_1_query())}
 					class="flex min-h-11 items-center gap-2 rounded-full border border-white/70 px-4 py-2 text-sm font-medium hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
 				>
-					<CalendarDays class="size-4" aria-hidden="true" />{m.landing_today()}
+					<MapPin class="size-4 shrink-0" aria-hidden="true" />{m.home_prompt_chip_1_label()}
 				</button>
 				<button
 					type="button"
-					onclick={() => sendPrompt(m.landing_prompt_free_weekend())}
+					onclick={() => sendPrompt(m.home_prompt_chip_2_query())}
 					class="flex min-h-11 items-center gap-2 rounded-full border border-white/70 px-4 py-2 text-sm font-medium hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
 				>
-					<Ticket class="size-4" aria-hidden="true" />{m.landing_free_weekend()}
+					<Music class="size-4 shrink-0" aria-hidden="true" />{m.home_prompt_chip_2_label()}
+				</button>
+				<button
+					type="button"
+					onclick={() => sendPrompt(m.home_prompt_chip_3_query())}
+					class="flex min-h-11 items-center gap-2 rounded-full border border-white/70 px-4 py-2 text-sm font-medium hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+				>
+					<Ticket class="size-4 shrink-0" aria-hidden="true" />{m.home_prompt_chip_3_label()}
 				</button>
 			</div>
 		</div>

@@ -79,10 +79,15 @@
 			<a
 				{href}
 				aria-current={filter === key ? 'true' : undefined}
-				class={['inline-flex min-h-10 shrink-0 items-center rounded-full border border-[#d0ff36] px-3.5 text-sm whitespace-nowrap max-[360px]:px-[7px] sm:min-h-11',
+				class={['inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#d0ff36] px-3.5 text-sm whitespace-nowrap max-[360px]:px-2.5',
 					filter === key ? 'bg-[#d0ff36] font-bold text-[#171a0c]' : 'font-medium text-[#d0ff36] hover:bg-[#29320c]']}
 			>{labels[key]()}</a>
 		{/each}
+		<a
+			href="/agenda/barrios"
+			data-sveltekit-reload
+			class="inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#3b3b42] px-3.5 text-sm font-medium whitespace-nowrap text-[#d5d5db] hover:border-[#6e6e78] hover:text-white max-[360px]:px-2.5"
+		>{m.home_filter_neighborhoods()}</a>
 	</nav>
 	<p aria-live="polite" class={view.empty ? 'mb-6 border-l-2 border-[#d0ff36] py-2 pl-4 text-[#eeeeef]' : 'sr-only'}>
 		{view.empty ? emptyCopy[view.empty]() : ''}

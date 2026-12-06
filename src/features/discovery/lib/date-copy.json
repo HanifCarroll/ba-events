@@ -4,7 +4,7 @@
     "description": "Teatro, música en vivo, ferias y poesía para hoy en Buenos Aires. Cada evento tiene horario, lugar y un enlace a la fuente. Gratis y sin cuenta.",
     "heading": "Qué hacer hoy en Buenos Aires",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Hoy, {{hoy}}, la agenda de BA Eventos tiene {{n_eventos}} en {{n_lugares}} de Buenos Aires. La agenda de hoy de BA Eventos incluye obras de teatro, recitales, ferias, lecturas y otras actividades que publican salas, centros culturales y organizadores. Hoy, {{hoy}}, BA Eventos tiene {{n_gratis}} en Buenos Aires. Cada ficha muestra horario, lugar y barrio, y enlaza a la publicación o la página de entradas.",
+    "intro": "Hoy, {{hoy}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de Buenos Aires: teatro, música en vivo, ferias y lecturas con enlace directo a cada sala. Hoy, {{hoy}}, BA Eventos tiene {{n_gratis}} en Buenos Aires.",
     "empty": "BA Eventos todavía no tiene eventos para hoy, {{hoy}}. La próxima fecha con eventos en BA Eventos es el {{proxima_fecha}}. Mirá la [agenda de esta semana](/agenda/esta-semana) o preguntale al chat.",
     "faq": [
       {
@@ -30,7 +30,7 @@
     "description": "Agenda del fin de semana en Buenos Aires: teatro, música en vivo, ferias y poesía de viernes a domingo, con horario, barrio y precio cuando lo hay.",
     "heading": "Qué hacer en Buenos Aires este fin de semana",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Del {{viernes}} al {{domingo}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de Buenos Aires. La agenda del fin de semana de BA Eventos junta teatro, recitales, ferias, lecturas y actividades en centros culturales, según lo que publican las salas y los organizadores. Del {{viernes}} al {{domingo}}, BA Eventos tiene {{n_gratis}} en Buenos Aires. Del {{viernes}} al {{domingo}}, los barrios con más eventos en BA Eventos son {{barrios_top}}.",
+    "intro": "Del {{viernes}} al {{domingo}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de Buenos Aires: teatro, música en vivo, ferias y centros culturales. Del {{viernes}} al {{domingo}}, BA Eventos tiene {{n_gratis}} en Buenos Aires.",
     "empty": "BA Eventos todavía no tiene eventos del {{viernes}} al {{domingo}}. La próxima fecha con eventos en BA Eventos es el {{proxima_fecha}}. Mirá la [agenda de esta semana](/agenda/esta-semana).",
     "faq": [
       {
@@ -56,7 +56,7 @@
     "description": "La agenda cultural de Buenos Aires para los próximos 7 días: teatro, música en vivo, ferias y poesía en un solo lugar, con horario y barrio.",
     "heading": "Agenda cultural de Buenos Aires de esta semana",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Entre hoy, {{hoy}}, y el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de Buenos Aires. Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_gratis}} en Buenos Aires. La agenda de BA Eventos junta teatro, música en vivo, ferias, poesía y actividades en centros culturales, a partir de lo que publican {{n_cuentas}} de salas y organizadores en Instagram y de otras agendas públicas. Para un día o un barrio puntual, usá las páginas de [hoy](/agenda/hoy), del [fin de semana](/agenda/fin-de-semana) o de cada barrio, o preguntale al chat.",
+    "intro": "Entre hoy, {{hoy}}, y el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de Buenos Aires, reunidos de {{n_cuentas}} locales y agendas públicas. Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_gratis}} en Buenos Aires.",
     "empty": "BA Eventos todavía no tiene eventos entre hoy, {{hoy}}, y el {{ultimo_dia}}. La próxima fecha con eventos en BA Eventos es el {{proxima_fecha}}. Si esperabas ver eventos, probá de nuevo en un rato.",
     "faq": [
       {
@@ -82,7 +82,7 @@
     "description": "Eventos gratis en Buenos Aires esta semana: teatro, música en vivo, ferias y muestras sin entrada, con horario y barrio. Sin contar los «a la gorra».",
     "heading": "Planes gratis en Buenos Aires hoy y esta semana",
     "updated": "Actualizado el {{fecha_actualizacion}}",
-    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_gratis}} en Buenos Aires, en {{n_lugares}}. Hoy, {{hoy}}, BA Eventos tiene {{n_gratis_hoy}} en Buenos Aires. Gratis quiere decir que la fuente no pide entrada ni contribución. Los eventos «a la gorra» no están en la lista de eventos gratis de BA Eventos, porque en un evento «a la gorra» la sala pasa la gorra al final.",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_gratis}} en {{n_lugares}} de Buenos Aires. Hoy, {{hoy}}, BA Eventos tiene {{n_gratis_hoy}} en Buenos Aires. BA Eventos incluye solo eventos sin entrada ni contribución («a la gorra» va aparte).",
     "empty": "BA Eventos todavía no tiene eventos gratis entre hoy, {{hoy}}, y el {{ultimo_dia}}. Mirá la [agenda de esta semana](/agenda/esta-semana): algunos eventos tienen precio «a confirmar» y pueden terminar siendo gratis.",
     "faq": [
       {
