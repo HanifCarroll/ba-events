@@ -139,7 +139,7 @@ export function track(event: AnalyticsEvent, properties?: Record<string, unknown
     })
 }
 
-export type AgendaCardSurface = "home" | "discovery"
+export type AgendaCardSurface = "home" | "discovery" | "event_detail"
 
 export function trackEventAgendaClick(eventId: string, kind: "barrio" | "city"): void {
   track("event:agenda_clicked", { event_id: eventId, surface: "event_detail", link_kind: kind })

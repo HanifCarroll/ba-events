@@ -21,7 +21,9 @@
       }
     ],
     "todayHeading": "Hoy en {{barrio}}",
-    "weekHeading": "Esta semana en {{barrio}}"
+    "weekHeading": "Esta semana en {{barrio}}",
+    "nearbyHeading": "Cerca de {{barrio}} esta semana",
+    "cityFallbackHeading": "Más eventos esta semana en Buenos Aires"
   },
   "/lugares/{slug}": {
     "title": "{{venue}}: agenda y próximos eventos | BA Eventos",

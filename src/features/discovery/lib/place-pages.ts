@@ -1,6 +1,6 @@
 import { NEIGHBORHOODS, type Neighborhood, type Venue } from '#shared/lib/types.ts'
 import { normalizeText } from '#shared/lib/utils/normalize-text.ts'
-import { occurrenceEnd, selectHomeEvents, type HomeAgendaEvent } from '#features/events/lib/home-feed.ts'
+import { groupOccurrences, homeDay, occurrenceEnd, selectHomeEvents, type HomeAgendaCardEvent, type HomeAgendaEvent } from '#features/events/lib/home-feed.ts'
 import type { AgendaListing } from '#shared/lib/db/event-reads-d1.server.ts'
 import { ranked, type DiscoverySnapshot } from './agenda-pages.ts'
 
@@ -56,7 +56,147 @@ export function selectBarrio(snapshot: DiscoverySnapshot, barrio: Neighborhood) 
   }
 }
 
+/** Official CABA bordering neighborhoods from GCBA barrios polygons (data.buenosaires.gob.ar/dataset/barrios). */
+export const ADJACENT_BARRIOS: Readonly<Record<Neighborhood, readonly Neighborhood[]>> = {
+  'Agronomía': ['La Paternal', 'Parque Chas', 'Villa del Parque', 'Villa Devoto', 'Villa Pueyrredón'],
+  'Almagro': ['Balvanera', 'Boedo', 'Caballito', 'Palermo', 'Recoleta', 'Villa Crespo'],
+  'Balvanera': ['Almagro', 'Monserrat', 'Recoleta', 'San Cristóbal', 'San Nicolás'],
+  'Barracas': ['Constitución', 'La Boca', 'Nueva Pompeya', 'Parque Patricios', 'San Telmo'],
+  'Belgrano': ['Coghlan', 'Colegiales', 'Núñez', 'Palermo', 'Villa Ortúzar', 'Villa Urquiza'],
+  'Boedo': ['Almagro', 'Caballito', 'Nueva Pompeya', 'Parque Chacabuco', 'Parque Patricios', 'San Cristóbal'],
+  'Caballito': ['Almagro', 'Boedo', 'Flores', 'Parque Chacabuco', 'Villa Crespo', 'Villa General Mitre'],
+  'Chacarita': ['Colegiales', 'La Paternal', 'Palermo', 'Villa Crespo', 'Villa Ortúzar'],
+  'Coghlan': ['Belgrano', 'Núñez', 'Saavedra', 'Villa Urquiza'],
+  'Colegiales': ['Belgrano', 'Chacarita', 'Palermo', 'Villa Ortúzar'],
+  'Constitución': ['Barracas', 'Monserrat', 'Parque Patricios', 'San Cristóbal', 'San Telmo'],
+  'Flores': ['Caballito', 'Floresta', 'Nueva Pompeya', 'Parque Avellaneda', 'Parque Chacabuco', 'Villa General Mitre', 'Villa Santa Rita', 'Villa Soldati'],
+  'Floresta': ['Flores', 'Monte Castro', 'Parque Avellaneda', 'Vélez Sársfield', 'Villa Santa Rita'],
+  'La Boca': ['Barracas', 'Puerto Madero', 'San Telmo'],
+  'La Paternal': ['Agronomía', 'Chacarita', 'Parque Chas', 'Villa Crespo', 'Villa del Parque', 'Villa General Mitre', 'Villa Ortúzar'],
+  'Liniers': ['Mataderos', 'Versalles', 'Villa Luro'],
+  'Mataderos': ['Liniers', 'Parque Avellaneda', 'Villa Lugano', 'Villa Luro'],
+  'Monserrat': ['Balvanera', 'Constitución', 'Puerto Madero', 'San Nicolás', 'San Telmo'],
+  'Monte Castro': ['Floresta', 'Vélez Sársfield', 'Versalles', 'Villa del Parque', 'Villa Devoto', 'Villa Luro', 'Villa Real', 'Villa Santa Rita'],
+  'Nueva Pompeya': ['Barracas', 'Boedo', 'Flores', 'Parque Chacabuco', 'Parque Patricios', 'Villa Soldati'],
+  'Núñez': ['Belgrano', 'Coghlan', 'Saavedra'],
+  'Palermo': ['Almagro', 'Belgrano', 'Chacarita', 'Colegiales', 'Recoleta', 'Villa Crespo'],
+  'Parque Avellaneda': ['Flores', 'Floresta', 'Mataderos', 'Vélez Sársfield', 'Villa Lugano', 'Villa Luro', 'Villa Soldati'],
+  'Parque Chacabuco': ['Boedo', 'Caballito', 'Flores', 'Nueva Pompeya'],
+  'Parque Chas': ['Agronomía', 'La Paternal', 'Villa Ortúzar', 'Villa Urquiza'],
+  'Parque Patricios': ['Barracas', 'Boedo', 'Constitución', 'Nueva Pompeya', 'San Cristóbal'],
+  'Puerto Madero': ['La Boca', 'Monserrat', 'Retiro', 'San Nicolás', 'San Telmo'],
+  'Recoleta': ['Almagro', 'Balvanera', 'Palermo', 'Retiro', 'San Nicolás'],
+  'Retiro': ['Puerto Madero', 'Recoleta', 'San Nicolás'],
+  'Saavedra': ['Coghlan', 'Núñez', 'Villa Pueyrredón', 'Villa Urquiza'],
+  'San Cristóbal': ['Balvanera', 'Boedo', 'Constitución', 'Parque Patricios'],
+  'San Nicolás': ['Balvanera', 'Monserrat', 'Puerto Madero', 'Recoleta', 'Retiro'],
+  'San Telmo': ['Barracas', 'Constitución', 'La Boca', 'Monserrat', 'Puerto Madero'],
+  'Vélez Sársfield': ['Floresta', 'Monte Castro', 'Parque Avellaneda', 'Villa Luro'],
+  'Versalles': ['Liniers', 'Monte Castro', 'Villa Luro', 'Villa Real'],
+  'Villa Crespo': ['Almagro', 'Caballito', 'Chacarita', 'La Paternal', 'Palermo'],
+  'Villa del Parque': ['Agronomía', 'La Paternal', 'Monte Castro', 'Villa Devoto', 'Villa General Mitre', 'Villa Santa Rita'],
+  'Villa Devoto': ['Agronomía', 'Monte Castro', 'Villa del Parque', 'Villa Pueyrredón', 'Villa Real'],
+  'Villa General Mitre': ['Caballito', 'Flores', 'La Paternal', 'Villa del Parque', 'Villa Santa Rita'],
+  'Villa Lugano': ['Mataderos', 'Parque Avellaneda', 'Villa Riachuelo', 'Villa Soldati'],
+  'Villa Luro': ['Liniers', 'Mataderos', 'Monte Castro', 'Parque Avellaneda', 'Vélez Sársfield', 'Versalles'],
+  'Villa Ortúzar': ['Belgrano', 'Chacarita', 'Colegiales', 'La Paternal', 'Parque Chas', 'Villa Urquiza'],
+  'Villa Pueyrredón': ['Agronomía', 'Saavedra', 'Villa Devoto', 'Villa Urquiza'],
+  'Villa Real': ['Monte Castro', 'Versalles', 'Villa Devoto'],
+  'Villa Riachuelo': ['Villa Lugano', 'Villa Soldati'],
+  'Villa Santa Rita': ['Flores', 'Floresta', 'Monte Castro', 'Villa del Parque', 'Villa General Mitre'],
+  'Villa Soldati': ['Flores', 'Nueva Pompeya', 'Parque Avellaneda', 'Villa Lugano', 'Villa Riachuelo'],
+  'Villa Urquiza': ['Belgrano', 'Coghlan', 'Parque Chas', 'Saavedra', 'Villa Ortúzar', 'Villa Pueyrredón'],
+}
+
 export function rankBarrios(events: ListedLocation[], omit?: Neighborhood) {
   return ranked(events.flatMap(event => publicLocation(event) && event.venue_neighborhood &&
     event.venue_neighborhood !== omit && barrioPaths.has(event.venue_neighborhood) ? [event.venue_neighborhood] : []))
+}
+
+export function selectNearbyBarrioEvents(
+  snapshot: DiscoverySnapshot,
+  barrio: Neighborhood,
+  excludeIds: ReadonlySet<string>,
+  limit = 6,
+): { cards: HomeAgendaCardEvent[]; details: AgendaListing[]; allAdjacent: boolean } {
+  const candidates = selectHomeEvents(snapshot, null).filter(
+    event => publicLocation(event) && !excludeIds.has(event.id) && event.venue_neighborhood !== barrio,
+  )
+  const neighborSet = new Set<string>(ADJACENT_BARRIOS[barrio])
+  const adjacentRows = candidates.filter(event => event.venue_neighborhood && neighborSet.has(event.venue_neighborhood))
+  const cityRows = candidates.filter(event => !event.venue_neighborhood || !neighborSet.has(event.venue_neighborhood))
+  const adjacentCards = groupOccurrences(adjacentRows.map(({ details: _, ...row }) => row), snapshot.asOf)
+  const cityCards = groupOccurrences(cityRows.map(({ details: _, ...row }) => row), snapshot.asOf)
+  const shownAdjacent = adjacentCards.slice(0, limit)
+  const shownCity = shownAdjacent.length < limit ? cityCards.slice(0, limit - shownAdjacent.length) : []
+  const cards = [...shownAdjacent, ...shownCity]
+  const shownIds = new Set(cards.map(card => card.id))
+  const details = candidates.filter(event => shownIds.has(event.id))
+  return { cards, details, allAdjacent: shownAdjacent.length > 0 && shownCity.length === 0 }
+}
+
+export type RelatedEventAgenda = {
+  scope: 'barrio' | 'nearby' | 'city'
+  barrio: Neighborhood | null
+  href: string
+  day: string
+  cards: HomeAgendaCardEvent[]
+}
+
+export function selectRelatedEventCards(
+  snapshot: DiscoverySnapshot,
+  event: Pick<HomeAgendaEvent, 'id' | 'name' | 'venue_id' | 'starts_at' | 'location_hidden' | 'location_tba' | 'venue_neighborhood'>,
+  limit = 4,
+): RelatedEventAgenda | null {
+  const currentTitle = normalizeText(event.name)
+  const currentDay = homeDay(event.starts_at)
+  const isSameShow = (item: AgendaListing) =>
+    item.id === event.id ||
+    (Boolean(event.venue_id) && item.venue_id === event.venue_id &&
+      normalizeText(item.name) === currentTitle && homeDay(item.starts_at) === currentDay)
+
+  const candidates = selectHomeEvents(snapshot, null).filter(
+    item => publicLocation(item) && !isSameShow(item),
+  )
+  if (!candidates.length) return null
+
+  const publicBarrio = !event.location_hidden && !event.location_tba && event.venue_neighborhood &&
+    barrioPaths.has(event.venue_neighborhood)
+    ? event.venue_neighborhood
+    : null
+
+  if (!publicBarrio) {
+    const cards = groupOccurrences(candidates.map(({ details: _, ...row }) => row), snapshot.asOf).slice(0, limit)
+    if (!cards.length) return null
+    return { scope: 'city', barrio: null, href: '/agenda/esta-semana', day: snapshot.window.day, cards }
+  }
+
+  const sameBarrio = candidates.filter(item => item.venue_neighborhood === publicBarrio)
+  const sameCards = groupOccurrences(sameBarrio.map(({ details: _, ...row }) => row), snapshot.asOf)
+  const seenRowIds = new Set(sameBarrio.map(item => item.id))
+
+  const neighborSet = new Set<string>(ADJACENT_BARRIOS[publicBarrio])
+  const adjacentRows = candidates.filter(
+    item => item.venue_neighborhood && neighborSet.has(item.venue_neighborhood) && !seenRowIds.has(item.id),
+  )
+  const adjacentCards = groupOccurrences(adjacentRows.map(({ details: _, ...row }) => row), snapshot.asOf)
+  for (const item of adjacentRows) seenRowIds.add(item.id)
+
+  const cityRows = candidates.filter(item => !seenRowIds.has(item.id))
+  const cityCards = groupOccurrences(cityRows.map(({ details: _, ...row }) => row), snapshot.asOf)
+
+  const combined = [...sameCards, ...adjacentCards, ...cityCards].slice(0, limit)
+  if (!combined.length) return null
+  const allSameBarrio = combined.every(card => card.venue_neighborhood === publicBarrio)
+  const allNearby = combined.every(
+    card => card.venue_neighborhood === publicBarrio || (card.venue_neighborhood != null && neighborSet.has(card.venue_neighborhood)),
+  )
+  const scope = allSameBarrio ? 'barrio' : allNearby ? 'nearby' : 'city'
+  return {
+    scope,
+    barrio: publicBarrio,
+    href: barrioPaths.get(publicBarrio) ?? '/agenda/esta-semana',
+    day: snapshot.window.day,
+    cards: combined,
+  }
 }

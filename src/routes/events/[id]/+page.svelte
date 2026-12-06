@@ -21,7 +21,11 @@
 	import { formatDoorsTime, formatEventTime, formatShortDate } from '#shared/lib/utils/formatting.ts';
 	import { getEventUrl, resolveSiteUrl } from '#shared/lib/utils/url.ts';
 	import { openMapsUrl } from '#shared/lib/utils/maps.ts';
-	import { track, trackEventAgendaClick } from '#shared/lib/analytics.ts';
+	import { track, trackAgendaCardClick, trackEventAgendaClick } from '#shared/lib/analytics.ts';
+	import { barrioPaths, type RelatedEventAgenda } from '#features/discovery/lib/place-pages.ts';
+	import { formatPrice } from '#features/events/lib/format-price.ts';
+	import { formatTime } from '#shared/lib/utils/formatting.ts';
+	import { HOME_ARTWORK_SIZES } from '#features/events/lib/artwork-delivery.ts';
 	import type { buildEventDetailData } from '#features/events/lib/event-detail-data.ts';
 	import { getEventResponseId } from '#features/events/lib/event-detail-navigation.ts';
 	import { getLocale } from '#paraglide/runtime.js';
@@ -43,12 +47,13 @@
 		data,
 		isChatOverlay = false
 	}: Omit<PageProps, 'data'> & {
-		data: ReturnType<typeof buildEventDetailData> & Partial<Pick<PageProps['data'], 'agendaFollowUp'>>;
+		data: ReturnType<typeof buildEventDetailData> & Partial<Pick<PageProps['data'], 'agendaFollowUp' | 'relatedAgenda'>>;
 		isChatOverlay?: boolean;
 	} = $props();
 
 	const event = $derived(data.event);
 	const followUp = $derived(isChatOverlay ? undefined : data.agendaFollowUp);
+	const relatedAgenda = $derived(isChatOverlay ? null : (data.relatedAgenda ?? null));
 	const responseId = $derived(getEventResponseId(page.state, event.id));
 	const locale = getLocale() as 'en' | 'es';
 	const ogLocale = locale === 'es' ? 'es_AR' : 'en_US';
@@ -351,6 +356,55 @@
 				</section>
 			</div>
 
+			{#snippet relatedEvents(agenda: RelatedEventAgenda)}
+				{@const heading = agenda.scope === 'barrio' && agenda.barrio
+					? (locale === 'es' ? `Próximos eventos en ${agenda.barrio}` : `Upcoming in ${agenda.barrio}`)
+					: agenda.scope === 'nearby' && agenda.barrio
+						? (locale === 'es' ? `Cerca de ${agenda.barrio} esta semana` : `Near ${agenda.barrio} this week`)
+						: (locale === 'es' ? 'Esta semana en Buenos Aires' : 'This week in Buenos Aires')}
+				<section data-section="related-events" aria-labelledby="related-events-heading" class="mt-6 space-y-4">
+					<h2 id="related-events-heading" class="text-lg font-semibold tracking-tight text-foreground">{heading}</h2>
+					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+						{#each agenda.cards as item (item.id)}
+							{@const itemBarrio = !item.location_hidden && !item.location_tba && item.venue_neighborhood && barrioPaths.get(item.venue_neighborhood) ? item.venue_neighborhood : null}
+							{@const itemVenue = item.location_hidden ? m.event_location_hidden() : [item.venue_name, itemBarrio].filter(Boolean).join(' · ') || m.concierge_location_tba()}
+							{@const itemPrice = item.payWhatYouCan ? m.home_price_pay_what_you_can() : formatPrice(item.price, item.is_free, item.priceAdvance, locale)}
+							<article class="group overflow-hidden rounded-xl border border-border bg-card transition hover:border-primary/60">
+								<a
+									href={`/events/${item.id}`}
+									onclick={() => trackAgendaCardClick(item.id, 'event_detail', 'event_detail')}
+									class="flex gap-3 p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+								>
+									{#if item.image_url}
+										<div class="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-muted">
+											<EventArtwork
+												imageUrl={item.image_url}
+												eventId={item.id}
+												alt=""
+												sizes={HOME_ARTWORK_SIZES}
+												crop={true}
+												class="h-full w-full"
+											/>
+										</div>
+									{/if}
+									<div class="min-w-0 flex-1 space-y-1">
+										<p class="text-xs font-medium text-primary">
+											{formatShortDate(item.starts_at)}{#if !item.time_tba && !item.is_all_day} · {formatTime(item.starts_at)}{/if}
+										</p>
+										<h3 class="line-clamp-2 text-sm font-semibold leading-snug text-foreground group-hover:text-primary">{item.name}</h3>
+										<p class="truncate text-xs text-muted-foreground">{itemVenue}{#if itemPrice} · {itemPrice}{/if}</p>
+									</div>
+								</a>
+							</article>
+						{/each}
+					</div>
+				</section>
+			{/snippet}
+
+			{#if followUp?.ended && relatedAgenda?.cards.length}
+				{@render relatedEvents(relatedAgenda)}
+			{/if}
+
 			{#if hasDescription}
 				<div class="mt-6 rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
 					<div
@@ -358,6 +412,10 @@
 						class="mx-auto max-w-[70ch] text-sm prose prose-sm prose-warm leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_strong]:text-foreground [&_strong]:font-semibold"
 					></div>
 				</div>
+			{/if}
+
+			{#if !followUp?.ended && relatedAgenda?.cards.length}
+				{@render relatedEvents(relatedAgenda)}
 			{/if}
 		</div>
 	</div>

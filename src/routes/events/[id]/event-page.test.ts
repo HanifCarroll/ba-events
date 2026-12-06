@@ -120,7 +120,23 @@ describe('standalone event detail', () => {
   it('does not show either new element in a chat overlay', async () => {
     const $ = await detail('past', 'es', { overlay: true })
     expect($('a[href^="/agenda/"]')).toHaveLength(0)
+    expect($('[data-section="related-events"]')).toHaveLength(0)
     expect($('body').text()).not.toContain('Este evento ya terminó.')
     expect($('body').text()).toContain('Volver al chat')
+  })
+
+  it('renders related upcoming event cards on standalone pages without duplicating the barrio agenda link', async () => {
+    await fixture.db.prepare(
+      "INSERT INTO events (id, name, source, venue_id, starts_at, status, scope, image_url) VALUES ('related-upcoming', 'Concierto en Almagro', 'passline', 'public', ?, 'scheduled', 'in', 'https://example.test/flyer.jpg')"
+    ).bind(soon).run()
+    try {
+      const $past = await detail('past', 'es')
+      expect($past('[data-section="related-events"] article')).toHaveLength(1)
+      expect($past('[data-section="related-events"] h2').text()).toContain('Almagro')
+      expect($past('[data-section="related-events"] a[href="/events/related-upcoming"]').text()).toContain('Concierto en Almagro')
+      expect($past(`a[href="${barrioPath}"]`)).toHaveLength(1)
+    } finally {
+      await fixture.db.prepare("DELETE FROM events WHERE id = 'related-upcoming'").run()
+    }
   })
 })
