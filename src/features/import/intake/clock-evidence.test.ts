@@ -174,6 +174,48 @@ describe('intake clock tokens', () => {
     expect(citesClock('8:30 p. m.', '20:30', '9:30 p. m.')).toBe(false)
   })
 
+  it.each([
+    ['19 y 21.30 hs Obra de prueba', '19:00', '21:30'],
+    ['19 y 21 hs', '19:00', '21:00'],
+    ['19, 21h', '19:00', '21:00'],
+    ['19/21 hrs', '19:00', '21:00'],
+    ['19 / 21 horas', '19:00', '21:00'],
+    ['19 y 21.30', '19:00', '21:30'],
+    ['19, 21:30', '19:00', '21:30'],
+    ['19, 20 y 21 hs', '20:00', '21:00'],
+    ['19, 20 y 21 hs', '19:00', '21:00'],
+  ])('reads the listed clocks in %s (%s and %s)', (excerpt, first, last) => {
+    expect([first, last].map(time => citesClock(excerpt, time))).toEqual([true, true])
+  })
+
+  it.each([
+    ['Próxima edición 19/12, de 17 a 23, agenden!', '17:00', '23:00'],
+    ['sábado 19 de 17 a 23', '17:00', '23:00'],
+    ['19 de diciembre: de 0 a 24', '00:00', '24:00'],
+  ])('reads only the opening clock in the dated range %s', (excerpt, start, end) => {
+    expect([start, end].map(time => citesClock(excerpt, time))).toEqual([true, false])
+  })
+
+  it.each([
+    ['de 17 a 23 años', '17:00'], ['para chicos de 6 a 12', '06:00'],
+    ['entradas de 5 a 10 mil', '05:00'], ['de 17 a 23', '17:00'],
+    ['19 y 21 butacas', '19:00'], ['19 y 21.30 hs', '20:00'],
+    ['19/12, de 17 a 23 años', '17:00'], ['19/12. De 17 a 23', '17:00'],
+    ['19/12, feria. De 17 a 23', '17:00'], ['19/12, feria de 17 a 23', '17:00'],
+    ['99/99, de 17 a 23', '17:00'], ['19/12, de 17 a 25', '17:00'],
+    ['19/12, 21 hs', '12:00'], ['sábado 19, 21 hs', '19:00'],
+    ['de 19 a 21, 23 hs', '19:00'], ['de 19 a 21, 23 hs', '21:00'],
+  ])('does not infer %s as evidence for %s', (excerpt, time) => {
+    expect(citesClock(excerpt, time)).toBe(false)
+  })
+
+  it.each([
+    ['19 y 21 hs', '19', '19:00'], ['19 y 21 hs', '19 y 21 h', '19:00'],
+    ['19/12, de 17 a 23', 'de 17 a 23', '17:00'], ['19/12, de 17 a 23', '19/12, de 17 a 2', '17:00'],
+  ])('requires the context of %s to be quoted in full', (source, excerpt, time) => {
+    expect(citesClock(excerpt, time, source)).toBe(false)
+  })
+
   it('does not use dates as clocks', () => {
     for (const date of ['20.11', '20.11.2026', '20/11', '2026-11-20']) expect(citesClock(date, '20:11')).toBe(false)
   })

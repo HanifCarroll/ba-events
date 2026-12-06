@@ -170,6 +170,7 @@ describe('official-page evidence', () => {
     ['viernes 20 de noviembre de 21 a 23 hs', '2026-11-20', '21:00'],
     ['20/11/2026 de 21 a 23 hs', '2026-11-20', '21:00'],
     ['20/11/2026 de 21 a 23:30 hs', '2026-11-20', '21:00'],
+    ['19/12, de 17 a 23', '2026-12-19', '17:00'],
     ['20/11/2026 21:00-23:30 hs', '2026-11-20', '21:00'],
     ['20/11/2026 21 a 23 hs', '2026-11-20', '21:00'],
     ['viernes 20 a las 21 hs', '2026-11-20', '21:00'],
@@ -223,6 +224,7 @@ describe('official-page evidence', () => {
     ['8 de enero de 2027 a las ', '18 | 21 horas', '2027-01-08', ['18:00', '21:00']],
     ['10 de enero de 2027: ', '17; 19 h', '2027-01-10', ['17:00', '19:00']],
     ['10 de enero de 2027: ', '16/18/20 hs', '2027-01-10', ['16:00', '18:00', '20:00']],
+    ['10 de enero de 2027: ', '19 y 21:30', '2027-01-10', ['19:00', '21:30']],
   ] as const)('holds shared-unit time lists: %s%s', async (dateLabel, clocks, date, times) => {
     const line = dateLabel + clocks
     const read = readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)
