@@ -10,6 +10,7 @@ import { basename, delimiter, dirname, extname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { readArtworkBody, type Artwork } from './artwork.ts'
 import { intakePriceAdvance } from '#shared/lib/db/intake-admission.ts'
+import { isEventKind } from '#shared/lib/event-kind.ts'
 import { addDays } from './format.ts'
 import type { FormatKey, RunWindow } from './formats.ts'
 import { writeExcerpt, type ReadyTrack } from './reel/music.ts'
@@ -125,7 +126,7 @@ export function catalogSql(window: RunWindow): string {
   for (const date of [window.from, window.to]) if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`)
   const start = `${window.from}T03:00:00.000Z`
   const end = `${addDays(window.to, 1)}T03:00:00.000Z`
-  return `SELECT e.id, e.name, e.starts_at, e.ends_at, e.price, e.is_free, e.status, e.time_tba, e.is_all_day, e.categories, e.image_url,
+  return `SELECT e.id, e.name, e.starts_at, e.ends_at, e.price, e.is_free, e.status, e.time_tba, e.is_all_day, e.categories, e.event_kind, e.image_url,
   e.description_summary_es AS summary, v.name AS venue, v.neighborhood AS barrio, v.instagram_handle AS venue_handle,
   (SELECT o.source_username FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id
     WHERE x.event_id = e.id ORDER BY o.observed_at LIMIT 1) AS source_account,
@@ -154,6 +155,7 @@ export function toCatalogEvent(row: Record<string, any>): CatalogEvent {
     timeTba: row.time_tba === 1,
     isAllDay: row.is_all_day === 1,
     categories: (() => { try { return JSON.parse(row.categories ?? '[]') } catch { return [] } })(),
+    eventKind: isEventKind(row.event_kind) ? row.event_kind : null,
     summary: row.summary ?? null,
     imageUrl: typeof row.image_url === 'string' ? row.image_url : null,
     venue: row.venue ?? null,

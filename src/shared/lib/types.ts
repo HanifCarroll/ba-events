@@ -1,6 +1,7 @@
 import type { RecommendationFraming } from './recommendation-framing.ts'
 
 import type { EventFacets } from '#shared/lib/search-facets.ts'
+import type { EventKind } from '#shared/lib/event-kind.ts'
 import type { ConversationChannel } from '#features/chat/api/channels.ts'
 
 // All 48 official CABA neighborhoods
@@ -143,6 +144,7 @@ export interface Event extends EventSourceDetails {
   time_tba: boolean // True when the date is known but the source time could not be verified
   venue_id: string | null
   categories: string[]
+  event_kind?: EventKind | null
   price: number | null // in ARS
   is_free: boolean
   min_age: number | null // Minimum age required, null means all ages
@@ -191,6 +193,7 @@ export type PublicEventRecord = Pick<
   | 'time_tba'
   | 'venue_id'
   | 'categories'
+  | 'event_kind'
   | 'price'
   | 'is_free'
   | 'min_age'

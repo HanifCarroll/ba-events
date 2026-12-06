@@ -65,6 +65,10 @@ describe('Este finde', () => {
       'date range Friday to Sunday': '20 al 22 de noviembre', N: '6',
     }))
     expect(cardKicker('finde', weekend[1]!)).toBe('Sábado 21 · 11:00 a 16:30')
+    expect(cardKicker('finde', { ...weekend[0]!, kind: 'theater' })).toBe('Viernes 20 · 21:00 · Teatro')
+    expect(cardKicker('hoy', { ...weekend[0]!, kind: 'music' })).toBe('Hoy · 21:00 · Música')
+    expect(eventLine('finde', { ...weekend[0]!, kind: 'theater' })).toBe('Viernes 20, 21:00 · Teatro. Trío del Patio en @patio.ejemplo, San Cristóbal. $15.000.')
+    expect(eventLine('gratis', { ...weekend[0]!, kind: 'fair', price: 'Gratis' })).toBe('Viernes 20, 21:00 · Feria. Trío del Patio en @patio.ejemplo, San Cristóbal.')
   })
 })
 

@@ -26,7 +26,8 @@ describe('homepage agenda views', () => {
     expect(selectHomeView(agenda, null).events).toEqual([today, beforeWeekend, first, last])
     expect(selectHomeView(agenda, 'hoy')).toEqual({ events: [today], empty: null })
     expect(selectHomeView(agenda, 'finde')).toEqual({ events: [first, last], empty: null })
-    expect(parseHomeFilter('teatro')).toBeNull()
+    expect(parseHomeFilter('teatro')).toBe('teatro')
+    expect(parseHomeFilter('unknown')).toBeNull()
   })
 
   it('sorts a doors-only event by its real door time within the advertised date', () => {
@@ -187,5 +188,15 @@ describe('homepage agenda views', () => {
     const agenda = { window: monday, asOf, events: [zero, free, gorra, unknown] }
     expect(selectHomeView(agenda, 'gratis')).toEqual({ events: [zero, free], empty: null })
     expect(selectHomeView(agenda, 'musica')).toEqual({ events: [gorra], empty: null })
+  })
+
+  it('filters musica and teatro by structured event_kind', () => {
+    const time = '2026-11-23T20:30:00.000Z'
+    const play = agendaEvent('Ruth', time, { event_kind: 'theater' })
+    const gig = agendaEvent('Gig', time, { event_kind: 'music' })
+    const workshop = agendaEvent('Taller', time, { event_kind: 'workshop' })
+    const agenda = { window: monday, asOf, events: [play, gig, workshop] }
+    expect(selectHomeView(agenda, 'teatro')).toEqual({ events: [play], empty: null })
+    expect(selectHomeView(agenda, 'musica')).toEqual({ events: [gig], empty: null })
   })
 })

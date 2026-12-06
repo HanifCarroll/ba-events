@@ -37,8 +37,8 @@
 		return target.pathname + target.search
 	})
 
-	const labels = { hoy: m.landing_today, finde: m.home_filter_weekend, gratis: m.event_free, musica: m.home_filter_music }
-	const emptyCopy = { feed: m.home_empty_feed, hoy: m.home_empty_today, finde: m.home_empty_weekend, gratis: m.home_empty_free, musica: m.home_empty_category }
+	const labels = { hoy: m.landing_today, finde: m.home_filter_weekend, gratis: m.event_free, musica: m.home_filter_music, teatro: m.home_filter_theater }
+	const emptyCopy = { feed: m.home_empty_feed, hoy: m.home_empty_today, finde: m.home_empty_weekend, gratis: m.home_empty_free, musica: m.home_empty_category, teatro: m.home_empty_category }
 
 	function filterLink(key: (typeof HOME_FILTERS)[number]) {
 		const target = new URL(url.href)

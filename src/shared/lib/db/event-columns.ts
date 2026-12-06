@@ -70,6 +70,7 @@ export const EVENT_COLUMN_POLICY = {
   scope_judged_at: { scope: 'judgment' },
   scope_version: { scope: 'judgment' },
   scope_invalidated_at: { scope: 'invalidation' },
+  event_kind: { scope: 'judgment', public: 'card' },
 } as const satisfies Record<string, EventColumnPolicy>
 
 export type EventColumn = keyof typeof EVENT_COLUMN_POLICY

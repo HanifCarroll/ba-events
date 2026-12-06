@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { runJsonFixture } from '../../../../tests/support/run-fixture.ts'
 import { decodeScopeJudgments, judgeScopeBatch, SCOPE_MODEL } from './judge.ts'
 
-const inScope = { scope: 'in', reason: 'It is a small-room live show.' }
-const unclear = { scope: 'out', reason: 'unclear: The listing does not say what takes place.' }
+const inScope = { scope: 'in', kind: 'music', reason: 'It is a small-room live show.' }
+const unclear = { scope: 'out', kind: null, reason: 'unclear: The listing does not say what takes place.' }
 
 const passlineListing = (name: string) => ({
   name, source: 'passline',
@@ -56,6 +56,8 @@ describe('scope judgment', () => {
       { judgments: [{ ...valid, index: 1 }] }, { judgments: [{ ...valid, scope: 'maybe' }] },
       { judgments: [{ ...valid, reason: '' }] }, { judgments: [{ ...valid, reason: 'It is an open-访问 installation.' }] },
       { judgments: [{ ...valid, reason: unclear.reason }] },
+      { judgments: [{ ...valid, kind: 'unknown' }] },
+      { judgments: [{ index: 0, scope: 'out', kind: 'music', reason: 'It is a commercial arena concert.' }] },
       { judgments: [{ ...valid, internal: true }] }]) {
       expect(() => decodeScopeJudgments(value, 1)).toThrow()
     }

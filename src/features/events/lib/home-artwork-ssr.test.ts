@@ -178,6 +178,7 @@ describe('homepage server-rendered agenda', () => {
   it('server-renders selected and empty filter URLs, and links to other views', () => {
     const today = renderAgenda('/?f=hoy')
     expect(today).toContain('href="/?f=finde"')
+    expect(today).toContain('href="/?f=teatro"')
     expect(today).toContain('Evento sintético 2')
     expect(today).not.toContain('Evento sintético 3')
     const free = renderAgenda('/?f=gratis')
@@ -186,5 +187,19 @@ describe('homepage server-rendered agenda', () => {
     const failed = renderAgenda('/', null)
     expect(failed).toContain(m.home_empty_feed())
     expect(failed).not.toContain('<article')
+  })
+
+  it.each([
+    ['es', 'Teatro'],
+    ['en', 'Theater'],
+  ])('renders a quiet localized event_kind chip paired with the date/time row in %s', async (locale, expectedLabel) => {
+    const play = agendaEvent('ruth', '2026-11-19T20:00:00.000Z', { name: 'Ruth', event_kind: 'theater' })
+    const request = new Request('https://example.test/', { headers: { cookie: `PARAGLIDE_LOCALE=${locale}` } })
+    await paraglideMiddleware(request, () => {
+      const $ = load(renderAgenda('/', [play]))
+      const card = $('[data-section="event-card"]').first()
+      expect(card.find('[data-event-kind="theater"]').text().trim()).toBe(expectedLabel)
+      return new Response()
+    })
   })
 })

@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { BA_TIMEZONE } from '#shared/lib/constants.ts'
 import { eventColumnsWith } from '#shared/lib/db/event-columns.ts'
+import type { EventKind } from '#shared/lib/event-kind.ts'
 import { judgeScopeBatch, requestScopeJudgments, SCOPE_BATCH_SIZE, SCOPE_VERSION, type RequestJudgments, type ScopeDecision } from './judge.ts'
 
 export interface ScopeRow {
@@ -33,7 +34,11 @@ export async function readScopePage(db: D1Database, from: string, limit: number,
   return results
 }
 
-export type ScopeReportRow = Pick<ScopeRow, 'id' | 'name' | 'venue' | 'source'> & { scope: ScopeDecision['scope'] | null; reason: string }
+export type ScopeReportRow = Pick<ScopeRow, 'id' | 'name' | 'venue' | 'source'> & {
+  scope: ScopeDecision['scope'] | null
+  kind: EventKind | null
+  reason: string
+}
 
 const judgmentColumns = eventColumnsWith('scope', 'judgment')
 const retireJudgment = judgmentColumns.map(column => `${column} = NULL`).join(', ')
@@ -59,7 +64,7 @@ export async function processScopeBatch(db: D1Database, rows: ScopeRow[], option
   } catch {
     // Don't log event text, malformed model output, or details from the provider's request.
     return { report: rows.map(({ id, name, venue, source }): ScopeReportRow => ({ id, name, venue, source,
-      scope: null, reason: 'Judgment unavailable; retry this event.' })), failed: rows.length, applied: 0 }
+      scope: null, kind: null, reason: 'Judgment unavailable; retry this event.' })), failed: rows.length, applied: 0 }
   }
 
   const report = rows.map(({ id, name, venue, source }, index): ScopeReportRow => ({ id, name, venue, source, ...decisions[index]! }))
@@ -69,8 +74,8 @@ export async function processScopeBatch(db: D1Database, rows: ScopeRow[], option
     WHERE id = ? AND status = 'scheduled' AND (scope IS NULL OR scope_version IS NOT ?)
       AND EXISTS (SELECT 1 FROM event_scope_inputs s WHERE s.id = events.id AND s.input = ?)`)
   const results = await db.batch(rows.map((row, index) => {
-    const { scope, reason } = decisions[index]!
-    const judgment = { scope, scope_reason: reason, scope_judged_at: judgedAt, scope_version: SCOPE_VERSION }
+    const { scope, kind, reason } = decisions[index]!
+    const judgment = { scope, scope_reason: reason, scope_judged_at: judgedAt, scope_version: SCOPE_VERSION, event_kind: kind }
     return write.bind(...judgmentColumns.map(column => judgment[column]), row.id, SCOPE_VERSION, row.input)
   }))
   return { report, failed: 0, applied: results.reduce((total, result) => total + result.meta.changes, 0) }

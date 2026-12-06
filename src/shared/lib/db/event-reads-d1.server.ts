@@ -1,6 +1,7 @@
 /** Public catalog reads on D1: home, event, artwork, venue, event facts, and the events API. */
 import type { D1Database } from '@cloudflare/workers-types'
 import { catalogArtworkUrl } from '../artwork-url.ts'
+import { isEventKind } from '../event-kind.ts'
 import { eventFacetsSchema, type EventFacets } from '../search-facets.ts'
 import type { DiscoveryVenue } from '#features/discovery/lib/place-pages.ts'
 import type { ChatEventPayload, EventCredit, Venue } from '../types.ts'
@@ -78,8 +79,8 @@ export async function upcomingEventSitemapRowsD1(db: D1Database, asOf: Date) {
 
 const INSTAGRAM_POST = /^https:\/\/www\.instagram\.com\/(?:p|reel)\/[\w-]+\/?$/i
 
-type AgendaRow = Omit<HomeAgendaEvent, 'is_free' | 'time_tba' | 'is_all_day' | 'location_hidden' | 'location_tba' | 'music' | 'payWhatYouCan' | 'priceAdvance' | 'sourceUrl'> & {
-  is_free: number; time_tba: number; is_all_day: number; location_hidden: number | null; location_tba: number; music: number
+type AgendaRow = Omit<HomeAgendaEvent, 'is_free' | 'time_tba' | 'is_all_day' | 'location_hidden' | 'location_tba' | 'event_kind' | 'music' | 'payWhatYouCan' | 'priceAdvance' | 'sourceUrl'> & {
+  is_free: number; time_tba: number; is_all_day: number; location_hidden: number | null; location_tba: number; event_kind: string | null; music: number
   priceNote: string | null; priceAdvance: number
   description_es: string | null
   sourceUrl: string | null
@@ -116,8 +117,9 @@ async function selectAgendaRows<T extends AgendaRow>(db: D1Database, window: Hom
       CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.id END AS venue_id,
       CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.name END AS venue_name,
       CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.neighborhood END AS venue_neighborhood,
-      e.location_hidden, e.location_tba, e.price, e.is_free,
-      (EXISTS (SELECT 1 FROM json_each(e.facets, '$.eventType') WHERE value = 'concert')
+      e.location_hidden, e.location_tba, e.price, e.is_free, e.event_kind,
+      (e.event_kind = 'music'
+        OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.eventType') WHERE value = 'concert')
         OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.activities') WHERE value = 'live-music')) AS music,
       (SELECT o.post_url FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id
         WHERE x.event_id = e.id ORDER BY o.observed_at DESC, o.id DESC LIMIT 1) AS sourceUrl,
@@ -128,11 +130,13 @@ async function selectAgendaRows<T extends AgendaRow>(db: D1Database, window: Hom
   return results
 }
 
-function toAgendaEvent({ is_free, time_tba, is_all_day, location_hidden, location_tba, music, priceNote, priceAdvance, description_es, sourceUrl, ...card }: AgendaRow): HomeAgendaEvent {
+function toAgendaEvent({ is_free, time_tba, is_all_day, location_hidden, location_tba, event_kind, music, priceNote, priceAdvance, description_es, sourceUrl, ...card }: AgendaRow): HomeAgendaEvent {
   return {
     ...card, image_url: catalogArtworkUrl(card.id, card.image_url) ?? '',
     is_free: is_free === 1, time_tba: time_tba === 1, is_all_day: is_all_day === 1,
-    location_hidden: location_hidden === 1, location_tba: location_tba === 1, music: music === 1,
+    location_hidden: location_hidden === 1, location_tba: location_tba === 1,
+    event_kind: isEventKind(event_kind) ? event_kind : null,
+    music: music === 1,
     priceAdvance: priceAdvance === 1,
     payWhatYouCan: isPayWhatYouCan(card.name, description_es, priceNote),
     sourceUrl: sourceUrl && INSTAGRAM_POST.test(sourceUrl) ? sourceUrl : null,

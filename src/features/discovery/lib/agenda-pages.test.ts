@@ -111,6 +111,11 @@ describe('topic agendas', () => {
 
   it.each([
     ['teatro', topicListing('Unipersonal de ejemplo')],
+    ['teatro', topicListing('Ruth', { venue_name: 'Dumont 4040', event_kind: 'theater' })],
+    ['musica-en-vivo', topicListing('Trío nocturno', { event_kind: 'music' })],
+    ['ferias', topicListing('Encuentro de editoriales', { event_kind: 'fair' })],
+    ['muestras', topicListing('Obra abierta', { event_kind: 'exhibition' })],
+    ['poesia', topicListing('Lanzamiento de libro', { event_kind: 'literature' })],
     ['poesia', topicListing('Encuentro de ejemplo', { details: { ...friday.details, description_es: 'Una noche de poesía en la sala.' } })],
     ['tango', topicListing('Milonga de ejemplo')],
   ] as const)('includes an independent %s match without relying on its other match path', (topic, match) => {

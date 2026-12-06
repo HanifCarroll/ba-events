@@ -4,6 +4,7 @@
 	import { trackAgendaCardClick, type AgendaCardSurface } from '#shared/lib/analytics.ts'
 	import * as m from '#paraglide/messages.js'
 	import { formatDoorsTime, formatShortDate, formatTime } from '#shared/lib/utils/formatting.ts'
+	import { formatEventKind } from '../lib/event-summary.ts'
 	import { formatPrice } from '../lib/format-price.ts'
 	import { homeDay, type HomeAgendaCardEvent, type HomeAgendaEvent } from '../lib/home-feed.ts'
 	import { barrioPaths } from '#features/discovery/lib/place-pages.ts'
@@ -34,6 +35,7 @@
 	const sourceIsPost = $derived(/^https:\/\/(?:www\.)?instagram\.com\/(?:p|reel)\/[\w-]+\/?(?:[?#].*)?$/i.test(event.sourceUrl ?? ''))
 	const hasTime = $derived(event.time_tba || !event.is_all_day)
 	const ongoingFromEarlierDay = $derived(homeDay(event.starts_at) < displayDay)
+	const kindLabel = $derived(event.event_kind ? formatEventKind(event.event_kind) : null)
 	const price = $derived(event.payWhatYouCan ? m.home_price_pay_what_you_can() : formatPrice(event.price, event.is_free, event.priceAdvance))
 	const barrioLink = $derived(!event.location_hidden && !event.location_tba && event.venue_neighborhood
 		? barrioPaths.get(event.venue_neighborhood) : undefined)
@@ -103,17 +105,22 @@
 			/>
 		</a>
 		<div class="card-copy space-y-1 pt-2 wrap-anywhere">
-			<div class={['text-xs font-medium text-[#d0ff36] tabular-nums sm:text-sm', !hasTime && !ongoingFromEarlierDay && 'hidden md:block']}>
-				{#if ongoingFromEarlierDay}
-					<span>{m.home_ongoing()}</span>{' · '}{@render startDate()}
-				{:else}
-					<span class="hidden md:inline">{@render startDate()}</span>
+			<div class={['flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium tabular-nums sm:text-sm', !kindLabel && !hasTime && !ongoingFromEarlierDay && 'hidden md:flex']}>
+				{#if kindLabel}
+					<span data-event-kind={event.event_kind} class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]">{kindLabel}</span>
 				{/if}
-				{#if event.slotStarts}
-					{#each event.slotStarts as slot, i (slot)}{#if i}{' · '}{/if}<time datetime={slot}>{formatTime(slot)}</time>{/each}
-				{:else if event.time_tba}
-					{#if event.doors_at}<time datetime={event.doors_at}>{formatDoorsTime(event.doors_at, event.starts_at)}</time>{:else}{m.concierge_time_tba()}{/if}
-				{:else if hasTime}<time datetime={event.starts_at}>{formatTime(event.starts_at)}</time>{/if}
+				<div class={['text-[#d0ff36]', !hasTime && !ongoingFromEarlierDay && 'hidden md:inline']}>
+					{#if ongoingFromEarlierDay}
+						<span>{m.home_ongoing()}</span>{' · '}{@render startDate()}
+					{:else}
+						<span class="hidden md:inline">{@render startDate()}</span>
+					{/if}
+					{#if event.slotStarts}
+						{#each event.slotStarts as slot, i (slot)}{#if i}{' · '}{/if}<time datetime={slot}>{formatTime(slot)}</time>{/each}
+					{:else if event.time_tba}
+						{#if event.doors_at}<time datetime={event.doors_at}>{formatDoorsTime(event.doors_at, event.starts_at)}</time>{:else}{m.concierge_time_tba()}{/if}
+					{:else if hasTime}<time datetime={event.starts_at}>{formatTime(event.starts_at)}</time>{/if}
+				</div>
 			</div>
 			<div class="relative">
 				<h2 class="line-clamp-2 text-base leading-tight font-semibold has-[:focus-visible]:line-clamp-none has-[[aria-expanded=true]]:line-clamp-none group-has-[a:hover]:underline group-has-[a:focus-visible]:underline">{@render glossaryText(event.name, 'title')}</h2>

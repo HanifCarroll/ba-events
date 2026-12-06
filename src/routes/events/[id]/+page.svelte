@@ -39,7 +39,8 @@
 	} from '#features/events/lib/source-presentation.ts';
 	import { getDistinctVenueAddress } from '#features/events/lib/location-presentation.ts';
 	import { formatPaidPrice } from '#features/events/lib/format-price.ts';
-	import { buildEventSummary, formatCategoryLabel } from '#features/events/lib/event-summary.ts';
+	import { buildEventSummary, formatCategoryLabel, formatEventKind } from '#features/events/lib/event-summary.ts';
+	import { EVENT_KIND_TOPIC_HREF } from '#shared/lib/event-kind.ts';
 	import * as m from '#paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -94,6 +95,10 @@
 				: formatPaidPrice(event.price, event.priceAdvance && !event.payWhatYouCan, locale)
 	);
 	const hasKnownPrice = $derived(event.is_free || event.price !== null);
+	const eventKindLabel = $derived(event.event_kind ? formatEventKind(event.event_kind, locale) : null);
+	const eventKindTopicHref = $derived(
+		!isChatOverlay && event.event_kind ? EVENT_KIND_TOPIC_HREF[event.event_kind] ?? null : null
+	);
 
 	let copied = $state(false);
 
@@ -235,11 +240,29 @@
 									{m.event_limited_info()}
 								</Badge>
 							{/if}
-							{#each event.categories as category (category)}
-								<Badge class="bg-transparent text-primary border-primary/60">
-									{formatCategoryLabel(category)}
-								</Badge>
-							{/each}
+							{#if eventKindLabel}
+								{#if eventKindTopicHref}
+									<a
+										href={eventKindTopicHref}
+										hreflang="es"
+										data-sveltekit-reload={locale === 'en' ? '' : undefined}
+										data-event-kind={event.event_kind}
+										class="inline-flex w-fit shrink-0 items-center justify-center rounded-full border border-primary/60 bg-transparent px-2.5 py-0.5 text-xs font-medium text-primary whitespace-nowrap transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+									>
+										{eventKindLabel}
+									</a>
+								{:else}
+									<Badge data-event-kind={event.event_kind} class="bg-transparent text-primary border-primary/60">
+										{eventKindLabel}
+									</Badge>
+								{/if}
+							{:else}
+								{#each event.categories as category (category)}
+									<Badge class="bg-transparent text-primary border-primary/60">
+										{formatCategoryLabel(category, locale)}
+									</Badge>
+								{/each}
+							{/if}
 						</div>
 
 						<h1
@@ -388,9 +411,14 @@
 										</div>
 									{/if}
 									<div class="min-w-0 flex-1 space-y-1">
-										<p class="text-xs font-medium text-primary">
-											{formatShortDate(item.starts_at)}{#if !item.time_tba && !item.is_all_day} · {formatTime(item.starts_at)}{/if}
-										</p>
+										<div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium">
+											{#if item.event_kind}
+												<span data-event-kind={item.event_kind} class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[10px] leading-none font-medium text-[#ccccd4]">{formatEventKind(item.event_kind, locale)}</span>
+											{/if}
+											<p class="text-primary">
+												{formatShortDate(item.starts_at)}{#if !item.time_tba && !item.is_all_day}{' · '}{formatTime(item.starts_at)}{/if}
+											</p>
+										</div>
 										<h3 class="line-clamp-2 text-sm font-semibold leading-snug text-foreground group-hover:text-primary">{item.name}</h3>
 										<p class="truncate text-xs text-muted-foreground">{itemVenue}{#if itemPrice} · {itemPrice}{/if}</p>
 									</div>

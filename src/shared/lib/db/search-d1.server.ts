@@ -4,6 +4,7 @@ import type { D1Database, VectorizeIndex } from '@cloudflare/workers-types'
 import type { ChatEventPayload, EventFilters, Venue } from '../types.ts'
 import { catalogArtworkUrl } from '../artwork-url.ts'
 import { BA_TIMEZONE } from '../constants.ts'
+import { EVENT_KINDS } from '../event-kind.ts'
 import { tsRankCd, websearchToFts5 } from '../search/websearch-fts5.ts'
 import { eventColumnsWith } from './event-columns.ts'
 
@@ -28,7 +29,7 @@ const EventRow = Schema.Struct({
   description_es: text, description_en: text, description_display_es: text, description_display_en: text,
   description_summary_es: text, description_summary_en: text,
   starts_at: Schema.String, ends_at: text, doors_at: text, is_all_day: Schema.BooleanFromBit, time_tba: Schema.BooleanFromBit,
-  venue_id: text, categories: Schema.fromJsonString(Schema.Array(Schema.String)), price,
+  venue_id: text, categories: Schema.fromJsonString(Schema.Array(Schema.String)), event_kind: Schema.NullOr(Schema.Literals(EVENT_KINDS)), price,
   is_free: Schema.BooleanFromBit, min_age: integer, image_url: text, image_width: integer, image_height: integer,
   link: text, ticket_url: text, source: Schema.String, external_id: text, status: Schema.String,
   location_hidden: Schema.NullOr(Schema.BooleanFromBit), location_tba: Schema.BooleanFromBit,

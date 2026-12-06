@@ -127,16 +127,38 @@ describe('standalone event detail', () => {
 
   it('renders related upcoming event cards on standalone pages without duplicating the barrio agenda link', async () => {
     await fixture.db.prepare(
-      "INSERT INTO events (id, name, source, venue_id, starts_at, status, scope, image_url) VALUES ('related-upcoming', 'Concierto en Almagro', 'passline', 'public', ?, 'scheduled', 'in', 'https://example.test/flyer.jpg')"
+      "INSERT INTO events (id, name, source, venue_id, starts_at, status, scope, event_kind, image_url) VALUES ('related-upcoming', 'Concierto en Almagro', 'passline', 'public', ?, 'scheduled', 'in', 'music', 'https://example.test/flyer.jpg')"
     ).bind(soon).run()
     try {
       const $past = await detail('past', 'es')
       expect($past('[data-section="related-events"] article')).toHaveLength(1)
       expect($past('[data-section="related-events"] h2').text()).toContain('Almagro')
       expect($past('[data-section="related-events"] a[href="/events/related-upcoming"]').text()).toContain('Concierto en Almagro')
+      expect($past('[data-section="related-events"] [data-event-kind="music"]').text()).toBe('Música')
       expect($past(`a[href="${barrioPath}"]`)).toHaveLength(1)
     } finally {
       await fixture.db.prepare("DELETE FROM events WHERE id = 'related-upcoming'").run()
+    }
+  })
+
+  it('renders a localized event_kind badge linked to its topic agenda on standalone pages, and unlinked in chat overlays', async () => {
+    await fixture.db.prepare("UPDATE events SET event_kind = 'theater' WHERE id = 'upcoming'").run()
+    try {
+      const $es = await detail('upcoming', 'es')
+      const badgeEs = $es('a[data-event-kind="theater"]')
+      expect(badgeEs.text().trim()).toBe('Teatro')
+      expect(badgeEs.attr('href')).toBe('/agenda/teatro')
+
+      const $en = await detail('upcoming', 'en')
+      const badgeEn = $en('a[data-event-kind="theater"]')
+      expect(badgeEn.text().trim()).toBe('Theater')
+      expect(badgeEn.attr('href')).toBe('/agenda/teatro')
+
+      const $overlay = await detail('upcoming', 'es', { overlay: true })
+      expect($overlay('a[data-event-kind="theater"]')).toHaveLength(0)
+      expect($overlay('[data-event-kind="theater"]').text().trim()).toBe('Teatro')
+    } finally {
+      await fixture.db.prepare("UPDATE events SET event_kind = NULL WHERE id = 'upcoming'").run()
     }
   })
 })

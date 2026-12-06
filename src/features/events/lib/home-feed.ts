@@ -1,5 +1,6 @@
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { BA_TIMEZONE } from '#shared/lib/constants.ts'
+import type { EventKind } from '#shared/lib/event-kind.ts'
 import type { ChatEventPayload } from '#shared/lib/types.ts'
 import { normalizeText } from '#shared/lib/utils/normalize-text.ts'
 
@@ -16,13 +17,14 @@ export type HomeAgendaEvent = HomeEventCard & {
   is_all_day: boolean
   location_hidden: boolean
   location_tba: boolean
+  event_kind?: EventKind | null
   music: boolean
   payWhatYouCan: boolean
   priceAdvance?: boolean
   sourceUrl: string | null
 }
 
-export const HOME_FILTERS = ['hoy', 'finde', 'gratis', 'musica'] as const
+export const HOME_FILTERS = ['hoy', 'finde', 'gratis', 'musica', 'teatro'] as const
 export type HomeFilter = (typeof HOME_FILTERS)[number]
 export const HOME_FALLBACK_LIMIT = 4
 export const HOME_PAGE_SIZE = 24
@@ -137,7 +139,8 @@ export function selectHomeEvents<T extends HomeAgendaEvent>(agenda: { window: Ho
   if (filter === 'hoy') return week.filter(event => overlaps(event, Date.parse(window.start), window.tomorrow))
   if (filter === 'finde') return week.filter(event => overlaps(event, Date.parse(window.weekendStart), window.weekendEnd))
   if (filter === 'gratis') return week.filter(isFreeAdmission)
-  if (filter === 'musica') return week.filter(event => event.music)
+  if (filter === 'musica') return week.filter(event => event.music || event.event_kind === 'music')
+  if (filter === 'teatro') return week.filter(event => event.event_kind === 'theater')
   return week
 }
 

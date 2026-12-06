@@ -13,6 +13,7 @@
 	import EventArtwork from './EventArtwork.svelte';
 	import { Button } from '#shared/ui/button/index.ts';
 	import { formatPrice } from '../lib/format-price.ts';
+	import { formatCategoryLabel, formatEventKind } from '../lib/event-summary.ts';
 	import { formatEventCardTime, formatShortDate } from '#shared/lib/utils/formatting.ts';
 	import { track } from '#shared/lib/analytics.ts';
 	import { goto } from '$app/navigation';
@@ -76,9 +77,10 @@
 	const externalUrl = $derived(getExternalEventUrl(event));
 	const externalActionKind = $derived(getExternalActionKind(event.source));
 	const externalActionLabel = $derived(getExternalActionLabel(externalActionKind, sourceLabel));
+	const eventKindLabel = $derived(event.event_kind ? formatEventKind(event.event_kind, locale) : null);
 	const contextSegments = $derived([
 		...(sourceLabel ? [sourceLabel] : []),
-		...event.categories.slice(0, 2),
+		...(eventKindLabel ? [eventKindLabel] : event.categories.slice(0, 2).map((category) => formatCategoryLabel(category, locale))),
 		...(!hasDescription ? [m.event_limited_info()] : [])
 	]);
 
@@ -192,7 +194,12 @@
 						</div>
 					{/if}
 					<div class="min-w-0">
-						<p class="mb-1 text-sm font-medium text-primary tabular-nums">{dateStr} · {timeStr}</p>
+						<div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium tabular-nums">
+							{#if eventKindLabel}
+								<span data-event-kind={event.event_kind} class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]">{eventKindLabel}</span>
+							{/if}
+							<p class="text-primary">{dateStr}{' · '}{timeStr}</p>
+						</div>
 						<h3
 							class="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl"
 						>
@@ -279,8 +286,11 @@
 
 			<div class="mt-2 flex items-center gap-2">
 				<p
-					class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-primary tabular-nums"
+					class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-primary tabular-nums"
 				>
+					{#if eventKindLabel}
+						<span data-event-kind={event.event_kind} class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]">{eventKindLabel}</span>
+					{/if}
 					<span class="flex items-center gap-1.5">
 						<Calendar class="h-3.5 w-3.5" aria-hidden="true" />
 						{dateStr}

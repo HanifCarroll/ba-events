@@ -7,7 +7,7 @@ let calls = 0
 const fetch: typeof globalThis.fetch = async (_url, init) => {
   calls++
   body = JSON.parse(String(init?.body))
-  const content = JSON.stringify({ judgments: [{ index: 0, scope: 'in', reason: 'It is a small-room live show.' }] })
+  const content = JSON.stringify({ judgments: [{ index: 0, scope: 'in', kind: 'music', reason: 'It is a small-room live show.' }] })
   return Response.json({ id: 'test', object: 'chat.completion', created: 1, model: SCOPE_MODEL, choices: [{ index: 0,
     message: { role: 'assistant', content }, finish_reason: 'stop' }] })
 }

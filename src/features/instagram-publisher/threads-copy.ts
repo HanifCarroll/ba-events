@@ -1,3 +1,4 @@
+import { EVENT_KIND_LABELS } from '#shared/lib/event-kind.ts'
 import { addDays, baInstant, baLocal, displayTitle, hhmm } from './format.ts'
 import type { PreviewGate } from './copy.ts'
 import type { FormatKey } from './formats.ts'
@@ -38,12 +39,13 @@ function withoutVenue(title: string, venue: string) {
 function eventLine(format: ThreadsFormat, event: PostEvent, shorten: boolean) {
   const local = baLocal(event.startsAt)
   const time = `${format === 'hoy' ? '' : `${days[local.weekday]} `}${hhmm(local)}`
+  const kind = event.kind ? ` · ${EVENT_KIND_LABELS[event.kind].es}` : ''
   const venue = plain(displayTitle(event.venue, false))
   const title = withoutVenue(plain(event.title), venue)
   const chars = [...title]
   const label = shorten && chars.length > 40 ? `${chars.slice(0, 39).join('').trimEnd()}…` : title
   const price = format !== 'gratis' && event.price ? ` · ${event.price}` : ''
-  return `${time} · ${label} · ${venue}, ${plain(event.barrio)}${price}`
+  return `${time}${kind} · ${label} · ${venue}, ${plain(event.barrio)}${price}`
 }
 
 /** Returns null if the minimum can't fit without cutting more than the copy rules allow. */

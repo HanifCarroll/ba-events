@@ -103,6 +103,15 @@ describe('Threads text fitting', () => {
     const hugeVenue = { ...pick, venue: 'Centro Cultural del Sur '.repeat(20) }
     expect(threadsText('hoy', [hugeVenue, hugeVenue])).toBeNull()
   })
+
+  it('includes the Spanish event kind after the time when present', () => {
+    const theater = { ...pick, title: 'Ruth', venue: 'Dumont 4040', barrio: 'Chacarita', kind: 'theater' as const, price: '$15.000' }
+    const music = { ...pick, title: 'Trío', kind: 'music' as const, price: 'Gratis' }
+    const text = threadsText('finde', [theater, music, { ...pick, kind: 'fair' as const }])!
+    expect(text).toContain('Vie 19:30 · Teatro · Ruth · Dumont 4040, Chacarita · $15.000')
+    expect(text).toContain('Vie 19:30 · Música · Trío · La Linterna, Boedo · Gratis')
+    expect(text).toContain('Vie 19:30 · Feria · Cine del barrio · La Linterna, Boedo')
+  })
 })
 
 describe('Threads config and token', () => {

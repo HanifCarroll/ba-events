@@ -2,19 +2,25 @@ import { generateObject } from 'ai'
 import { load } from 'cheerio/slim'
 import { z } from 'zod'
 import { openai } from '#shared/lib/ai/providers.ts'
+import { EVENT_KINDS } from '#shared/lib/event-kind.ts'
 
 export const SCOPE_MODEL = 'gpt-6-luna'
-export const SCOPE_VERSION = 'independent-culture-v4'
+export const SCOPE_VERSION = 'independent-culture-v5'
 export const SCOPE_BATCH_SIZE = 15
+
+const eventKind = z.enum(EVENT_KINDS)
 
 const decision = z.strictObject({
   scope: z.enum(['in', 'out']),
+  kind: eventKind.nullable(),
   reason: z.string().trim().min(1).max(160).regex(/^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}]+[.!?]$/u),
 }).refine(row => !/^unclear:/i.test(row.reason) || (row.scope === 'out' && row.reason.startsWith('unclear:')))
+  .refine(row => row.scope === 'in' || row.kind === null)
 
 const output = z.strictObject({ judgments: z.array(z.strictObject({
   index: z.number().int().nonnegative(),
   scope: decision.shape.scope,
+  kind: eventKind.nullable(),
   reason: z.string(),
 })).min(1).max(SCOPE_BATCH_SIZE) })
 
@@ -28,7 +34,20 @@ OUT: club or party nights centered on DJ sets, dancing or drinking (fiesta, boli
 
 Judge the actual program. A tango or folk concert is not a social dance. A showcase of live independent bands and makers can qualify even if it is called a fiesta, serves drinks, or has a DJ before or after the set. Prefer the evidence of a live program over words such as fiesta and club. A tribute to a famous artist is not a mainstream tour; judge the tribute act and room. A mid-size theater, city venue or Tecnópolis can host independent or public culture, but a commercial producer's run with a TV or star cast in a Corrientes commercial house is out. A small venue or an Instagram listing does not make a party independent culture. A restaurant's wine-pairing dinner or a winery's promotional tasting is out even if it includes an educational talk; a public museum exhibition with a guided visit can qualify. Generic ticket-seller sales copy is not event evidence. If the listing only has such copy and no program, performers, or event type, judge it out as unclear. If genuinely unclear, judge out with a reason beginning exactly "unclear:".
 
-Return a JSON object with judgments. Give exactly one judgment for each input index, with scope "in" or "out" and one short English sentence as reason, at most 160 characters and ending in punctuation. Explain the decisive type of event in plain English without repeating titles, proper names, or links.`
+Return a JSON object with judgments. Give exactly one judgment for each input index, with scope "in" or "out", kind, and one short English sentence as reason, at most 160 characters and ending in punctuation. Explain the decisive type of event in plain English without repeating titles, proper names, or links.
+
+For kind: set null whenever scope is "out". When scope is "in", pick the single primary kind from:
+- music: live concerts, recitals, opera, peñas, jazz or folk clubs, listening sessions
+- theater: plays, unipersonales, scripted stage comedies or dramas, puppetry, clown, improv or stand-up stage shows
+- exhibition: art or photo exhibitions, gallery openings, museum shows, installations
+- fair: art, book, zine, design, vinyl, or cultural-space food fairs
+- workshop: one-off workshops, intensives, labs, masterclasses
+- literature: poetry cycles, readings, book launches, literary open mics
+- film: film screenings, cine clubs, live-scored silent films
+- dance: staged dance performances (contemporary, tango, folklore, flamenco), circus, varieté
+- talk: lectures, panels, conversatorios, guided museum or cultural visits
+- festival: multi-discipline or multi-act cultural festivals
+Pick the main draw when elements combine (e.g. a silent film with live score is film; a comedic play is theater; a tango concert is music while a staged tango dance show is dance). Set kind to null only when genuinely mixed or unclear and no single kind fits.`
 
 type ScopeInput = { name: string; source?: string; descriptionEs?: string | null; descriptionEn?: string | null; caption?: string | null; facets?: unknown }
 
@@ -57,7 +76,7 @@ export function decodeScopeJudgments(value: unknown, count: number): ScopeDecisi
   if (sorted.length !== count || sorted.some((row, index) => row.index !== index)) {
     throw new Error('Scope reply does not cover each input exactly once')
   }
-  return sorted.map(({ scope, reason }) => decision.parse({ scope, reason }))
+  return sorted.map(({ scope, kind, reason }) => decision.parse({ scope, kind, reason }))
 }
 
 export type RequestJudgments = (inputs: readonly unknown[]) => Promise<unknown>
