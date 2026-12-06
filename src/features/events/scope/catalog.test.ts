@@ -9,7 +9,7 @@ import { SCOPE_VERSION } from './judge.ts'
 
 const now = new Date('2026-11-20T02:59:00.000Z')
 const start = '2026-11-21T01:00:00.000Z'
-const fakeModel = async (inputs: readonly unknown[]) => ({ judgments: inputs.map((_, index) => ({ index, scope: 'in', reason: 'It is live music.' })) })
+const fakeModel = async (inputs: readonly unknown[]) => ({ judgments: inputs.map((_, index) => ({ index, scope: 'in', kind: 'music', reason: 'It is live music.' })) })
 let db: D1Database
 let dispose: () => Promise<void>
 beforeAll(async () => ({ db, dispose } = await freshD1()), 60_000)
@@ -19,7 +19,7 @@ beforeEach(async () => {
     .map(table => db.prepare(`DELETE FROM ${table}`)))
 })
 
-const stored = (id: string) => db.prepare('SELECT scope, scope_reason, scope_version, scope_judged_at FROM events WHERE id = ?').bind(id).first()
+const stored = (id: string) => db.prepare('SELECT scope, scope_reason, scope_version, scope_judged_at, event_kind FROM events WHERE id = ?').bind(id).first()
 
 async function insertEvent(id: string, venueId: string | null = null, startsAt = start) {
   await db.prepare(`INSERT INTO events (id, name, source, starts_at, venue_id, description_es)
@@ -54,14 +54,14 @@ describe('D1 scope judgments', () => {
     expect(rows.map(row => row.id)).toEqual(['a'])
     expect((await readScopePage(db, scopeDayStart(now), 1, { after: rows[0] })).map(row => row.id)).toEqual(['b'])
     const result = await processScopeBatch(db, rows, { apply: false, request: fakeModel })
-    expect(result).toEqual({ report: [{ id: 'a', name: 'Concierto sintético', venue: null, source: 'passline', scope: 'in', reason: 'It is live music.' }], failed: 0, applied: 0 })
-    expect(await stored('a')).toMatchObject({ scope: null, scope_judged_at: null })
+    expect(result).toEqual({ report: [{ id: 'a', name: 'Concierto sintético', venue: null, source: 'passline', scope: 'in', kind: 'music', reason: 'It is live music.' }], failed: 0, applied: 0 })
+    expect(await stored('a')).toMatchObject({ scope: null, scope_judged_at: null, event_kind: null })
   })
 
   it('retains null after a failed model call or malformed judgment and retries on the next run', async () => {
     await insertEvent('event')
     const reject = vi.fn().mockRejectedValueOnce(new Error('provider unavailable'))
-      .mockResolvedValueOnce({ judgments: [{ index: 2, scope: 'in', reason: 'It is live music.' }] })
+      .mockResolvedValueOnce({ judgments: [{ index: 2, scope: 'in', kind: 'music', reason: 'It is live music.' }] })
       .mockImplementation(fakeModel)
     for (let attempt = 0; attempt < 2; attempt++) {
       expect(await judgeScheduledScope(db, now, reject)).toMatchObject({ selected: 1, failed: 1, in: 0, applied: 0 })
@@ -69,7 +69,7 @@ describe('D1 scope judgments', () => {
     }
     expect(await judgeScheduledScope(db, now, reject)).toMatchObject({ selected: 1, in: 1, applied: 1, failed: 0 })
     const judged = await stored('event')
-    expect(judged).toMatchObject({ scope: 'in', scope_reason: 'It is live music.', scope_version: SCOPE_VERSION })
+    expect(judged).toMatchObject({ scope: 'in', scope_reason: 'It is live music.', scope_version: SCOPE_VERSION, event_kind: 'music' })
     const judgedAt = String(judged?.scope_judged_at)
     expect(new Date(judgedAt).toISOString()).toBe(judgedAt)
     expect(await judgeScheduledScope(db, now, reject)).toMatchObject({ selected: 0 })
@@ -79,9 +79,9 @@ describe('D1 scope judgments', () => {
 
   it('rejudges an older rule version without leaving an old in-scope judgment after a provider error', async () => {
     await insertEvent('event')
-    await db.prepare("UPDATE events SET scope = 'in', scope_version = 'old-rule' WHERE id = 'event'").run()
+    await db.prepare("UPDATE events SET scope = 'in', event_kind = 'music', scope_version = 'old-rule' WHERE id = 'event'").run()
     expect(await judgeScheduledScope(db, now, async () => { throw new Error('provider down') })).toMatchObject({ selected: 1, failed: 1 })
-    expect(await stored('event')).toMatchObject({ scope: null, scope_version: null })
+    expect(await stored('event')).toMatchObject({ scope: null, scope_version: null, event_kind: null })
   })
 
   it('uses captions and venue data, rejects a racing edit, and invalidates a judgment on a later venue edit', async () => {
@@ -102,7 +102,7 @@ describe('D1 scope judgments', () => {
     await judgeScheduledScope(db, now, fakeModel)
     expect(await stored('event')).toMatchObject({ scope: 'in' })
     await db.prepare("UPDATE venues SET neighborhood = 'Boedo' WHERE id = 'v'").run()
-    expect(await stored('event')).toMatchObject({ scope: null, scope_reason: null, scope_judged_at: null })
+    expect(await stored('event')).toMatchObject({ scope: null, scope_reason: null, scope_judged_at: null, event_kind: null })
   })
 
   it('keeps judgments for venue renames with the same matching key and clears real renames without changing event revisions', async () => {
@@ -121,7 +121,7 @@ describe('D1 scope judgments', () => {
       expect(await stored('event')).toEqual(judgment)
     }
     await rename(`${key} Sala Dos`)
-    expect(await stored('event')).toMatchObject({ scope: null, scope_reason: null, scope_version: null, scope_judged_at: null })
+    expect(await stored('event')).toMatchObject({ scope: null, scope_reason: null, scope_version: null, scope_judged_at: null, event_kind: null })
     expect(await revision()).toBe(updatedAt)
   })
 

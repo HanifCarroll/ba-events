@@ -2,6 +2,7 @@
 import { isExternalArtworkOriginAllowed } from '#shared/lib/artwork-origins.ts'
 import { decodeArtworkRef, type ArtworkRef } from '#shared/lib/artwork-ref.ts'
 import { isArtworkEventId } from '#shared/lib/artwork-url.ts'
+import type { EventKind } from '#shared/lib/event-kind.ts'
 import { baLocal, descriptionLine, displayTitle, priceLabel, timeLabel } from './format.ts'
 import { FORMATS, type FormatKey, type FormatSpec, type RunWindow } from './formats.ts'
 
@@ -19,6 +20,7 @@ export interface CatalogEvent {
   timeTba: boolean
   isAllDay: boolean
   categories: string[]
+  eventKind?: EventKind | null
   summary: string | null
   /** The catalog's raw `image_url` value. */
   imageUrl: string | null
@@ -37,6 +39,7 @@ export interface PostEvent {
   startsAt: string
   title: string
   time: string
+  kind?: EventKind | null
   description: string | null
   venue: string
   barrio: string
@@ -98,6 +101,7 @@ export function toPostEvent(event: CatalogEvent): PostEvent {
     startsAt: event.startsAt,
     title: displayTitle(stripVenueSuffix(event.name, venue)),
     time: timeLabel(event.startsAt, event.endsAt),
+    ...(event.eventKind ? { kind: event.eventKind } : {}),
     description: descriptionLine(event.summary),
     venue,
     barrio: event.barrio!,
@@ -143,12 +147,13 @@ function pick(pool: CatalogEvent[], spec: FormatSpec): CatalogEvent[] {
   const barrios = new Set<string>()
   const categories = new Set<string>()
   type Candidate = typeof candidates[number]
+  const varietyKeys = (event: CatalogEvent) => event.eventKind ? [event.eventKind] : event.categories
   const take = ({ event, date, venue }: Candidate) => {
     picked.push(event)
     dates.add(date)
     venues.add(venue)
     barrios.add(event.barrio!)
-    for (const category of event.categories) categories.add(category)
+    for (const key of varietyKeys(event)) categories.add(key)
   }
   // Match uncovered dates to distinct, unused venues. Reassign a venue's date if that frees another date to use it.
   const remainingCoverage = (after?: Candidate) => {
@@ -175,7 +180,7 @@ function pick(pool: CatalogEvent[], spec: FormatSpec): CatalogEvent[] {
   const score = ({ event, artwork }: Candidate) =>
     (artwork ? 16 : 0)
     + (barrios.has(event.barrio!) ? 0 : 4)
-    + (event.categories.some(category => !categories.has(category)) ? 2 : 0)
+    + (varietyKeys(event).some(key => !categories.has(key)) ? 2 : 0)
     + (descriptionLine(event.summary) ? 3 : 0)
   const ranked = (available: Candidate[]) => available.sort((a, b) => score(b) - score(a))
   if (spec.wantsFree) {

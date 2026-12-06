@@ -6,7 +6,7 @@ Define how the VPS job drafts the recurring @baeventos.app posts from the catalo
 ## Requirements
 
 ### Requirement: Posts show only qualifying intake events
-A post MUST show only events from the Instagram intake that are scheduled, marked `scope = 'in'`, have a real start time (not time-TBA, not all-day), a venue, and a barrio, and fall in the format's days. Hoy MUST show only events starting at 18:00 or later Buenos Aires time; Gratis MUST show only free events. A post MUST NOT show two events at the same venue.
+A post MUST show only events from the Instagram intake that are scheduled, marked `scope = 'in'`, have a real start time (not time-TBA, not all-day), a venue, and a barrio, and fall in the format's days. Hoy MUST show only events starting at 18:00 or later Buenos Aires time; Gratis MUST show only free events. A post MUST NOT show two events at the same venue. When a picked event has a structured `event_kind`, its Spanish label MUST appear after the time in card/Reel kickers, Instagram caption lines, and Threads lines, and variety scoring MUST prefer distinct event kinds before falling back to coarse categories.
 
 #### Scenario: Placeholder start time
 - **WHEN** an event starts at 23:59, or at 00:00 while its intake candidate has no time

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildEventJsonLd,
 	buildEventSummary,
-	formatCategoryLabel
+	formatCategoryLabel,
+	formatEventKind
 } from './event-summary.ts';
 import type { EventWithVenue } from '#shared/lib/types.ts';
 import { EMPTY_FACETS } from '#shared/lib/search-facets.ts';
@@ -49,10 +50,24 @@ function makeEvent(overrides: Partial<EventWithVenue> = {}): EventWithVenue {
 }
 
 describe('formatCategoryLabel', () => {
-	it('turns category slugs into title-case labels', () => {
-		expect(formatCategoryLabel('music')).toBe('Music');
-		expect(formatCategoryLabel('live-music')).toBe('Live Music');
-		expect(formatCategoryLabel('ba_tourism')).toBe('Ba Tourism');
+	it('localizes known categories and title-cases unknown slugs', () => {
+		expect(formatCategoryLabel('music', 'en')).toBe('Music');
+		expect(formatCategoryLabel('music', 'es')).toBe('Música');
+		expect(formatCategoryLabel('arts', 'es')).toBe('Arte y cultura');
+		expect(formatCategoryLabel('arts', 'en')).toBe('Arts');
+		expect(formatCategoryLabel('live-music', 'en')).toBe('Live Music');
+		expect(formatCategoryLabel('ba_tourism', 'en')).toBe('Ba Tourism');
+	});
+});
+
+describe('formatEventKind', () => {
+	it('returns localized labels for structured event kinds', () => {
+		expect(formatEventKind('theater', 'es')).toBe('Teatro');
+		expect(formatEventKind('theater', 'en')).toBe('Theater');
+		expect(formatEventKind('workshop', 'es')).toBe('Taller');
+		expect(formatEventKind('workshop', 'en')).toBe('Workshop');
+		expect(formatEventKind('music', 'es')).toBe('Música');
+		expect(formatEventKind('exhibition', 'es')).toBe('Muestra');
 	});
 });
 

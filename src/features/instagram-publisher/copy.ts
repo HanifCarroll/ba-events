@@ -1,4 +1,5 @@
 /** Every word the posts and the Slack messages use, built from copy.md (committed next to this file). */
+import { EVENT_KIND_LABELS } from '#shared/lib/event-kind.ts'
 import { MONTHS_EN, WEEKDAYS_EN, baLocal, dateRange, englishDates, hhmm, longDate, weekdayDay } from './format.ts'
 import { FORMATS, type FormatKey, type RunWindow } from './formats.ts'
 import type { PostEvent } from './select.ts'
@@ -39,17 +40,23 @@ export function cover(format: FormatKey, window: RunWindow, count: number): Cove
 
 export const cardDay = (format: FormatKey, date: string) => format === 'hoy' ? 'Hoy' : weekdayDay(date)
 
-/** The card kicker: "Hoy · 21:00" in a story, "Viernes 20 · 21:00" in a carousel or the Reel. CSS sets it in caps. */
-export const cardKicker = (format: FormatKey, event: PostEvent) => `${cardDay(format, event.date)} · ${event.time}`
+const kindLabel = (event: Pick<PostEvent, 'kind'>) => event.kind ? EVENT_KIND_LABELS[event.kind].es : null
+
+/** The card kicker: "Hoy · 21:00 · Teatro" in a story, "Viernes 20 · 21:00 · Teatro" in a carousel or the Reel (omits kind when unset). CSS sets it in caps. */
+export const cardKicker = (format: FormatKey, event: PostEvent) => {
+  const kind = kindLabel(event)
+  return `${cardDay(format, event.date)} · ${event.time}${kind ? ` · ${kind}` : ''}`
+}
 
 /** The card footer's tag text: "@handle", or "Vía @handle" when the handle isn't the venue's own account. */
 export const footerHandle = (event: Pick<PostEvent, 'handle' | 'via'>) => event.handle ? `${event.via ? 'Vía ' : ''}@${event.handle}` : ''
 
 export function eventLine(format: FormatKey, event: PostEvent): string {
+  const kind = kindLabel(event)
   const where = `${event.handle && !event.via ? `@${event.handle}` : event.venue}, ${event.barrio}.`
   const price = format !== 'gratis' && event.price ? ` ${event.price}.` : ''
   const via = event.handle && event.via ? ` Vía @${event.handle}.` : ''
-  return `${weekdayDay(event.date)}, ${event.time}. ${event.title} en ${where}${price}${via}`
+  return `${weekdayDay(event.date)}, ${event.time}${kind ? ` · ${kind}` : ''}. ${event.title} en ${where}${price}${via}`
 }
 
 /** The post caption, or null for a story (stories have no caption). A Reel's is Este finde's, plus its track's credit line. */

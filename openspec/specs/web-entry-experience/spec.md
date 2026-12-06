@@ -101,9 +101,9 @@ The homepage SHALL lead with the current agenda and render exactly one centered 
 - **AND** activating it returns the visitor to the top without smooth scrolling when reduced motion is requested
 
 #### Scenario: A visitor filters the agenda
-- **WHEN** the visitor selects Today, This weekend, Free, or Music
+- **WHEN** the visitor selects Today, This weekend, Free, Music, or Theater
 - **THEN** the filter strip stays on one row, scrolls horizontally when needed, and visibly fills the selected filter
-- **AND** the agenda shows respectively the current local date, the current or next Friday–Sunday intersected with the weekly window, confirmed free admission, or a concert or live-music facet
+- **AND** the agenda shows respectively the current local date, the current or next Friday–Sunday intersected with the weekly window, confirmed free admission, a `music` event kind or concert/live-music facet, or a `theater` event kind
 - **AND** date filters include any remaining occurrence whose interval overlaps the selected dates, even if it starts before them and has not started yet
 - **AND** pay-what-you-can evidence in an intake price note, or “a la gorra” in the title or Spanish description, takes precedence over a free flag or zero price; the card says “A la gorra” and does not appear in Gratis
 
@@ -129,7 +129,8 @@ The homepage SHALL lead with the current agenda and render exactly one centered 
 
 #### Scenario: A visitor uses an agenda card
 - **WHEN** an event appears in the agenda
-- **THEN** its title, local date and time state, venue and neighborhood when known, and price state appear as real text
+- **THEN** its title, local date and time state, localized event kind when classified, venue and neighborhood when known, and price state appear as real text
+- **AND** when an event has a structured `event_kind`, a quiet neutral chip appears beside the date/time row in the card copy (never overlaid on the poster) without adding a competing interactive link on the card
 - **AND** below 768 CSS pixels, events form a one-column list with a flyer thumbnail on the left and details on the right. Non-sticky headings mark changes of Buenos Aires start date, including when paging extends a date already on screen. Rows under a heading show the time state without repeating the date
 - **AND** from 768 CSS pixels, the grid has three columns, four from 1024, and five from 1440; each card shows its own date
 - **AND** the card links to event details and can prefill the composer with the existing event prompt
@@ -193,7 +194,7 @@ The site SHALL serve `/agenda/hoy`, `/agenda/fin-de-semana`, `/agenda/esta-seman
 - **THEN** the initial document and event-card labels are Spanish, and the site does not change the saved language preference
 
 ### Requirement: Public topic agendas classify the shared Agenda selection
-The site SHALL serve and list in the sitemap weekly agendas for theatre, live music, fairs, exhibitions, poetry, and tango. Topic criteria SHALL apply to eligible Agenda events before grouping. Fairs, exhibitions, poetry, and tango SHALL show at most six matching later cards within 60 Buenos Aires days, distinguish no matches this week from no matches in that horizon, and never substitute another topic's events.
+The site SHALL serve and list in the sitemap weekly agendas for theatre, live music, fairs, exhibitions, poetry, and tango. Topic criteria SHALL apply to eligible Agenda events before grouping and SHALL include structured `event_kind` matches alongside existing title/venue/facet signals (`theater` for theatre, `music` for live music, `fair` for fairs, `exhibition` for exhibitions, `literature` for poetry and readings). Fairs, exhibitions, poetry, and tango SHALL show at most six matching later cards within 60 Buenos Aires days, distinguish no matches this week from no matches in that horizon, and never substitute another topic's events.
 
 #### Scenario: A listing has ambiguous wording
 - **WHEN** a title mentions a holiday rather than a fair, or a tarot reading rather than poetry

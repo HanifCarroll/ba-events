@@ -94,11 +94,11 @@ async function seed(db, postersByKey, artwork, fixture) {
     const free = i % 4 === 2 && !limited && fixture !== 'no-free';
     const status = past || (i < 6 && fixture === 'no-today') ? 'past' : 'scheduled';
     await db.prepare(`INSERT INTO events (id, name, starts_at, venue_id, description_es, description_display_es, description_en, description_display_en,
-      price, is_free, image_url, image_width, image_height, source, scope, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?)`)
+      price, is_free, image_url, image_width, image_height, source, scope, event_kind, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(known(i), name, starts, venue, es, es, en, en, limited ? null : i === 0 ? 10000 : free ? 0 : 9000 + (i % 4) * 2500,
         Number(free), image, image ? 640 : null, image ? 800 : null,
-        limited ? 'luma' : i === 0 ? 'passline' : 'ba_tourism', status,
+        limited ? 'luma' : i === 0 ? 'passline' : 'ba_tourism', music ? 'music' : 'theater', status,
         JSON.stringify(music ? { eventType: ['concert'] } : {}), JSON.stringify(music ? ['music'] : []),
         Number(limited), Number(limited), i === 0 ? 'https://tickets.example.test/jam' : past ? 'https://source.example.test/tarde' : null,
         `${name} ${es ?? ''}`).run();

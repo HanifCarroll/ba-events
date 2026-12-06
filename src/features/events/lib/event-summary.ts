@@ -1,14 +1,46 @@
 import { BA_TIMEZONE } from '#shared/lib/constants.ts';
+import type { EventKind } from '#shared/lib/event-kind.ts';
 import { pickDescriptionSummary } from '#features/events/lib/description-presentation.ts';
 import { isPayWhatYouCan } from '#features/events/lib/admission.ts';
 import type { EventWithVenue } from '#shared/lib/types.ts';
 import { normalizeText } from '#shared/lib/utils/normalize-text.ts';
+import * as m from '#paraglide/messages.js';
+import { getLocale } from '#paraglide/runtime.js';
+
+const KIND_MESSAGES: Record<EventKind, (inputs?: Record<string, never>, options?: { locale?: 'es' | 'en' }) => string> = {
+	music: m.event_kind_music,
+	theater: m.event_kind_theater,
+	exhibition: m.event_kind_exhibition,
+	fair: m.event_kind_fair,
+	workshop: m.event_kind_workshop,
+	literature: m.event_kind_literature,
+	film: m.event_kind_film,
+	dance: m.event_kind_dance,
+	talk: m.event_kind_talk,
+	festival: m.event_kind_festival,
+};
+
+const CATEGORY_MESSAGES: Record<string, (inputs?: Record<string, never>, options?: { locale?: 'es' | 'en' }) => string> = {
+	music: m.event_category_music,
+	arts: m.event_category_arts,
+	food: m.event_category_food,
+	social: m.event_category_social,
+	sports: m.event_category_sports,
+	festival: m.event_category_festival,
+};
+
+/** Localized label for a structured event kind. */
+export function formatEventKind(kind: EventKind, locale: 'es' | 'en' = getLocale() as 'es' | 'en'): string {
+	return KIND_MESSAGES[kind]({}, { locale });
+}
 
 /**
- * Human-readable label for a category slug ("live-music" → "Live Music").
- * Shared by the event detail page's category badges.
+ * Human-readable label for a category slug ("arts" → "Arte y cultura" / "Arts").
+ * Shared by fallback category badges when `event_kind` is not set.
  */
-export function formatCategoryLabel(category: string): string {
+export function formatCategoryLabel(category: string, locale: 'es' | 'en' = getLocale() as 'es' | 'en'): string {
+	const message = CATEGORY_MESSAGES[category.toLowerCase()];
+	if (message) return message({}, { locale });
 	return category
 		.replace(/[-_]+/g, ' ')
 		.replace(/\b\w/g, (letter) => letter.toUpperCase());

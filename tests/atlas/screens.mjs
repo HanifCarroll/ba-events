@@ -139,6 +139,9 @@ export const scenarios = [
     'home-musica': matchingFilter('Música', 'musica'),
   } },
   { steps: {
+    'home-teatro': matchingFilter('Teatro', 'teatro'),
+  } },
+  { steps: {
     'home-paging': async ({ p, go }) => {
       await go('/');
       await visible(link(p, 'Ver más'));

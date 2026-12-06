@@ -6,7 +6,7 @@ Hermes wrote this text and Hanif's rules apply to it. Commit it word for word. C
 
 - **Weekday and month names** are Spanish. A weekday is capitalized at the start of a kicker or a caption line ("Viernes 20"). Month names are always lowercase ("20 al 22 de noviembre").
 - **Number words** for counts at the start of a sentence: Dos, Tres, Cuatro, Cinco, Seis, Siete, Ocho. In English: Two, Three, Four, Five, Six, Seven, Eight. For headlines that begin with a count, use the digit ("6 planes independientes para este finde"), since a digit reads faster on a cover.
-- **Kicker on event cards and frames:** "{Weekday} {d} · {time}" (carousels and the Reel) and "Hoy · {time}" (Hoy). Kickers are set in caps by CSS, not typed in caps.
+- **Kicker on event cards and frames:** "{Weekday} {d} · {time}" (carousels and the Reel) and "Hoy · {time}" (Hoy), followed by " · {Tipo}" when the catalog has an event kind (e.g. "Viernes 20 · 21:00 · Teatro", "Hoy · 21:00 · Música"). Kickers are set in caps by CSS, not typed in caps.
 - **Date range:**
   - Same month: "{d1} al {d2} de {mes}" ("20 al 22 de noviembre").
   - Across two months: "{d1} de {mes1} al {d2} de {mes2}" ("28 de noviembre al 4 de diciembre").
@@ -82,7 +82,7 @@ Más planes en baeventos.com (link en la bio).
 #BuenosAires #CulturaIndependiente #AgendaCultural
 ```
 
-Event lines keep today's form: "{Weekday} {d}, {time}. {Title} en @{handle}, {Barrio}. {Price}." End it at the barrio when there's no price pill. When there's no handle, write the venue name instead of "@{handle}". Prices in the caption read like the pill ("Gratis.", "$15.000.", "Anticipada $15.000.", "A la gorra.").
+Event lines keep today's form, with " · {Tipo}" right after the time when the catalog has an event kind: "{Weekday} {d}, {time} · {Tipo}. {Title} en @{handle}, {Barrio}. {Price}." (or "{Weekday} {d}, {time}. ..." when unset). End it at the barrio when there's no price pill. When there's no handle, write the venue name instead of "@{handle}". Prices in the caption read like the pill ("Gratis.", "$15.000.", "Anticipada $15.000.", "A la gorra.").
 
 ## 3. Gratis esta semana (a carousel every Monday, 1080 × 1350)
 
@@ -176,7 +176,7 @@ Hoy:
 ```
 Hoy en Buenos Aires, {n} planes de cultura independiente:
 
-{HH:MM} · {título} · {venue}, {barrio} · {precio}
+{HH:MM} · {tipo} · {título} · {venue}, {barrio} · {precio}
 
 Toda la agenda de hoy: baeventos.com
 ```
@@ -185,7 +185,7 @@ Este finde (`{día}` is Vie, Sáb, or Dom):
 ```
 Este finde en Buenos Aires: {n} planes de cultura independiente.
 
-{día} {HH:MM} · {título} · {venue}, {barrio} · {precio}
+{día} {HH:MM} · {tipo} · {título} · {venue}, {barrio} · {precio}
 
 Horarios, precios y direcciones: baeventos.com
 ```
@@ -194,10 +194,12 @@ Gratis esta semana (`{día}` is Lun, Mar, Mié, Jue, Vie, Sáb, or Dom; no price
 ```
 Gratis esta semana en Buenos Aires: {n} planes.
 
-{día} {HH:MM} · {título} · {venue}, {barrio}
+{día} {HH:MM} · {tipo} · {título} · {venue}, {barrio}
 
 Lista completa: baeventos.com
 ```
+
+When the catalog has no `event_kind`, omit ` · {tipo}`.
 
 In Slack show the exact Threads text once under `*Threads post*`. Use one verdict naming both destinations when they share a gate. Keep both deadlines if they differ. If only one destination needs approval, name it and its deadline first. Give the other destination's instruction separately in English. Keep the Instagram caption, labeled when Threads leads. If Instagram already has a preview, direct Hanif to the earlier preview to approve it. A ❌ on either preview still stops any unsent publication.
 
