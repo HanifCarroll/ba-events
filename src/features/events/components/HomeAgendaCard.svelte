@@ -125,15 +125,17 @@
 			</p>
 		</div>
 	</div>
-	<div class="card-actions mt-auto flex flex-wrap items-center gap-x-1 pt-1 text-xs md:gap-x-2.5">
+	<div class="card-actions mt-auto flex flex-wrap items-center gap-x-2 pt-1 text-xs max-[360px]:gap-x-1 md:gap-x-2.5">
 		{#if event.sourceUrl}
 			<a
 				href={event.sourceUrl}
 				onclick={() => trackAgendaCardClick(event.id, surface, 'source')}
 				aria-label={sourceIsPost ? m.home_view_post_for_event({ name: event.name }) : m.home_view_event_named({ name: event.name })}
-				class="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 whitespace-nowrap text-[#ccccd4] underline-offset-4 hover:text-white hover:underline focus-visible:underline md:px-0"
+				class="action-link inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-[#ccccd4] underline-offset-4 hover:text-white hover:underline focus-visible:underline"
 			>
-				<ArrowUpRight class="size-3.5 shrink-0" aria-hidden="true" /> <span>{sourceIsPost ? m.home_view_post() : m.home_view_event()}</span>
+				<span class="action-pill action-pill-source inline-flex items-center gap-1">
+					<ArrowUpRight class="size-3.5 shrink-0" aria-hidden="true" /> <span>{sourceIsPost ? m.home_view_post() : m.home_view_event()}</span>
+				</span>
 			</a>
 		{/if}
 		{#if onAsk}
@@ -141,9 +143,11 @@
 				type="button"
 				aria-label={m.home_ask_event({ name: event.name })}
 				onclick={() => onAsk?.(event)}
-				class="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 whitespace-nowrap text-[#d0ff36] underline-offset-4 hover:underline focus-visible:underline md:px-0"
+				class="action-ask inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-[#d0ff36] underline-offset-4 hover:underline focus-visible:underline"
 			>
-				<MessageCircle class="size-3.5 shrink-0" aria-hidden="true" /> <span>{m.home_ask()}</span>
+				<span class="action-pill action-pill-ask inline-flex items-center gap-1">
+					<MessageCircle class="size-3.5 shrink-0" aria-hidden="true" /> <span>{m.home_ask()}</span>
+				</span>
 			</button>
 		{/if}
 	</div>
@@ -167,11 +171,48 @@
 			z-index: 2;
 			align-self: start;
 			justify-self: start;
-			margin: 0;
+			margin: 0 0 -0.5rem;
+			padding-top: 0;
 		}
-		.card-actions > :is(a, button) {
-			border: 1px solid #3b3b42;
-			border-radius: 0.5rem;
+		.action-pill {
+			height: 1.75rem;
+			padding-inline: 0.6875rem;
+			border-radius: 9999px;
+			font-weight: 500;
+			line-height: 1;
+			gap: 0.3125rem;
+			transition: background-color 150ms ease, border-color 150ms ease;
+		}
+		.action-pill-source {
+			background: #1d1d23;
+			border: 1px solid #2d2d35;
+		}
+		.action-link:is(:hover, :focus-visible) .action-pill-source {
+			background: #28282f;
+			border-color: #3b3b42;
+		}
+		.action-pill-ask {
+			background: #29320c;
+			border: 1px solid rgb(208 255 54 / 0.22);
+		}
+		.action-ask:is(:hover, :focus-visible) .action-pill-ask {
+			background: #364210;
+			border-color: rgb(208 255 54 / 0.45);
+		}
+	}
+
+	@media (width <= 360px) {
+		.action-pill {
+			padding-inline: 0.4375rem;
+			gap: 0.25rem;
+		}
+	}
+
+	@media (width < 360px) {
+		.action-pill {
+			padding-inline: 0.375rem;
+			gap: 0.1875rem;
+			font-size: 0.6875rem;
 		}
 	}
 </style>
