@@ -81,7 +81,7 @@ describe('GET /sitemap.xml', () => {
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=3600')
     const xml = await response.text()
     const urls = Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/g), match => match[1])
-    expect(urls.slice(0, 22)).toEqual([
+    expect(urls.slice(0, 23)).toEqual([
       'https://baeventos.com',
       'https://baeventos.com/mcp',
       'https://baeventos.com/events/starts-now',
@@ -100,6 +100,7 @@ describe('GET /sitemap.xml', () => {
       'https://baeventos.com/agenda/cine',
       'https://baeventos.com/en/things-to-do-today',
       'https://baeventos.com/en/things-to-do-this-weekend',
+      'https://baeventos.com/en/this-week',
       'https://baeventos.com/en/free-events-this-week',
       'https://baeventos.com/que-es-ba-eventos',
       'https://baeventos.com/en/about',
@@ -113,7 +114,7 @@ describe('GET /sitemap.xml', () => {
     }
     expect(urls.filter(loc => loc.includes('/lugares/'))).toEqual(['https://baeventos.com/lugares/sala-proof'])
     expect(Array.from(xml.matchAll(/<lastmod>(.*?)<\/lastmod>/g), match => match[1])).toEqual([
-      modified, modified, modified, modified, modified, modified, modified, modified, modified, modified,
+      modified, modified, modified, modified, modified, modified, modified, modified, modified, modified, modified,
     ])
   })
 
@@ -183,13 +184,15 @@ describe('GET /sitemap.xml', () => {
     }
   })
 
-  it('uses the live enabled-source count and the review month in the about copy', async () => {
-    const about = await loadAboutPage('/en/about', () => {}, false)
+  it('uses the live enabled-source count and current month in the about copy', async () => {
+    const dec = new Date('2026-12-06T15:00:00.000Z')
+    const about = await loadAboutPage('/en/about', () => {}, false, dec)
     expect(about.lang).toBe('en')
-    expect(about.updated).toBe('Updated November 2026')
+    expect(about.updated).toBe('Updated December 2026')
     expect(about.blocks.join(' ')).toContain('more than 10 accounts')
     expect(about.blocks.join(' ')).toContain('the Feedback option')
-    const spanish = await loadAboutPage('/que-es-ba-eventos', () => {}, false)
+    const spanish = await loadAboutPage('/que-es-ba-eventos', () => {}, false, dec)
+    expect(spanish.updated).toBe('Actualizado en diciembre de 2026')
     expect(spanish.blocks.join(' ')).toContain('la opción Comentarios')
     expect(about.blocks.join(' ')).not.toMatch(/{{|\[HANIF:|Passline/)
   })

@@ -60,12 +60,14 @@ describe('public date agendas', () => {
     expect(ids(select('/en/things-to-do-today').current)).toEqual(ids(select('/agenda/hoy').current))
     expect(ids(select('/en/free-events-this-week').current)).toEqual(ids(select('/agenda/gratis').current))
     expect(ids(select('/en/things-to-do-this-weekend').current)).toEqual(ids(select('/agenda/fin-de-semana').current))
+    expect(ids(select('/en/this-week').current)).toEqual(ids(select('/agenda/esta-semana').current))
   })
 
   it('pairs Spanish and English discovery alternates symmetrically', () => {
     for (const [esPath, enPath] of [
       ['/agenda/hoy', '/en/things-to-do-today'],
       ['/agenda/fin-de-semana', '/en/things-to-do-this-weekend'],
+      ['/agenda/esta-semana', '/en/this-week'],
       ['/agenda/gratis', '/en/free-events-this-week'],
       ['/agenda/barrio/palermo', '/en/palermo'],
       ['/agenda/barrio/recoleta', '/en/recoleta'],
@@ -82,8 +84,8 @@ describe('public date agendas', () => {
     const definition = agendaPages['/agenda/hoy']
     const values = agendaCopyValues(snapshot, selectAgendaPage(snapshot, definition))
     const intro = fillCopy(definition.copy.intro, values)
-    expect(intro).toContain('Hoy, viernes 27 de noviembre, la agenda de BA Eventos tiene 1 evento')
-    expect(intro).toContain('Cada ficha muestra horario')
+    expect(intro).toContain('Hoy, viernes 27 de noviembre, BA Eventos tiene 1 evento')
+    expect(intro).toContain('enlace directo a cada sala')
     expect(intro).not.toContain('0 eventos gratis')
     expect(intro).not.toContain('{{')
   })

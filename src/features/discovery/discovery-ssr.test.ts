@@ -116,7 +116,7 @@ describe('initial discovery HTML', () => {
     try {
       const barrio = await loadBarrioPage('almagro', () => {}, false)
       expect(barrio.intro).toMatch(/^Hasta el \p{L}+ \d{1,2} de \p{L}+, BA Eventos tiene \d+ eventos? en \d+ lugar(es)? de Almagro\./u)
-      expect(barrio.intro).toMatch(/\. Hoy, \p{L}+ \d{1,2} de \p{L}+, BA Eventos (tiene \d+ eventos?|no tiene eventos) en Almagro\. /u)
+      expect(barrio.intro).toMatch(/\. Hoy, \p{L}+ \d{1,2} de \p{L}+, BA Eventos (tiene \d+ eventos?|no tiene eventos) en Almagro\.$/u)
       const venue = await loadVenuePage('sala-de-ejemplo', () => {}, false)
       expect(venue.faq[0].answer).toMatch(/^Hoy, \p{L}+ \d{1,2} de \p{L}+, BA Eventos tiene \d+ eventos? por venir en Sala de Ejemplo; el próximo es el \p{L}+ \d{1,2} de \p{L}+\./u)
     } finally {
@@ -127,7 +127,8 @@ describe('initial discovery HTML', () => {
   it.each(preferenceSources)('renders English agendas, cards, and nav with Spanish %s', async source => {
     for (const [path, label, alternate, alternateLabel] of [
       ['/en/things-to-do-today', 'Today', '/en/things-to-do-this-weekend', 'This weekend'],
-      ['/en/things-to-do-this-weekend', 'This weekend', '/en/free-events-this-week', 'Free'],
+      ['/en/things-to-do-this-weekend', 'This weekend', '/en/this-week', 'This week'],
+      ['/en/this-week', 'This week', '/en/free-events-this-week', 'Free'],
       ['/en/free-events-this-week', 'Free', '/en/things-to-do-today', 'Today'],
     ] as const) {
       const html = await requestAgenda(path, source, 'es')
@@ -138,7 +139,11 @@ describe('initial discovery HTML', () => {
       expect(nav.find('[aria-current="page"]').text()).toBe(label)
       expect(nav.find('a[aria-current], a[href="' + path + '"]').length).toBe(0)
       expect(nav.find('a[href="' + alternate + '"]').text()).toBe(alternateLabel)
-      expect(nav.find('a[href="/agenda/esta-semana"]').text()).toBe('This week')
+      expect(nav.find('a[href^="/agenda/"]').length).toBe(0)
+      const cta = $('[data-section="discovery-cta"]')
+      expect(cta.find('a[href="/chat"]').text()).toContain('Ask the chat')
+      expect(cta.find('a[href="https://www.instagram.com/baeventos.app/"]').length).toBe(1)
+      expect(cta.find('a[href="https://t.me/BAEventosBot?start=website"]').length).toBe(1)
     }
   })
 
@@ -244,11 +249,25 @@ describe('initial discovery HTML', () => {
     }
   })
 
+  it('renders Spanish discovery chat and retention CTA strip on Spanish agenda pages', async () => {
+    const $ = load(await requestAgenda('/agenda/hoy', 'cookie'))
+    const cta = $('[data-section="discovery-cta"]')
+    expect(cta.find('a[href="/chat"]').text()).toContain('Preguntar en el chat')
+    expect(cta.find('a[href="https://www.instagram.com/baeventos.app/"]').length).toBe(1)
+    expect(cta.find('a[href="https://t.me/BAEventosBot?start=website"]').length).toBe(1)
+  })
+
+  it('permanently redirects /en/today to /en/things-to-do-today preserving query string', async () => {
+    const { load: loadEnToday } = await import('../../routes/en/today/+page.server.ts')
+    await expect(loadEnToday({ url: new URL('https://baeventos.com/en/today?utm_source=test') } as Parameters<typeof loadEnToday>[0]))
+      .rejects.toMatchObject({ status: 301, location: '/en/things-to-do-today?utm_source=test' })
+  })
+
   it('renders polished /en/about and /que-es-ba-eventos copy and links new English pages', async () => {
     const enAbout = await loadAboutPage('/en/about', () => {}, false)
     expect(enAbout.description).not.toContain('How it works and who runs it.')
     expect(enAbout.blocks.join(' ')).toContain('can get details wrong')
-    for (const href of ['/en/things-to-do-today', '/en/palermo', '/en/recoleta', '/en/san-telmo']) {
+    for (const href of ['/en/things-to-do-today', '/en/this-week', '/en/palermo', '/en/recoleta', '/en/san-telmo']) {
       expect(enAbout.blocks.join(' ')).toContain(href)
     }
     const esAbout = await loadAboutPage('/que-es-ba-eventos', () => {}, false)

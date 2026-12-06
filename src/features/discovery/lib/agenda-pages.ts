@@ -32,6 +32,7 @@ export const agendaPages: Record<string, AgendaDefinition> = {
   '/agenda/cine': topicDefinition('cine', topics['/agenda/cine']),
   '/en/things-to-do-today': { copy: english['/en/things-to-do-today'], filter: 'hoy', lang: 'en' },
   '/en/things-to-do-this-weekend': { copy: english['/en/things-to-do-this-weekend'], filter: 'finde', lang: 'en' },
+  '/en/this-week': { copy: english['/en/this-week'], filter: null, lang: 'en' },
   '/en/free-events-this-week': { copy: english['/en/free-events-this-week'], filter: 'gratis', lang: 'en' },
 }
 

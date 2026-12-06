@@ -26,6 +26,7 @@ export const footerGroups = [
   { heading: 'In English', links: [
     { label: 'Things to do today', href: '/en/things-to-do-today' },
     { label: 'Things to do this weekend', href: '/en/things-to-do-this-weekend' },
+    { label: 'Things to do this week', href: '/en/this-week' },
     { label: 'Free events this week', href: '/en/free-events-this-week' },
     { label: 'Palermo', href: '/en/palermo' },
     { label: 'Recoleta', href: '/en/recoleta' },
@@ -37,7 +38,7 @@ export const footerGroups = [
 const englishDateLinks = [
   { label: 'Today', href: '/en/things-to-do-today' },
   { label: 'This weekend', href: '/en/things-to-do-this-weekend' },
-  { label: 'This week', href: '/agenda/esta-semana' },
+  { label: 'This week', href: '/en/this-week' },
   { label: 'Free', href: '/en/free-events-this-week' },
 ]
 
@@ -50,6 +51,7 @@ export function dateNavigation(language: 'es' | 'en') {
 const translations = [
   ['/agenda/hoy', '/en/things-to-do-today'],
   ['/agenda/fin-de-semana', '/en/things-to-do-this-weekend'],
+  ['/agenda/esta-semana', '/en/this-week'],
   ['/agenda/gratis', '/en/free-events-this-week'],
   ['/agenda/barrio/palermo', '/en/palermo'],
   ['/agenda/barrio/recoleta', '/en/recoleta'],
