@@ -95,6 +95,10 @@ it('defines valid symmetric adjacent barrios for all 48 CABA neighborhoods', () 
   expect(ADJACENT_BARRIOS['Parque Avellaneda']).toContain('Villa Soldati')
   expect(ADJACENT_BARRIOS['Agronomía']).not.toContain('Villa Ortúzar')
   expect(ADJACENT_BARRIOS['Caballito']).not.toContain('La Paternal')
+  // Point-touch corners and sub-50m borders stay excluded.
+  expect(ADJACENT_BARRIOS['Agronomía']).not.toContain('Villa Urquiza')
+  expect(ADJACENT_BARRIOS['Balvanera']).not.toContain('Boedo')
+  expect(ADJACENT_BARRIOS['Villa Crespo']).not.toContain('Villa General Mitre')
 })
 
 it('keeps adjacent barrio cards ahead of earlier citywide events when filling up to limit', () => {
