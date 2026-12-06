@@ -9,6 +9,14 @@ export const placeSlug = (name: string) => normalizeText(name).replaceAll(' ', '
 
 export const barriosBySlug: ReadonlyMap<string, Neighborhood> = new Map(NEIGHBORHOODS.map(name => [placeSlug(name), name]))
 export const barrioPaths: ReadonlyMap<string, string> = new Map(NEIGHBORHOODS.map(name => [name, `/agenda/barrio/${placeSlug(name)}`]))
+export const englishBarrioSlugs = ['palermo', 'recoleta', 'san-telmo'] as const
+export type EnglishBarrioSlug = (typeof englishBarrioSlugs)[number]
+export const englishBarrioPaths: ReadonlyMap<string, string> = new Map(
+  englishBarrioSlugs.flatMap(slug => {
+    const barrio = barriosBySlug.get(slug)
+    return barrio ? [[barrio, `/en/${slug}`]] : []
+  }),
+)
 
 /** Collisions are resolved against the venue catalog, not the currently eligible page set. */
 export function venuesBySlug(venues: DiscoveryVenue[]): Map<string, DiscoveryVenue> {

@@ -58,4 +58,15 @@ describe('barrio empty text', () => {
     expect(filled[0]).toBe('BA Eventos no tiene eventos en Almagro entre hoy, martes 1 de diciembre, y el lunes 7 de diciembre.')
     expect(filled[1]).toBe('En BA Eventos, la próxima fecha con eventos en Almagro es el miércoles 9 de diciembre.')
   })
+
+  it('keeps every English barrio empty sentence and names BA Eventos, the barrio, and the dates', () => {
+    const template = places['/en/{barrio}'].empty.replace("check what's on in {{other_barrios}}, or see", 'see')
+    const values: Record<string, string> = {
+      barrio: 'Palermo', today: 'Tuesday, December 1', last_day: 'Monday, December 7', next_date: 'Wednesday, December 9',
+    }
+    const filled = sentences(template).map(sentence => sentence.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? '{{missing}}'))
+    expect(filled.join(' ')).not.toContain('{{missing}}')
+    expect(filled[0]).toBe('BA Eventos has no events listed in Palermo between today, Tuesday, December 1, and Monday, December 7.')
+    expect(filled[1]).toBe('On BA Eventos, the next date with events in Palermo is Wednesday, December 9.')
+  })
 })

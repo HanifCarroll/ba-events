@@ -12,6 +12,8 @@ export const topicLinks = [
   { label: 'Muestras', href: '/agenda/muestras' },
   { label: 'Poesía', href: '/agenda/poesia' },
   { label: 'Tango', href: '/agenda/tango' },
+  { label: 'Jazz', href: '/agenda/jazz' },
+  { label: 'Cine', href: '/agenda/cine' },
 ]
 
 export const footerGroups = [
@@ -22,14 +24,18 @@ export const footerGroups = [
     { label: 'Privacidad', href: '/privacy' },
   ] },
   { heading: 'In English', links: [
+    { label: 'Things to do today', href: '/en/things-to-do-today' },
     { label: 'Things to do this weekend', href: '/en/things-to-do-this-weekend' },
     { label: 'Free events this week', href: '/en/free-events-this-week' },
+    { label: 'Palermo', href: '/en/palermo' },
+    { label: 'Recoleta', href: '/en/recoleta' },
+    { label: 'San Telmo', href: '/en/san-telmo' },
     { label: 'About BA Eventos', href: '/en/about' },
   ] },
 ]
 
 const englishDateLinks = [
-  { label: 'Today', href: '/agenda/hoy' },
+  { label: 'Today', href: '/en/things-to-do-today' },
   { label: 'This weekend', href: '/en/things-to-do-this-weekend' },
   { label: 'This week', href: '/agenda/esta-semana' },
   { label: 'Free', href: '/en/free-events-this-week' },
@@ -42,8 +48,12 @@ export function dateNavigation(language: 'es' | 'en') {
 }
 
 const translations = [
+  ['/agenda/hoy', '/en/things-to-do-today'],
   ['/agenda/fin-de-semana', '/en/things-to-do-this-weekend'],
   ['/agenda/gratis', '/en/free-events-this-week'],
+  ['/agenda/barrio/palermo', '/en/palermo'],
+  ['/agenda/barrio/recoleta', '/en/recoleta'],
+  ['/agenda/barrio/san-telmo', '/en/san-telmo'],
   ['/que-es-ba-eventos', '/en/about'],
 ] as const
 

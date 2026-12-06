@@ -464,6 +464,7 @@ export const scenarios = [
     'agenda-neighborhoods': '/agenda/barrios',
     'venue-page': '/lugares/sala-del-pasaje',
     'agenda-english-page': '/en/things-to-do-this-weekend',
+    'agenda-english-neighborhood-page': '/en/san-telmo',
     'about-page': '/que-es-ba-eventos',
     'about-english-page': '/en/about',
   }).map(([id, route]) => ({ steps: { [id]: discovery(route) } })),

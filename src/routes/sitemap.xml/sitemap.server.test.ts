@@ -81,7 +81,7 @@ describe('GET /sitemap.xml', () => {
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=3600')
     const xml = await response.text()
     const urls = Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/g), match => match[1])
-    expect(urls.slice(0, 19)).toEqual([
+    expect(urls.slice(0, 22)).toEqual([
       'https://baeventos.com',
       'https://baeventos.com/mcp',
       'https://baeventos.com/events/starts-now',
@@ -96,6 +96,9 @@ describe('GET /sitemap.xml', () => {
       'https://baeventos.com/agenda/muestras',
       'https://baeventos.com/agenda/poesia',
       'https://baeventos.com/agenda/tango',
+      'https://baeventos.com/agenda/jazz',
+      'https://baeventos.com/agenda/cine',
+      'https://baeventos.com/en/things-to-do-today',
       'https://baeventos.com/en/things-to-do-this-weekend',
       'https://baeventos.com/en/free-events-this-week',
       'https://baeventos.com/que-es-ba-eventos',
@@ -105,9 +108,12 @@ describe('GET /sitemap.xml', () => {
     const barrios = urls.filter(loc => loc.includes('/agenda/barrio/'))
     expect(barrios).toHaveLength(48)
     expect(barrios).toContain('https://baeventos.com/agenda/barrio/villa-crespo')
+    for (const enBarrio of ['https://baeventos.com/en/palermo', 'https://baeventos.com/en/recoleta', 'https://baeventos.com/en/san-telmo']) {
+      expect(urls).toContain(enBarrio)
+    }
     expect(urls.filter(loc => loc.includes('/lugares/'))).toEqual(['https://baeventos.com/lugares/sala-proof'])
     expect(Array.from(xml.matchAll(/<lastmod>(.*?)<\/lastmod>/g), match => match[1])).toEqual([
-      modified, modified, modified, modified, modified, modified, modified, modified, modified,
+      modified, modified, modified, modified, modified, modified, modified, modified, modified, modified,
     ])
   })
 

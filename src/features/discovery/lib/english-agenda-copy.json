@@ -1,4 +1,30 @@
 {
+  "/en/things-to-do-today": {
+    "title": "Things to do in Buenos Aires today | BA Eventos",
+    "description": "Independent theater, live music, fairs, and exhibitions in Buenos Aires today, with times, venues, neighborhoods, and links to each source.",
+    "heading": "Things to do in Buenos Aires today",
+    "updated": "Updated {{updated_at}}",
+    "intro": "Today, {{today}}, BA Eventos lists {{n_events}} at {{n_venues}} in Buenos Aires. Today's BA Eventos agenda covers theater, live music, fairs, exhibitions, and poetry readings posted by venues, cultural centers, and organizers. Today, {{today}}, BA Eventos lists {{n_free}} in Buenos Aires. Most venues post in Spanish, so many event names are in Spanish.",
+    "empty": "BA Eventos has no events listed yet for today, {{today}}. The next date with events on BA Eventos is {{next_date}}. Check [things to do this weekend](/en/things-to-do-this-weekend), [free things to do this week](/en/free-events-this-week), or ask the chat in English.",
+    "faq": [
+      {
+        "question": "What is there to do in Buenos Aires today?",
+        "answer": "BA Eventos lists today's cultural events in Buenos Aires: theater, live music, fairs, exhibitions, and readings at independent venues and cultural centers. Events that have already ended drop off BA Eventos automatically, so the listings show what is still coming up today."
+      },
+      {
+        "question": "Are there free things to do in Buenos Aires today?",
+        "answer": "Events with no ticket charge carry the «Free» label. [Free things to do in Buenos Aires today and this week](/en/free-events-this-week) shows today's free events first, followed by the rest of the week. BA Eventos doesn't count pay-what-you-can («a la gorra») events as free."
+      },
+      {
+        "question": "Can I browse events by neighborhood in English?",
+        "answer": "Yes. BA Eventos has English neighborhood guides for [Palermo](/en/palermo), [Recoleta](/en/recoleta), and [San Telmo](/en/san-telmo), and you can ask the chat in English about any Buenos Aires neighborhood."
+      },
+      {
+        "question": "Are the times confirmed?",
+        "answer": "Times come from what each venue or organizer posts and can change. If a listing says «Time TBA», the source hasn't published a start time yet. Open the listing's link to confirm before going."
+      }
+    ]
+  },
   "/en/things-to-do-this-weekend": {
     "title": "Things to do in Buenos Aires this weekend | BA Eventos",
     "description": "Theater, live music, fairs, and poetry in Buenos Aires from Friday to Sunday, with times, neighborhoods, and links to each venue's own post.",
@@ -26,16 +52,16 @@
     ]
   },
   "/en/free-events-this-week": {
-    "title": "Free events in Buenos Aires this week | BA Eventos",
-    "description": "Free theater, live music, fairs, and exhibitions in Buenos Aires over the next 7 days, with times and neighborhoods. Pay-what-you-can shows not included.",
-    "heading": "Free events in Buenos Aires this week",
+    "title": "Free things to do in Buenos Aires today and this week | BA Eventos",
+    "description": "Free things to do in Buenos Aires today and this week: theater, live music, fairs, and exhibitions with times and venues. Pay-what-you-can shows excluded.",
+    "heading": "Free things to do in Buenos Aires today and this week",
     "updated": "Updated {{updated_at}}",
-    "intro": "Through {{last_day}}, BA Eventos lists {{n_free}} in Buenos Aires, at {{n_venues}}. Today, {{today}}, BA Eventos lists {{n_free_today}} in Buenos Aires. Free means the source asks for no ticket and no contribution. Events «a la gorra», where someone passes the hat at the end, aren't on the BA Eventos free list.",
-    "empty": "BA Eventos has no free events listed yet from {{today}}, through {{last_day}}. Check the [weekend listings](/en/things-to-do-this-weekend): some events show «Price TBA» and may turn out to be free.",
+    "intro": "Through {{last_day}}, BA Eventos lists {{n_free}} in Buenos Aires, at {{n_venues}}, covering theater, live music, fairs, exhibitions, and readings. Today, {{today}}, BA Eventos lists {{n_free_today}} in Buenos Aires. Free means the source asks for no ticket and no contribution. Events «a la gorra», where someone passes the hat at the end, aren't on the BA Eventos free list.",
+    "empty": "BA Eventos has no free events listed yet from {{today}}, through {{last_day}}. Check [things to do today](/en/things-to-do-today) or the [weekend listings](/en/things-to-do-this-weekend): some events show «Price TBA» and may turn out to be free.",
     "faq": [
       {
-        "question": "What free things are there to do in Buenos Aires this week?",
-        "answer": "BA Eventos lists every free event it has in Buenos Aires through {{last_day}}: theater, live music, fairs, exhibitions, and readings at venues and cultural centers. Each listing shows the time, venue, and neighborhood, and links to the source."
+        "question": "What free things are there to do in Buenos Aires today and this week?",
+        "answer": "BA Eventos lists every free event it has in Buenos Aires from {{today}} through {{last_day}}, starting with today's free events: theater, live music, fairs, exhibitions, and readings at venues and cultural centers. Each listing shows the time, venue, and neighborhood, and links to the source."
       },
       {
         "question": "Do I need to book free events?",
@@ -45,6 +71,8 @@
         "question": "What's the difference between free and «a la gorra»?",
         "answer": "A free event has no charge. At an event «a la gorra», there's no set price, and someone passes the hat at the end for you to give what you can. BA Eventos labels pay-what-you-can events «A la gorra» and keeps them off the free list."
       }
-    ]
+    ],
+    "todayHeading": "Free today",
+    "weekHeading": "Free this week"
   }
 }

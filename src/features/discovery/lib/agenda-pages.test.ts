@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { homeWindow } from '#features/events/lib/home-feed.ts'
 import type { AgendaListing } from '#shared/lib/db/event-reads-d1.server.ts'
 import { agendaCopyValues, agendaPages, lastmod, selectAgendaPage } from './agenda-pages.ts'
+import { discoveryAlternate } from './discovery-links.ts'
 import { fillCopy } from './copy.ts'
 import { eventFacetsSchema } from '#shared/lib/search-facets.ts'
 
@@ -56,8 +57,24 @@ describe('public date agendas', () => {
   })
 
   it('selects the same event IDs in the English and Spanish agendas', () => {
+    expect(ids(select('/en/things-to-do-today').current)).toEqual(ids(select('/agenda/hoy').current))
     expect(ids(select('/en/free-events-this-week').current)).toEqual(ids(select('/agenda/gratis').current))
     expect(ids(select('/en/things-to-do-this-weekend').current)).toEqual(ids(select('/agenda/fin-de-semana').current))
+  })
+
+  it('pairs Spanish and English discovery alternates symmetrically', () => {
+    for (const [esPath, enPath] of [
+      ['/agenda/hoy', '/en/things-to-do-today'],
+      ['/agenda/fin-de-semana', '/en/things-to-do-this-weekend'],
+      ['/agenda/gratis', '/en/free-events-this-week'],
+      ['/agenda/barrio/palermo', '/en/palermo'],
+      ['/agenda/barrio/recoleta', '/en/recoleta'],
+      ['/agenda/barrio/san-telmo', '/en/san-telmo'],
+      ['/que-es-ba-eventos', '/en/about'],
+    ] as const) {
+      expect(discoveryAlternate(esPath)).toEqual({ href: enPath, label: 'In English', language: 'en' })
+      expect(discoveryAlternate(enPath)).toEqual({ href: esPath, label: 'En castellano', language: 'es' })
+    }
   })
 
   it('fills real counts and skips unavailable optional sentences without losing surrounding copy', () => {
@@ -103,6 +120,8 @@ describe('topic agendas', () => {
     ['muestras', withFacet('Instalación', { eventType: ['exhibition'] }), withFacet('Festival', { eventType: ['festival'] })],
     ['poesia', topicListing('Lectura literaria'), topicListing('Lectura de tarot')],
     ['tango', withFacet('Trío Sintético', { genres: ['tango'] }), withFacet('Jazz del Sur', { genres: ['jazz'] })],
+    ['jazz', withFacet('Cuarteto Sintético', { genres: ['jazz'] }), withFacet('Orquesta de Tango', { genres: ['tango'] })],
+    ['cine', withFacet('Ciclo Nocturno', { activities: ['screening'] }), topicListing('Obra de teatro')],
   ] as const
 
   it.each(examples)('includes the supported %s matches and excludes a nearby nonmatch', (slug, yes, no) => {
@@ -118,6 +137,11 @@ describe('topic agendas', () => {
     ['poesia', topicListing('Lanzamiento de libro', { event_kind: 'literature' })],
     ['poesia', topicListing('Encuentro de ejemplo', { details: { ...friday.details, description_es: 'Una noche de poesía en la sala.' } })],
     ['tango', topicListing('Milonga de ejemplo')],
+    ['jazz', topicListing('Noche de jazz en Palermo')],
+    ['jazz', topicListing('Jam session', { details: { ...friday.details, description_es: 'Trío de jazz moderno en vivo.' } })],
+    ['cine', topicListing('Función especial', { event_kind: 'film' })],
+    ['cine', topicListing('Cineclub de verano')],
+    ['cine', topicListing('Noche de cortos', { details: { ...friday.details, description_es: 'Proyección de cortometrajes y documental.' } })],
   ] as const)('includes an independent %s match without relying on its other match path', (topic, match) => {
     const selection = selectAgendaPage({ ...base, events: [match] }, agendaPages[`/agenda/${topic}`])
     expect(ids(selection.current)).toEqual([match.id])

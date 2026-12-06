@@ -122,5 +122,45 @@
     ],
     "emptyLater": "BA Eventos no tiene eventos de tango entre hoy, {{hoy}}, y el {{ultimo_dia}}. La próxima fecha de tango en BA Eventos es el {{proxima_fecha}}. Para milongas y prácticas, [Hoy Milonga](https://www.hoy-milonga.com/buenos-aires/es) publica una agenda de tango de Buenos Aires.",
     "laterHeading": "Más adelante"
+  },
+  "/agenda/jazz": {
+    "title": "Jazz en vivo en Buenos Aires esta semana | BA Eventos",
+    "description": "Recitales, jam sessions y shows de jazz en Buenos Aires esta semana y las próximas, con sala, barrio, horario y enlace a la fuente.",
+    "heading": "Jazz en vivo en Buenos Aires",
+    "updated": "Actualizado el {{fecha_actualizacion}}",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_semana}} de jazz en {{n_lugares}} de Buenos Aires. La agenda de jazz de BA Eventos junta recitales, tríos, cuartetos y jam sessions que publican las salas y los clubes de jazz que sigue BA Eventos. Cada ficha muestra horario, lugar y barrio, y enlaza a la publicación o a la venta de entradas.",
+    "empty": "Por ahora, BA Eventos no tiene fechas de jazz cargadas. Mirá la agenda de [música en vivo](/agenda/musica-en-vivo) o preguntale al chat.",
+    "faq": [
+      {
+        "question": "¿Dónde escuchar jazz en vivo en Buenos Aires esta semana?",
+        "answer": "BA Eventos lista los shows y jam sessions de jazz que publican las salas y centros culturales que sigue. Cada ficha muestra el horario, la sala, el barrio y el precio cuando la fuente lo publica."
+      },
+      {
+        "question": "¿Hay fechas de jazz gratis?",
+        "answer": "Algunas fechas y jam sessions son sin entrada y llevan la etiqueta «Gratis». También aparecen en [eventos gratis](/agenda/gratis). Los eventos «a la gorra» no cuentan como gratis."
+      }
+    ],
+    "emptyLater": "BA Eventos no tiene fechas de jazz entre hoy, {{hoy}}, y el {{ultimo_dia}}. La próxima fecha de jazz en BA Eventos es el {{proxima_fecha}}. Mientras tanto, mirá la agenda de [música en vivo](/agenda/musica-en-vivo).",
+    "laterHeading": "Más adelante"
+  },
+  "/agenda/cine": {
+    "title": "Cine independiente y cineclubes en Buenos Aires | BA Eventos",
+    "description": "Funciones de cine independiente, cineclubes, proyecciones y ciclos en Buenos Aires esta semana y las próximas, con sala, barrio y horario.",
+    "heading": "Cine y proyecciones en Buenos Aires",
+    "updated": "Actualizado el {{fecha_actualizacion}}",
+    "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_semana}} de cine en {{n_lugares}} de Buenos Aires. La agenda de cine de BA Eventos junta proyecciones, cineclubes, cortometrajes y documentales que publican salas independientes y centros culturales. Cada ficha muestra horario, sala y barrio, y enlaza a la publicación de la función.",
+    "empty": "Por ahora, BA Eventos no tiene funciones de cine cargadas. Mirá la [agenda de esta semana](/agenda/esta-semana) o preguntale al chat.",
+    "faq": [
+      {
+        "question": "¿Qué funciones de cine lista BA Eventos?",
+        "answer": "BA Eventos lista ciclos de cine, cineclubes, documentales y proyecciones que publican las salas independientes y los centros culturales que sigue. No incluye la cartelera de los complejos comerciales."
+      },
+      {
+        "question": "¿Hay proyecciones gratis en Buenos Aires?",
+        "answer": "Sí, cuando la sala o el ciclo no cobra entrada. Esas funciones llevan la etiqueta «Gratis» y aparecen en [eventos gratis](/agenda/gratis). Las funciones «a la gorra» no cuentan como gratis."
+      }
+    ],
+    "emptyLater": "BA Eventos no tiene funciones de cine entre hoy, {{hoy}}, y el {{ultimo_dia}}. La próxima función de cine en BA Eventos es el {{proxima_fecha}}. Mientras tanto, mirá la [agenda de esta semana](/agenda/esta-semana).",
+    "laterHeading": "Más adelante"
   }
 }

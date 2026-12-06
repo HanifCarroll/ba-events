@@ -28,6 +28,9 @@ export const agendaPages: Record<string, AgendaDefinition> = {
   '/agenda/muestras': topicDefinition('muestras', topics['/agenda/muestras']),
   '/agenda/poesia': topicDefinition('poesia', topics['/agenda/poesia']),
   '/agenda/tango': topicDefinition('tango', topics['/agenda/tango']),
+  '/agenda/jazz': topicDefinition('jazz', topics['/agenda/jazz']),
+  '/agenda/cine': topicDefinition('cine', topics['/agenda/cine']),
+  '/en/things-to-do-today': { copy: english['/en/things-to-do-today'], filter: 'hoy', lang: 'en' },
   '/en/things-to-do-this-weekend': { copy: english['/en/things-to-do-this-weekend'], filter: 'finde', lang: 'en' },
   '/en/free-events-this-week': { copy: english['/en/free-events-this-week'], filter: 'gratis', lang: 'en' },
 }
@@ -83,7 +86,9 @@ export function agendaCopyValues(snapshot: DiscoverySnapshot, selection: AgendaS
     domingo: listDate(Date.parse(window.weekendEnd) - 1), ultimo_dia: listDate(Date.parse(window.end) - 1),
     n_eventos: currentCount, n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
     n_salas: count(venueCount(cards), 'sala'),
-    n_semana: count(cards.length, topic === 'ferias' ? 'feria' : topic === 'muestras' ? 'muestra' : 'fecha'),
+    n_semana: topic === 'cine'
+      ? count(cards.length, 'función', 'funciones')
+      : count(cards.length, topic === 'ferias' ? 'feria' : topic === 'muestras' ? 'muestra' : 'fecha'),
     n_gratis: !free.length ? undefined : topic === 'musica-en-vivo' ? count(free.length, 'fecha gratis', 'fechas gratis')
       : count(free.length, 'evento gratis', 'eventos gratis'), n_cuentas: count(sourceCount, 'cuenta'),
     generos_top: genres.length === 3 ? new Intl.ListFormat('es').format(genres) : undefined,

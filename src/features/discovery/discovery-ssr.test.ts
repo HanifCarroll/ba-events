@@ -9,7 +9,7 @@ import { handleLocaleSync, handleParaglide } from '../../hooks.server.ts'
 import { freshD1 } from '../../../tests/support/d1.ts'
 import { loadAboutPage } from './api/about-page.server.ts'
 import { loadAgendaPage } from './api/agenda-page.server.ts'
-import { loadBarrioPage, loadVenuePage } from './api/place-page.server.ts'
+import { loadBarrioPage, loadEnglishBarrioPage, loadVenuePage } from './api/place-page.server.ts'
 import AboutPage from './components/AboutPage.svelte'
 import AgendaPage from './components/AgendaPage.svelte'
 
@@ -126,8 +126,9 @@ describe('initial discovery HTML', () => {
 
   it.each(preferenceSources)('renders English agendas, cards, and nav with Spanish %s', async source => {
     for (const [path, label, alternate, alternateLabel] of [
+      ['/en/things-to-do-today', 'Today', '/en/things-to-do-this-weekend', 'This weekend'],
       ['/en/things-to-do-this-weekend', 'This weekend', '/en/free-events-this-week', 'Free'],
-      ['/en/free-events-this-week', 'Free', '/en/things-to-do-this-weekend', 'This weekend'],
+      ['/en/free-events-this-week', 'Free', '/en/things-to-do-today', 'Today'],
     ] as const) {
       const html = await requestAgenda(path, source, 'es')
       expect(html).toContain('<html lang="en"')
@@ -137,7 +138,6 @@ describe('initial discovery HTML', () => {
       expect(nav.find('[aria-current="page"]').text()).toBe(label)
       expect(nav.find('a[aria-current], a[href="' + path + '"]').length).toBe(0)
       expect(nav.find('a[href="' + alternate + '"]').text()).toBe(alternateLabel)
-      expect(nav.find('a[href="/agenda/hoy"]').text()).toBe('Today')
       expect(nav.find('a[href="/agenda/esta-semana"]').text()).toBe('This week')
     }
   })
@@ -166,5 +166,92 @@ describe('initial discovery HTML', () => {
     expect(html.match(/<article\b[^>]*data-section="event-card"/g)).toHaveLength(1)
     expect(html).toMatch(/<h2 data-section="day"[^>]*>Hoy<\/h2>\s*<article.*?href="\/events\/ongoing-exhibition"/s)
     expect(html).not.toMatch(/<h2 data-section="day"[^>]*>jueves/i)
+    expect(html).toContain('>Hoy gratis</h2>')
+  })
+
+  it('groups today free events ahead of later-week free events on Spanish and English free pages', async () => {
+    await fixture.db.prepare(`INSERT INTO events
+      (id, name, source, starts_at, status, scope, image_url, venue_id, is_free)
+      VALUES ('later-free', 'Concierto gratis', 'luma', '2026-11-30T22:00:00.000Z',
+        'scheduled', 'in', 'https://example.test/free.png', 'fixture-sala', 1)`).run()
+    try {
+      const esHtml = await requestAgenda('/agenda/gratis', 'cookie')
+      const $es = load(esHtml)
+      const esHeadings = $es('[data-section="discovery-page"] > h2').toArray().map(el => $es(el).text())
+      expect(esHeadings).toEqual(['Hoy gratis', 'Gratis esta semana'])
+
+      const enHtml = await requestAgenda('/en/free-events-this-week', 'cookie', 'es')
+      const $en = load(enHtml)
+      expect($en('title').text()).toBe('Free things to do in Buenos Aires today and this week | BA Eventos')
+      expect($en('h1').text()).toBe('Free things to do in Buenos Aires today and this week')
+      const enHeadings = $en('[data-section="discovery-page"] > h2').toArray().map(el => $en(el).text())
+      expect(enHeadings).toEqual(['Free today', 'Free this week'])
+    } finally {
+      await fixture.db.prepare("DELETE FROM events WHERE id = 'later-free'").run()
+    }
+  })
+
+  it('matches barrio H1 with hoy y esta semana even when the barrio has no events today', async () => {
+    const html = await requestPage('/agenda/barrio/palermo', 'cookie', 'es', async () => {
+      const data = await loadBarrioPage('palermo', () => {}, false)
+      return render(AgendaPage, { props: { data } })
+    })
+    const $ = load(html)
+    expect($('h1').text()).toBe('Qué hacer en Palermo hoy y esta semana')
+    expect($('link[rel="alternate"][hreflang="en"]').attr('href')).toBe('https://baeventos.com/en/palermo')
+  })
+
+  it('renders English neighborhood pages with nearby fallback, localized headings, and Spanish hreflang alternates', async () => {
+    for (const [slug, name] of [['palermo', 'Palermo'], ['recoleta', 'Recoleta'], ['san-telmo', 'San Telmo']] as const) {
+      const html = await requestPage(`/en/${slug}`, 'cookie', 'es', async () => {
+        const data = await loadEnglishBarrioPage(slug, () => {}, false)
+        return render(AgendaPage, { props: { data } })
+      })
+      const $ = load(html)
+      expect(html).toContain('<html lang="en"')
+      expect($('h1').text()).toBe(`Things to do in ${name} today and this week`)
+      expect($('link[rel="canonical"]').attr('href')).toBe(`https://baeventos.com/en/${slug}`)
+      expect($('link[rel="alternate"][hreflang="en"]').attr('href')).toBe(`https://baeventos.com/en/${slug}`)
+      expect($('link[rel="alternate"][hreflang="es"]').attr('href')).toBe(`https://baeventos.com/agenda/barrio/${slug}`)
+      // Almagro is adjacent to Palermo and Recoleta, city fallback for San Telmo.
+      expect($('[data-section="event-card"]').length).toBe(1)
+      const sectionHeading = $('[data-section="discovery-page"] > h2').first().text()
+      expect(sectionHeading).toBe(slug === 'san-telmo' ? 'More events this week in Buenos Aires' : `Near ${name} this week`)
+    }
+  })
+
+  it('renders jazz and cine topic agendas', async () => {
+    await fixture.db.batch([
+      fixture.db.prepare(`INSERT INTO events
+        (id, name, source, starts_at, status, scope, image_url, venue_id, facets)
+        VALUES ('jazz-night', 'Cuarteto en vivo', 'luma', '2026-11-27T23:00:00.000Z',
+          'scheduled', 'in', 'https://example.test/jazz.png', 'fixture-sala', '{"genres":["jazz"]}')`),
+      fixture.db.prepare(`INSERT INTO events
+        (id, name, source, starts_at, status, scope, image_url, venue_id, event_kind)
+        VALUES ('film-night', 'Ciclo de cineclub', 'luma', '2026-11-27T23:30:00.000Z',
+          'scheduled', 'in', 'https://example.test/film.png', 'fixture-sala', 'film')`),
+    ])
+    try {
+      const jazz = load(await requestAgenda('/agenda/jazz', 'cookie'))
+      expect(jazz('h1').text()).toBe('Jazz en vivo en Buenos Aires')
+      expect(jazz('a[href="/events/jazz-night"]').length).toBeGreaterThan(0)
+
+      const cine = load(await requestAgenda('/agenda/cine', 'cookie'))
+      expect(cine('h1').text()).toBe('Cine y proyecciones en Buenos Aires')
+      expect(cine('a[href="/events/film-night"]').length).toBeGreaterThan(0)
+    } finally {
+      await fixture.db.prepare("DELETE FROM events WHERE id IN ('jazz-night', 'film-night')").run()
+    }
+  })
+
+  it('renders polished /en/about and /que-es-ba-eventos copy and links new English pages', async () => {
+    const enAbout = await loadAboutPage('/en/about', () => {}, false)
+    expect(enAbout.description).not.toContain('How it works and who runs it.')
+    expect(enAbout.blocks.join(' ')).toContain('can get details wrong')
+    for (const href of ['/en/things-to-do-today', '/en/palermo', '/en/recoleta', '/en/san-telmo']) {
+      expect(enAbout.blocks.join(' ')).toContain(href)
+    }
+    const esAbout = await loadAboutPage('/que-es-ba-eventos', () => {}, false)
+    expect(esAbout.blocks.join(' ')).toContain('puede equivocarse con algún dato')
   })
 })

@@ -2,7 +2,7 @@
   "/agenda/barrio/{slug}": {
     "title": "Qué hacer en {{barrio}} hoy y esta semana | BA Eventos",
     "description": "Teatro, música en vivo, ferias y poesía en {{barrio}}, Buenos Aires: lo que hay hoy y en los próximos 7 días, con horario, lugar y precio.",
-    "heading": "Qué hacer en {{barrio}} esta semana",
+    "heading": "Qué hacer en {{barrio}} hoy y esta semana",
     "updated": "Actualizado el {{fecha_actualizacion}}",
     "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de {{barrio}}. {{frase_hoy}} La agenda de {{barrio}} en BA Eventos junta teatro, música en vivo, ferias y otras actividades que publican las salas y los organizadores de {{barrio}}. Cada ficha muestra horario, lugar y precio cuando la fuente lo publica.",
     "empty": "BA Eventos no tiene eventos en {{barrio}} entre hoy, {{hoy}}, y el {{ultimo_dia}}. En BA Eventos, la próxima fecha con eventos en {{barrio}} es el {{proxima_fecha}}. Mientras tanto, mirá lo que hay en {{barrios_vecinos}}, o la [agenda de esta semana](/agenda/esta-semana).",
@@ -45,5 +45,31 @@
         "answer": "No. BA Eventos lista los eventos públicos de {{venue}} que publica la sala o que aparecen en otras agendas públicas. Para cambios de último momento, seguí el Instagram o el sitio de la sala."
       }
     ]
+  },
+  "/en/{barrio}": {
+    "title": "Things to do in {{barrio}}, Buenos Aires today and this week | BA Eventos",
+    "description": "Independent theater, live music, fairs, and exhibitions in {{barrio}}, Buenos Aires today and over the next 7 days, with times, venues, and prices.",
+    "heading": "Things to do in {{barrio}} today and this week",
+    "updated": "Updated {{updated_at}}",
+    "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} at {{n_venues}} in {{barrio}}. {{frase_hoy}} The {{barrio}} agenda on BA Eventos collects theater, live music, fairs, and other events posted by venues and organizers in {{barrio}}. Most venues post in Spanish, so many event names are in Spanish.",
+    "empty": "BA Eventos has no events listed in {{barrio}} between today, {{today}}, and {{last_day}}. On BA Eventos, the next date with events in {{barrio}} is {{next_date}}. Meanwhile, check what's on in {{other_barrios}}, or see [things to do this weekend](/en/things-to-do-this-weekend).",
+    "faq": [
+      {
+        "question": "What is there to do tonight in {{barrio}}?",
+        "answer": "The {{barrio}} agenda on BA Eventos shows today's events first and drops events that have already ended. For something specific, ask the chat in English, for example «What's on tonight in {{barrio}}?»."
+      },
+      {
+        "question": "How does BA Eventos know which neighborhood an event is in?",
+        "answer": "BA Eventos uses the neighborhood of the venue hosting the event. If the source doesn't publish the venue, the event isn't shown on any neighborhood page."
+      },
+      {
+        "question": "Are there events in other neighborhoods?",
+        "answer": "Check {{other_barrios}}. You can also browse [things to do today](/en/things-to-do-today) or [things to do this weekend](/en/things-to-do-this-weekend) across Buenos Aires."
+      }
+    ],
+    "todayHeading": "Today in {{barrio}}",
+    "weekHeading": "This week in {{barrio}}",
+    "nearbyHeading": "Near {{barrio}} this week",
+    "cityFallbackHeading": "More events this week in Buenos Aires"
   }
 }
