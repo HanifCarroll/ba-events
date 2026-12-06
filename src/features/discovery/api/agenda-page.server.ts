@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit'
 import { getEnabledInstagramSourceCount } from '#shared/lib/db/client.server.ts'
 import { getEventUrl, getSiteUrl, resolveSiteUrl } from '#shared/lib/utils/url.ts'
-import { groupOccurrences, HOME_FEED_HEADERS, type HomeAgendaCardEvent } from '#features/events/lib/home-feed.ts'
+import { agendaDisplayDay, groupOccurrences, HOME_FEED_HEADERS, type HomeAgendaCardEvent } from '#features/events/lib/home-feed.ts'
 import { buildEventJsonLd } from '#features/events/lib/event-summary.ts'
 import { readDiscoveryAgenda } from './read-agenda.server.ts'
 import { agendaCopyValues, agendaPages, selectAgendaPage, type DiscoverySnapshot } from '../lib/agenda-pages.ts'
@@ -30,9 +30,22 @@ export function buildAgendaPage(input: {
   const { path, lang, snapshot, copy, values, current, later, extraDetails = [] } = input
   const cards = cardsFor(current, snapshot.asOf)
   const laterCards = cardsFor(later, snapshot.asOf).slice(0, 6)
-  const sections = input.sections ?? [
-    { cards }, { heading: copy.laterHeading, cards: laterCards },
-  ].filter(section => section.cards.length > 0)
+  const defaultSections: Section[] = copy.todayHeading
+    ? [
+        {
+          heading: fillCopy(copy.todayHeading, values),
+          cards: cards.filter(card => agendaDisplayDay(card, snapshot.window.day) === snapshot.window.day),
+        },
+        {
+          heading: copy.weekHeading ? fillCopy(copy.weekHeading, values) : undefined,
+          cards: cards.filter(card => agendaDisplayDay(card, snapshot.window.day) !== snapshot.window.day),
+        },
+        { heading: copy.laterHeading ? fillCopy(copy.laterHeading, values) : undefined, cards: laterCards },
+      ].filter(section => section.cards.length > 0)
+    : [
+        { cards }, { heading: copy.laterHeading, cards: laterCards },
+      ].filter(section => section.cards.length > 0)
+  const sections = input.sections ?? defaultSections
   const details = new Map([...current, ...later, ...extraDetails].map(event => [event.id, event.details]))
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'ItemList',

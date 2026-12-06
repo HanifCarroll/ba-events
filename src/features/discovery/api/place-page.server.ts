@@ -5,10 +5,15 @@ import { agendaDisplayDay, selectHomeEvents } from '#features/events/lib/home-fe
 import { buildAgendaPage, cardsFor, setDiscoveryHeaders, type DiscoveryInfo } from './agenda-page.server.ts'
 import { readDiscoveryAgenda } from './read-agenda.server.ts'
 import { count, listDate, readDate, venueCount } from '../lib/agenda-pages.ts'
-import { barriosBySlug, barrioPaths, currentPlaceEvents, eventsByVenue, eventsForBarrioIndex, rankBarrios, selectBarrio, selectNearbyBarrioEvents, venuesBySlug } from '../lib/place-pages.ts'
+import { barriosBySlug, barrioPaths, currentPlaceEvents, englishBarrioPaths, eventsByVenue, eventsForBarrioIndex, rankBarrios, selectBarrio, selectNearbyBarrioEvents, venuesBySlug, type EnglishBarrioSlug } from '../lib/place-pages.ts'
 import copy from '../lib/place-copy.json'
 
-export async function loadBarrioPage(slug: string, setHeaders: (headers: Record<string, string>) => void, signedIn: boolean) {
+export async function loadBarrioPage(
+  slug: string,
+  setHeaders: (headers: Record<string, string>) => void,
+  signedIn: boolean,
+  lang: 'es' | 'en' = 'es',
+) {
   const barrio = barriosBySlug.get(slug)
   if (!barrio) error(404, 'Barrio not found')
   const snapshot = await readDiscoveryAgenda()
@@ -18,15 +23,16 @@ export async function loadBarrioPage(slug: string, setHeaders: (headers: Record<
   const todayIds = new Set(today.map(event => event.id))
   const weekCards = cardsFor(current.filter(event => !todayIds.has(event.id)), snapshot.asOf)
   const other = rankBarrios(cardsFor(selectHomeEvents(snapshot, null), snapshot.asOf), barrio).slice(0, 3)
-  const links = new Intl.ListFormat('es').format(other.map(name => `[${name}](${barrioPaths.get(name)})`))
-  const page = copy['/agenda/barrio/{slug}']
-  const withHoyHeading = todayCards.length > 0
-    ? { ...page, heading: 'Qué hacer en {{barrio}} hoy y esta semana' }
-    : page
+  const links = new Intl.ListFormat(lang).format(
+    other.map(name => `[${name}](${(lang === 'en' ? englishBarrioPaths.get(name) : undefined) ?? barrioPaths.get(name)})`),
+  )
+  const page = lang === 'en' ? copy['/en/{barrio}'] : copy['/agenda/barrio/{slug}']
   const adjusted = !links ? {
-    ...withHoyHeading,
-    empty: withHoyHeading.empty.replace('lo que hay en {{barrios_vecinos}}, o la', 'la'),
-  } : withHoyHeading
+    ...page,
+    empty: lang === 'en'
+      ? page.empty.replace("check what's on in {{other_barrios}}, or see", 'see')
+      : page.empty.replace('lo que hay en {{barrios_vecinos}}, o la', 'la'),
+  } : page
   const nearby = cards.length < 3
     ? selectNearbyBarrioEvents(snapshot, barrio, new Set(current.map(event => event.id)), 6)
     : { cards: [], details: [], allAdjacent: false }
@@ -35,22 +41,56 @@ export async function loadBarrioPage(slug: string, setHeaders: (headers: Record<
     ? page.nearbyHeading.replace('{{barrio}}', barrio)
     : page.cityFallbackHeading
   setDiscoveryHeaders(setHeaders, signedIn)
+  const values = lang === 'en'
+    ? {
+        barrio,
+        today: listDate(snapshot.window.start, 'en'),
+        n_events: count(cards.length, 'event'),
+        n_venues: count(venueCount(cards), 'venue'),
+        last_day: listDate(Date.parse(snapshot.window.end) - 1, 'en'),
+        frase_hoy: todayCards.length
+          ? `Today, ${listDate(snapshot.window.start, 'en')}, BA Eventos lists ${count(todayCards.length, 'event')} in ${barrio}.`
+          : `Today, ${listDate(snapshot.window.start, 'en')}, BA Eventos has no events listed in ${barrio}.`,
+        other_barrios: links || undefined,
+        next_date: next ? listDate(next.starts_at, 'en') : undefined,
+        updated_at: readDate(snapshot.asOf, 'en'),
+      }
+    : {
+        barrio,
+        hoy: listDate(snapshot.window.start),
+        n_eventos: count(cards.length, 'evento'),
+        n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
+        ultimo_dia: listDate(Date.parse(snapshot.window.end) - 1),
+        frase_hoy: todayCards.length
+          ? `Hoy, ${listDate(snapshot.window.start)}, BA Eventos tiene ${count(todayCards.length, 'evento')} en ${barrio}.`
+          : `Hoy, ${listDate(snapshot.window.start)}, BA Eventos no tiene eventos en ${barrio}.`,
+        barrios_vecinos: links || undefined,
+        proxima_fecha: next ? listDate(next.starts_at) : undefined,
+        fecha_actualizacion: readDate(snapshot.asOf),
+      }
   return buildAgendaPage({
-    path: `/agenda/barrio/${slug}`, lang: 'es', snapshot, copy: adjusted, current, later: [], extraDetails: nearby.details,
-    values: {
-      barrio, hoy: listDate(snapshot.window.start), n_eventos: count(cards.length, 'evento'), n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
-      ultimo_dia: listDate(Date.parse(snapshot.window.end) - 1),
-      frase_hoy: todayCards.length ? `Hoy, ${listDate(snapshot.window.start)}, BA Eventos tiene ${count(todayCards.length, 'evento')} en ${barrio}.`
-        : `Hoy, ${listDate(snapshot.window.start)}, BA Eventos no tiene eventos en ${barrio}.`,
-      barrios_vecinos: links || undefined, proxima_fecha: next ? listDate(next.starts_at) : undefined,
-      fecha_actualizacion: readDate(snapshot.asOf),
-    },
+    path: lang === 'en' ? `/en/${slug}` : `/agenda/barrio/${slug}`,
+    lang,
+    snapshot,
+    copy: adjusted,
+    current,
+    later: [],
+    extraDetails: nearby.details,
+    values,
     sections: [
       { heading: page.todayHeading.replace('{{barrio}}', barrio), cards: todayCards },
       { heading: page.weekHeading.replace('{{barrio}}', barrio), cards: weekCards },
       ...(nearbyCards.length ? [{ heading: nearbyHeading, cards: nearbyCards }] : []),
     ].filter(section => section.cards.length),
   })
+}
+
+export function loadEnglishBarrioPage(
+  slug: EnglishBarrioSlug,
+  setHeaders: (headers: Record<string, string>) => void,
+  signedIn: boolean,
+) {
+  return loadBarrioPage(slug, setHeaders, signedIn, 'en')
 }
 
 function publicWeb(value: string | null): URL | null {

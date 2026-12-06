@@ -9,6 +9,8 @@ export type AgendaCopy = PageCopy & {
   intro: string
   empty?: string
   emptyLater?: string
+  todayHeading?: string
+  weekHeading?: string
   laterHeading?: string
   faq: { question: string; answer: string }[]
 }

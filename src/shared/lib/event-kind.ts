@@ -40,4 +40,5 @@ export const EVENT_KIND_TOPIC_HREF: Partial<Record<EventKind, string>> = {
   exhibition: '/agenda/muestras',
   fair: '/agenda/ferias',
   literature: '/agenda/poesia',
+  film: '/agenda/cine',
 }
