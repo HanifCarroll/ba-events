@@ -2,6 +2,8 @@ import { error } from '@sveltejs/kit'
 import { Effect } from 'effect'
 import { getEventWithVenueByIdEffect } from './crud.server.ts'
 import { buildEventDetailData, buildStandaloneEventDetailData } from '#features/events/lib/event-detail-data.ts'
+import { readDiscoveryAgenda } from '#features/discovery/api/read-agenda.server.ts'
+import { selectRelatedEventCards } from '#features/discovery/lib/place-pages.ts'
 
 function readEventDetail(id: string) {
 	return Effect.match(getEventWithVenueByIdEffect(id), {
@@ -15,7 +17,14 @@ export function getEventDetailDataEffect(id: string) {
 }
 
 export function getStandaloneEventDetailDataEffect(id: string) {
-	return Effect.map(readEventDetail(id), buildStandaloneEventDetailData)
+	return Effect.flatMap(readEventDetail(id), (event) => {
+		const base = buildStandaloneEventDetailData(event)
+		return Effect.promise(async () => {
+			const snapshot = await readDiscoveryAgenda().catch(() => null)
+			const relatedAgenda = snapshot ? selectRelatedEventCards(snapshot, base.event, 4) : null
+			return { ...base, relatedAgenda }
+		})
+	})
 }
 
 export function getEventDetailData(id: string) {

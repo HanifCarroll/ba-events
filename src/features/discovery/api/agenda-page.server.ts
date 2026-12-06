@@ -23,16 +23,17 @@ export function buildAgendaPage(input: {
   values: CopyValues
   current: AgendaListing[]
   later: AgendaListing[]
+  extraDetails?: AgendaListing[]
   sections?: Section[]
   info?: DiscoveryInfo[]
 }) {
-  const { path, lang, snapshot, copy, values, current, later } = input
+  const { path, lang, snapshot, copy, values, current, later, extraDetails = [] } = input
   const cards = cardsFor(current, snapshot.asOf)
   const laterCards = cardsFor(later, snapshot.asOf).slice(0, 6)
   const sections = input.sections ?? [
     { cards }, { heading: copy.laterHeading, cards: laterCards },
   ].filter(section => section.cards.length > 0)
-  const details = new Map([...current, ...later].map(event => [event.id, event.details]))
+  const details = new Map([...current, ...later, ...extraDetails].map(event => [event.id, event.details]))
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'ItemList',
     itemListElement: sections.flatMap(section => section.cards).map((card, i) => {
