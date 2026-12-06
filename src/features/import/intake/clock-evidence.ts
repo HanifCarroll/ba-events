@@ -1,5 +1,5 @@
 // A bare dotted token with a possible month is ambiguous; an introducer or unit makes it a clock.
-const clock = /(?:(?<introduced>(?<![\p{L}\d])a las? )|(?<delimiter>(?<=\p{L})[ \t\u00a0\u202f]*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:/])(?<hour>[01]?\d|2[0-4])(?:(?<separator>[:.])(?<minute>[0-5]\d))?(?:[ \t\u00a0\u202f]*(?<suffix>[ap]\.?[ \t\u00a0\u202f]*m\b\.?|(?:horas|hs?)\b))?(?![\p{L}\d]|[.:/]\d)/giu
+const clock = /(?:(?<introduced>(?<![\p{L}\d])a las? )|(?<delimiter>(?<=\p{L})[ \t\u00a0\u202f]*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])(?:(?<separator>[:.])(?<minute>[0-5]\d))?(?:[ \t\u00a0\u202f]*(?<suffix>[ap]\.?[ \t\u00a0\u202f]*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>[ \t\u00a0\u202f]*hrs\b))?(?![\p{L}\d]|[.:]\d)/giu
 
 export const normalizeEvidenceText = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/gu, ' ').trim()
 
@@ -14,6 +14,9 @@ export const SPANISH_WEEKDAYS = 'lun(?:es)?|mar(?:tes)?|mie(?:r(?:c(?:oles)?)?)?
 const shortWeekdays = 'lun|mar|mie(?:r(?:c)?)?|juev?|vier?|sab|dom'
 const dayPrefix = new RegExp(String.raw`\b(?:(?:el|dia|al|del|${SPANISH_WEEKDAYS}|${monthCues})[,:]?|(?:${shortWeekdays}|${shortMonths}|sept|set)\.)(?: el)?$`)
 const completedDatePrefix = new RegExp(String.raw`\b\d{1,2} (?:de )?(?:${monthCues}) *[,:]$`)
+const dayNumber = String.raw`(?:0?[1-9]|[12]\d|3[01])`
+const weekday = SPANISH_WEEKDAYS.replace('mie', 'mi[eé]').replace('sab', 's[aá]b')
+const datedRangePrefix = new RegExp(String.raw`(?<![\p{L}\d./-])(?:${dayNumber}\s*/\s*(?:0?[1-9]|1[0-2])(?:/\d{2}(?:\d{2})?)?|${dayNumber}\s+(?:de\s+)?(?:${monthCues})|(?:${weekday})\.?\s+(?:el\s+)?${dayNumber})(?:\s*[,;:]\s*|\s+)de\s+$`, 'iu')
 const currency = String.raw`\p{Sc}|\b(?:ars|usd|u\$s|pesos?|dolar(?:es)?)\b`
 const nonClockPrefix = new RegExp(String.raw`(?:${currency}|\b(?:precios?|costos?|tarifas?|duran?|duracion)(?: (?:estimad[ao]|aproximad[ao]|aproximadamente))? *[:=]?(?: (?:de|desde|entre)(?: las?)?)?)$`, 'u')
 const currencySuffix = new RegExp(String.raw`^(?:\( *)?(?:en )?(?:${currency})`, 'u')
@@ -22,42 +25,59 @@ const durationSuffix = /^\.? *de duracion\b/u
 function clockLexemes(source: string) {
   return [...source.matchAll(clock)].flatMap(({ 0: token, index, groups }) => {
     if (!groups) return []
-    const { introduced, delimiter, hour, separator, minute, suffix } = groups
+    const { introduced, delimiter, hour, separator, minute, suffix, listHrs } = groups
     const start = index + (introduced ?? delimiter ?? '').length
-    const end = index + token.length
+    // Only a confirmed list can use `hrs` as a marker or include it in the token span.
+    const listEvidenceEnd = index + token.length
+    const end = listEvidenceEnd - (listHrs?.length ?? 0)
     const before = source.slice(Math.max(0, start - 80), start)
     // Context labels are local to the number and cannot extend onto another line.
-    const prefix = normalizeEvidenceText(before.split(/[\r\n]/u).at(-1) ?? '')
+    const linePrefix = before.split(/[\r\n]/u).at(-1) ?? ''
+    const prefix = normalizeEvidenceText(linePrefix)
     const opener = /(?<![\p{L}\p{N}_])(?:de|desde)(?: (las?))?$/u.exec(normalizeEvidenceText(before))
-    const tail = normalizeEvidenceText(source.slice(end, end + 80).split(/[\r\n]/u, 1)[0])
+    const after = source.slice(end)
+    const afterListMarker = listHrs ? after.slice(listHrs.length) : after
+    const tail = normalizeEvidenceText(after.slice(0, 80).split(/[\r\n]/u, 1)[0])
+    const listDuration = listHrs && durationSuffix.test(normalizeEvidenceText(afterListMarker.slice(0, 80).split(/[\r\n]/u, 1)[0]))
     const period = suffix?.[0].toLowerCase()
     const meridiem = period === 'a' || period === 'p'
     const hourUnit = period === 'h'
     // A trailing price can qualify a bare number, not a clock with its own time marker.
     const nonClock = nonClockPrefix.test(prefix) || durationSuffix.test(tail) ||
       !hourUnit && !meridiem && separator !== ':' && currencySuffix.test(tail)
-    const dateFragmentOrRating = /(?:\+|\d *[./–—-])$/.test(prefix)
+    const dateFragmentOrRating = /(?:\+|\d *[.–—-])$/.test(prefix)
+    const slashPrefix = /\d *\/$/.test(prefix)
+    const listOnly = /\d\/$/.test(before) || /^\/\d/.test(after) || !!listHrs && !/^\s/u.test(listHrs)
     const hasDayPrefix = dayPrefix.test(prefix) && !completedDatePrefix.test(prefix)
     // A bare field value ("Puertas:21") needs a delimiter, not a particular label.
-    const bareAfterColon = !!delimiter && !separator && !suffix && /^[ \t\u00a0\u202f]*(?:$|[\r\n.,;|/!?()])/u.test(source.slice(end))
+    const bareAfterColon = !!delimiter && !separator && !suffix && /^[ \t\u00a0\u202f]*(?:$|[\r\n.,;|/!?()])/u.test(after)
     const hours = Number(hour)
     const validStart = hours < 24 && (!meridiem || hours >= 1 && hours <= 12)
     const localHour = meridiem ? hours % 12 + (period === 'p' ? 12 : 0) : hours
-    return [{ start, end, bareAfterColon, nonClock, meridiem, hasDayPrefix, opensRange: !!opener, opensWithArticle: !!opener?.[1],
+    const bareHour = !separator && !suffix
+    const minutes = explicitMinutes(separator, minute)
+    const datedPrefix = bareHour && opener && datedRangePrefix.exec(linePrefix)
+    return [{ start, end, bareAfterColon, nonClock, meridiem, hasDayPrefix, opensRange: !!opener, opensWithArticle: !!opener?.[1], listOnly, listEvidenceEnd,
       time: `${String(localHour).padStart(2, '0')}:${minute ?? '00'}`,
-      standalone: validStart && Boolean(suffix || introduced || explicitMinutes(separator, minute) || bareAfterColon),
-      sharedStart: validStart && !separator && !suffix && !dateFragmentOrRating,
+      standalone: validStart && Boolean(suffix || introduced || minutes || bareAfterColon),
+      sharedStart: validStart && bareHour && !dateFragmentOrRating && !slashPrefix,
       sharedEnd: !meridiem && (hourUnit || separator === ':') && (hours < 24 || !minute || minute === '00'),
+      listHour: validStart && bareHour && !dateFragmentOrRating && !hasDayPrefix && !opener,
+      listAnchor: validStart && !meridiem && !/^\/\d/.test(afterListMarker) && !listDuration && (hourUnit || minutes || !!listHrs),
+      possibleSlashMonth: slashPrefix && hours >= 1 && hours <= 12,
+      datedStart: datedPrefix ? start - datedPrefix[0].length : undefined,
+      bareRangeEnd: bareHour && !introduced && /^[ \t\u00a0\u202f]*(?:$|[\r\n;|!?)]|[.,](?!\d))/u.test(after),
     }]
   })
 }
 
 export function* clockTokens(source: string) {
   const tokens = clockLexemes(source)
+  const gaps = tokens.slice(1).map((right, index) => source.slice(tokens[index].end, right.start).trim().toLowerCase())
   const ranges = tokens.map((left, index) => {
     const right = tokens[index + 1]
-    if (!right) return
-    const gap = source.slice(left.end, right.start).trim().toLowerCase()
+    if (!right || left.listOnly || right.listOnly) return
+    const gap = gaps[index]
     // `a la(s)` and `hasta la(s)` mark a closing clock only in an explicitly opened span.
     const articleJoin = left.opensRange && /^(?:a|hasta)\s+las?$/u.test(gap)
     const wordJoin = gap === 'a' || gap === 'hasta' || articleJoin
@@ -67,17 +87,31 @@ export function* clockTokens(source: string) {
     const rightClock = right.standalone || right.sharedEnd || articleJoin && right.sharedStart
     const openedWordRange = wordJoin && left.opensRange && rightClock
     if (left.nonClock || right.nonClock) return 'non-clock'
+    if (gap === 'a' && bareStart && left.datedStart !== undefined && right.bareRangeEnd) return 'dated-clock'
     if (left.standalone && rightClock || bareStart && (right.sharedEnd || openedWordRange && left.opensWithArticle && !right.meridiem)) return 'clock'
     if (openedWordRange || bareStart && right.standalone && right.meridiem) return 'closing-only'
   })
-  for (const [index, { start, end, time, standalone, bareAfterColon, nonClock }] of tokens.entries()) {
-    const previousRange = ranges[index - 1]
-    if (nonClock || previousRange === 'non-clock' || ranges[index] === 'non-clock') continue
-    const borrowsEnd = !standalone && ranges[index] === 'clock'
-    if (!standalone && !borrowsEnd) continue
-    const evidenceEnd = borrowsEnd ? tokens[index + 1].end : end
-    const closesRange = previousRange === 'clock' || previousRange === 'closing-only'
-    yield { start, end, time, evidenceEnd, bareAfterColon, closesRange }
+  const listEnds: (number | undefined)[] = []
+  for (let index = tokens.length - 2; index >= 0; index--) {
+    const left = tokens[index], right = tokens[index + 1], gap = gaps[index]
+    if (!/^(?:y|,|\/)$/u.test(gap) || !left.listHour || left.nonClock || right.nonClock) continue
+    // Don't borrow across a range endpoint or turn a date before a comma into a clock list.
+    if (ranges[index - 1] || /^(?:a|hasta)$/u.test(gaps[index - 1] ?? '') || left.possibleSlashMonth && gap !== '/') continue
+    const anchor = right.listAnchor && !ranges[index + 1] ? index + 1 : listEnds[index + 1]
+    if (anchor === undefined) continue
+    listEnds[index] = anchor
+    listEnds[anchor] = anchor
+  }
+  for (const [index, { start, end, time, standalone, bareAfterColon, nonClock, listOnly, datedStart, listEvidenceEnd }] of tokens.entries()) {
+    const previousRange = ranges[index - 1], range = ranges[index], listEnd = listEnds[index]
+    if (nonClock || previousRange === 'non-clock' || range === 'non-clock' || listOnly && listEnd === undefined) continue
+    const borrowsEnd = range === 'dated-clock' || !standalone && range === 'clock'
+    if (!standalone && !borrowsEnd && listEnd === undefined && previousRange !== 'dated-clock') continue
+    const evidenceStart = range === 'dated-clock' ? datedStart ?? start : start
+    const clockEnd = listEnd === index ? listEvidenceEnd : end
+    const evidenceEnd = borrowsEnd ? tokens[index + 1].end : !standalone && listEnd !== undefined ? tokens[listEnd].listEvidenceEnd : clockEnd
+    const closesRange = previousRange === 'clock' || previousRange === 'dated-clock' || previousRange === 'closing-only'
+    yield { start, end: clockEnd, time, evidenceStart, evidenceEnd, bareAfterColon, closesRange }
   }
 }
 
@@ -86,7 +120,7 @@ export function citesClock(excerpt: string, time: string, source = excerpt, coun
   if (!excerpt) return false
   const matching = [...clockTokens(source)].filter(token => token.time === time && !token.closesRange)
   for (let start = source.indexOf(excerpt); start !== -1; start = source.indexOf(excerpt, start + 1)) {
-    if (matching.filter(token => token.start >= start && token.evidenceEnd <= start + excerpt.length).length >= count) return true
+    if (matching.filter(token => token.evidenceStart >= start && token.evidenceEnd <= start + excerpt.length).length >= count) return true
   }
   return false
 }
