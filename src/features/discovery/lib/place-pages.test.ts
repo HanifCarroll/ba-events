@@ -90,6 +90,11 @@ it('defines valid symmetric adjacent barrios for all 48 CABA neighborhoods', () 
       expect(ADJACENT_BARRIOS[neighbor]).toContain(barrio)
     }
   }
+  // Known official GCBA polygon borders and non-borders.
+  expect(ADJACENT_BARRIOS['Agronomía']).toContain('Villa Devoto')
+  expect(ADJACENT_BARRIOS['Parque Avellaneda']).toContain('Villa Soldati')
+  expect(ADJACENT_BARRIOS['Agronomía']).not.toContain('Villa Ortúzar')
+  expect(ADJACENT_BARRIOS['Caballito']).not.toContain('La Paternal')
 })
 
 it('keeps adjacent barrio cards ahead of earlier citywide events when filling up to limit', () => {
@@ -152,4 +157,29 @@ it('deduplicates multi-slot shows, labels mixed strips truthfully, and never lea
   expect(hiddenRel?.scope).toBe('city')
   expect(hiddenRel?.barrio).toBeNull()
   expect(hiddenRel?.href).toBe('/agenda/esta-semana')
+})
+
+it('uses Buenos Aires day when excluding same-evening slots and keeping next-day performances', () => {
+  // 20:00 BA (23:00Z) and 22:00 BA (01:00Z next UTC day) are the same BA evening (2026-11-27);
+  // 20:00 BA the following day (2026-11-28T23:00Z) is a different BA day and must stay eligible.
+  const ba20 = '2026-11-27T23:00:00.000Z'
+  const ba22 = '2026-11-28T01:00:00.000Z'
+  const nextDayBa20 = '2026-11-28T23:00:00.000Z'
+  const rows = [
+    event('slot-20', ba20, { name: 'Obra Nocturna', venue_id: 'v1', venue_neighborhood: 'Palermo' }),
+    event('slot-22', ba22, { name: 'Obra Nocturna', venue_id: 'v1', venue_neighborhood: 'Palermo' }),
+    event('next-day', nextDayBa20, { name: 'Obra Nocturna', venue_id: 'v1', venue_neighborhood: 'Palermo' }),
+  ]
+
+  const from20 = selectRelatedEventCards(snapshot(rows), {
+    id: 'slot-20', name: 'Obra Nocturna', venue_id: 'v1', starts_at: ba20,
+    location_hidden: false, location_tba: false, venue_neighborhood: 'Palermo',
+  }, 4)
+  expect(from20?.cards.map(c => c.id)).toEqual(['next-day'])
+
+  const from22 = selectRelatedEventCards(snapshot(rows), {
+    id: 'slot-22', name: 'Obra Nocturna', venue_id: 'v1', starts_at: ba22,
+    location_hidden: false, location_tba: false, venue_neighborhood: 'Palermo',
+  }, 4)
+  expect(from22?.cards.map(c => c.id)).toEqual(['next-day'])
 })

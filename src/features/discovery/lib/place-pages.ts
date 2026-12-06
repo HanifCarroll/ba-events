@@ -1,6 +1,6 @@
 import { NEIGHBORHOODS, type Neighborhood, type Venue } from '#shared/lib/types.ts'
 import { normalizeText } from '#shared/lib/utils/normalize-text.ts'
-import { groupOccurrences, occurrenceEnd, selectHomeEvents, type HomeAgendaCardEvent, type HomeAgendaEvent } from '#features/events/lib/home-feed.ts'
+import { groupOccurrences, homeDay, occurrenceEnd, selectHomeEvents, type HomeAgendaCardEvent, type HomeAgendaEvent } from '#features/events/lib/home-feed.ts'
 import type { AgendaListing } from '#shared/lib/db/event-reads-d1.server.ts'
 import { ranked, type DiscoverySnapshot } from './agenda-pages.ts'
 
@@ -56,56 +56,56 @@ export function selectBarrio(snapshot: DiscoverySnapshot, barrio: Neighborhood) 
   }
 }
 
-/** Real bordering neighborhoods in CABA so sparse barrio and event pages surface nearby plans first. */
+/** Official CABA bordering neighborhoods from GCBA barrios polygons (data.buenosaires.gob.ar/dataset/barrios). */
 export const ADJACENT_BARRIOS: Readonly<Record<Neighborhood, readonly Neighborhood[]>> = {
-  'Agronomía': ['Villa del Parque', 'Villa Pueyrredón', 'Parque Chas', 'La Paternal', 'Villa Ortúzar'],
-  'Almagro': ['Villa Crespo', 'Palermo', 'Recoleta', 'Balvanera', 'San Cristóbal', 'Boedo', 'Caballito'],
-  'Balvanera': ['Recoleta', 'San Nicolás', 'Monserrat', 'San Cristóbal', 'Almagro'],
-  'Barracas': ['La Boca', 'San Telmo', 'Constitución', 'Parque Patricios', 'Nueva Pompeya'],
-  'Belgrano': ['Núñez', 'Palermo', 'Colegiales', 'Villa Ortúzar', 'Villa Urquiza', 'Coghlan'],
-  'Boedo': ['Almagro', 'San Cristóbal', 'Parque Patricios', 'Nueva Pompeya', 'Parque Chacabuco', 'Caballito'],
-  'Caballito': ['Villa Crespo', 'Almagro', 'Boedo', 'Parque Chacabuco', 'Flores', 'Villa General Mitre', 'La Paternal'],
-  'Chacarita': ['Colegiales', 'Palermo', 'Villa Crespo', 'La Paternal', 'Villa Ortúzar'],
-  'Coghlan': ['Saavedra', 'Núñez', 'Belgrano', 'Villa Urquiza'],
-  'Colegiales': ['Belgrano', 'Palermo', 'Chacarita', 'Villa Ortúzar'],
-  'Constitución': ['Monserrat', 'San Telmo', 'Barracas', 'Parque Patricios', 'San Cristóbal'],
-  'Flores': ['Caballito', 'Parque Chacabuco', 'Nueva Pompeya', 'Villa Soldati', 'Parque Avellaneda', 'Floresta', 'Villa Santa Rita', 'Villa General Mitre'],
-  'Floresta': ['Villa Santa Rita', 'Flores', 'Parque Avellaneda', 'Vélez Sársfield', 'Monte Castro'],
-  'La Boca': ['San Telmo', 'Barracas', 'Puerto Madero'],
-  'La Paternal': ['Chacarita', 'Villa Crespo', 'Caballito', 'Villa General Mitre', 'Villa del Parque', 'Agronomía', 'Villa Ortúzar'],
-  'Liniers': ['Versalles', 'Villa Luro', 'Mataderos'],
-  'Mataderos': ['Liniers', 'Villa Luro', 'Parque Avellaneda', 'Villa Lugano'],
-  'Monte Castro': ['Villa Devoto', 'Villa del Parque', 'Villa Santa Rita', 'Floresta', 'Vélez Sársfield', 'Villa Real', 'Versalles'],
-  'Monserrat': ['San Nicolás', 'Puerto Madero', 'San Telmo', 'Constitución', 'San Cristóbal', 'Balvanera'],
-  'Nueva Pompeya': ['Parque Patricios', 'Boedo', 'Parque Chacabuco', 'Flores', 'Villa Soldati', 'Barracas'],
+  'Agronomía': ['La Paternal', 'Parque Chas', 'Villa del Parque', 'Villa Devoto', 'Villa Pueyrredón', 'Villa Urquiza'],
+  'Almagro': ['Balvanera', 'Boedo', 'Caballito', 'Palermo', 'Recoleta', 'San Cristóbal', 'Villa Crespo'],
+  'Balvanera': ['Almagro', 'Boedo', 'Constitución', 'Monserrat', 'Recoleta', 'San Cristóbal', 'San Nicolás'],
+  'Barracas': ['Constitución', 'La Boca', 'Nueva Pompeya', 'Parque Patricios', 'San Telmo'],
+  'Belgrano': ['Coghlan', 'Colegiales', 'Núñez', 'Palermo', 'Villa Ortúzar', 'Villa Urquiza'],
+  'Boedo': ['Almagro', 'Balvanera', 'Caballito', 'Nueva Pompeya', 'Parque Chacabuco', 'Parque Patricios', 'San Cristóbal'],
+  'Caballito': ['Almagro', 'Boedo', 'Flores', 'Parque Chacabuco', 'Villa Crespo', 'Villa General Mitre'],
+  'Chacarita': ['Colegiales', 'La Paternal', 'Palermo', 'Villa Crespo', 'Villa Ortúzar'],
+  'Coghlan': ['Belgrano', 'Núñez', 'Saavedra', 'Villa Urquiza'],
+  'Colegiales': ['Belgrano', 'Chacarita', 'Palermo', 'Villa Ortúzar'],
+  'Constitución': ['Balvanera', 'Barracas', 'Monserrat', 'Parque Patricios', 'San Cristóbal', 'San Telmo'],
+  'Flores': ['Caballito', 'Floresta', 'Nueva Pompeya', 'Parque Avellaneda', 'Parque Chacabuco', 'Villa General Mitre', 'Villa Santa Rita', 'Villa Soldati'],
+  'Floresta': ['Flores', 'Monte Castro', 'Parque Avellaneda', 'Vélez Sársfield', 'Villa Santa Rita'],
+  'La Boca': ['Barracas', 'Puerto Madero', 'San Telmo'],
+  'La Paternal': ['Agronomía', 'Chacarita', 'Parque Chas', 'Villa Crespo', 'Villa del Parque', 'Villa General Mitre', 'Villa Ortúzar'],
+  'Liniers': ['Mataderos', 'Versalles', 'Villa Luro'],
+  'Mataderos': ['Liniers', 'Parque Avellaneda', 'Villa Lugano', 'Villa Luro'],
+  'Monserrat': ['Balvanera', 'Constitución', 'Puerto Madero', 'San Cristóbal', 'San Nicolás', 'San Telmo'],
+  'Monte Castro': ['Floresta', 'Vélez Sársfield', 'Versalles', 'Villa del Parque', 'Villa Devoto', 'Villa Luro', 'Villa Real', 'Villa Santa Rita'],
+  'Nueva Pompeya': ['Barracas', 'Boedo', 'Flores', 'Parque Chacabuco', 'Parque Patricios', 'Villa Soldati'],
   'Núñez': ['Belgrano', 'Coghlan', 'Saavedra'],
-  'Palermo': ['Belgrano', 'Colegiales', 'Chacarita', 'Villa Crespo', 'Almagro', 'Recoleta'],
-  'Parque Avellaneda': ['Floresta', 'Flores', 'Villa Soldati', 'Villa Lugano', 'Mataderos', 'Villa Luro', 'Vélez Sársfield'],
-  'Parque Chacabuco': ['Caballito', 'Boedo', 'Nueva Pompeya', 'Flores'],
-  'Parque Chas': ['Villa Urquiza', 'Villa Ortúzar', 'Agronomía', 'Villa Pueyrredón'],
-  'Parque Patricios': ['San Cristóbal', 'Constitución', 'Barracas', 'Nueva Pompeya', 'Boedo'],
-  'Puerto Madero': ['Retiro', 'San Nicolás', 'Monserrat', 'San Telmo', 'La Boca'],
-  'Recoleta': ['Palermo', 'Retiro', 'San Nicolás', 'Balvanera', 'Almagro'],
-  'Retiro': ['Recoleta', 'San Nicolás', 'Puerto Madero'],
-  'Saavedra': ['Núñez', 'Coghlan', 'Villa Urquiza', 'Villa Pueyrredón'],
-  'San Cristóbal': ['Balvanera', 'Monserrat', 'Constitución', 'Parque Patricios', 'Boedo', 'Almagro'],
-  'San Nicolás': ['Retiro', 'Puerto Madero', 'Monserrat', 'Balvanera', 'Recoleta'],
-  'San Telmo': ['Monserrat', 'Puerto Madero', 'La Boca', 'Barracas', 'Constitución'],
-  'Vélez Sársfield': ['Monte Castro', 'Floresta', 'Parque Avellaneda', 'Villa Luro', 'Versalles'],
-  'Versalles': ['Villa Real', 'Monte Castro', 'Vélez Sársfield', 'Villa Luro', 'Liniers'],
-  'Villa Crespo': ['Palermo', 'Chacarita', 'La Paternal', 'Caballito', 'Almagro'],
-  'Villa del Parque': ['Agronomía', 'La Paternal', 'Villa General Mitre', 'Villa Santa Rita', 'Monte Castro', 'Villa Devoto'],
-  'Villa Devoto': ['Villa Pueyrredón', 'Villa del Parque', 'Monte Castro', 'Villa Real'],
-  'Villa General Mitre': ['La Paternal', 'Caballito', 'Flores', 'Villa Santa Rita', 'Villa del Parque'],
-  'Villa Lugano': ['Mataderos', 'Parque Avellaneda', 'Villa Soldati', 'Villa Riachuelo'],
-  'Villa Luro': ['Versalles', 'Vélez Sársfield', 'Parque Avellaneda', 'Mataderos', 'Liniers'],
-  'Villa Ortúzar': ['Belgrano', 'Colegiales', 'Chacarita', 'La Paternal', 'Agronomía', 'Parque Chas', 'Villa Urquiza'],
-  'Villa Pueyrredón': ['Villa Urquiza', 'Parque Chas', 'Agronomía', 'Villa Devoto', 'Saavedra'],
-  'Villa Real': ['Villa Devoto', 'Monte Castro', 'Versalles'],
+  'Palermo': ['Almagro', 'Belgrano', 'Chacarita', 'Colegiales', 'Recoleta', 'Villa Crespo'],
+  'Parque Avellaneda': ['Flores', 'Floresta', 'Mataderos', 'Vélez Sársfield', 'Villa Lugano', 'Villa Luro', 'Villa Soldati'],
+  'Parque Chacabuco': ['Boedo', 'Caballito', 'Flores', 'Nueva Pompeya'],
+  'Parque Chas': ['Agronomía', 'La Paternal', 'Villa Ortúzar', 'Villa Pueyrredón', 'Villa Urquiza'],
+  'Parque Patricios': ['Barracas', 'Boedo', 'Constitución', 'Nueva Pompeya', 'San Cristóbal'],
+  'Puerto Madero': ['La Boca', 'Monserrat', 'Retiro', 'San Nicolás', 'San Telmo'],
+  'Recoleta': ['Almagro', 'Balvanera', 'Palermo', 'Retiro', 'San Nicolás'],
+  'Retiro': ['Puerto Madero', 'Recoleta', 'San Nicolás'],
+  'Saavedra': ['Coghlan', 'Núñez', 'Villa Pueyrredón', 'Villa Urquiza'],
+  'San Cristóbal': ['Almagro', 'Balvanera', 'Boedo', 'Constitución', 'Monserrat', 'Parque Patricios'],
+  'San Nicolás': ['Balvanera', 'Monserrat', 'Puerto Madero', 'Recoleta', 'Retiro'],
+  'San Telmo': ['Barracas', 'Constitución', 'La Boca', 'Monserrat', 'Puerto Madero'],
+  'Vélez Sársfield': ['Floresta', 'Monte Castro', 'Parque Avellaneda', 'Villa Luro'],
+  'Versalles': ['Liniers', 'Monte Castro', 'Villa Luro', 'Villa Real'],
+  'Villa Crespo': ['Almagro', 'Caballito', 'Chacarita', 'La Paternal', 'Palermo', 'Villa General Mitre'],
+  'Villa del Parque': ['Agronomía', 'La Paternal', 'Monte Castro', 'Villa Devoto', 'Villa General Mitre', 'Villa Santa Rita'],
+  'Villa Devoto': ['Agronomía', 'Monte Castro', 'Villa del Parque', 'Villa Pueyrredón', 'Villa Real'],
+  'Villa General Mitre': ['Caballito', 'Flores', 'La Paternal', 'Villa Crespo', 'Villa del Parque', 'Villa Santa Rita'],
+  'Villa Lugano': ['Mataderos', 'Parque Avellaneda', 'Villa Riachuelo', 'Villa Soldati'],
+  'Villa Luro': ['Liniers', 'Mataderos', 'Monte Castro', 'Parque Avellaneda', 'Vélez Sársfield', 'Versalles'],
+  'Villa Ortúzar': ['Belgrano', 'Chacarita', 'Colegiales', 'La Paternal', 'Parque Chas', 'Villa Urquiza'],
+  'Villa Pueyrredón': ['Agronomía', 'Parque Chas', 'Saavedra', 'Villa Devoto', 'Villa Urquiza'],
+  'Villa Real': ['Monte Castro', 'Versalles', 'Villa Devoto'],
   'Villa Riachuelo': ['Villa Lugano', 'Villa Soldati'],
-  'Villa Santa Rita': ['Villa del Parque', 'Villa General Mitre', 'Flores', 'Floresta', 'Monte Castro'],
+  'Villa Santa Rita': ['Flores', 'Floresta', 'Monte Castro', 'Villa del Parque', 'Villa General Mitre'],
   'Villa Soldati': ['Flores', 'Nueva Pompeya', 'Parque Avellaneda', 'Villa Lugano', 'Villa Riachuelo'],
-  'Villa Urquiza': ['Saavedra', 'Coghlan', 'Belgrano', 'Villa Ortúzar', 'Parque Chas', 'Villa Pueyrredón'],
+  'Villa Urquiza': ['Agronomía', 'Belgrano', 'Coghlan', 'Parque Chas', 'Saavedra', 'Villa Ortúzar', 'Villa Pueyrredón'],
 }
 
 export function rankBarrios(events: ListedLocation[], omit?: Neighborhood) {
@@ -149,11 +149,11 @@ export function selectRelatedEventCards(
   limit = 4,
 ): RelatedEventAgenda | null {
   const currentTitle = normalizeText(event.name)
-  const currentDay = event.starts_at.slice(0, 10)
+  const currentDay = homeDay(event.starts_at)
   const isSameShow = (item: AgendaListing) =>
     item.id === event.id ||
     (Boolean(event.venue_id) && item.venue_id === event.venue_id &&
-      normalizeText(item.name) === currentTitle && item.starts_at.slice(0, 10) === currentDay)
+      normalizeText(item.name) === currentTitle && homeDay(item.starts_at) === currentDay)
 
   const candidates = selectHomeEvents(snapshot, null).filter(
     item => publicLocation(item) && !isSameShow(item),
