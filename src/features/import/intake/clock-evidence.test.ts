@@ -174,11 +174,29 @@ describe('intake clock tokens', () => {
     expect(citesClock('8:30 p. m.', '20:30', '9:30 p. m.')).toBe(false)
   })
 
+  describe('legacy hrs clock citations', () => {
+    it('does not require hrs in a standalone clock quote or use it to establish a clock', () => {
+      const source = 'Show 21:00 hrs'
+      expect([source, '21:00'].map(quote => citesClock(quote, '21:00', source))).toEqual([true, true])
+      expect(citesClock('Show 21 hrs', '21:00')).toBe(false)
+      expect(citesClock('Show 21:00hrs', '21:00')).toBe(false)
+    })
+
+    it('does not use hrs to establish an ordinary range or extend its quote', () => {
+      const bare = 'de 20 a 23 hrs'
+      expect(['20:00', '23:00'].map(time => citesClock(bare, time))).toEqual([false, false])
+      const explicit = 'de 20 a 23:30 hrs'
+      expect(citesClock('de 20 a 23:30', '20:00', explicit)).toBe(true)
+      expect(citesClock(explicit, '23:30')).toBe(false)
+    })
+  })
+
   it.each([
     ['19 y 21.30 hs Obra de prueba', '19:00', '21:30'],
     ['19 y 21 hs', '19:00', '21:00'],
     ['19, 21h', '19:00', '21:00'],
     ['19/21 hrs', '19:00', '21:00'],
+    ['19/21hrs', '19:00', '21:00'],
     ['19 / 21 horas', '19:00', '21:00'],
     ['19 y 21.30', '19:00', '21:30'],
     ['19, 21:30', '19:00', '21:30'],
@@ -211,6 +229,7 @@ describe('intake clock tokens', () => {
 
   it.each([
     ['19 y 21 hs', '19', '19:00'], ['19 y 21 hs', '19 y 21 h', '19:00'],
+    ['19/21 hrs', '19/21 hr', '19:00'], ['19/21 hrs', '21 hr', '21:00'],
     ['19/12, de 17 a 23', 'de 17 a 23', '17:00'], ['19/12, de 17 a 23', '19/12, de 17 a 2', '17:00'],
   ])('requires the context of %s to be quoted in full', (source, excerpt, time) => {
     expect(citesClock(excerpt, time, source)).toBe(false)
