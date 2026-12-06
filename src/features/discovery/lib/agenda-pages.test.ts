@@ -121,7 +121,7 @@ describe('topic agendas', () => {
     ['poesia', topicListing('Lectura literaria'), topicListing('Lectura de tarot')],
     ['tango', withFacet('Trío Sintético', { genres: ['tango'] }), withFacet('Jazz del Sur', { genres: ['jazz'] })],
     ['jazz', withFacet('Cuarteto Sintético', { genres: ['jazz'] }), withFacet('Orquesta de Tango', { genres: ['tango'] })],
-    ['cine', withFacet('Ciclo Nocturno', { activities: ['screening'] }), topicListing('Obra de teatro')],
+    ['cine', topicListing('Pedacitos Cineclub'), topicListing('Obra de teatro')],
   ] as const
 
   it.each(examples)('includes the supported %s matches and excludes a nearby nonmatch', (slug, yes, no) => {
@@ -138,13 +138,30 @@ describe('topic agendas', () => {
     ['poesia', topicListing('Encuentro de ejemplo', { details: { ...friday.details, description_es: 'Una noche de poesía en la sala.' } })],
     ['tango', topicListing('Milonga de ejemplo')],
     ['jazz', topicListing('Noche de jazz en Palermo')],
-    ['jazz', topicListing('Jam session', { details: { ...friday.details, description_es: 'Trío de jazz moderno en vivo.' } })],
+    ['jazz', topicListing('Jam session', { music: true, details: { ...friday.details, description_es: 'Trío de jazz moderno en vivo.' } })],
     ['cine', topicListing('Función especial', { event_kind: 'film' })],
-    ['cine', topicListing('Cineclub de verano')],
-    ['cine', topicListing('Noche de cortos', { details: { ...friday.details, description_es: 'Proyección de cortometrajes y documental.' } })],
+    ['cine', topicListing('Pedacitos Cineclub')],
+    ['cine', topicListing('Proyección de cortometrajes')],
   ] as const)('includes an independent %s match without relying on its other match path', (topic, match) => {
     const selection = selectAgendaPage({ ...base, events: [match] }, agendaPages[`/agenda/${topic}`])
     expect(ids(selection.current)).toEqual([match.id])
+  })
+
+  it.each([
+    ['jazz', topicListing('Clase de danza jazz', { event_kind: 'dance' })],
+    ['jazz', topicListing('Clase de danza jazz')],
+    ['jazz', topicListing('Charla cultural', { details: { ...friday.details, description_es: 'Hablamos de historia del jazz.' } })],
+    ['cine', topicListing('Taller de cine', { event_kind: 'workshop' })],
+    ['cine', topicListing('Taller de cine')],
+    ['cine', topicListing('Apostando al Amor', { event_kind: 'theater', details: { ...friday.details, description_es: 'Inspirada en películas clásicas.' } })],
+    ['cine', topicListing('La Oso', { event_kind: 'theater', details: { ...friday.details, description_es: 'Teatro documental en vivo.' } })],
+    ['cine', withFacet('Van Gogh Inmersivo en el Colón', { eventType: ['exhibition'], activities: ['screening'] })],
+    ['cine', topicListing('Piazzolla Atmósferas', { details: { ...friday.details, description_es: 'Experiencia inmersiva con proyecciones.' } })],
+    ['cine', topicListing('Música de películas interpretada en vivo, sin proyección', { event_kind: 'music', music: true })],
+    ['cine', topicListing('Música de películas interpretada en vivo, sin proyección', { music: true })],
+  ] as const)('excludes false positive from %s: %s', (topic, nonMatch) => {
+    const selection = selectAgendaPage({ ...base, events: [nonMatch] }, agendaPages[`/agenda/${topic}`])
+    expect(ids(selection.current)).toEqual([])
   })
 
   it('excludes fairs at the local 60-day cutoff but includes one millisecond before', () => {

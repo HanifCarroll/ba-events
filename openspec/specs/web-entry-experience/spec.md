@@ -186,7 +186,7 @@ The site SHALL serve `/agenda/hoy`, `/agenda/fin-de-semana`, `/agenda/esta-seman
 - **WHEN** a visitor requests one of the public agendas
 - **THEN** Hoy covers the current Buenos Aires calendar day, the weekend covers the current or coming Friday–Sunday, and the week ends at local midnight seven days after today
 - **AND** an eligible event still in progress may appear if its interval overlaps the selected dates; it appears under today, contributes once to the today count, and stops appearing when its occurrence ends
-- **AND** Gratis excludes pay-what-you-can events and orders the remaining free events by date
+- **AND** Gratis excludes pay-what-you-can events, groups today's free events first under a dedicated today heading before the rest of the week, and orders the remaining free events by date
 - **AND** the page describes its empty state when there are no matches and includes structured data only for the event cards it shows
 
 #### Scenario: A visitor with an English preference requests a Spanish agenda
@@ -194,10 +194,10 @@ The site SHALL serve `/agenda/hoy`, `/agenda/fin-de-semana`, `/agenda/esta-seman
 - **THEN** the initial document and event-card labels are Spanish, and the site does not change the saved language preference
 
 ### Requirement: Public topic agendas classify the shared Agenda selection
-The site SHALL serve and list in the sitemap weekly agendas for theatre, live music, fairs, exhibitions, poetry, and tango. Topic criteria SHALL apply to eligible Agenda events before grouping and SHALL include structured `event_kind` matches alongside existing title/venue/facet signals (`theater` for theatre, `music` for live music, `fair` for fairs, `exhibition` for exhibitions, `literature` for poetry and readings). Fairs, exhibitions, poetry, and tango SHALL show at most six matching later cards within 60 Buenos Aires days, distinguish no matches this week from no matches in that horizon, and never substitute another topic's events.
+The site SHALL serve and list in the sitemap weekly agendas for theatre, live music, fairs, exhibitions, poetry, tango, jazz (`/agenda/jazz`), and film (`/agenda/cine`). Topic criteria SHALL apply to eligible Agenda events before grouping and SHALL include structured `event_kind` matches alongside title/venue/facet signals (`theater` for theatre, `music` for live music, `fair` for fairs, `exhibition` for exhibitions, `literature` for poetry and readings, `film` for film). Fairs, exhibitions, poetry, tango, jazz, and film SHALL show at most six matching later cards within 60 Buenos Aires days, distinguish no matches this week from no matches in that horizon, and never substitute another topic's events.
 
 #### Scenario: A listing has ambiguous wording
-- **WHEN** a title mentions a holiday rather than a fair, or a tarot reading rather than poetry
+- **WHEN** a title mentions a holiday rather than a fair, a tarot reading rather than poetry, a jazz dance class rather than a jazz concert, or a workshop, exhibition, theatre play, or soundtrack concert rather than a film screening
 - **THEN** the listing is not selected solely for that wording
 - **AND** a concert at a theatre can appear on both the theatre and live music agendas because the theatre page explicitly includes other events at theatre venues
 
@@ -210,10 +210,10 @@ The site SHALL serve a page for each listed barrio even if its weekly Agenda is 
 - **AND** venue eligibility does not change which slug belongs to each venue
 
 ### Requirement: Discovery URLs keep their own language
-The English weekend and free-event pages SHALL show the same selection as their Spanish counterparts, render their document and cards in English without changing the visitor’s saved language, and show English date navigation linking to English equivalents when available and Spanish agendas otherwise. The current item SHALL not be a link. The site SHALL serve the Spanish and English about pages with their approved copy and current count of enabled Instagram source accounts. All four routes SHALL be linked from the footer and sitemap.
+The English today (`/en/things-to-do-today`), weekend (`/en/things-to-do-this-weekend`), free-event (`/en/free-events-this-week`), and top neighborhood (`/en/palermo`, `/en/recoleta`, `/en/san-telmo`) pages SHALL show the same selection (including nearby-barrio fallback for sparse neighborhoods) as their Spanish counterparts, render their document and cards in English without changing the visitor’s saved language, and show English date navigation linking to English equivalents when available and Spanish agendas otherwise. The current item SHALL not be a link. The site SHALL serve the Spanish and English about pages (`/que-es-ba-eventos`, `/en/about`) with their approved copy and current count of enabled Instagram source accounts. All of these routes SHALL be linked from the footer and sitemap and expose bidirectional `hreflang` alternates with their counterparts.
 
 #### Scenario: A Spanish-preferring visitor opens an English listing
-- **WHEN** the visitor requests the English weekend, free-event, or about URL with a Spanish preference
+- **WHEN** the visitor requests an English agenda, neighborhood, or about URL with a Spanish preference
 - **THEN** the document uses `lang="en"`, has an English title and metadata, and links to its Spanish counterpart
 - **AND** the visitor's saved preference does not change, and event cards still link to the existing event detail URLs
 
