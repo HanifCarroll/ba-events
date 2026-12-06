@@ -78,10 +78,10 @@ export const ADJACENT_BARRIOS: Readonly<Record<Neighborhood, readonly Neighborho
   'Monte Castro': ['Villa Devoto', 'Villa del Parque', 'Villa Santa Rita', 'Floresta', 'Vélez Sársfield', 'Villa Real', 'Versalles'],
   'Monserrat': ['San Nicolás', 'Puerto Madero', 'San Telmo', 'Constitución', 'San Cristóbal', 'Balvanera'],
   'Nueva Pompeya': ['Parque Patricios', 'Boedo', 'Parque Chacabuco', 'Flores', 'Villa Soldati', 'Barracas'],
-  'Núñez': ['Belgrano', 'Coghlan', 'Saavedra', 'Colegiales'],
+  'Núñez': ['Belgrano', 'Coghlan', 'Saavedra'],
   'Palermo': ['Belgrano', 'Colegiales', 'Chacarita', 'Villa Crespo', 'Almagro', 'Recoleta'],
-  'Parque Avellaneda': ['Floresta', 'Flores', 'Villa Lugano', 'Mataderos', 'Villa Luro', 'Vélez Sársfield', 'Parque Chacabuco'],
-  'Parque Chacabuco': ['Caballito', 'Boedo', 'Nueva Pompeya', 'Flores', 'Almagro'],
+  'Parque Avellaneda': ['Floresta', 'Flores', 'Villa Soldati', 'Villa Lugano', 'Mataderos', 'Villa Luro', 'Vélez Sársfield'],
+  'Parque Chacabuco': ['Caballito', 'Boedo', 'Nueva Pompeya', 'Flores'],
   'Parque Chas': ['Villa Urquiza', 'Villa Ortúzar', 'Agronomía', 'Villa Pueyrredón'],
   'Parque Patricios': ['San Cristóbal', 'Constitución', 'Barracas', 'Nueva Pompeya', 'Boedo'],
   'Puerto Madero': ['Retiro', 'San Nicolás', 'Monserrat', 'San Telmo', 'La Boca'],
@@ -94,8 +94,8 @@ export const ADJACENT_BARRIOS: Readonly<Record<Neighborhood, readonly Neighborho
   'Vélez Sársfield': ['Monte Castro', 'Floresta', 'Parque Avellaneda', 'Villa Luro', 'Versalles'],
   'Versalles': ['Villa Real', 'Monte Castro', 'Vélez Sársfield', 'Villa Luro', 'Liniers'],
   'Villa Crespo': ['Palermo', 'Chacarita', 'La Paternal', 'Caballito', 'Almagro'],
-  'Villa del Parque': ['Agronomía', 'La Paternal', 'Villa General Mitre', 'Villa Santa Rita', 'Monte Castro', 'Villa Devoto', 'Villa Pueyrredón'],
-  'Villa Devoto': ['Villa Pueyrredón', 'Agronomía', 'Villa del Parque', 'Monte Castro', 'Villa Real'],
+  'Villa del Parque': ['Agronomía', 'La Paternal', 'Villa General Mitre', 'Villa Santa Rita', 'Monte Castro', 'Villa Devoto'],
+  'Villa Devoto': ['Villa Pueyrredón', 'Villa del Parque', 'Monte Castro', 'Villa Real'],
   'Villa General Mitre': ['La Paternal', 'Caballito', 'Flores', 'Villa Santa Rita', 'Villa del Parque'],
   'Villa Lugano': ['Mataderos', 'Parque Avellaneda', 'Villa Soldati', 'Villa Riachuelo'],
   'Villa Luro': ['Versalles', 'Vélez Sársfield', 'Parque Avellaneda', 'Mataderos', 'Liniers'],
@@ -104,7 +104,7 @@ export const ADJACENT_BARRIOS: Readonly<Record<Neighborhood, readonly Neighborho
   'Villa Real': ['Villa Devoto', 'Monte Castro', 'Versalles'],
   'Villa Riachuelo': ['Villa Lugano', 'Villa Soldati'],
   'Villa Santa Rita': ['Villa del Parque', 'Villa General Mitre', 'Flores', 'Floresta', 'Monte Castro'],
-  'Villa Soldati': ['Flores', 'Nueva Pompeya', 'Villa Lugano', 'Villa Riachuelo'],
+  'Villa Soldati': ['Flores', 'Nueva Pompeya', 'Parque Avellaneda', 'Villa Lugano', 'Villa Riachuelo'],
   'Villa Urquiza': ['Saavedra', 'Coghlan', 'Belgrano', 'Villa Ortúzar', 'Parque Chas', 'Villa Pueyrredón'],
 }
 
@@ -113,44 +113,26 @@ export function rankBarrios(events: ListedLocation[], omit?: Neighborhood) {
     event.venue_neighborhood !== omit && barrioPaths.has(event.venue_neighborhood) ? [event.venue_neighborhood] : []))
 }
 
-export function rankNearbyBarrios(events: ListedLocation[], barrio: Neighborhood, limit = 3): string[] {
-  const all = rankBarrios(events, barrio)
-  const neighbors = new Set<string>(ADJACENT_BARRIOS[barrio])
-  const adjacent = all.filter(name => neighbors.has(name))
-  const rest = all.filter(name => !neighbors.has(name))
-  return [...adjacent, ...rest].slice(0, limit)
-}
-
 export function selectNearbyBarrioEvents(
   snapshot: DiscoverySnapshot,
   barrio: Neighborhood,
   excludeIds: ReadonlySet<string>,
   limit = 6,
-): { events: AgendaListing[]; hasAdjacent: boolean } {
+): { cards: HomeAgendaCardEvent[]; details: AgendaListing[]; allAdjacent: boolean } {
   const candidates = selectHomeEvents(snapshot, null).filter(
     event => publicLocation(event) && !excludeIds.has(event.id) && event.venue_neighborhood !== barrio,
   )
-  const neighbors = ADJACENT_BARRIOS[barrio]
-  const picked: AgendaListing[] = []
-  const seen = new Set<string>()
-  for (const neighbor of neighbors) {
-    for (const event of candidates) {
-      if (event.venue_neighborhood === neighbor && !seen.has(event.id)) {
-        picked.push(event)
-        seen.add(event.id)
-      }
-    }
-  }
-  const hasAdjacent = picked.length > 0
-  if (picked.length < limit) {
-    for (const event of candidates) {
-      if (!seen.has(event.id)) {
-        picked.push(event)
-        seen.add(event.id)
-      }
-    }
-  }
-  return { events: picked.slice(0, limit * 3), hasAdjacent }
+  const neighborSet = new Set<string>(ADJACENT_BARRIOS[barrio])
+  const adjacentRows = candidates.filter(event => event.venue_neighborhood && neighborSet.has(event.venue_neighborhood))
+  const cityRows = candidates.filter(event => !event.venue_neighborhood || !neighborSet.has(event.venue_neighborhood))
+  const adjacentCards = groupOccurrences(adjacentRows.map(({ details: _, ...row }) => row), snapshot.asOf)
+  const cityCards = groupOccurrences(cityRows.map(({ details: _, ...row }) => row), snapshot.asOf)
+  const shownAdjacent = adjacentCards.slice(0, limit)
+  const shownCity = shownAdjacent.length < limit ? cityCards.slice(0, limit - shownAdjacent.length) : []
+  const cards = [...shownAdjacent, ...shownCity]
+  const shownIds = new Set(cards.map(card => card.id))
+  const details = candidates.filter(event => shownIds.has(event.id))
+  return { cards, details, allAdjacent: shownAdjacent.length > 0 && shownCity.length === 0 }
 }
 
 export type RelatedEventAgenda = {
@@ -163,11 +145,18 @@ export type RelatedEventAgenda = {
 
 export function selectRelatedEventCards(
   snapshot: DiscoverySnapshot,
-  event: Pick<HomeAgendaEvent, 'id' | 'location_hidden' | 'location_tba' | 'venue_neighborhood'>,
+  event: Pick<HomeAgendaEvent, 'id' | 'name' | 'venue_id' | 'starts_at' | 'location_hidden' | 'location_tba' | 'venue_neighborhood'>,
   limit = 4,
 ): RelatedEventAgenda | null {
+  const currentTitle = normalizeText(event.name)
+  const currentDay = event.starts_at.slice(0, 10)
+  const isSameShow = (item: AgendaListing) =>
+    item.id === event.id ||
+    (Boolean(event.venue_id) && item.venue_id === event.venue_id &&
+      normalizeText(item.name) === currentTitle && item.starts_at.slice(0, 10) === currentDay)
+
   const candidates = selectHomeEvents(snapshot, null).filter(
-    item => publicLocation(item) && item.id !== event.id,
+    item => publicLocation(item) && !isSameShow(item),
   )
   if (!candidates.length) return null
 
@@ -184,24 +173,25 @@ export function selectRelatedEventCards(
 
   const sameBarrio = candidates.filter(item => item.venue_neighborhood === publicBarrio)
   const sameCards = groupOccurrences(sameBarrio.map(({ details: _, ...row }) => row), snapshot.asOf)
-  const pickedIds = new Set(sameCards.map(card => card.id))
+  const seenRowIds = new Set(sameBarrio.map(item => item.id))
 
-  const neighborList = ADJACENT_BARRIOS[publicBarrio]
-  const adjacentRows: AgendaListing[] = []
-  for (const neighbor of neighborList) {
-    for (const item of candidates) {
-      if (item.venue_neighborhood === neighbor && !pickedIds.has(item.id)) adjacentRows.push(item)
-    }
-  }
+  const neighborSet = new Set<string>(ADJACENT_BARRIOS[publicBarrio])
+  const adjacentRows = candidates.filter(
+    item => item.venue_neighborhood && neighborSet.has(item.venue_neighborhood) && !seenRowIds.has(item.id),
+  )
   const adjacentCards = groupOccurrences(adjacentRows.map(({ details: _, ...row }) => row), snapshot.asOf)
-  for (const card of adjacentCards) pickedIds.add(card.id)
+  for (const item of adjacentRows) seenRowIds.add(item.id)
 
-  const cityRows = candidates.filter(item => !pickedIds.has(item.id))
+  const cityRows = candidates.filter(item => !seenRowIds.has(item.id))
   const cityCards = groupOccurrences(cityRows.map(({ details: _, ...row }) => row), snapshot.asOf)
 
   const combined = [...sameCards, ...adjacentCards, ...cityCards].slice(0, limit)
   if (!combined.length) return null
-  const scope = sameCards.length > 0 ? 'barrio' : adjacentCards.length > 0 ? 'nearby' : 'city'
+  const allSameBarrio = combined.every(card => card.venue_neighborhood === publicBarrio)
+  const allNearby = combined.every(
+    card => card.venue_neighborhood === publicBarrio || (card.venue_neighborhood != null && neighborSet.has(card.venue_neighborhood)),
+  )
+  const scope = allSameBarrio ? 'barrio' : allNearby ? 'nearby' : 'city'
   return {
     scope,
     barrio: publicBarrio,

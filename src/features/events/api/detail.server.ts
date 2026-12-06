@@ -20,8 +20,13 @@ export function getStandaloneEventDetailDataEffect(id: string) {
 	return Effect.flatMap(readEventDetail(id), (event) => {
 		const base = buildStandaloneEventDetailData(event)
 		return Effect.promise(async () => {
-			const snapshot = await readDiscoveryAgenda().catch(() => null)
-			const relatedAgenda = snapshot ? selectRelatedEventCards(snapshot, base.event, 4) : null
+			let relatedAgenda = null
+			try {
+				const snapshot = await readDiscoveryAgenda()
+				relatedAgenda = selectRelatedEventCards(snapshot, base.event, 4)
+			} catch {
+				relatedAgenda = null
+			}
 			return { ...base, relatedAgenda }
 		})
 	})

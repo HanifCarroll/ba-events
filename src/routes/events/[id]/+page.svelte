@@ -368,14 +368,11 @@
 						{#each agenda.cards as item (item.id)}
 							{@const itemBarrio = !item.location_hidden && !item.location_tba && item.venue_neighborhood && barrioPaths.get(item.venue_neighborhood) ? item.venue_neighborhood : null}
 							{@const itemVenue = item.location_hidden ? m.event_location_hidden() : [item.venue_name, itemBarrio].filter(Boolean).join(' · ') || m.concierge_location_tba()}
-							{@const itemPrice = formatPrice(item.price, item.is_free, Boolean(item.priceAdvance && !item.payWhatYouCan), locale)}
+							{@const itemPrice = item.payWhatYouCan ? m.home_price_pay_what_you_can() : formatPrice(item.price, item.is_free, item.priceAdvance, locale)}
 							<article class="group overflow-hidden rounded-xl border border-border bg-card transition hover:border-primary/60">
 								<a
 									href={`/events/${item.id}`}
-									onclick={() => {
-										trackAgendaCardClick(item.id, 'discovery', 'event_detail');
-										if (followUp) trackEventAgendaClick(event.id, followUp.kind);
-									}}
+									onclick={() => trackAgendaCardClick(item.id, 'event_detail', 'event_detail')}
 									class="flex gap-3 p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 								>
 									{#if item.image_url}

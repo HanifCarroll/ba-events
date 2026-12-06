@@ -5,7 +5,7 @@ import { agendaDisplayDay, selectHomeEvents } from '#features/events/lib/home-fe
 import { buildAgendaPage, cardsFor, setDiscoveryHeaders, type DiscoveryInfo } from './agenda-page.server.ts'
 import { readDiscoveryAgenda } from './read-agenda.server.ts'
 import { count, listDate, readDate, venueCount } from '../lib/agenda-pages.ts'
-import { barriosBySlug, barrioPaths, currentPlaceEvents, eventsByVenue, eventsForBarrioIndex, rankBarrios, rankNearbyBarrios, selectBarrio, selectNearbyBarrioEvents, venuesBySlug } from '../lib/place-pages.ts'
+import { barriosBySlug, barrioPaths, currentPlaceEvents, eventsByVenue, eventsForBarrioIndex, rankBarrios, selectBarrio, selectNearbyBarrioEvents, venuesBySlug } from '../lib/place-pages.ts'
 import copy from '../lib/place-copy.json'
 
 export async function loadBarrioPage(slug: string, setHeaders: (headers: Record<string, string>) => void, signedIn: boolean) {
@@ -17,7 +17,7 @@ export async function loadBarrioPage(slug: string, setHeaders: (headers: Record<
   const todayCards = cardsFor(today, snapshot.asOf)
   const todayIds = new Set(today.map(event => event.id))
   const weekCards = cardsFor(current.filter(event => !todayIds.has(event.id)), snapshot.asOf)
-  const other = rankNearbyBarrios(cardsFor(selectHomeEvents(snapshot, null), snapshot.asOf), barrio, 3)
+  const other = rankBarrios(cardsFor(selectHomeEvents(snapshot, null), snapshot.asOf), barrio).slice(0, 3)
   const links = new Intl.ListFormat('es').format(other.map(name => `[${name}](${barrioPaths.get(name)})`))
   const page = copy['/agenda/barrio/{slug}']
   const withHoyHeading = todayCards.length > 0
@@ -29,14 +29,14 @@ export async function loadBarrioPage(slug: string, setHeaders: (headers: Record<
   } : withHoyHeading
   const nearby = cards.length < 3
     ? selectNearbyBarrioEvents(snapshot, barrio, new Set(current.map(event => event.id)), 6)
-    : { events: [], hasAdjacent: false }
-  const nearbyCards = nearby.events.length ? cardsFor(nearby.events, snapshot.asOf).slice(0, 6) : []
-  const nearbyHeading = nearby.hasAdjacent
+    : { cards: [], details: [], allAdjacent: false }
+  const nearbyCards = nearby.cards
+  const nearbyHeading = nearby.allAdjacent
     ? page.nearbyHeading.replace('{{barrio}}', barrio)
     : page.cityFallbackHeading
   setDiscoveryHeaders(setHeaders, signedIn)
   return buildAgendaPage({
-    path: `/agenda/barrio/${slug}`, lang: 'es', snapshot, copy: adjusted, current, later: [], extraDetails: nearby.events,
+    path: `/agenda/barrio/${slug}`, lang: 'es', snapshot, copy: adjusted, current, later: [], extraDetails: nearby.details,
     values: {
       barrio, hoy: listDate(snapshot.window.start), n_eventos: count(cards.length, 'evento'), n_lugares: count(venueCount(cards), 'lugar', 'lugares'),
       ultimo_dia: listDate(Date.parse(snapshot.window.end) - 1),
