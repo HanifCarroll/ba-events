@@ -35,7 +35,7 @@ type CliResult = { ok: true; stdout: string } | { ok: false; stderr: string }
 function runApify([command, ...args]: string[], body?: string): Promise<CliResult> {
   return new Promise(resolve => {
     const child = execFile(command, args, { env: { ...process.env, APIFY_CLI_DISABLE_TELEMETRY: '1' },
-      timeout: 55000, maxBuffer: 50 * 1024 * 1024, encoding: 'utf8' }, (error, stdout, stderr) => {
+      timeout: 90000, maxBuffer: 100 * 1024 * 1024, encoding: 'utf8' }, (error, stdout, stderr) => {
       resolve(error ? { ok: false, stderr } : { ok: true, stdout })
     })
     child.stdin?.on('error', () => {}) // execFile reports the result if the child exits without reading stdin.
@@ -219,10 +219,17 @@ async function viaApi(remote: IntakeApi, command: string, rest: readonly string[
   }
 }
 
+/** Hold a ref'd timer while async Effect work runs so Bun 1.3.14 never drains the event loop early during scheduler yields. */
+export async function withEventLoopKeepalive<T>(run: () => Promise<T>, intervalMs = 30_000): Promise<T> {
+  const keepAlive = setInterval(() => {}, intervalMs)
+  try { return await run() }
+  finally { clearInterval(keepAlive) }
+}
+
 export async function main(args: string[]) {
   const [command, ...rest] = args
   if (!command || command === '--help') { console.log(HELP); return }
-  console.log(JSON.stringify(await viaApi(api(), command, rest), null, 2))
+  console.log(JSON.stringify(await withEventLoopKeepalive(() => viaApi(api(), command, rest)), null, 2))
 }
 
 if (import.meta.main) main(process.argv.slice(2)).catch(error => {
