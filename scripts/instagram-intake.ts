@@ -1,6 +1,6 @@
 /** Operator boundary. All publishing goes through revision-checked intake plans. */
 import { Effect } from 'effect'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -13,8 +13,10 @@ const HELP = `Instagram event intake
   sources                      List the qualified watchlist
   source <file.json>            Store a qualified source (new discoveries should be disabled)
   collect                      Start or resume today's capped Apify collection
+  triage [--limit N]           Conservative caption-first pre-filter for obvious non-events/recaps
   pending                      List unreviewed observations and media metadata
-  export                       Save pending evidence privately for Codex image inspection
+  export [--limit N] [--exclude-file P] [--ids-file P] [--out P]
+                               Save pending evidence privately for image inspection (reuses cached files)
   candidates                   List saved candidate revisions
   held                         List future unpublished candidates grouped by venue, with hold reasons
   lookup <name>                Find venues and catalog events by name
@@ -68,36 +70,140 @@ function api(): IntakeApi {
 const readJson = async (path: string) => JSON.parse(await readFile(path, 'utf8')) as unknown
 const workFolder = () => resolve(process.env.INTAKE_WORK_DIR ?? join(homedir(), 'Library/Application Support/BA Events/Instagram Intake'))
 
-/** Writes pending evidence privately for image inspection; `download` reads one retained image by key. */
-async function exportPending(records: Array<Record<string, unknown> & { media: Array<Record<string, unknown>> }>, download: (key: string) => Promise<Uint8Array>) {
+const EXPORT_CONCURRENCY = 8
+
+type ExportOptions = { limit?: number; excludeIds?: ReadonlySet<string>; includeIds?: ReadonlySet<string>; outPath?: string }
+
+async function readIdFile(filePath: string): Promise<Set<string>> {
+  try {
+    const text = await readFile(filePath, 'utf8')
+    return new Set(text.split(/\r?\n/).map(line => line.trim()).filter(Boolean))
+  } catch {
+    return new Set()
+  }
+}
+
+export function parseExportArgs(rest: readonly string[]): { limit?: number; excludeFile?: string; idsFile?: string; outPath?: string } {
+  const out: { limit?: number; excludeFile?: string; idsFile?: string; outPath?: string } = {}
+  for (let i = 0; i < rest.length; i++) {
+    const flag = rest[i]
+    const value = rest[i + 1]
+    if (flag === '--limit' && value) {
+      const parsed = Number(value)
+      if (!Number.isInteger(parsed) || parsed < 1) throw new Error('--limit must be a positive integer')
+      out.limit = parsed; i++
+    } else if (flag === '--exclude-file' && value) { out.excludeFile = value; i++ }
+    else if (flag === '--ids-file' && value) { out.idsFile = value; i++ }
+    else if (flag === '--out' && value) { out.outPath = value; i++ }
+    else throw new Error(`Unknown export option: ${flag}`)
+  }
+  return out
+}
+
+/** Writes pending evidence privately for image inspection, skipping content-addressed files already cached on disk. */
+export async function exportPending(
+  records: Array<Record<string, unknown> & { media: Array<Record<string, unknown>> }>,
+  download: (key: string) => Promise<Uint8Array>,
+  options: ExportOptions = {},
+) {
   const folder = workFolder()
   if (folder === process.cwd() || folder.startsWith(process.cwd() + '/')) throw new Error('Evidence must be saved outside the repository')
   await mkdir(folder, { recursive: true, mode: 0o700 })
-  const saved = []
-  for (const record of records) {
-    const media = []
+  let selected = records
+  if (options.includeIds) selected = selected.filter(record => options.includeIds!.has(String(record.id)))
+  if (options.excludeIds?.size) selected = selected.filter(record => !options.excludeIds!.has(String(record.id)))
+  if (options.limit !== undefined) selected = selected.slice(0, options.limit)
+
+  const uniqueKeys = new Set<string>()
+  for (const record of selected) {
     for (const image of record.media) {
       const key = image.object_key as string
       if (!/^[0-9a-f]{64}\.(jpg|png|webp)$/.test(key)) throw new Error('Invalid retained media key')
-      const path = join(folder, key)
-      await writeFile(path, await download(key), { mode: 0o600 })
-      media.push({ ...image, path })
+      uniqueKeys.add(key)
     }
-    saved.push({ ...record, media })
   }
-  const path = join(folder, 'pending.json')
-  await writeFile(path, JSON.stringify(saved, null, 2) + '\n', { mode: 0o600 })
-  return { path, observations: saved.length }
+
+  let downloaded = 0
+  let cached = 0
+  const keys = [...uniqueKeys]
+  const queue = keys.slice()
+  const workers = Array.from({ length: Math.min(EXPORT_CONCURRENCY, queue.length) }, async () => {
+    for (;;) {
+      const key = queue.shift()
+      if (!key) break
+      const target = join(folder, key)
+      const exists = await stat(target).then(info => info.isFile() && info.size > 0, () => false)
+      if (exists) { cached++; continue }
+      const bytes = await download(key)
+      const tmp = `${target}.tmp.${process.pid}.${Math.random().toString(16).slice(2)}`
+      await writeFile(tmp, bytes, { mode: 0o600 })
+      await rename(tmp, target)
+      downloaded++
+    }
+  })
+  await Promise.all(workers)
+
+  const saved = selected.map(record => ({
+    ...record,
+    media: record.media.map(image => ({ ...image, path: join(folder, image.object_key as string) })),
+  }))
+  const path = options.outPath ? resolve(options.outPath) : join(folder, 'pending.json')
+  if (path === process.cwd() || path.startsWith(process.cwd() + '/')) throw new Error('Evidence must be saved outside the repository')
+  const tmpJson = `${path}.tmp.${process.pid}`
+  await writeFile(tmpJson, JSON.stringify(saved, null, 2) + '\n', { mode: 0o600 })
+  await rename(tmpJson, path)
+  return { path, observations: saved.length, downloaded, cached }
 }
 
 /** API mode: the same commands and output, through `/intake/*` on baeventos-jobs. Inputs are decoded again server-side. */
-async function viaApi(remote: IntakeApi, command: string, input: string | undefined): Promise<unknown> {
+async function viaApi(remote: IntakeApi, command: string, rest: readonly string[]): Promise<unknown> {
+  const input = rest[0]
   switch (command) {
     case 'preflight': case 'candidates': case 'held': case 'pending': return remote.call(command)
     case 'sources': return remote.call('sources/list')
     case 'source': return remote.call('source', await Effect.runPromise(decodeSource(await readJson(input!))))
     case 'collect': return Effect.runPromise(collectInstagramEffect(remoteCollection(remote), apifyRequest()))
-    case 'export': return exportPending(await remote.call('pending'), key => remote.getMedia(key))
+    case 'triage': {
+      let limit: number | undefined
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--limit' && rest[i + 1]) {
+          limit = Number(rest[i + 1]); i++
+          if (!Number.isInteger(limit) || limit < 1) throw new Error('--limit must be a positive integer')
+        } else throw new Error(`Unknown triage option: ${rest[i]}`)
+      }
+      if (limit !== undefined) return remote.call('triage', { limit })
+      // Without --limit, drain all pending observations in bounded server pages using the cursor.
+      type Page = {
+        evaluated: number; skipped: number; kept: number; bypassed_guardrail: number; errors: number
+        by_category: Record<string, number>; skipped_ids: string[]; next_cursor: { observed_at: string; id: string } | null
+      }
+      const total: Omit<Page, 'next_cursor'> = { evaluated: 0, skipped: 0, kept: 0, bypassed_guardrail: 0, errors: 0, by_category: {}, skipped_ids: [] }
+      let after: { observed_at: string; id: string } | undefined
+      for (let page = 0; page < 20; page++) {
+        const res = await remote.call<Page>('triage', after ? { limit: 50, after } : { limit: 50 })
+        total.evaluated += res.evaluated
+        total.skipped += res.skipped
+        total.kept += res.kept
+        total.bypassed_guardrail += res.bypassed_guardrail
+        total.errors += res.errors
+        total.skipped_ids.push(...res.skipped_ids)
+        for (const [k, v] of Object.entries(res.by_category)) total.by_category[k] = (total.by_category[k] ?? 0) + v
+        if (!res.next_cursor) break
+        after = res.next_cursor
+      }
+      return total
+    }
+    case 'export': {
+      const parsed = parseExportArgs(rest)
+      const [excludeIds, includeIds, records] = await Promise.all([
+        parsed.excludeFile ? readIdFile(parsed.excludeFile) : Promise.resolve(undefined),
+        parsed.idsFile ? readIdFile(parsed.idsFile) : Promise.resolve(undefined),
+        remote.call<Array<Record<string, unknown> & { media: Array<Record<string, unknown>> }>>('pending'),
+      ])
+      return exportPending(records, key => remote.getMedia(key), {
+        limit: parsed.limit, excludeIds, includeIds, outPath: parsed.outPath,
+      })
+    }
     case 'venue': {
       let request
       try { request = decodeVenueRequest(await readJson(input!)) }
@@ -114,9 +220,9 @@ async function viaApi(remote: IntakeApi, command: string, input: string | undefi
 }
 
 export async function main(args: string[]) {
-  const [command, input] = args
+  const [command, ...rest] = args
   if (!command || command === '--help') { console.log(HELP); return }
-  console.log(JSON.stringify(await viaApi(api(), command, input), null, 2))
+  console.log(JSON.stringify(await viaApi(api(), command, rest), null, 2))
 }
 
 if (import.meta.main) main(process.argv.slice(2)).catch(error => {

@@ -39,7 +39,8 @@ beforeEach(async () => {
   if (bun) return
   await db.batch([...TABLES.map(table => db.prepare(`DELETE FROM ${table}`)),
     db.prepare(`UPDATE intake_policy SET collection_enabled = 1, publishing_enabled = 1, data_detail_level = 'detailedData',
-      run_cap_usd = 1.5, monthly_cap_usd = 18, posts_per_source = 20`)])
+      run_cap_usd = 1.5, monthly_cap_usd = 18, posts_per_source = 20, collector_actor = 'apify~instagram-profile-scraper',
+      profile_actor_build = '0.0.695', max_sources_per_run = 250`)])
   evidence = fakeR2(); artwork = fakeR2(); vectors = fakeVectorize()
   store = d1Intake({ db, evidence, artwork, vectors: vectors.index })
 })
@@ -73,7 +74,8 @@ async function observation(runId: string, caption = 'Synthetic Jazz 20/11 21:00 
 }
 
 describe.skipIf(bun)('reserve_instagram_collection on D1', () => {
-  it('computes the incremental window from the last succeeded run: 2 hours before it, 7 days with none, never past 30 days', async () => {
+  it('computes the incremental window from the last succeeded run in legacy post-scraper mode: 2 hours before it, 7 days with none, never past 30 days', async () => {
+    await db.prepare("UPDATE intake_policy SET collector_actor = 'apify~instagram-post-scraper'").run()
     await source()
     const window = async () => {
       const reserved = await run(store.reserveCollection)
@@ -91,11 +93,40 @@ describe.skipIf(bun)('reserve_instagram_collection on D1', () => {
     expect(await window()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
   })
 
-  it('takes the ceiling and detail level from the policy and reserves one paid run per Buenos Aires date', async () => {
-    await source(); await source('synthetic_off', 'venue', 0); await source('another_venue')
-    await db.prepare("UPDATE intake_policy SET data_detail_level = 'basicData'").run()
+  it('selects only due enabled sources oldest-due first, bounds by max_sources_per_run, and returns no_due_sources when none are due', async () => {
+    await source('never_polled')
+    await source('overdue_venue')
+    await source('future_venue')
+    await source('disabled_venue', 'venue', 0)
+    const past = new Date(Date.now() - 6 * HOUR).toISOString()
+    const future = new Date(Date.now() + 2 * DAY).toISOString()
+    await db.prepare("UPDATE instagram_sources SET next_poll_at = ?, last_polled_at = ? WHERE username = 'overdue_venue'").bind(past, new Date(Date.now() - 3 * DAY).toISOString()).run()
+    await db.prepare("UPDATE instagram_sources SET next_poll_at = ?, last_polled_at = ? WHERE username = 'future_venue'").bind(future, new Date(Date.now() - HOUR).toISOString()).run()
+    await db.prepare('UPDATE intake_policy SET max_sources_per_run = 2').run()
+
     const first = await run(store.reserveCollection)
-    expect(first).toMatchObject({ fresh: true, actor_build: '0.0.679', local_date: baToday(), state: 'reserved', reserved_usd: 1.5,
+    expect(first).toMatchObject({
+      fresh: true, actor: 'apify~instagram-profile-scraper', actor_build: '0.0.695', local_date: baToday(), state: 'reserved', reserved_usd: 1.5,
+      input: { usernames: ['never_polled', 'overdue_venue'], includeAboutSection: false },
+    })
+    expect(first.source_states?.map(s => s.username)).toEqual(expect.arrayContaining(['never_polled', 'overdue_venue']))
+
+    // Record poll schedules pushing both into the future, then clear today's run: next reserve should report no_due_sources.
+    await run(store.recordSourcePolls!([
+      { username: 'never_polled', poll_interval_days: 5, last_polled_at: new Date().toISOString(), last_post_at: new Date(Date.now() - HOUR).toISOString(), next_poll_at: future, consecutive_empty_polls: 0 },
+      { username: 'overdue_venue', poll_interval_days: 7, last_polled_at: new Date().toISOString(), last_post_at: null, next_poll_at: future, consecutive_empty_polls: 1 },
+    ]))
+    await db.prepare('DELETE FROM intake_runs').run()
+    const noneDue = await run(store.reserveCollection)
+    expect(noneDue).toMatchObject({ no_due_sources: true, fresh: false, reserved_usd: 0, input: { usernames: [] } })
+    expect((await db.prepare('SELECT count(*) AS n FROM intake_runs').first<{ n: number }>())!.n).toBe(0)
+  })
+
+  it('takes the ceiling and detail level from the policy in legacy post-scraper mode and reserves one paid run per Buenos Aires date', async () => {
+    await db.prepare("UPDATE intake_policy SET collector_actor = 'apify~instagram-post-scraper', data_detail_level = 'basicData'").run()
+    await source(); await source('synthetic_off', 'venue', 0); await source('another_venue')
+    const first = await run(store.reserveCollection)
+    expect(first).toMatchObject({ fresh: true, actor: 'apify~instagram-post-scraper', actor_build: '0.0.679', local_date: baToday(), state: 'reserved', reserved_usd: 1.5,
       input: { username: ['another_venue', 'synthetic_venue'], resultsLimit: 20, dataDetailLevel: 'basicData', skipPinnedPosts: false, includeMusicData: false } })
     const second = await run(store.reserveCollection)
     expect(second).toMatchObject({ fresh: false, id: first.id })
@@ -120,13 +151,13 @@ describe.skipIf(bun)('reserve_instagram_collection on D1', () => {
     await source()
     const first = await run(store.reserveCollection)
     await run(store.releaseCollection(first.id, first.created_at))
-    await db.prepare('UPDATE intake_policy SET run_cap_usd = 2, monthly_cap_usd = 2, posts_per_source = 10').run()
+    await db.prepare('UPDATE intake_policy SET run_cap_usd = 2, monthly_cap_usd = 2, max_sources_per_run = 10').run()
 
     const retries = await Promise.all([run(store.reserveCollection), run(store.reserveCollection)])
     expect(retries.filter(row => row.fresh)).toHaveLength(1)
     const winner = retries.find(row => row.fresh)!
     expect(winner).toMatchObject({ id: first.id, state: 'reserved', reserved_usd: 2, charged_usd: null,
-      completed_at: null, input: { resultsLimit: 10 } })
+      completed_at: null, input: { usernames: ['synthetic_venue'], includeAboutSection: false } })
     expect(winner.created_at > first.created_at).toBe(true)
     expect(retries.find(row => !row.fresh)).toMatchObject({ id: first.id, created_at: winner.created_at })
     expect(await fails(store.releaseCollection(first.id, first.created_at))).toBe('Collection reservation is no longer eligible for release')

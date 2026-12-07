@@ -70,5 +70,6 @@ export function remoteCollection(api: IntakeApi): CollectionStore {
       }
     }),
     unreviewedMedia: op('intake.missing-media', () => api.call<UnreviewedMedia[]>('collection/missing-media')),
+    recordSourcePolls: updates => op('intake.source-polls', () => api.call('collection/source-polls', { updates })).pipe(Effect.asVoid),
   }
 }

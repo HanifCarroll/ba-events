@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Effect } from 'effect'
-import { fetchInstagramImage, RETAIN_CONCURRENCY, retainPostsEffect, retryMissingMediaEffect, signedUrlExpiry, sourceCoverage } from './collection.ts'
+import { computeNextPoll, fetchInstagramImage, RETAIN_CONCURRENCY, retainPostsEffect, retainProfilesEffect, retryMissingMediaEffect, signedUrlExpiry, sourceCoverage } from './collection.ts'
 import type { CollectionStore } from './store.ts'
 import { ImportOperationError } from '../core/effect-utils.ts'
 
@@ -39,16 +39,80 @@ describe('incremental Instagram collection', () => {
     expect(result).toMatchObject({ failures: [], mediaFailed: [{ observation_id: 'obs-0', position: 0, reason: 'offline' }] })
   })
 
-  it('marks a re-fetched carousel seen even when its signed image URLs changed', async () => {
+  it('marks a re-fetched carousel seen even when its signed image URLs and CDN edge hostnames changed', async () => {
     const { db, observations, seen } = memoryDb()
-    const carousel = (sig: string) => ({ ...post('7'), childPosts: [
-      { displayUrl: `https://scontent.cdninstagram.com/v/slide1.jpg?oh=${sig}&oe=1` },
-      { displayUrl: `https://scontent.cdninstagram.com/v/slide2.jpg?oh=${sig}&oe=1` }] })
-    await Effect.runPromise(retainPostsEffect(db, 'run-1', [carousel('first')], ['synthetic_venue'], 20, async () => { throw new Error('offline') }))
-    const second = await Effect.runPromise(retainPostsEffect(db, 'run-2', [carousel('second')], ['synthetic_venue'], 20, async () => { throw new Error('offline') }))
+    const carousel = (host: string, sig: string) => ({ ...post('7'), childPosts: [
+      { displayUrl: `https://${host}.cdninstagram.com/v/slide1.jpg?oh=${sig}&oe=1` },
+      { displayUrl: `https://${host}.cdninstagram.com/v/slide2.jpg?oh=${sig}&oe=1` }] })
+    await Effect.runPromise(retainPostsEffect(db, 'run-1', [carousel('scontent-waw2-1', 'first')], ['synthetic_venue'], 20, async () => { throw new Error('offline') }))
+    const second = await Effect.runPromise(retainPostsEffect(db, 'run-2', [carousel('scontent-ssn1-1', 'second')], ['synthetic_venue'], 20, async () => { throw new Error('offline') }))
     expect(second).toMatchObject({ changed: 0, unchanged: 1 })
     expect(observations).toHaveLength(1)
     expect(seen).toEqual(['obs-0'])
+  })
+
+  it('computes adaptive poll intervals from observed 7-day posting rate, overflow, and dead profiles', () => {
+    const t0 = new Date('2026-12-06T12:00:00.000Z')
+    const ts = (count: number, daysAgo = 1) => Array.from({ length: count }, (_, i) => new Date(t0.getTime() - daysAgo * 86_400_000 - i * 60_000).toISOString())
+    expect(computeNextPoll({ username: 'v', now: t0, timestamps: ts(22) }).poll_interval_days).toBe(1)
+    expect(computeNextPoll({ username: 'v', now: t0, timestamps: ts(12) }).poll_interval_days).toBe(2)
+    expect(computeNextPoll({ username: 'v', now: t0, timestamps: ts(6) }).poll_interval_days).toBe(3)
+    expect(computeNextPoll({ username: 'v', now: t0, timestamps: ts(2) }).poll_interval_days).toBe(5)
+    expect(computeNextPoll({ username: 'v', now: t0, timestamps: ts(1, 10) }).poll_interval_days).toBe(7)
+    expect(computeNextPoll({ username: 'v', now: t0, timestamps: [], prev: { username: 'v', poll_interval_days: 7, last_polled_at: null, last_post_at: null, consecutive_empty_polls: 3 } })).toMatchObject({
+      poll_interval_days: 14, consecutive_empty_polls: 4,
+    })
+    expect(computeNextPoll({ username: 'v', now: t0, timestamps: ts(5), prev: { username: 'v', poll_interval_days: 4, last_polled_at: null, last_post_at: null, consecutive_empty_polls: 0 }, overflowed: true }).poll_interval_days).toBe(2)
+    expect(computeNextPoll({ username: 'v', now: t0, timestamps: [], dead: true }).poll_interval_days).toBe(14)
+  })
+
+  it('retains profile-scraper datasets with carousel slides, parent-profile collab attribution, overflow detection, and uncovered preservation', async () => {
+    const { db, observations } = memoryDb()
+    const t0 = new Date('2026-12-06T12:00:00.000Z')
+    const isoAgo = (hours: number) => new Date(t0.getTime() - hours * 3_600_000).toISOString()
+    const dataset = [
+      {
+        username: 'venue_a',
+        latestPosts: [
+          // Collab post whose ownerUsername is an external artist without coauthorProducers — attributed to parent profile venue_a!
+          { id: 'p-collab', shortCode: 'scCollab', ownerUsername: 'guest_artist', caption: 'Synthetic collab', timestamp: isoAgo(12),
+            childPosts: [{ displayUrl: 'https://scontent-a.cdninstagram.com/v/1.jpg' }, { displayUrl: 'https://scontent-a.cdninstagram.com/v/2.jpg' }] },
+          // Older than venue_a's watermark (24h ago minus 2h margin = 26h ago) — skipped!
+          { id: 'p-old', shortCode: 'scOld', ownerUsername: 'venue_a', caption: 'Old post', timestamp: isoAgo(48) },
+        ],
+      },
+      {
+        username: 'venue_overflow',
+        latestPosts: Array.from({ length: 12 }, (_, i) => ({
+          id: `ov-${i}`, shortCode: `scOv${i}`, ownerUsername: 'venue_overflow', caption: `Show ${i}`, timestamp: isoAgo(i + 1),
+        })),
+      },
+      { username: 'venue_private', private: true, latestPosts: [] },
+      { username: 'venue_gone', error: 'not_found', errorDescription: 'Profile does not exist' },
+    ]
+    const states = [
+      { username: 'venue_a', poll_interval_days: 3, last_polled_at: isoAgo(24), last_post_at: isoAgo(24), consecutive_empty_polls: 0 },
+      { username: 'venue_overflow', poll_interval_days: 4, last_polled_at: isoAgo(36), last_post_at: isoAgo(36), consecutive_empty_polls: 0 },
+    ]
+    const store: CollectionStore = { ...db, retainImage: () => Effect.void }
+    const result = await Effect.runPromise(retainProfilesEffect(store, 'run-p', dataset,
+      ['venue_a', 'venue_overflow', 'venue_private', 'venue_gone', 'venue_uncovered'], states, image, t0))
+    expect(observations.map(o => o.post_id)).toContain('p-collab')
+    expect(observations.map(o => o.post_id)).not.toContain('p-old')
+    expect(observations.find(o => o.post_id === 'p-collab')?.source_username).toBe('venue_a')
+    expect(result.coverage).toMatchObject({
+      charged_rows: 4,
+      at_ceiling_sources: ['venue_overflow'],
+      uncovered_sources: ['venue_uncovered'],
+      dead_sources: [
+        { username: 'venue_private', reason: 'restricted: Private profile' },
+        { username: 'venue_gone', reason: 'not_found: Profile does not exist' },
+      ],
+    })
+    // Uncovered sources must NOT get a pollUpdate so they remain due on the next run!
+    expect(result.pollUpdates.map(u => u.username).sort()).toEqual(['venue_a', 'venue_gone', 'venue_overflow', 'venue_private'])
+    expect(result.pollUpdates.find(u => u.username === 'venue_overflow')?.poll_interval_days).toBe(2)
+    expect(result.pollUpdates.find(u => u.username === 'venue_private')?.poll_interval_days).toBe(14)
   })
 
   it('skips billed error rows without failing and names dead, quiet and uncovered sources', async () => {

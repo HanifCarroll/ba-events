@@ -1,6 +1,6 @@
 import { Cause, Effect, Schema } from 'effect'
 import { importTry, ImportOperationError } from '../core/effect-utils.ts'
-import type { CollectionStore, UnreviewedMedia } from './store.ts'
+import type { CollectionStore, CollectorActor, SourcePollState, SourcePollUpdate, UnreviewedMedia } from './store.ts'
 
 export type ApifyRequest = (method: 'GET' | 'POST', path: string, params?: Record<string, unknown>, body?: unknown) => Promise<unknown>
 const Child = Schema.Struct({ displayUrl: Schema.optional(Schema.String), images: Schema.optional(Schema.Array(Schema.String)) })
@@ -8,25 +8,92 @@ const PostSchema = Schema.Struct({
   id: Schema.optional(Schema.String), shortCode: Schema.optional(Schema.String), url: Schema.optional(Schema.String),
   caption: Schema.optional(Schema.String), timestamp: Schema.optional(Schema.String), ownerUsername: Schema.optional(Schema.String),
   inputUrl: Schema.optional(Schema.String), displayUrl: Schema.optional(Schema.String), images: Schema.optional(Schema.Array(Schema.String)),
-  childPosts: Schema.optional(Schema.Array(Child)), error: Schema.optional(Schema.String),
-  errorDescription: Schema.optional(Schema.String), username: Schema.optional(Schema.String),
+  childPosts: Schema.optional(Schema.Array(Child)), isPinned: Schema.optional(Schema.Boolean),
+  error: Schema.optional(Schema.String), errorDescription: Schema.optional(Schema.String), username: Schema.optional(Schema.String),
   coauthorProducers: Schema.optional(Schema.Array(Schema.Struct({ username: Schema.String }))),
 })
 export type Post = typeof PostSchema.Type
+const ProfileSchema = Schema.Struct({
+  username: Schema.optional(Schema.String), inputUrl: Schema.optional(Schema.String), url: Schema.optional(Schema.String),
+  private: Schema.optional(Schema.Boolean), error: Schema.optional(Schema.String), errorDescription: Schema.optional(Schema.String),
+  latestPosts: Schema.optional(Schema.Array(PostSchema)),
+})
+export type Profile = typeof ProfileSchema.Type
 const sha256 = async (value: string | Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', typeof value === 'string' ? new TextEncoder().encode(value) : value))].map(byte => byte.toString(16).padStart(2, '0')).join('')
 const fail = (message: string) => new ImportOperationError({ operation: 'instagram.collection', message })
 const Run = Schema.Struct({ data: Schema.Struct({ id: Schema.String, status: Schema.String, defaultDatasetId: Schema.String,
   usageTotalUsd: Schema.optional(Schema.Finite) }) })
 const decodeRun = Schema.decodeUnknownEffect(Run)
 const decodePosts = Schema.decodeUnknownEffect(Schema.Array(PostSchema))
+const decodeProfiles = Schema.decodeUnknownEffect(Schema.Array(ProfileSchema))
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const PROFILE_WINDOW_SIZE = 12
+const PROFILE_OVERFLOW_MIN_NON_PINNED = 9
+
+/** Strip rotating Instagram CDN hostnames and signed query parameters so identical media hashes identically across runs. */
+export const canonicalImageKey = (url: string) => { try { return new URL(url).pathname } catch { return url } }
+const legacyImageKey = (url: string) => { try { const u = new URL(url); return u.origin + u.pathname } catch { return url } }
+
+const extractHandle = (username?: string, inputUrl?: string, url?: string) =>
+  (username ?? [inputUrl, url].map(value => value?.match(/instagram\.com\/([^/?#]+)/i)?.[1]).find(Boolean) ?? '').toLowerCase()
+
+/** Compute adaptive poll interval (1–14 days) and next_poll_at from observed recent post timestamps. */
+export function computeNextPoll(input: {
+  username: string; now: Date; prev?: SourcePollState; timestamps: readonly string[]; dead?: boolean; overflowed?: boolean
+}): SourcePollUpdate {
+  const { username, now, prev, timestamps, dead = false, overflowed = false } = input
+  const nowMs = now.getTime()
+  const nowIso = now.toISOString()
+  const prevEmpty = prev?.consecutive_empty_polls ?? 0
+  const prevInterval = prev?.poll_interval_days ?? 3
+  const parsedMs = timestamps.map(ts => Date.parse(ts)).filter(Number.isFinite)
+  const newestPostMs = parsedMs.length ? Math.max(...parsedMs) : null
+  const prevPostMs = prev?.last_post_at ? Date.parse(prev.last_post_at) : null
+  const bestPostMs = newestPostMs !== null && prevPostMs !== null && Number.isFinite(prevPostMs)
+    ? Math.max(newestPostMs, prevPostMs)
+    : newestPostMs ?? (prevPostMs !== null && Number.isFinite(prevPostMs) ? prevPostMs : null)
+  const last_post_at = bestPostMs !== null ? new Date(bestPostMs).toISOString() : null
+
+  if (dead) {
+    const interval = 14
+    return { username, poll_interval_days: interval, last_polled_at: nowIso, last_post_at,
+      next_poll_at: new Date(nowMs + interval * DAY - 2 * HOUR).toISOString(), consecutive_empty_polls: prevEmpty + 1 }
+  }
+
+  const postsIn7d = parsedMs.filter(ms => ms >= nowMs - 7 * DAY).length
+  const postsIn14d = parsedMs.filter(ms => ms >= nowMs - 14 * DAY).length
+  let interval: number
+  let consecutive_empty_polls: number
+  if (postsIn7d >= 20) { interval = 1; consecutive_empty_polls = 0 }
+  else if (postsIn7d >= 11) { interval = 2; consecutive_empty_polls = 0 }
+  else if (postsIn7d >= 5) { interval = 3; consecutive_empty_polls = 0 }
+  else if (postsIn7d >= 1) { interval = 5; consecutive_empty_polls = 0 }
+  else if (postsIn14d >= 1) { interval = 7; consecutive_empty_polls = 0 }
+  else {
+    consecutive_empty_polls = prevEmpty + 1
+    interval = consecutive_empty_polls >= 4 ? 14 : 7
+  }
+  if (overflowed) interval = Math.max(1, Math.min(interval, Math.floor(prevInterval / 2)))
+  return {
+    username,
+    poll_interval_days: interval,
+    last_polled_at: nowIso,
+    last_post_at,
+    // Subtract 2h so a daily source polled slightly after 09:00 is always due at tomorrow's 09:00 run.
+    next_poll_at: new Date(nowMs + interval * DAY - 2 * HOUR).toISOString(),
+    consecutive_empty_polls,
+  }
+}
 
 export function mediaUrls(post: Post): string[] {
   const children = post.childPosts?.flatMap(child => [...(child.images ?? []), ...(child.displayUrl ? [child.displayUrl] : [])]) ?? []
   return [...new Set([...(post.images ?? []), ...children, ...(children.length || post.images?.length ? [] : post.displayUrl ? [post.displayUrl] : [])])]
 }
-/** Collab posts arrive under the co-poster's account; attribute them to the first configured coauthor. */
-export function postSource(post: Post, usernames: readonly string[]): string | undefined {
-  return [post.ownerUsername, ...(post.coauthorProducers ?? []).map(coauthor => coauthor.username)]
+/** Collab posts arrive under the co-poster's account; attribute them to the first configured coauthor or parent profile. */
+export function postSource(post: Post, usernames: readonly string[], parentProfile?: string): string | undefined {
+  return [post.ownerUsername, ...(post.coauthorProducers ?? []).map(coauthor => coauthor.username), parentProfile]
     .map(name => name?.toLowerCase()).find(name => name !== undefined && usernames.includes(name))
 }
 /** Apify writes (and bills) one error row per account that returned no posts; name the account so dead ones can be switched off. */
@@ -154,7 +221,7 @@ export const retainPostsEffect = Effect.fn('intake.retainPosts')(function*(store
   if (coverage.dead_sources.length) failures.push(`Sources not found or restricted (consider disabling): ${coverage.dead_sources.map(s => s.username).join(', ')}`)
   if (coverage.errored_sources.length) failures.push(`Sources returned errors: ${coverage.errored_sources.map(s => `${s.username} (${s.reason})`).join(', ')}`)
   if (coverage.uncovered_sources.length) failures.push(`Run stopped before covering ${coverage.uncovered_sources.length} sources; posts they published before the next run's window are not collected; raise run_cap_usd or reduce sources`)
-  const work: Array<{ post: Post & { id: string; shortCode: string }; source: string; urls: string[]; hash: string }> = []
+  const work: Array<{ post: Post & { id: string; shortCode: string }; source: string; urls: string[]; hash: string; legacyHash: string }> = []
   for (const post of posts) {
     if (post.error) continue
     if (!post.id || !post.shortCode) { failures.push('A requested profile returned an invalid post'); continue }
@@ -164,12 +231,14 @@ export const retainPostsEffect = Effect.fn('intake.retainPosts')(function*(store
     if (!source) { failures.push('A post owner did not match the configured source'); continue }
     const urls = mediaUrls(post)
     if (urls.length > 30) { failures.push('A post exceeded the supported carousel size'); continue }
-    const hash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption: post.caption ?? '', images: urls.map(url => { try { const u = new URL(url); return u.origin + u.pathname } catch { return url } }) })))
-    work.push({ post: { ...post, id: post.id, shortCode: post.shortCode }, source, urls, hash })
+    const caption = post.caption ?? ''
+    const hash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption, images: urls.map(canonicalImageKey) })))
+    const legacyHash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption, images: urls.map(legacyImageKey) })))
+    work.push({ post: { ...post, id: post.id, shortCode: post.shortCode }, source, urls, hash, legacyHash })
   }
-  const retained = yield* Effect.forEach(work, ({ post, source, urls, hash }) => Effect.gen(function*() {
+  const retained = yield* Effect.forEach(work, ({ post, source, urls, hash, legacyHash }) => Effect.gen(function*() {
     const latest = yield* store.latestObservation(post.id)
-    const fresh = latest?.content_hash !== hash
+    const fresh = latest?.content_hash !== hash && latest?.content_hash !== legacyHash
     let observationId: string
     if (!fresh) {
       observationId = latest!.id
@@ -200,6 +269,125 @@ export const retainPostsEffect = Effect.fn('intake.retainPosts')(function*(store
     observationIds.add(observationId); mediaFailed.push(...failed); serverFetched.push(...fetched)
   }
   return { posts: seen.size, changed, unchanged, failures, coverage, observationIds, mediaFailed, serverFetched }
+})
+
+/** Retain posts from an `apify~instagram-profile-scraper` dataset, updating per-source adaptive polling schedules. */
+export const retainProfilesEffect = Effect.fn('intake.retainProfiles')(function*(store: CollectionStore, runId: string, raw: unknown,
+  usernames: readonly string[], sourceStates: readonly SourcePollState[] = [], fetcher: typeof fetchInstagramImage = fetchInstagramImage, now = new Date()) {
+  const profiles = yield* decodeProfiles(raw).pipe(Effect.mapError(() => fail('Apify profile dataset has an invalid shape')))
+  const statesByUser = new Map(sourceStates.map(s => [s.username.toLowerCase(), s]))
+  const covered = new Set<string>()
+  const quiet: string[] = []; const dead: Array<{ username: string; reason: string }> = []; const errored: Array<{ username: string; reason: string }> = []
+  const overflowed: string[] = []; const failures: string[] = []
+  const pollUpdates: SourcePollUpdate[] = []
+  const seen = new Set<string>(); const observationIds = new Set<string>()
+  const mediaFailed: FailedMedia[] = []; const serverFetched: MediaPosition[] = []
+  const work: Array<{ post: Post & { id: string; shortCode: string }; source: string; urls: string[]; hash: string; legacyHash: string }> = []
+  const nowMs = now.getTime()
+
+  for (const profile of profiles) {
+    const handle = extractHandle(profile.username, profile.inputUrl, profile.url)
+    if (handle) covered.add(handle)
+    const prev = handle ? statesByUser.get(handle) : undefined
+    if (profile.error) {
+      const reason = [profile.error, profile.errorDescription].filter(Boolean).join(': ')
+      const entry = { username: handle || 'unknown', reason }
+      if (profile.error === 'no_items') {
+        quiet.push(entry.username)
+        if (handle && usernames.includes(handle)) pollUpdates.push(computeNextPoll({ username: handle, now, prev, timestamps: [] }))
+      } else if (profile.error === 'not_found' || /restricted/i.test(reason)) {
+        dead.push(entry)
+        if (handle && usernames.includes(handle)) pollUpdates.push(computeNextPoll({ username: handle, now, prev, timestamps: [], dead: true }))
+      } else {
+        errored.push(entry)
+      }
+      continue
+    }
+    if (profile.private) {
+      dead.push({ username: handle || 'unknown', reason: 'restricted: Private profile' })
+      if (handle && usernames.includes(handle)) pollUpdates.push(computeNextPoll({ username: handle, now, prev, timestamps: [], dead: true }))
+      continue
+    }
+    const latestPosts = profile.latestPosts ?? []
+    const watermark = prev?.last_post_at ?? prev?.last_polled_at ?? null
+    const cutoffMs = watermark
+      ? Math.max(nowMs - 30 * DAY, Date.parse(watermark) - 2 * HOUR)
+      : nowMs - 7 * DAY
+    const allTimestamps = latestPosts.map(p => p.timestamp).filter((ts): ts is string => typeof ts === 'string' && Number.isFinite(Date.parse(ts)))
+    const nonPinnedMs = latestPosts.filter(p => !p.isPinned).map(p => p.timestamp ? Date.parse(p.timestamp) : NaN).filter(Number.isFinite)
+    const prevPolledMs = prev?.last_polled_at ? Date.parse(prev.last_polled_at) : NaN
+    const isOverflow = latestPosts.length >= PROFILE_WINDOW_SIZE && Number.isFinite(prevPolledMs)
+      && nonPinnedMs.length >= PROFILE_OVERFLOW_MIN_NON_PINNED && Math.min(...nonPinnedMs) > prevPolledMs
+    if (isOverflow && handle) overflowed.push(handle)
+
+    let keptForProfile = 0
+    for (const post of latestPosts) {
+      if (post.error) continue
+      const tsMs = post.timestamp ? Date.parse(post.timestamp) : NaN
+      if (Number.isFinite(tsMs) && tsMs < cutoffMs) continue
+      if (!post.id || !post.shortCode) { failures.push('A requested profile returned an invalid post'); continue }
+      if (seen.has(post.id)) { keptForProfile++; continue }
+      seen.add(post.id)
+      const source = postSource(post, usernames, handle || undefined)
+      if (!source) { failures.push('A post owner did not match the configured source'); continue }
+      const urls = mediaUrls(post)
+      if (urls.length > 30) { failures.push('A post exceeded the supported carousel size'); continue }
+      const caption = post.caption ?? ''
+      const hash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption, images: urls.map(canonicalImageKey) })))
+      const legacyHash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption, images: urls.map(legacyImageKey) })))
+      work.push({ post: { ...post, id: post.id, shortCode: post.shortCode }, source, urls, hash, legacyHash })
+      keptForProfile++
+    }
+    if (keptForProfile === 0 && handle) quiet.push(handle)
+    if (handle && usernames.includes(handle)) {
+      pollUpdates.push(computeNextPoll({ username: handle, now, prev, timestamps: allTimestamps, overflowed: isOverflow }))
+    }
+  }
+
+  const uncovered = usernames.filter(name => !covered.has(name))
+  if (dead.length) failures.push(`Sources not found or restricted (consider disabling): ${dead.map(s => s.username).join(', ')}`)
+  if (errored.length) failures.push(`Sources returned errors: ${errored.map(s => `${s.username} (${s.reason})`).join(', ')}`)
+  if (uncovered.length) failures.push(`Run stopped before covering ${uncovered.length} sources; they stay queued for the next run`)
+
+  const retained = yield* Effect.forEach(work, ({ post, source, urls, hash, legacyHash }) => Effect.gen(function*() {
+    const latest = yield* store.latestObservation(post.id)
+    const fresh = latest?.content_hash !== hash && latest?.content_hash !== legacyHash
+    let observationId: string
+    if (!fresh) {
+      observationId = latest!.id
+      yield* store.touchObservation(observationId)
+    } else {
+      const observation = yield* store.upsertObservation({
+        run_id: runId, post_id: post.id, source_username: source, post_url: `https://www.instagram.com/p/${post.shortCode}/`,
+        caption: post.caption ?? '', published_at: post.timestamp ?? null, content_hash: hash, media_urls: urls,
+      })
+      observationId = observation.id
+    }
+    const saved = yield* store.mediaPositions(observationId)
+    const failed: FailedMedia[] = []
+    const fetched: MediaPosition[] = []
+    for (let position = 0; position < urls.length; position++) {
+      if (saved.includes(position)) continue
+      const item = { observation_id: observationId, position }
+      const image = yield* Effect.result(retainPositionEffect(store, item, urls[position], fetcher))
+      if (image._tag === 'Failure') failed.push({ ...item, reason: image.failure.message })
+      else if (image.success.status === 'failed') failed.push({ ...item, reason: image.success.reason })
+      else if (image.success.status === 'server') fetched.push(item)
+    }
+    return { observationId, fresh, failed, fetched }
+  }), { concurrency: RETAIN_CONCURRENCY })
+
+  let changed = 0; let unchanged = 0
+  for (const { observationId, fresh, failed, fetched } of retained) {
+    if (fresh) changed++; else unchanged++
+    observationIds.add(observationId); mediaFailed.push(...failed); serverFetched.push(...fetched)
+  }
+  return {
+    posts: seen.size, changed, unchanged, failures,
+    coverage: { charged_rows: profiles.length, quiet_sources: quiet, dead_sources: dead, errored_sources: errored,
+      at_ceiling_sources: overflowed, uncovered_sources: uncovered },
+    pollUpdates, observationIds, mediaFailed, serverFetched,
+  }
 })
 
 /** Instagram's signed CDN URLs carry their expiry as `oe`, hex Unix seconds. Null when absent or unreadable. */
@@ -297,6 +485,22 @@ export const collectInstagramEffect = Effect.fn('intake.collect')(function*(stor
   const policy = yield* store.policy
   if (!policy.collection_enabled) return yield* fail('Collection is disabled; finish deployment and configuration first')
   const reservation = yield* store.reserveCollection
+  if (reservation.no_due_sources) {
+    const retry = yield* retryMissingMediaEffect(store, { fetcher })
+    const cycle = yield* Effect.result(apifyCycleEffect(api))
+    return { state: 'succeeded', run_id: null, charged_usd: 0, run_cap_usd: policy.run_cap_usd, month: null,
+      apify_cycle: cycle._tag === 'Success' ? cycle.success : null,
+      scope: 'no enabled sources due for polling today; stories and video audio excluded',
+      posts: 0, changed: 0, unchanged: 0, failures: retry.error ? [retry.error] : [],
+      coverage: { charged_rows: 0, quiet_sources: [], dead_sources: [], errored_sources: [], at_ceiling_sources: [], uncovered_sources: [] },
+      media: {
+        first_attempt_failed: [],
+        retry: { attempted: retry.attempted, retained: retry.retained, ...(retry.error ? { error: retry.error } : {}) },
+        retried_failed: retry.failed, expired: retry.expired, deferred: retry.deferred,
+        server_fetched: retry.serverFetched,
+      } }
+  }
+  const actor: CollectorActor = reservation.actor ?? ('usernames' in reservation.input ? 'apify~instagram-profile-scraper' : 'apify~instagram-post-scraper')
   let runId = reservation.apify_run_id
   if (reservation.fresh) {
     // Existing runs can still be retrieved when no credit remains for a new run.
@@ -304,7 +508,7 @@ export const collectInstagramEffect = Effect.fn('intake.collect')(function*(stor
       // Only this check proves the collector hasn't sent a start request. Leave failed or unclear POSTs reserved.
       Effect.tapError(() => store.releaseCollection(reservation.id, reservation.created_at)),
     )
-    const started = yield* importTry('apify.start', () => api('POST', 'actors/apify~instagram-post-scraper/runs', {
+    const started = yield* importTry('apify.start', () => api('POST', `actors/${actor}/runs`, {
       // A 200-account run took about 200 s, so 300 s would time out a ~160-source watchlist and waste the charged rows.
       maxTotalChargeUsd: Number(reservation.reserved_usd), build: reservation.actor_build, timeout: 1800, memory: 1024, restartOnError: false,
     }, reservation.input))
@@ -328,9 +532,32 @@ export const collectInstagramEffect = Effect.fn('intake.collect')(function*(stor
     if (!Array.isArray(page) || offset >= 10000) return yield* fail('Dataset incomplete or larger than the supported bound')
     items.push(...page); if (page.length < 500) break
   }
-  const { observationIds, mediaFailed, serverFetched, ...result } = yield* retainPostsEffect(store, reservation.id, items, reservation.input.username, Number(reservation.input.resultsLimit), fetcher)
+  const isProfileRun = actor === 'apify~instagram-profile-scraper'
+  let pollUpdates: readonly SourcePollUpdate[] | undefined
+  let observationIds: Set<string>
+  let mediaFailed: FailedMedia[]
+  let serverFetched: MediaPosition[]
+  let result: { posts: number; changed: number; unchanged: number; failures: string[]; coverage: ReturnType<typeof sourceCoverage> }
+  if (isProfileRun) {
+    const retained = yield* retainProfilesEffect(store, reservation.id, items, reservation.input.usernames ?? [], reservation.source_states ?? [], fetcher)
+    observationIds = retained.observationIds
+    mediaFailed = retained.mediaFailed
+    serverFetched = retained.serverFetched
+    pollUpdates = retained.pollUpdates
+    result = { posts: retained.posts, changed: retained.changed, unchanged: retained.unchanged, failures: retained.failures, coverage: retained.coverage }
+  } else {
+    const retained = yield* retainPostsEffect(store, reservation.id, items, reservation.input.username ?? [], Number(reservation.input.resultsLimit ?? 20), fetcher)
+    observationIds = retained.observationIds
+    mediaFailed = retained.mediaFailed
+    serverFetched = retained.serverFetched
+    result = { posts: retained.posts, changed: retained.changed, unchanged: retained.unchanged, failures: retained.failures, coverage: retained.coverage }
+  }
   const charged_usd = run.usageTotalUsd ?? null
   const month = yield* store.updateRun(reservation.id, { state: 'succeeded', charged_usd, completed_at: new Date().toISOString() })
+  if (pollUpdates?.length && store.recordSourcePolls) {
+    const pollSave = yield* Effect.result(store.recordSourcePolls(pollUpdates))
+    if (pollSave._tag === 'Failure') result.failures.push(`Could not save per-source poll schedules: ${pollSave.failure.message}`)
+  }
   // After the run is recorded, so a failed retry can't leave it unfinished. Posts in today's dataset were just tried with
   // fresh URLs; every other unreviewed observation gets one retry per collect, including a resumed or repeated one.
   const retry = yield* retryMissingMediaEffect(store, { skip: observationIds, fetcher })
@@ -339,7 +566,10 @@ export const collectInstagramEffect = Effect.fn('intake.collect')(function*(stor
   const cycle = yield* Effect.result(apifyCycleEffect(api))
   return { state: 'succeeded', run_id: runId, charged_usd, run_cap_usd: policy.run_cap_usd, month: month ? { ...month, cap_usd: policy.monthly_cap_usd } : null,
     apify_cycle: cycle._tag === 'Success' ? cycle.success : null,
-    scope: 'posts since 2 hours before the last successful run started (7 days with none, at most 30), capped per source; stories and video audio excluded', ...result,
+    scope: isProfileRun
+      ? 'latest up to 12 posts per due profile since each source watermark (7 days on first poll, at most 30); stories and video audio excluded'
+      : 'posts since 2 hours before the last successful run started (7 days with none, at most 30), capped per source; stories and video audio excluded',
+    ...result,
     media: {
       first_attempt_failed: mediaFailed, // today's posts; the next collect retries them, so not a fix yet
       retry: { attempted: retry.attempted, retained: retry.retained, ...(retry.error ? { error: retry.error } : {}) },

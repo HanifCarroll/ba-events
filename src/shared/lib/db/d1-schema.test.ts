@@ -205,11 +205,13 @@ describe('type map', () => {
 })
 
 describe('intake schema', () => {
-	it('starts with one policy row, collection and publishing off, the wider watchlist limits, and caps max_sources at 500', async () => {
+	it('starts with one policy row, collection and publishing off, adaptive profile-scraper defaults, and caps max_sources at 2000', async () => {
 		expect(await db.prepare('SELECT * FROM intake_policy').all()).toMatchObject({ results: [{ id: 1, publishing_enabled: 0, collection_enabled: 0,
-			max_sources: 200, posts_per_source: 20, run_cap_usd: 1.5, monthly_cap_usd: 18, actor_build: '0.0.679', data_detail_level: 'detailedData' }] })
-		await expect(db.prepare('UPDATE intake_policy SET max_sources = 501').run()).rejects.toThrow(/CHECK/)
+			max_sources: 200, posts_per_source: 20, run_cap_usd: 1.5, monthly_cap_usd: 18, actor_build: '0.0.679', data_detail_level: 'detailedData',
+			collector_actor: 'apify~instagram-profile-scraper', profile_actor_build: '0.0.695', max_sources_per_run: 250 }] })
+		await expect(db.prepare('UPDATE intake_policy SET max_sources = 2001').run()).rejects.toThrow(/CHECK/)
 		await expect(db.prepare("UPDATE intake_policy SET data_detail_level = 'fullData'").run()).rejects.toThrow(/CHECK/)
+		await expect(db.prepare("UPDATE intake_policy SET collector_actor = 'other~actor'").run()).rejects.toThrow(/CHECK/)
 		await expect(db.prepare('INSERT INTO intake_policy (id) VALUES (2)').run()).rejects.toThrow(/CHECK/)
 	})
 

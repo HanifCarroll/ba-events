@@ -8,13 +8,24 @@ import type { Media } from './planning.ts'
 type Op<A> = Effect.Effect<A, ImportOperationError>
 type Row = Record<string, unknown>
 
+export type CollectorActor = 'apify~instagram-profile-scraper' | 'apify~instagram-post-scraper'
 export type IntakePolicy = {
   publishing_enabled: boolean; collection_enabled: boolean; max_sources: number; posts_per_source: number
   run_cap_usd: number; monthly_cap_usd: number; actor_build: string; data_detail_level: string
+  collector_actor?: CollectorActor; profile_actor_build?: string; max_sources_per_run?: number
+}
+export type SourcePollState = {
+  username: string; poll_interval_days: number; last_polled_at: string | null
+  last_post_at: string | null; consecutive_empty_polls: number
+}
+export type SourcePollUpdate = {
+  username: string; poll_interval_days: number; last_polled_at: string
+  last_post_at: string | null; next_poll_at: string; consecutive_empty_polls: number
 }
 export type Reservation = Row & {
-  id: string; fresh: boolean; apify_run_id: string | null; reserved_usd: number; created_at: string; actor_build?: string
-  input: Row & { username: string[]; resultsLimit: number }
+  id: string; fresh: boolean; apify_run_id: string | null; reserved_usd: number; created_at: string
+  actor?: CollectorActor; actor_build?: string; no_due_sources?: boolean; source_states?: SourcePollState[]
+  input: Row & { username?: string[]; usernames?: string[]; resultsLimit?: number }
 }
 export type RunPatch =
   | { state: 'started'; apify_run_id: string; dataset_id: string }
@@ -59,6 +70,8 @@ export interface CollectionStore {
   fetchAndRetainImage?(observationId: string, position: number): Op<string | null>
   /** Unreviewed observations with fewer saved images than URLs, oldest first. */
   readonly unreviewedMedia: Op<UnreviewedMedia[]>
+  /** Persist per-source polling watermarks and adaptive next_poll_at schedules after a collection run. */
+  recordSourcePolls?(updates: readonly SourcePollUpdate[]): Op<void>
 }
 
 export interface IntakeStore extends CollectionStore {
@@ -68,6 +81,8 @@ export interface IntakeStore extends CollectionStore {
   readonly sources: Op<Row[]>
   upsertSource(source: Source): Op<Row>
   readonly unreviewedObservations: Op<Row[]>
+  /** All media rows belonging to currently unreviewed observations, ordered by observation and position. */
+  readonly unreviewedMediaRows?: Op<Array<Media & Row>>
   mediaFor(observationId: string): Op<Array<Media & Row>>
   evidenceBytes(objectKey: string): Op<Uint8Array>
   readonly candidates: Op<Row[]>

@@ -194,7 +194,9 @@ describe('Worker image fallback', () => {
     const newerUrl = 'https://scontent.cdninstagram.com/another.jpg'
     const apify: ApifyRequest = async (_method, path) => {
       if (path === 'actor-runs/synthetic-run') return { data: { id: 'synthetic-run', status: 'SUCCEEDED', defaultDatasetId: 'synthetic-dataset' } }
-      if (path === 'datasets/synthetic-dataset/items') return [{ id: 'p2', shortCode: 'sc2', ownerUsername: 'synthetic_venue', displayUrl: newerUrl }]
+      if (path === 'datasets/synthetic-dataset/items') return [{ username: 'synthetic_venue', latestPosts: [
+        { id: 'p2', shortCode: 'sc2', ownerUsername: 'synthetic_venue', timestamp: new Date().toISOString(), displayUrl: newerUrl },
+      ] }]
       throw new Error(`Unexpected ${path}`)
     }
     const workerFetch = vi.fn(async (_url: string) => new Response(flyer))
@@ -225,9 +227,10 @@ describe('collect through the CLI client', () => {
     expect(await Effect.runPromise(store.reserveCollection)).toMatchObject({ id: released?.id, state: 'reserved', fresh: true })
   })
 
-  it('reserves, retains posts and evidence images in R2, and resumes without a second paid run', async () => {
+  it('reserves, retains posts and evidence images in R2, saves per-source poll schedules, and resumes without a second paid run', async () => {
     await db.prepare("INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('synthetic_venue', 'venue', 1, 'Synthetic')").run()
     const flyer = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9])
+    const recentTs = new Date(Date.now() - 3_600_000).toISOString()
     let limitsReads = 0
     const apify: ApifyRequest = async (method, path) => {
       if (path === 'users/me/limits') {
@@ -236,8 +239,10 @@ describe('collect through the CLI client', () => {
       }
       if (method === 'POST') return { data: { id: 'synthetic-run', status: 'READY', defaultDatasetId: 'synthetic-dataset' } }
       if (path === 'actor-runs/synthetic-run') return { data: { id: 'synthetic-run', status: 'SUCCEEDED', defaultDatasetId: 'synthetic-dataset', usageTotalUsd: 0.4 } }
-      if (path === 'datasets/synthetic-dataset/items') return [{ id: 'p1', shortCode: 'sc1', ownerUsername: 'synthetic_venue', caption: 'Synthetic Jazz',
-        timestamp: '2026-11-12T12:00:00.000Z', displayUrl: 'https://scontent.cdninstagram.com/v/flyer.jpg' }]
+      if (path === 'datasets/synthetic-dataset/items') return [{ username: 'synthetic_venue', latestPosts: [
+        { id: 'p1', shortCode: 'sc1', ownerUsername: 'synthetic_venue', caption: 'Synthetic Jazz',
+          timestamp: recentTs, displayUrl: 'https://scontent.cdninstagram.com/v/flyer.jpg' },
+      ] }]
       throw new Error(`Unexpected ${method} ${path}`)
     }
     const store = remoteCollection(client())
@@ -249,11 +254,21 @@ describe('collect through the CLI client', () => {
     expect(media.results).toHaveLength(1)
     expect(env.INTAKE_EVIDENCE.objects.has(media.results[0].object_key)).toBe(true)
     expect(await db.prepare('SELECT state, apify_run_id, charged_usd FROM intake_runs').first()).toEqual({ state: 'succeeded', apify_run_id: 'synthetic-run', charged_usd: 0.4 })
+    const polledSource = await db.prepare("SELECT poll_interval_days, last_polled_at, last_post_at, next_poll_at FROM instagram_sources WHERE username = 'synthetic_venue'").first()
+    expect(polledSource).toMatchObject({ poll_interval_days: 5, last_polled_at: expect.any(String), last_post_at: recentTs, next_poll_at: expect.any(String) })
     const again = await Effect.runPromise(collectInstagramEffect(store, apify, fetcher))
     expect(again).toMatchObject({ state: 'succeeded', changed: 0, unchanged: 1, charged_usd: 0.4,
       month: { charged_usd: 0.4, unmeasured_runs: 0 }, apify_cycle: null })
     expect(limitsReads).toBe(3) // Before and after the paid run; after only when resumed.
     expect(await (client().getMedia(media.results[0].object_key))).toEqual(flyer)
+  })
+
+  it('returns an empty triage summary when DEEPSEEK_API_KEY is unset and validates triage/source-polls inputs strictly', async () => {
+    const res = await call('triage', body({ limit: 10 }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ evaluated: 0, skipped: 0, kept: 0, bypassed_guardrail: 0, errors: 0, by_category: {}, skipped_ids: [], next_cursor: null })
+    expect((await call('triage', body({ limit: 101 }))).status).toBe(400)
+    expect((await call('collection/source-polls', body({ updates: [{ username: 'Bad', poll_interval_days: 3, last_polled_at: new Date().toISOString(), last_post_at: null, next_poll_at: new Date().toISOString(), consecutive_empty_polls: 0 }] }))).status).toBe(400)
   })
 
   it('retries a missing image through the API into R2', async () => {
