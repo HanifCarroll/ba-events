@@ -27,12 +27,14 @@ state="${INTAKE_STATE:-$HOME/agents/ba-events-intake}"
 channel="C0CG3EGKKP1" # #alerts, including when replaying old outbox items
 alert_key="pro/ba-events-intake"
 model="${INTAKE_MODEL:-openai/gpt-6.2-sol}"
-thinking="${INTAKE_THINKING:-high}"
+thinking="${INTAKE_THINKING:-medium}"
 total_min="${INTAKE_TOTAL_MINUTES:-300}"     # the whole run
 session_min="${INTAKE_SESSION_MINUTES:-45}"  # each collect, review and venues session
 report_min="${INTAKE_REPORT_MINUTES:-20}"    # the report session
 batch="${INTAKE_BATCH:-30}"                  # observations per review session
-max_batches="${INTAKE_MAX_BATCHES:-15}"
+max_batches="${INTAKE_MAX_BATCHES:-25}"
+workers="${INTAKE_WORKERS:-2}"               # parallel source-sharded review workers
+triage_enabled="${INTAKE_TRIAGE:-1}"         # conservative caption-first triage before review
 # Pi's scheduler tools (schedule_task, list_/cancel_/manage_scheduled_task) are excluded: a reminder that fired
 # after the summary once replaced the report.
 exclude='ask_user_question,herdr_*,computer_use_*,mcp__cua_repl__*,*schedule*'
@@ -226,13 +228,15 @@ fail() { # fail <phase> <why>: record a failure for the alert and for the report
 
 ba_time() { TZ=America/Argentina/Buenos_Aires date +%H:%M; }
 
-phase() { # phase <name> <minutes> [batch number]: one fresh Pi session; returns its exit code
+phase() { # phase <name> <minutes> [batch number] [slice file] [notes override] [deferred override] [export out]
   local name="$1" minutes="$2" label="$1${3:+ $3}" rc
   local done_file="$state/runs/$day.$name${3:+-$3}.done"
+  local slice_file="${4:-}" notes_file="${5:-$notes}" deferred_file="${6:-$deferred}" export_out="${7:-}"
   rm -f "$done_file"
   echo "phase $label start $(date -u +%FT%TZ) limit=${minutes}m" >>"$log"
   INTAKE_PHASE="$name" INTAKE_DAY="$day" INTAKE_BATCH="$batch" INTAKE_MEMORY="$state/memory.md" \
-    INTAKE_NOTES="$notes" INTAKE_REPORT="$report" INTAKE_FIXES="$fixes" INTAKE_DEFERRED="$deferred" INTAKE_DONE="$done_file" \
+    INTAKE_NOTES="$notes_file" INTAKE_REPORT="$report" INTAKE_FIXES="$fixes" INTAKE_DEFERRED="$deferred_file" \
+    INTAKE_DONE="$done_file" INTAKE_SLICE="$slice_file" INTAKE_EXPORT_OUT="$export_out" \
     caffeinate -i timeout --kill-after=120 "${minutes}m" \
     pi -p --approve --model "$model" --thinking "$thinking" --session-dir "$state/sessions" --exclude-tools "$exclude" \
     "Automation run, $name phase: follow the instructions in $prompt for the $name phase exactly. Read that file first." \
@@ -249,18 +253,81 @@ phase() { # phase <name> <minutes> [batch number]: one fresh Pi session; returns
   return "$rc"
 }
 
-pending_count() { # prints "<eligible> <deferred>": unreviewed observations not deferred this run, and deferred
-  # ones still pending. Fails if the CLI or its output fails.
+pending_cache="$state/runs/$day.pending.json"
+
+pending_count() { # saves pending JSON to $pending_cache and prints "<eligible> <deferred>".
+  # Fails if the CLI or its output fails.
   local out
   out=$(bun run instagram:intake pending 2>>"$log") || return 1
-  printf '%s' "$out" | python3 -I -c '
+  printf '%s' "$out" >"$pending_cache"
+  python3 -I -c '
 import json, sys
-d = json.load(sys.stdin)
+d = json.load(open(sys.argv[1]))
 assert isinstance(d, list)
-deferred = {line.strip() for line in open(sys.argv[1]) if line.strip()}
+deferred = {line.strip() for line in open(sys.argv[2]) if line.strip()}
 ids = [o["id"] for o in d]
 held = sum(1 for i in ids if i in deferred)
-print(len(ids) - held, held)' "$deferred" 2>>"$log"
+print(len(ids) - held, held)' "$pending_cache" "$deferred" 2>>"$log"
+}
+
+shard_pending() { # shard_pending <num_workers> <first_batch_num> <prefix>: writes disjoint source-sharded .ids files; prints count written
+  python3 -I -c '
+import json, sys
+pending_path, deferred_path, max_w, batch_size, first_b, prefix = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6]
+rows = json.load(open(pending_path))
+deferred = {l.strip() for l in open(deferred_path) if l.strip()}
+eligible = [r for r in rows if r["id"] not in deferred]
+if not eligible:
+    print(0); sys.exit(0)
+# Group by source_username (unknown source stays in one group), preserving oldest-first order.
+groups = []
+by_src = {}
+for r in eligible:
+    src = r.get("source_username") or "_unknown"
+    if src not in by_src:
+        by_src[src] = []
+        groups.append(by_src[src])
+    by_src[src].append(r["id"])
+buckets = [[] for _ in range(max_w)]
+for g in groups:
+    # Pick the bucket with fewest items that still has room below batch_size.
+    candidates = [i for i in range(max_w) if len(buckets[i]) < batch_size]
+    if not candidates:
+        break
+    idx = min(candidates, key=lambda i: len(buckets[i]))
+    room = batch_size - len(buckets[idx])
+    buckets[idx].extend(g[:room])
+written = 0
+for b in buckets:
+    if not b:
+        continue
+    bnum = first_b + written
+    with open(f"{prefix}.{bnum}.ids", "w") as f:
+        for oid in b:
+            f.write(oid + "\n")
+    written += 1
+print(written)' "$pending_cache" "$deferred" "$1" "$batch" "$2" "$3" 2>>"$log"
+}
+
+run_triage() { # fail-open caption-first pre-filter for obvious recaps/non-events/out-of-scope posts
+  [ "$triage_enabled" = 1 ] || return 0
+  local out summary
+  echo "phase triage start $(date -u +%FT%TZ)" >>"$log"
+  if out=$(bun run instagram:intake triage 2>>"$log"); then
+    summary=$(printf '%s' "$out" | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin)
+cats = ", ".join(f"{k}={v}" for k, v in sorted((d.get("by_category") or {}).items()))
+ev = d.get("evaluated", 0); sk = d.get("skipped", 0); kp = d.get("kept", 0)
+bg = d.get("bypassed_guardrail", 0); er = d.get("errors", 0)
+suffix = f" ({cats})" if cats else ""
+print(f"evaluated={ev} skipped={sk} kept={kp} guardrail={bg} errors={er}{suffix}")' 2>>"$log") || summary="completed"
+    echo "phase triage end $(date -u +%FT%TZ) $summary" >>"$log"
+    note "Caption triage: $summary."
+  else
+    echo "phase triage end $(date -u +%FT%TZ) failed (continuing with full review)" >>"$log"
+    note "Caption triage failed; continuing with full multimodal review."
+  fi
 }
 
 # Messages an earlier run couldn't deliver go first, oldest first; an interrupted run's half-written messages join them.
@@ -275,7 +342,7 @@ if [ "${INTAKE_NO_POST:-}" != 1 ]; then
   done
   drain
 fi
-echo "start $(date -u +%FT%TZ) model=$model thinking=$thinking total=${total_min}m session=${session_min}m batch=$batch max_batches=$max_batches" >>"$log"
+echo "start $(date -u +%FT%TZ) model=$model thinking=$thinking total=${total_min}m session=${session_min}m batch=$batch max_batches=$max_batches workers=$workers triage=$triage_enabled" >>"$log"
 cd "$checkout" || {
   vps_alert raise "🚨 *BA Eventos intake didn't run* at $(ba_time): its checkout is missing on the Pro. {triage}
 Nothing was collected or published today. Tomorrow's 09:00 run fails the same way until the checkout is back.
@@ -287,18 +354,95 @@ rm -f "$fixes" # only this run's fixes are queued
 
 phase collect "$session_min"
 
-# Review in fresh sessions while posts are pending, each batch makes progress, and enough time is left for one
-# more review plus venues and report.
+# Review in fresh sessions while posts are pending, each wave makes progress, and enough time is left for one
+# more review plus venues and report. When multiple sources are pending, up to $workers disjoint source-sharded
+# review sessions run concurrently.
 # Progress is measured on pending minus deferred: posts a batch deliberately leaves pending don't block newer ones.
 batches=0
 if counts=$(pending_count); then
   set -- $counts; count=$1; held=$2
+  if [ "$count" -gt 0 ]; then
+    run_triage
+    if counts=$(pending_count); then
+      set -- $counts; count=$1; held=$2
+    else
+      fail "pending count" "bun run instagram:intake pending failed after triage"
+      count=0
+    fi
+  fi
   echo "pending $count deferred $held" >>"$log"
   while [ "$count" -gt 0 ]; do
     if [ "$batches" -ge "$max_batches" ]; then note "Review stopped at the $max_batches-batch cap with $count observations pending."; break; fi
     if [ "$(minutes_left)" -lt $(( 2 * session_min + report_min )) ]; then note "Review stopped for time with $count observations pending."; break; fi
-    batches=$(( batches + 1 ))
-    phase review "$session_min" "$batches"
+    remaining_batches=$(( max_batches - batches ))
+    wave_max="$workers"
+    [ "$count" -le "$batch" ] && wave_max=1
+    [ "$wave_max" -gt "$remaining_batches" ] && wave_max="$remaining_batches"
+    [ "$wave_max" -lt 1 ] && wave_max=1
+    slice_prefix="$state/runs/$day.slice"
+    if [ "$wave_max" -eq 1 ]; then
+      batches=$(( batches + 1 ))
+      phase review "$session_min" "$batches"
+    else
+      wave_n=$(shard_pending "$wave_max" $(( batches + 1 )) "$slice_prefix") || wave_n=1
+      if [ "${wave_n:-0}" -le 1 ]; then
+        rm -f "$slice_prefix.$(( batches + 1 )).ids"
+        batches=$(( batches + 1 ))
+        phase review "$session_min" "$batches"
+      else
+        pids=""
+        first_b=$(( batches + 1 ))
+        idx=0
+        while [ "$idx" -lt "$wave_n" ]; do
+          bnum=$(( first_b + idx ))
+          sfile="$slice_prefix.$bnum.ids"
+          nfile="$state/runs/$day.notes.$bnum.part"
+          dfile="$state/runs/$day.deferred.$bnum.part"
+          efile="$state/runs/$day.export.$bnum.json"
+          cp "$notes" "$nfile" 2>/dev/null || : >"$nfile"
+          : >"$dfile"
+          (
+            INTAKE_PHASE="review" INTAKE_DAY="$day" INTAKE_BATCH="$batch" INTAKE_MEMORY="$state/memory.md" \
+              INTAKE_NOTES="$nfile" INTAKE_REPORT="$report" INTAKE_FIXES="$fixes" INTAKE_DEFERRED="$dfile" \
+              INTAKE_DONE="$state/runs/$day.review-$bnum.done" INTAKE_SLICE="$sfile" INTAKE_EXPORT_OUT="$efile" \
+              caffeinate -i timeout --kill-after=120 "${session_min}m" \
+              pi -p --approve --model "$model" --thinking "$thinking" --session-dir "$state/sessions" --exclude-tools "$exclude" \
+              "Automation run, review phase: follow the instructions in $prompt for the review phase exactly. Read that file first." \
+              >>"$log" 2>&1
+            echo "$?" >"$state/runs/$day.review-$bnum.rc"
+          ) &
+          pids="$pids $!"
+          echo "phase review $bnum start $(date -u +%FT%TZ) limit=${session_min}m (parallel)" >>"$log"
+          idx=$(( idx + 1 ))
+        done
+        for pid in $pids; do wait "$pid"; done
+        orig_lines=$(wc -l <"$notes" | tr -d ' ')
+        idx=0
+        while [ "$idx" -lt "$wave_n" ]; do
+          bnum=$(( first_b + idx ))
+          rc=$(cat "$state/runs/$day.review-$bnum.rc" 2>/dev/null || echo 1)
+          done_file="$state/runs/$day.review-$bnum.done"
+          nfile="$state/runs/$day.notes.$bnum.part"
+          dfile="$state/runs/$day.deferred.$bnum.part"
+          sfile="$slice_prefix.$bnum.ids"
+          efile="$state/runs/$day.export.$bnum.json"
+          echo "phase review $bnum end $(date -u +%FT%TZ) rc=$rc" >>"$log"
+          if [ -f "$nfile" ]; then
+            tail -n +"$(( orig_lines + 1 ))" "$nfile" >>"$notes"
+          fi
+          if [ -s "$dfile" ]; then
+            cat "$dfile" >>"$deferred"
+          fi
+          if [ "$rc" -eq 124 ]; then fail "review $bnum" "hit the ${session_min}-minute limit"
+          elif [ "$rc" -ne 0 ]; then fail "review $bnum" "exited with code $rc"
+          elif [ -z "$(tr -d '[:space:]' <"$done_file" 2>/dev/null)" ]; then fail "review $bnum" "no completion note"
+          fi
+          rm -f "$nfile" "$dfile" "$sfile" "$efile" "$state/runs/$day.review-$bnum.rc"
+          idx=$(( idx + 1 ))
+        done
+        batches=$(( batches + wave_n ))
+      fi
+    fi
     before=$count
     if ! counts=$(pending_count); then fail "pending count" "bun run instagram:intake pending failed after review $batches"; break; fi
     set -- $counts; count=$1; held=$2
@@ -310,6 +454,7 @@ if counts=$(pending_count); then
 else
   fail "pending count" "bun run instagram:intake pending failed after collect, so no review ran"
 fi
+rm -f "$pending_cache"
 
 left=$(minutes_left)
 if [ $(( left - report_min )) -ge 10 ]; then

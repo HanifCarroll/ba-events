@@ -24,14 +24,28 @@ export const preflightEffect = Effect.fn('intake.preflight')(function*(store: In
   return { schema_ready: true, storage_ready: storage, active_sources: sources,
     collection_enabled: policy.collection_enabled, publishing_enabled: policy.publishing_enabled,
     run_cap_usd: Number(policy.run_cap_usd), monthly_cap_usd: Number(policy.monthly_cap_usd),
+    collector_actor: policy.collector_actor ?? 'apify~instagram-profile-scraper',
+    max_sources_per_run: Number(policy.max_sources_per_run ?? 250),
     embedding_key_present: keys.embedding, presentation_key_present: keys.presentation,
     publishing_ready: storage && policy.publishing_enabled && keys.embedding && keys.presentation,
     collection_ready: storage && policy.collection_enabled && sources > 0 && sources <= policy.max_sources }
 })
 
-/** Unreviewed observations, oldest first, each with its retained media rows. */
+/** Unreviewed observations, oldest first, each with its retained media rows (2 queries total, no N+1). */
 export const pendingEffect = Effect.fn('intake.pending')(function*(store: IntakeStore) {
   const observations = yield* store.unreviewedObservations
+  if (!observations.length) return []
+  if (store.unreviewedMediaRows) {
+    const mediaRows = yield* store.unreviewedMediaRows
+    const byObservation = new Map<string, Array<Record<string, unknown>>>()
+    for (const row of mediaRows) {
+      const id = row.observation_id
+      const list = byObservation.get(id)
+      if (list) list.push(row)
+      else byObservation.set(id, [row])
+    }
+    return observations.map(observation => ({ ...observation, media: byObservation.get(observation.id as string) ?? [] }))
+  }
   const records = []
   for (const observation of observations) records.push({ ...observation, media: yield* store.mediaFor(observation.id as string) })
   return records

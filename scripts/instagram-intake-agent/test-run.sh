@@ -32,14 +32,40 @@ case "$INTAKE_PHASE" in
   review)
     case "$scenario" in *review-fails) echo "[review] crashed" >>"$INTAKE_NOTES"; exit 1 ;; esac
     if [ "$scenario" != stall ]; then
-      taken=0; : >"$HOME/left"
-      while read -r id; do
-        if [ "$taken" -lt "$INTAKE_BATCH" ] && ! grep -qx "$id" "$INTAKE_DEFERRED"; then
-          taken=$((taken + 1))
-          case "$id" in stuck-*) echo "$id" >>"$INTAKE_DEFERRED"; echo "$id" >>"$HOME/left" ;; esac
-        else echo "$id" >>"$HOME/left"; fi
-      done <"$HOME/pending"
-      mv "$HOME/left" "$HOME/pending"
+      taken=0
+      if [ -n "${INTAKE_SLICE:-}" ] && [ -f "$INTAKE_SLICE" ]; then
+        echo "slice:$INTAKE_SLICE:$(wc -l <"$INTAKE_SLICE" | tr -d ' ')" >>"$HOME/slices-seen"
+        python3 - "$HOME/pending" "$INTAKE_SLICE" "$INTAKE_DEFERRED" <<'PY'
+import fcntl, sys
+pending_p, slice_p, def_p = sys.argv[1], sys.argv[2], sys.argv[3]
+wanted = {l.strip() for l in open(slice_p) if l.strip()}
+with open(pending_p + ".lock", "w") as lf:
+    fcntl.flock(lf, fcntl.LOCK_EX)
+    rows = [l.strip() for l in open(pending_p) if l.strip()]
+    left = []
+    for r in rows:
+        oid = r.split("|")[0]
+        if oid in wanted:
+            if oid.startswith("stuck-"):
+                with open(def_p, "a") as df: df.write(oid + "\n")
+                left.append(r)
+        else:
+            left.append(r)
+    with open(pending_p, "w") as pf:
+        for r in left: pf.write(r + "\n")
+PY
+        taken=$(wc -l <"$INTAKE_SLICE" | tr -d ' ')
+      else
+        : >"$HOME/left"
+        while read -r line; do
+          id="${line%%|*}"
+          if [ "$taken" -lt "$INTAKE_BATCH" ] && ! grep -qx "$id" "$INTAKE_DEFERRED"; then
+            taken=$((taken + 1))
+            case "$id" in stuck-*) echo "$id" >>"$INTAKE_DEFERRED"; echo "$line" >>"$HOME/left" ;; esac
+          else echo "$line" >>"$HOME/left"; fi
+        done <"$HOME/pending"
+        mv "$HOME/left" "$HOME/pending"
+      fi
       echo "[review] took $taken" >>"$INTAKE_NOTES"
     fi ;;
   report)
@@ -67,10 +93,33 @@ exit 0
 EOF
   cat >"$t/.local/bin/bun" <<'EOF'
 #!/bin/bash
+if [ "$*" = "run instagram:intake triage" ]; then
+  echo "triage" >>"$HOME/bun-calls"
+  sc=$(cat "$HOME/scenario")
+  [ "$sc" = triage-fails ] && { echo "deepseek timeout" >&2; exit 1; }
+  if [ "$sc" = triage-skips ]; then
+    # Drop first 5 observations from pending as auto-triaged
+    tail -n +6 "$HOME/pending" >"$HOME/pending.tmp" && mv "$HOME/pending.tmp" "$HOME/pending"
+    echo '{"evaluated":5,"skipped":5,"kept":0,"bypassed_guardrail":0,"errors":0,"by_category":{"recap_or_past":5},"skipped_ids":[]}'
+  else
+    echo '{"evaluated":0,"skipped":0,"kept":0,"bypassed_guardrail":0,"errors":0,"by_category":{},"skipped_ids":[]}'
+  fi
+  exit 0
+fi
 [ "$*" = "run instagram:intake pending" ] || { echo "unexpected bun $*" >&2; exit 2; }
 [ "$(cat "$HOME/scenario")" = count-fails ] && { echo "db down" >&2; exit 1; }
 printf '['; sep=''
-while read -r id; do printf '%s{"id":"%s"}' "$sep" "$id"; sep=','; done <"$HOME/pending"
+while read -r line; do
+  [ -n "$line" ] || continue
+  id="${line%%|*}"
+  src="${line#*|}"
+  if [ "$src" != "$line" ]; then
+    printf '%s{"id":"%s","source_username":"%s"}' "$sep" "$id" "$src"
+  else
+    printf '%s{"id":"%s"}' "$sep" "$id"
+  fi
+  sep=','
+done <"$HOME/pending"
 echo ']'
 EOF
   cat >"$t/.local/bin/ssh" <<'EOF'
@@ -400,6 +449,23 @@ printf "slack\n2026-11-16\ncmd slack_api.py\nInterrupted report\n" >"$t/state/ru
 go
 check "replayed first, marked delayed" eval 'head -1 "$t/ssh-calls" | grep -q "slack_api.py.*Delayed: this is from the BA Eventos intake run of 2026-11-16.*Interrupted report"'
 check "no leftover file" eval '! ls "$t"/state/runs/.send.* >/dev/null 2>&1'
+rm -rf "$t"
+
+echo "# caption triage skips obvious non-events before review and fails open on error"
+setup 10 triage-skips; go
+check "triage-skips exits 0 and drains remaining 5 in 1 review batch" eval '[ "$rc" -eq 0 ] && [ ! -s "$t/pending" ] && grep -q "Caption triage:.*skipped=5" "$t"/state/runs/*.notes.md'
+rm -rf "$t"
+setup 5 triage-fails; go
+check "triage-fails still reviews all 5 posts and exits 0" eval '[ "$rc" -eq 0 ] && [ ! -s "$t/pending" ] && grep -q "Caption triage failed" "$t"/state/runs/*.notes.md'
+rm -rf "$t"
+
+echo "# parallel workers shard pending posts by source_username without overlapping"
+setup 0 sentinel
+i=0; while [ "$i" -lt 25 ]; do echo "a-$i|venue_a" >>"$t/pending"; i=$((i + 1)); done
+i=0; while [ "$i" -lt 25 ]; do echo "b-$i|venue_b" >>"$t/pending"; i=$((i + 1)); done
+HOME="$t" INTAKE_CHECKOUT="$t/checkout" INTAKE_STATE="$t/state" INTAKE_BATCH=30 INTAKE_WORKERS=2 /bin/bash "$run" </dev/null >/dev/null 2>&1; rc=$?
+check "parallel workers exit 0 and drain both sources in one wave of 2 slices" eval '[ "$rc" -eq 0 ] && [ ! -s "$t/pending" ] && [ "$(wc -l <"$t/slices-seen" | tr -d " ")" -eq 2 ]'
+check "both workers recorded notes cleanly" eval '[ "$(grep -c "\[review\] took 25" "$t"/state/runs/*.notes.md)" -eq 2 ]'
 rm -rf "$t"
 
 [ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }

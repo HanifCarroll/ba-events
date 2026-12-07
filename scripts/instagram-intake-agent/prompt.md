@@ -10,7 +10,7 @@ A daily run is several short, fresh Pi sessions, and each one does a single phas
 2. Read your memory file, `$INTAKE_MEMORY` (an environment variable holding its absolute path): the newest three entries at the end, plus every `## Note from Hermes` entry wherever it is. Hermes notes are standing instructions, for example events that must stay hidden.
 3. Read `$INTAKE_NOTES`, which holds what earlier phases did today.
 
-Use Bun 1.3.14 and `bun run instagram:intake <operation>`. Environment variables: `INTAKE_PHASE`, `INTAKE_DAY` (today's Buenos Aires date), `INTAKE_BATCH`, `INTAKE_MEMORY`, `INTAKE_NOTES`, `INTAKE_REPORT`, `INTAKE_FIXES`, `INTAKE_DEFERRED`, and `INTAKE_DONE`.
+Use Bun 1.3.14 and `bun run instagram:intake <operation>`. Environment variables: `INTAKE_PHASE`, `INTAKE_DAY` (today's Buenos Aires date), `INTAKE_BATCH`, `INTAKE_MEMORY`, `INTAKE_NOTES`, `INTAKE_REPORT`, `INTAKE_FIXES`, `INTAKE_DEFERRED`, `INTAKE_DONE`, and (in parallel review sessions) `INTAKE_SLICE` and `INTAKE_EXPORT_OUT`.
 
 ## Scope
 
@@ -32,13 +32,16 @@ Something that stops you is one of two kinds. Follow the runbook's "Blockers" se
 ## Phase: collect
 
 1. Run `preflight`. If setup is missing or disabled, don't collect; append a note saying what setup is required, and stop.
-2. Run `collect` to collect, or resume today's budgeted Apify run. While it answers `running`, wait in this session with `sleep` (a few minutes at a time) and run it again. Follow the runbook for a reservation without an Apify run ID.
+2. Run `collect` to collect, or resume today's budgeted Apify run. While it answers `running`, wait in this session with `sleep` (a few minutes at a time) and run it again. Follow the runbook for a reservation without an Apify run ID. A zero-charge `run_id: null` response means no enabled sources were due for polling today and is a normal success.
 3. Append a note: the outcome, the run's measured `charged_usd` and the intake calendar month's measured `month.charged_usd` against `month.cap_usd` from the `collect` summary (label the total incomplete if `month.unmeasured_runs` is nonzero), `month.reserved_or_charged_usd` (the amount used for reservations), `run_cap_usd`, Apify's separate account billing-cycle `apify_cycle.usage_usd` against `apify_cycle.limit_usd` (null means unavailable, not zero), the coverage lines (dead, errored, uncovered, and at-ceiling accounts), and the `media` lists from the summary (`server_fetched`, `first_attempt_failed`, `retried_failed`, `expired`, and `deferred`, each with observation IDs and positions, and each failed entry's `reason`, plus any `media.retry.error`). Don't export or review anything.
 
 ## Phase: review
 
 1. Run `preflight`. Commit only when `publishing_ready` is true; otherwise review and hold, and say so in the note.
-2. Run `export`, then take at most `$INTAKE_BATCH` pending observations, the oldest first (the order of `pending.json`), skipping every observation ID listed in `$INTAKE_DEFERRED`. Earlier batches today already tried those and left them pending.
+2. Export only this batch's observations (reusing cached images already on disk):
+   - If `$INTAKE_SLICE` is non-empty, run `bun run instagram:intake export --ids-file "$INTAKE_SLICE" --out "$INTAKE_EXPORT_OUT"` and read `$INTAKE_EXPORT_OUT`.
+   - Otherwise, run `bun run instagram:intake export --limit "$INTAKE_BATCH" --exclude-file "$INTAKE_DEFERRED"` and read the exported `pending.json`.
+   Work every exported observation in order (at most `$INTAKE_BATCH`), skipping any ID listed in `$INTAKE_DEFERRED`. Earlier batches today already tried those and left them pending.
 3. Review each post under runbook steps 3–8, including the caption, images, and carousel slides. Keep evidence-backed revisions, resolve venues and duplicates, and commit only supported plans. Preserve event IDs for cancellations and reschedules, and hold incomplete or conflicting facts. Credit only people the post presents as organizing or performing in this show, never posting accounts alone, sellers, sponsors, supporters, or `after` or after-party DJs.
 
    - Decide what each clock means. Cite `doors_time`, never `time`, for entry lines like “Ingreso 17h”, “Abrimos las puertas a las 21h”, “Apertura de sala 21 hs”, and “Puerta 20 hs”. If the venue caption says the times on the flyers are entry times, quote that line in `notes` and cite the retained flyer for `doors_time`.

@@ -298,11 +298,20 @@ Daily scrape metadata SHALL retain per-source catalog/filter/expansion/unchanged
 
 ### Requirement: Instagram intake retains evidence before publication
 Instagram collection SHALL reserve at most one paid run per Buenos Aires date, obey per-run and monthly Actor budgets, and start a paid run only when the Apify account's monthly usage limit minus the cycle's usage covers the run cap, without upgrading, purchasing or raising that limit. An uncertain run start MUST be reconciled rather than retried as a new paid run. Collection SHALL retain source captions, observation revisions and bounded copies of carousel media privately, report incomplete coverage, and distinguish unchanged posts from new observations. Stories and video speech SHALL NOT be claimed as covered.
-Each run SHALL request only posts newer than 2 hours before the latest successful run was reserved, as a precise UTC timestamp so each post is billed about once, or 7 days when no run has succeeded, reaching back at most 30 days, with a per-account ceiling from policy. Re-observed unchanged posts SHALL NOT create new observations. Per-account error rows SHALL NOT create observations; accounts that were not found, restricted, errored, at the ceiling or not reached before the run stopped SHALL be named in the run summary.
+Each run SHALL either poll only enabled sources currently due on their per-source schedule (`apify~instagram-profile-scraper`, up to `max_sources_per_run` due profiles oldest-due first, retaining posts newer than 2 hours before each source's own watermark or 7 days on first poll, at most 30 days, and updating each covered source's adaptive poll interval while leaving uncovered sources due) or, when configured for the legacy post collector (`apify~instagram-post-scraper`), request posts newer than 2 hours before the latest successful run was reserved (7 days with none, at most 30 days) with a per-account ceiling from policy. When no enabled sources are due, collection SHALL succeed with zero Apify charge while still running missing-media retries. Image URLs SHALL be hashed by pathname without rotating CDN hostnames or signed query strings so re-observed unchanged posts SHALL NOT create new observations. Per-account error or private rows SHALL NOT create observations; accounts that were not found, restricted, errored, at the ceiling/overflowed or not reached before the run stopped SHALL be named in the run summary.
 
-#### Scenario: A daily run overlaps the previous successful run
-- **WHEN** a post collected yesterday is returned again in today's 2-hour overlap margin
+#### Scenario: A daily run overlaps the previous successful run or CDN edge rotates
+- **WHEN** a post collected earlier is returned again with identical caption and image paths on a different Instagram CDN edge host or signature
 - **THEN** its existing observation is marked seen and no new observation is created
+
+#### Scenario: Adaptive profile polling selects due sources and handles cap hits
+- **WHEN** `collector_actor` is `apify~instagram-profile-scraper` and some enabled sources are due while others have future `next_poll_at` timestamps
+- **THEN** collection requests only the due subset up to `max_sources_per_run`, updates `last_polled_at`, `last_post_at`, `poll_interval_days`, and `next_poll_at` for covered sources, halves the interval on overflowed profiles, and leaves uncovered sources due for the next run
+- **AND** when zero enabled sources are due, collection starts no Apify run and returns zero charge
+
+#### Scenario: Conservative caption-first triage skips obvious non-events
+- **WHEN** `POST /intake/triage` runs on unreviewed observations with `DEEPSEEK_API_KEY` present
+- **THEN** it marks an observation reviewed (`auto-triage: <category>: <reason>`) only on high-confidence recap/past, non-event, or out-of-scope classifications that pass deterministic guardrails (minimum 80-character caption, no cancellation/correction cues, no carousel schedule cues, and no ticket-seller links for recap/non-event skips), leaving everything else pending for full multimodal review
 
 #### Scenario: Apify returns error rows or stops at the run cap
 - **WHEN** the dataset contains `no_items`, `not_found` or restricted rows, or omits some requested accounts

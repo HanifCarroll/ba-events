@@ -97,7 +97,7 @@ describe('Instagram collection budget on D1', () => {
     limit = 24
     expect(await collect()).toEqual({ state: 'running', run_id: 'new-run' })
     expect(await collect()).toEqual({ state: 'running', run_id: 'new-run' })
-    expect(calls).toEqual(['GET users/me/limits', 'GET users/me/limits', 'POST actors/apify~instagram-post-scraper/runs',
+    expect(calls).toEqual(['GET users/me/limits', 'GET users/me/limits', 'POST actors/apify~instagram-profile-scraper/runs',
       'GET actor-runs/new-run', 'GET actor-runs/new-run'])
     expect((await db.prepare('SELECT id, state, apify_run_id, charged_usd, completed_at FROM intake_runs').all()).results).toEqual([
       { id, state: 'started', apify_run_id: 'new-run', charged_usd: null, completed_at: null },
@@ -117,7 +117,7 @@ describe('Instagram collection budget on D1', () => {
     const collect = () => Effect.runPromise(collectInstagramEffect(store, api))
     await expect(collect()).rejects.toThrow(message)
     await expect(collect()).rejects.toThrow('A previous run has an unknown start outcome; do not start another paid run')
-    expect(calls).toEqual(['GET users/me/limits', 'POST actors/apify~instagram-post-scraper/runs'])
+    expect(calls).toEqual(['GET users/me/limits', 'POST actors/apify~instagram-profile-scraper/runs'])
     expect(await usedBudget()).toBe(1.5)
     expect(await db.prepare('SELECT state, apify_run_id, charged_usd, completed_at FROM intake_runs').first()).toEqual({
       state: 'reserved', apify_run_id: null, charged_usd: null, completed_at: null,

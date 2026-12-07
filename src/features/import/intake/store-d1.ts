@@ -23,7 +23,7 @@ import { baDate, baTime, citesIntakeClock, citesTicketDestination, hasOfficialTi
   intakePriceQualifierChanged, intakePublisherPolicy, retainedIntakeDoors, SAME_CLOCK_REASON, SAME_CLOCK_RETAINED_REASON,
   searchInputsChanged, separatelyCitedDoors, ticketDestinationChanged, type Media } from './planning.ts'
 import { isOfficialPage, type Source } from './schema.ts'
-import type { CandidateRow, IntakePlanRow, IntakePolicy, IntakeStore, MonthlyCharges, Reservation, VenueRow } from './store.ts'
+import type { CandidateRow, CollectorActor, IntakePlanRow, IntakePolicy, IntakeStore, MonthlyCharges, Reservation, SourcePollState, SourcePollUpdate, VenueRow } from './store.ts'
 
 type Row = Record<string, unknown>
 export type IntakeBindings = { db: D1Database; evidence: R2Bucket; artwork: R2Bucket; vectors: Vectorize }
@@ -113,19 +113,54 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
       const policy = (await first<IntakePolicy>(db.prepare('SELECT * FROM intake_policy WHERE id = 1')))!
       if (!policy.collection_enabled) throw new Error('Instagram collection is not enabled')
       const at = new Date()
-      const day = baDate(at.toISOString())
+      const atIso = at.toISOString()
+      const day = baDate(atIso)
       const active = `SELECT * FROM intake_runs WHERE local_date = ? AND NOT (${RELEASED_RUN})`
+      const loadSourceStates = async (usernames: readonly string[]) => {
+        if (!usernames.length) return [] as SourcePollState[]
+        return (await db.prepare(`SELECT username, poll_interval_days, last_polled_at, last_post_at, consecutive_empty_polls
+          FROM instagram_sources WHERE username IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(usernames)).all<SourcePollState>()).results
+      }
       const found = await first<Reservation>(db.prepare(active).bind(day))
-      if (found) return { ...found, fresh: false }
-      const handles = (await db.prepare('SELECT username FROM instagram_sources WHERE enabled = 1 ORDER BY username').all<{ username: string }>())
-        .results.map(row => row.username)
-      if (handles.length < 1 || handles.length > policy.max_sources) throw new Error('Source watchlist exceeds policy or is empty')
-      // Two hours before the last successful run was reserved; 7 days with none; never more than 30 days.
-      const last = (await db.prepare("SELECT MAX(created_at) AS last FROM intake_runs WHERE state = 'succeeded'").first<{ last: string | null }>())?.last
-      const since = Math.max(at.getTime() - 30 * DAY, last ? Date.parse(last) - 2 * HOUR : at.getTime() - 7 * DAY)
-      const input = { username: handles, resultsLimit: policy.posts_per_source,
-        onlyPostsNewerThan: new Date(since).toISOString().replace(/\.\d{3}Z$/, 'Z'),
-        skipPinnedPosts: false, dataDetailLevel: policy.data_detail_level, includeMusicData: false }
+      if (found) {
+        const actor: CollectorActor = 'usernames' in found.input ? 'apify~instagram-profile-scraper' : 'apify~instagram-post-scraper'
+        const source_states = actor === 'apify~instagram-profile-scraper' && Array.isArray(found.input.usernames)
+          ? await loadSourceStates(found.input.usernames) : undefined
+        return { ...found, fresh: false, actor, ...(source_states ? { source_states } : {}) }
+      }
+      const enabledCount = (await db.prepare('SELECT count(*) AS n FROM instagram_sources WHERE enabled = 1').first<{ n: number }>())!.n
+      if (enabledCount < 1 || enabledCount > policy.max_sources) throw new Error('Source watchlist exceeds policy or is empty')
+
+      const actor: CollectorActor = policy.collector_actor ?? 'apify~instagram-profile-scraper'
+      let input: Record<string, unknown>
+      let actor_build: string
+      let source_states: SourcePollState[] | undefined
+
+      if (actor === 'apify~instagram-profile-scraper') {
+        const due = (await db.prepare(`SELECT username, poll_interval_days, last_polled_at, last_post_at, consecutive_empty_polls
+          FROM instagram_sources
+          WHERE enabled = 1 AND (next_poll_at IS NULL OR next_poll_at <= ?)
+          ORDER BY CASE WHEN next_poll_at IS NULL THEN 0 ELSE 1 END, next_poll_at ASC, last_polled_at ASC, username ASC
+          LIMIT ?`).bind(atIso, policy.max_sources_per_run ?? 250).all<SourcePollState>()).results
+        if (!due.length) {
+          return { id: '', fresh: false, no_due_sources: true, apify_run_id: null, reserved_usd: 0, created_at: atIso,
+            actor, input: { usernames: [] } } as Reservation
+        }
+        input = { usernames: due.map(row => row.username), includeAboutSection: false }
+        actor_build = policy.profile_actor_build ?? '0.0.695'
+        source_states = due
+      } else {
+        const handles = (await db.prepare('SELECT username FROM instagram_sources WHERE enabled = 1 ORDER BY username').all<{ username: string }>())
+          .results.map(row => row.username)
+        // Two hours before the last successful run was reserved; 7 days with none; never more than 30 days.
+        const last = (await db.prepare("SELECT MAX(created_at) AS last FROM intake_runs WHERE state = 'succeeded'").first<{ last: string | null }>())?.last
+        const since = Math.max(at.getTime() - 30 * DAY, last ? Date.parse(last) - 2 * HOUR : at.getTime() - 7 * DAY)
+        input = { username: handles, resultsLimit: policy.posts_per_source,
+          onlyPostsNewerThan: new Date(since).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+          skipPinnedPosts: false, dataDetailLevel: policy.data_detail_level, includeMusicData: false }
+        actor_build = policy.actor_build
+      }
+
       const [,, claimed, existing] = await db.batch<Row>([
         batchAssert(db, 'Instagram collection is not enabled', '(SELECT collection_enabled FROM intake_policy WHERE id = 1) = 1'),
         // Another caller may already have claimed today. It uses budget only once. The slack handles float rounding at the cap.
@@ -141,8 +176,14 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
         db.prepare(active).bind(day),
       ])
       // Only the caller that inserted or renewed the row may send a paid start request.
-      if (claimed.results[0]) return { ...decodeRow<Reservation>(claimed.results[0]), fresh: true, actor_build: policy.actor_build }
-      return { ...decodeRow<Reservation>(existing.results[0]), fresh: false }
+      if (claimed.results[0]) {
+        return { ...decodeRow<Reservation>(claimed.results[0]), fresh: true, actor, actor_build, ...(source_states ? { source_states } : {}) }
+      }
+      const winner = decodeRow<Reservation>(existing.results[0])
+      const winnerActor: CollectorActor = 'usernames' in winner.input ? 'apify~instagram-profile-scraper' : 'apify~instagram-post-scraper'
+      const winnerStates = winnerActor === 'apify~instagram-profile-scraper' && Array.isArray(winner.input.usernames)
+        ? await loadSourceStates(winner.input.usernames) : undefined
+      return { ...winner, fresh: false, actor: winnerActor, ...(winnerStates ? { source_states: winnerStates } : {}) }
     }),
 
     releaseCollection: (id, reservedAt) => d1('intake.release', async () => {
@@ -197,6 +238,16 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
       ORDER BY o.observed_at`).all<{ id: string; media_urls: string; positions: string }>()).results
       .map(row => ({ id: row.id, media_urls: JSON.parse(row.media_urls) as string[], positions: JSON.parse(row.positions) as number[] }))),
 
+    recordSourcePolls: (updates: readonly SourcePollUpdate[]) => d1('intake.source-polls', async () => {
+      for (let offset = 0; offset < updates.length; offset += 50) {
+        const chunk = updates.slice(offset, offset + 50)
+        await db.batch(chunk.map(update => db.prepare(`UPDATE instagram_sources
+          SET poll_interval_days = ?, last_polled_at = ?, last_post_at = ?, next_poll_at = ?, consecutive_empty_polls = ?
+          WHERE username = ?`).bind(update.poll_interval_days, iso(update.last_polled_at), iso(update.last_post_at),
+            iso(update.next_poll_at), update.consecutive_empty_polls, update.username)))
+      }
+    }),
+
     // ---------------------------------------------------------------------------------------------------------------
     // Operator reads
 
@@ -209,7 +260,10 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
     upsertSource: source => d1('intake.source', async () => (await first(db.prepare(`INSERT INTO instagram_sources (username, authority, enabled, qualification)
       VALUES (?, ?, ?, ?) ON CONFLICT (username) DO UPDATE SET authority = excluded.authority, enabled = excluded.enabled, qualification = excluded.qualification
       RETURNING *`).bind(source.username, source.authority, bit(source.enabled), source.qualification)))!),
-    unreviewedObservations: d1('intake.read', () => all(db.prepare('SELECT * FROM intake_observations WHERE reviewed_at IS NULL ORDER BY observed_at'))),
+    unreviewedObservations: d1('intake.read', () => all(db.prepare('SELECT * FROM intake_observations WHERE reviewed_at IS NULL ORDER BY observed_at, id'))),
+    unreviewedMediaRows: d1('intake.media', () => all<Media & Row>(db.prepare(`SELECT m.* FROM intake_media m
+      JOIN intake_observations o ON o.id = m.observation_id
+      WHERE o.reviewed_at IS NULL ORDER BY m.observation_id, m.position`))),
     mediaFor: id => d1('intake.media', () => all<Media & Row>(db.prepare('SELECT * FROM intake_media WHERE observation_id = ? ORDER BY position').bind(id))),
     evidenceBytes: key => d1('intake.download', async () => {
       const object = await evidence.get(key)

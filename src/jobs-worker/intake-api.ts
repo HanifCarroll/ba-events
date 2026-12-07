@@ -20,6 +20,7 @@ import { decodeId, decodeReview, decodeSource, lookupEffect, pendingEffect, pref
 import type { RenderPage } from '#features/import/intake/official-page.ts'
 import { commitPlanEffect, previewCandidateEffect, submitCandidateEffect } from '#features/import/intake/service.ts'
 import { d1Intake, importSourcesEffect } from '#features/import/intake/store-d1.ts'
+import { DEFAULT_TRIAGE_LIMIT, MAX_TRIAGE_LIMIT, triagePendingEffect } from '#features/import/intake/triage.ts'
 import { decodeVenueRequest, heldBacklogEffect, resolveIntakeVenueEffect } from '#features/import/intake/venues.ts'
 import type { IntakeStore } from '#features/import/intake/store.ts'
 
@@ -81,6 +82,21 @@ const Observation = Schema.Struct({ run_id: Uuid, post_id: Text(100).pipe(Schema
   post_url: Schema.String.pipe(Schema.check(Schema.isPattern(/^https:\/\/www\.instagram\.com\/p\/[A-Za-z0-9_-]{1,64}\/$/))),
   caption: Text(20000), published_at: Schema.NullOr(Iso), content_hash: Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
   media_urls: Schema.Array(Text(4096)).pipe(Schema.check(Schema.isMaxLength(30))) })
+const SourcePollUpdateSchema = Schema.Struct({
+  username: Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z0-9_.]{1,30}$/))),
+  poll_interval_days: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(14))),
+  last_polled_at: Iso,
+  last_post_at: Schema.NullOr(Iso),
+  next_poll_at: Iso,
+  consecutive_empty_polls: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+})
+const SourcePollsBody = Schema.Struct({
+  updates: Schema.Array(SourcePollUpdateSchema).pipe(Schema.check(Schema.isMaxLength(1000))),
+})
+const TriageBody = Schema.Struct({
+  limit: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(MAX_TRIAGE_LIMIT)))),
+  after: Schema.optional(Schema.Struct({ observed_at: Iso, id: Uuid })),
+})
 const SourceImport = Schema.Struct({ sources: Schema.Array(Schema.Struct({
   username: Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z0-9_.]{1,30}$/))),
   authority: Schema.Literals(['organizer', 'venue', 'curator']),
@@ -137,6 +153,10 @@ const OPERATIONS: Record<string, Handler> = {
   commit: (store, body, _env, _db, renderPage) => fromBadRequest(() => strict(ById, body)).pipe(
     Effect.flatMap(({ id }) => commitPlanEffect(store, id, undefined, renderPage)), Effect.map(publicReceipt)),
   review: (store, body) => decodeReview(body).pipe(Effect.flatMap(review => store.reviewObservation(review.observation_id, review.note))),
+  triage: (store, body, env) => fromBadRequest(() => strict(TriageBody, body)).pipe(Effect.flatMap(({ limit, after }) =>
+    env.DEEPSEEK_API_KEY
+      ? triagePendingEffect(store, { limit: limit ?? DEFAULT_TRIAGE_LIMIT, after })
+      : Effect.succeed({ evaluated: 0, skipped: 0, kept: 0, bypassed_guardrail: 0, errors: 0, by_category: {}, skipped_ids: [], next_cursor: null }))),
 
   // `collect` runs Apify and normally downloads images on the operator's Mac.
   'collection/policy': (store, body) => fromBadRequest(() => strict(Empty, body)).pipe(Effect.andThen(store.policy)),
@@ -152,6 +172,8 @@ const OPERATIONS: Record<string, Handler> = {
   'collection/positions': (store, body) => fromBadRequest(() => strict(ById, body)).pipe(Effect.flatMap(({ id }) => store.mediaPositions(id))),
   'collection/missing-media': (store, body) => fromBadRequest(() => strict(Empty, body)).pipe(Effect.andThen(store.unreviewedMedia)),
   'collection/fetch-media': (store, body) => fromBadRequest(() => strict(MediaPosition, body)).pipe(Effect.flatMap(item => fetchStoredImage(store, item))),
+  'collection/source-polls': (store, body) => fromBadRequest(() => strict(SourcePollsBody, body)).pipe(
+    Effect.flatMap(({ updates }) => store.recordSourcePolls ? store.recordSourcePolls(updates) : Effect.void), Effect.as({ ok: true })),
 }
 
 async function run(effect: Effect.Effect<unknown, ImportOperationError>): Promise<Response> {
