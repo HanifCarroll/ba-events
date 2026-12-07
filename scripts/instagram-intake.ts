@@ -219,17 +219,19 @@ async function viaApi(remote: IntakeApi, command: string, rest: readonly string[
   }
 }
 
-/** Hold a ref'd timer while async Effect work runs so Bun 1.3.14 never drains the event loop early during scheduler yields. */
-export async function withEventLoopKeepalive<T>(run: () => Promise<T>, intervalMs = 30_000): Promise<T> {
-  const keepAlive = setInterval(() => {}, intervalMs)
-  try { return await run() }
-  finally { clearInterval(keepAlive) }
-}
-
 export async function main(args: string[]) {
   const [command, ...rest] = args
   if (!command || command === '--help') { console.log(HELP); return }
-  console.log(JSON.stringify(await withEventLoopKeepalive(() => viaApi(api(), command, rest)), null, 2))
+  const unfinished = () => {
+    console.error(`Instagram intake ${command} did not finish before the event loop emptied`)
+    process.exitCode = 1
+  }
+  process.once('beforeExit', unfinished)
+  try {
+    console.log(JSON.stringify(await viaApi(api(), command, rest), null, 2))
+  } finally {
+    process.off('beforeExit', unfinished)
+  }
 }
 
 if (import.meta.main) main(process.argv.slice(2)).catch(error => {
