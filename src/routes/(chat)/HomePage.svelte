@@ -23,6 +23,7 @@
 	import { goto, invalidate } from '$app/navigation'
 	import { page } from '$app/state'
 	import { track } from '#shared/lib/analytics.ts'
+	import { chatState } from '#features/chat/state/chat.svelte.ts'
 
 	let {
 		onSelectPrompt,
@@ -36,7 +37,6 @@
 
 	const auth = useAuthContext()
 	let landingQuery = $state('')
-	let promptedEvent: { id: string; prompt: string } | null = null
 	const url = $derived(new URL(page.url.href))
 	const filter = $derived(parseHomeFilter(url.searchParams.get('f')))
 	const placeholder = $derived(m.home_chat_placeholder())
@@ -161,7 +161,7 @@
 		const prompt = landingQuery.trim()
 		if (prompt) {
 			speech.cancel()
-			sendPrompt(prompt, promptedEvent?.prompt === prompt ? promptedEvent.id : undefined)
+			sendPrompt(prompt)
 		}
 	}
 
@@ -180,13 +180,9 @@
 	}
 
 	function askAbout(event: HomeAgendaEvent) {
-		const prompt = m.home_happening_soon_prompt({ name: event.name })
-		promptedEvent = { id: event.id, prompt }
 		speech.cancel()
-		landingQuery = prompt
-		landingInput?.focus({ preventScroll: true })
-		landingInput?.scrollIntoView({ block: 'center' })
-		requestAnimationFrame(resizeLandingInput)
+		chatState.pinEvent(event)
+		void goto('/chat')
 	}
 
 </script>

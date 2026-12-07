@@ -363,7 +363,7 @@ describe('recommendation follow-ups', () => {
       runAgentFn: async (input) => {
         expect(Object.keys(input.tools).sort()).toEqual([
           'ask_clarification', 'get_directions', 'get_event_details',
-          'get_venue_details', 'list_saved_events', 'recommendations_mismatch', 'search_events',
+          'get_venue_details', 'list_saved_events', 'lookup_background', 'recommendations_mismatch', 'search_events',
         ])
         return { text: 'Use the event save button.', steps: [], responseId: null }
       },
@@ -817,5 +817,131 @@ describe('share guidance semantics', () => {
     })
 
     expect(result.canonical.messageKey).not.toBe('share_guidance')
+  })
+})
+
+describe('scoped lookup_background and origin transit directions', () => {
+  it('rejects lookup_background for unknown refs before calling the lookup executor', async () => {
+    let calls = 0
+    const result = await orchestrate({
+      ...base,
+      originalQuery: 'Tell me about some random celebrity',
+      readExecutors: {
+        lookupBackground: async () => {
+          calls++
+          return { success: true, formatted: '{}' }
+        },
+      },
+      runAgentFn: async (input) => {
+        const lookup = input.tools.lookup_background as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<{ success?: boolean; error?: string }>
+        }
+        const output = await lookup.execute(
+          { subject: 'Random Person', kind: 'artist', eventRef: 'nonexistent:event_0' },
+          { toolCallId: 'bg-bad' }
+        )
+        expect(output).toMatchObject({ success: false, error: 'unknown_ref' })
+        return { text: 'I can only help with Buenos Aires events.', steps: [{ toolResults: [{ toolCallId: 'bg-bad', toolName: 'lookup_background', output }] }], responseId: null }
+      },
+    })
+    expect(calls).toBe(0)
+    expect(result.reads[0]?.success).toBe(false)
+  })
+
+  it('executes lookup_background for a known ledger eventRef, triggers onLookupStart, and assembles valid prose', async () => {
+    let lookupStarted = 0
+    const result = await orchestrate({
+      ...base,
+      originalQuery: 'What style of music does Anabella Zoch play?',
+      priorDisplayedEvents: [{
+        requestId: 'prior', assistantMessageId: 'assistant', createdAt: null,
+        events: [{ eventId: 'evt-zoch', displayIndex: 0, name: 'Anabella Zoch', saved: null }],
+      }],
+      onLookupStart: () => { lookupStarted++ },
+      readExecutors: {
+        lookupBackground: async ({ subject, kind }) => ({
+          success: true,
+          background: {
+            subject,
+            kind,
+            untrustedBackgroundOnly: true,
+            disclaimer: 'Background context only.',
+            snippets: [{
+              sourceTitle: 'Anabella Zoch',
+              sourceDomain: 'es.wikipedia.org',
+              sourceUrl: 'https://es.wikipedia.org/wiki/Anabella_Zoch',
+              excerpt: 'Cantautora argentina de folklore contemporáneo.',
+            }],
+          },
+          formatted: '{}',
+        }),
+      },
+      runAgentFn: async (input) => {
+        const lookup = input.tools.lookup_background as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<Record<string, unknown>>
+        }
+        const output = await lookup.execute(
+          { subject: 'Anabella Zoch', kind: 'artist', eventRef: 'prior:event_0' },
+          { toolCallId: 'bg-1' }
+        )
+        expect(output).toMatchObject({
+          success: true,
+          background: { untrustedBackgroundOnly: true },
+        })
+        return {
+          text: 'Anabella Zoch is an Argentine contemporary folk singer-songwriter (source: es.wikipedia.org).',
+          steps: [{ toolResults: [{ toolCallId: 'bg-1', toolName: 'lookup_background', output }] }],
+          responseId: null,
+        }
+      },
+    })
+    expect(lookupStarted).toBe(1)
+    expect(result.canonical.kind).toBe('event_details')
+    expect(result.canonical.messageKey).toBe('event_details')
+    expect(result.canonical.text).toContain('es.wikipedia.org')
+    expect(result.canonical.provenance.sourceToolCallIds).toEqual(['bg-1'])
+  })
+
+  it('forwards optional origin on get_directions to build a transit route', async () => {
+    let capturedOrigin: string | undefined
+    const result = await orchestrate({
+      ...base,
+      originalQuery: 'How do I get there from Palermo?',
+      priorDisplayedEvents: [{
+        requestId: 'prior', assistantMessageId: 'assistant', createdAt: null,
+        events: [{ eventId: 'evt-1', displayIndex: 0, name: 'Jazz Night', saved: null }],
+      }],
+      readExecutors: {
+        directions: async ({ origin }) => {
+          capturedOrigin = origin
+          return {
+            success: true,
+            directions: {
+              venueName: 'La Carbonera',
+              address: 'Carlos Calvo 299, San Telmo',
+              origin,
+              mapsUrl: 'https://www.google.com/maps/dir/?api=1&origin=Palermo&destination=La%20Carbonera&travelmode=transit',
+            },
+            formatted: '{}',
+          }
+        },
+      },
+      runAgentFn: async (input) => {
+        const directions = input.tools.get_directions as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<Record<string, unknown>>
+        }
+        const output = await directions.execute(
+          { eventRef: 'prior:event_0', origin: 'Palermo' },
+          { toolCallId: 'dir-1' }
+        )
+        return {
+          text: 'Here is the transit route from Palermo.',
+          steps: [{ toolResults: [{ toolCallId: 'dir-1', toolName: 'get_directions', output }] }],
+          responseId: null,
+        }
+      },
+    })
+    expect(capturedOrigin).toBe('Palermo')
+    expect(result.canonical.directions?.origin).toBe('Palermo')
   })
 })

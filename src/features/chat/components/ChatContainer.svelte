@@ -4,7 +4,7 @@
 	import { useMachine } from '@xstate/svelte'
 	import { createAsyncLogic } from 'xstate'
 	import { guestConversationMachine, type GuestConversationRead } from '#features/chat/lib/guest-conversation.machine.ts'
-	import { MapPin, Music, RotateCw, Sparkles, Ticket } from 'lucide-svelte'
+	import { Calendar, MapPin, MessageCircle, Music, Navigation, RotateCw, Sparkles, Ticket, X } from 'lucide-svelte'
 	import { Chat } from '@ai-sdk/svelte'
 	import { type UIMessage } from 'ai'
 	import { createClientDelivery, saveClientDelivery, loadClientDelivery, clearClientDelivery, deliveryTransport, stopClientDelivery, type ClientDelivery } from '#features/chat/lib/delivery.ts'
@@ -49,6 +49,9 @@
 	import MessageList from './MessageList.svelte'
 	import ChatInput from './ChatInput.svelte'
 	import ConversationHistory from './ConversationHistory.svelte'
+	import EventArtwork from '#features/events/components/EventArtwork.svelte'
+	import { formatPrice } from '#features/events/lib/format-price.ts'
+	import { formatEventCardTime, formatShortDate } from '#shared/lib/utils/formatting.ts'
 	import {
 		CHAT_CONTRACT_VERSION,
 		type ChatEventPayload,
@@ -730,6 +733,7 @@
 				return m.chat_status_preparing()
 			case 'thinking':
 				if (requestActivity === 'searching') return m.chat_status_searching()
+				if (requestActivity === 'looking_up') return m.chat_status_looking_up()
 				if (requestActivity === 'composing') return m.chat_status_composing()
 				return m.chat_status_thinking()
 			case 'persisting':
@@ -755,11 +759,37 @@
 		)
 	)
 
-	const activeDraft = $derived(!isHome && !conversationId ? chatState.pendingDraft : null)
+	const pinnedEvent = $derived(!isHome && !conversationId ? chatState.pinnedEvent : null)
+	const locale = $derived<'en' | 'es'>(getLocale().startsWith('es') ? 'es' : 'en')
+	const pinnedEventMeta = $derived.by(() => {
+		if (!pinnedEvent) return ''
+		const dateStr = formatShortDate(pinnedEvent.starts_at)
+		const timeStr = formatEventCardTime(
+			{
+				starts_at: pinnedEvent.starts_at,
+				time_tba: pinnedEvent.time_tba ?? false,
+				doors_at: pinnedEvent.doors_at ?? null
+			},
+			locale
+		)
+		const priceStr = pinnedEvent.payWhatYouCan
+			? m.home_price_pay_what_you_can()
+			: pinnedEvent.price !== undefined || pinnedEvent.is_free !== undefined
+				? formatPrice(pinnedEvent.price ?? null, pinnedEvent.is_free ?? false, pinnedEvent.priceAdvance, locale)
+				: null
+		return [
+			[dateStr, timeStr].filter(Boolean).join(' · '),
+			pinnedEvent.venue_name,
+			pinnedEvent.venue_neighborhood,
+			priceStr
+		]
+			.filter(Boolean)
+			.join(' · ')
+	})
 
 	function handleInputSend(message: string) {
-		const eventId = activeDraft?.prompt === message ? activeDraft.eventId : undefined
-		if (activeDraft) chatState.clearDraft()
+		const eventId = pinnedEvent?.id
+		if (pinnedEvent) chatState.clearPinnedEvent()
 		void handleSendMessage(message, eventId ? { eventId } : undefined)
 	}
 
@@ -847,6 +877,94 @@
 			/>
 		{:else if landing}
 			{@render landing(handleSendMessage)}
+		{:else if pinnedEvent}
+			<div class="mx-auto flex min-h-full w-full max-w-[860px] flex-col justify-center px-4 py-8 sm:px-8">
+				<div
+					data-section="pinned-event"
+					class="flex items-center gap-3.5 rounded-2xl border border-[#3b3b42] bg-[#19191d] p-3.5 sm:gap-4 sm:p-4"
+				>
+					{#if pinnedEvent.image_url}
+						<EventArtwork
+							imageUrl={pinnedEvent.image_url}
+							eventId={pinnedEvent.id}
+							imageWidth={pinnedEvent.image_width}
+							imageHeight={pinnedEvent.image_height}
+							aspectRatio="4 / 5"
+							blurFill
+							crop
+							sizes="64px"
+							class="w-14 shrink-0 rounded-lg sm:w-16"
+						/>
+					{:else}
+						<div
+							class="flex aspect-[4/5] w-14 shrink-0 items-center justify-center rounded-lg bg-[#24242a] text-[#9b9ba6] sm:w-16"
+							aria-hidden="true"
+						>
+							<Calendar class="size-5" />
+						</div>
+					{/if}
+
+					<div class="min-w-0 flex-1">
+						<p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0ff36]">
+							{m.chat_asking_about()}
+						</p>
+						<a
+							href={`/events/${pinnedEvent.id}`}
+							class="mt-0.5 block truncate text-base font-semibold text-[#f6f6f7] hover:underline sm:text-lg"
+						>
+							{pinnedEvent.name}
+						</a>
+						{#if pinnedEventMeta}
+							<p class="mt-0.5 line-clamp-2 text-xs text-[#b5b5c0] sm:text-sm">
+								{pinnedEventMeta}
+							</p>
+						{/if}
+					</div>
+
+					<button
+						type="button"
+						onclick={() => chatState.clearPinnedEvent()}
+						aria-label={m.chat_pinned_dismiss()}
+						class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-[#3b3b42] bg-[#101012] text-[#b5b5c0] transition-colors hover:border-[#6e6e78] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<X class="size-4" aria-hidden="true" />
+					</button>
+				</div>
+
+				<h1 class="mt-7 font-display text-3xl leading-[1.08] font-semibold tracking-tight text-balance text-[#f6f6f7] sm:text-4xl">
+					{m.chat_pinned_heading()}
+				</h1>
+				<p class="mt-2 max-w-[56ch] text-sm leading-relaxed text-[#ccccd4] sm:text-base">
+					{m.chat_pinned_subtitle()}
+				</p>
+
+				<div class="mt-5 flex flex-wrap gap-2">
+					<button
+						type="button"
+						onclick={() => handleInputSend(m.home_happening_soon_prompt({ name: pinnedEvent.name }))}
+						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#d0ff36]/50 bg-[#29320c]/60 px-4 text-sm font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<MessageCircle class="size-4 shrink-0" aria-hidden="true" />
+						<span>{m.chat_pinned_chip_details_label()}</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => handleInputSend(m.chat_pinned_chip_directions_query({ name: pinnedEvent.name }))}
+						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<Navigation class="size-4 shrink-0 text-[#d0ff36]" aria-hidden="true" />
+						<span>{m.chat_pinned_chip_directions_label()}</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => handleInputSend(m.chat_pinned_chip_similar_query({ name: pinnedEvent.name }))}
+						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<Sparkles class="size-4 shrink-0 text-[#d0ff36]" aria-hidden="true" />
+						<span>{m.chat_pinned_chip_similar_label()}</span>
+					</button>
+				</div>
+			</div>
 		{:else}
 			<div class="mx-auto flex min-h-full w-full max-w-[860px] flex-col justify-center px-4 py-10 sm:px-8">
 				<h1 class="font-display text-3xl leading-[1.08] font-semibold tracking-tight text-balance text-[#f6f6f7] sm:text-4xl">
@@ -900,13 +1018,13 @@
 
 	{#if !isHome}
 		<div class="shrink-0 bg-background">
-			{#key `${isAuthenticated}:${conversationId ?? ''}:${activeDraft?.prompt ?? ''}`}
+			{#key `${isAuthenticated}:${conversationId ?? ''}:${pinnedEvent?.id ?? ''}`}
 				<ChatInput
 					onSend={handleInputSend}
 					onStop={handleStopResponse}
 					{canStop}
 					disabled={isLoading || showConversationLoading}
-					initialValue={activeDraft?.prompt ?? ''}
+					placeholder={pinnedEvent ? m.chat_pinned_placeholder({ name: pinnedEvent.name }) : undefined}
 				/>
 			{/key}
 		</div>

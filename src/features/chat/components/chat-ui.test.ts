@@ -146,6 +146,18 @@ describe('chat UI improvements', () => {
     expect(render(DirectionsCard, { props: { directions } }).body).toContain('Directions to event')
     expect(render(DirectionsCard, { props: { directions } }).body).toContain('Open in Google Maps')
     expect(render(VenueDetailsCard, { props: { venue } }).body).toContain('Website')
+
+    const transitHtml = render(DirectionsCard, {
+      props: { directions: { ...directions, origin: 'Palermo' } },
+    }).body
+    expect(transitHtml).toContain('From Palermo')
+    expect(transitHtml).toContain('Open transit route in Google Maps')
+
+    const venueWithListingsHtml = render(VenueDetailsCard, {
+      props: { venue: { ...venue, venuePath: '/lugares/la-carbonera' } },
+    }).body
+    expect(venueWithListingsHtml).toContain('See venue listings')
+    expect(venueWithListingsHtml).toContain('href="/lugares/la-carbonera"')
   })
 
   it('renders refinement suggestions only on the latest assistant message and supports the list icon', () => {

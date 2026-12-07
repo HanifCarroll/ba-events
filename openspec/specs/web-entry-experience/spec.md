@@ -133,7 +133,7 @@ The homepage SHALL lead with the current agenda and render exactly one centered 
 - **AND** when an event has a structured `event_kind`, a quiet neutral chip appears beside the date/time row in the card copy (never overlaid on the poster) without adding a competing interactive link on the card
 - **AND** below 768 CSS pixels, events form a one-column list with a flyer thumbnail on the left and details on the right. Non-sticky headings mark changes of Buenos Aires start date, including when paging extends a date already on screen. Rows under a heading show the time state without repeating the date
 - **AND** from 768 CSS pixels, the grid has three columns, four from 1024, and five from 1440; each card shows its own date
-- **AND** the card links to event details and can prefill the composer with the existing event prompt
+- **AND** the card links to event details and its Ask action opens `/chat` with that event pinned as dismissible context above an empty composer and tailored quick-prompt chips
 - **AND** glossary triggers appear on the matched words in the title or metadata, without adding another line, and work by pointer, touch, and keyboard; terms that appear only in the description do not add a trigger, and Escape dismisses an open definition even while hovered
 - **AND** titles underline only on hover or keyboard focus and clamp to two lines until a glossary trigger needs keyboard focus or opens its definition; metadata uses the body font and wraps without clipping
 - **AND** the source link, when available, shows “Ver post” / “View post” for Instagram posts and reels, or “Ver evento” / “View event” for another event page; the composer action shows “Preguntar” / “Ask”
@@ -142,7 +142,7 @@ The homepage SHALL lead with the current agenda and render exactly one centered 
 #### Scenario: A visitor starts a chat from the agenda
 - **WHEN** the visitor sends a first message from the homepage
 - **THEN** the chat receives the first four event IDs in the displayed view, or fewer if fewer cards are shown, including displayed date fallbacks and no IDs for an empty view
-- **AND** an unchanged Ask prompt still identifies its specific event
+- **AND** asking from a pinned event card in `/chat` (whether via a quick-prompt chip or a custom typed question) still identifies its specific event
 
 ### Requirement: The homepage header surfaces agenda flyers
 The homepage SHALL show three or four linked flyers in the desktop header photo slot when enough events qualify, and SHALL give the headline the full header width when the collage is unavailable or hidden below the medium breakpoint. The collage SHALL NOT change when a visitor switches agenda filters.

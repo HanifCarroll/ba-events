@@ -1686,8 +1686,8 @@
       "image": "shots/desktop/home-chat-prefilled.png",
       "id": "home-chat-prefilled",
       "title": "Ask about an agenda event",
-      "route": "/",
-      "description": "The event question is prefilled, not sent",
+      "route": "/chat",
+      "description": "Opens chat with the event pinned as context and tailored quick prompts",
       "notes": "",
       "viewport": "desktop",
       "area": "agenda",
@@ -5172,7 +5172,7 @@
       "branches": [
         {
           "from": "home",
-          "action": "Selects Preguntar on an event to fill in a question about it",
+          "action": "Selects Preguntar on an event to open chat with it pinned",
           "to": "home-chat-prefilled",
           "kind": "alt"
         },

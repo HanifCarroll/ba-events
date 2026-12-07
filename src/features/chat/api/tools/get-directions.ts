@@ -15,6 +15,9 @@ import { getEventWithVenue, getVenueById } from '#shared/lib/db/client.server.ts
 export const getDirectionsInputSchema = z.object({
   eventId: z.string().optional().describe('The ID of the event to get directions to'),
   venueId: z.string().optional().describe('The ID of the venue to get directions to (use if no event ID)'),
+  origin: z.string().min(1).max(160).optional().describe(
+    'Optional starting point (neighborhood, landmark, station, or address in Buenos Aires) when the user says where they are coming from, e.g. "Palermo", "Obelisco", or "Estación Retiro". Generates a public transit route.'
+  ),
 })
 
 export type GetDirectionsInput = z.infer<typeof getDirectionsInputSchema>
@@ -23,12 +26,19 @@ export type GetDirectionsInput = z.infer<typeof getDirectionsInputSchema>
 // HELPER: Generate Google Maps URL
 // ============================================================================
 
-function generateMapsUrl(address: string, venueName: string): string {
+export function generateMapsUrl(address: string, venueName: string, origin?: string): string {
   // Use the destination parameter with the address
   // Include venue name for better search results
-  const query = `${venueName}, ${address}, Buenos Aires, Argentina`
-  const encodedQuery = encodeURIComponent(query)
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodedQuery}`
+  const destination = `${venueName}, ${address}, Buenos Aires, Argentina`
+  const encodedDestination = encodeURIComponent(destination)
+  const cleanOrigin = origin?.trim()
+  if (cleanOrigin) {
+    const originQuery = /buenos aires|argentina/i.test(cleanOrigin)
+      ? cleanOrigin
+      : `${cleanOrigin}, Buenos Aires, Argentina`
+    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodedDestination}&travelmode=transit`
+  }
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodedDestination}`
 }
 
 // ============================================================================
@@ -54,6 +64,10 @@ Provide either an eventId or venueId. If both are provided, eventId takes priori
       venueId: {
         type: 'string',
         description: 'The ID of the venue to get directions to (use if no event ID)',
+      },
+      origin: {
+        type: 'string',
+        description: 'Optional starting point (neighborhood, landmark, station, or address in Buenos Aires) when the user says where they are coming from. Generates a public transit route.',
       },
     },
   },
@@ -148,9 +162,10 @@ Provide either an eventId or venueId. If both are provided, eventId takes priori
       const fullAddress = addressParts.join(', ')
 
       // Generate the Maps URL
-      const mapsUrl = generateMapsUrl(fullAddress, venueName)
+      const origin = input.origin?.trim() || undefined
+      const mapsUrl = generateMapsUrl(fullAddress, venueName, origin)
 
-      console.log(`[DEBUG] get_directions: generated link for "${venueName}"`)
+      console.log(`[DEBUG] get_directions: generated link for "${venueName}"${origin ? ` from "${origin}"` : ''}`)
 
       // Return structured data for the DirectionsCard
       // The LLM will provide a short message, and the card renders the clickable link
@@ -159,11 +174,13 @@ Provide either an eventId or venueId. If both are provided, eventId takes priori
         venueName,
         address: fullAddress,
         mapsUrl,
+        ...(origin ? { origin } : {}),
         eventName,
         directions: {
           venueName,
           address: fullAddress,
           mapsUrl,
+          ...(origin ? { origin } : {}),
           eventName,
           eventId,
           venueId,
@@ -172,8 +189,11 @@ Provide either an eventId or venueId. If both are provided, eventId takes priori
           success: true,
           venueName,
           address: fullAddress,
+          ...(origin ? { origin, travelMode: 'transit' } : {}),
           // Don't include mapsUrl in formatted - the LLM shouldn't paste the URL
-          message: `I've prepared directions to ${venueName} at ${fullAddress}. You can open them with the button below.`,
+          message: origin
+            ? `I've prepared public transit directions from ${origin} to ${venueName} at ${fullAddress}. You can open them with the button below.`
+            : `I've prepared directions to ${venueName} at ${fullAddress}. You can open them with the button below.`,
         }),
         metadata: {
           venueName,

@@ -397,6 +397,9 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
           onSearchStart: () => {
             writeStatus('thinking', 'searching')
           },
+          onLookupStart: () => {
+            writeStatus('thinking', 'looking_up')
+          },
           onTrustedSearchProgress: () => {
             writeStatus('thinking', 'composing')
           },

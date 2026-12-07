@@ -278,6 +278,8 @@ export interface DirectionsData {
   venueName: string
   address: string
   mapsUrl: string
+  /** Optional starting neighborhood, station, or address for transit directions. */
+  origin?: string
   eventName?: string
   /** Identity of the event the directions were resolved for (if any). */
   eventId?: string
@@ -291,7 +293,7 @@ export type ChatStreamStatusPhase =
   | 'done'
   | 'error'
 
-export type ChatStreamActivity = 'searching' | 'composing'
+export type ChatStreamActivity = 'searching' | 'looking_up' | 'composing'
 
 export interface ChatStreamStatusData {
   phase: ChatStreamStatusPhase
@@ -762,6 +764,8 @@ export interface VenueDetailsData {
   address: string | null
   website: string | null
   instagram: string | null
+  /** Internal venue listings path (e.g., `/lugares/niceto-club`). */
+  venuePath?: string | null
 }
 
 /**

@@ -134,7 +134,23 @@
 	};
 
 	const handleAskAboutEvent = () => {
-		chatState.queueDraft(m.home_happening_soon_prompt({ name: event.name }), event.id);
+		chatState.pinEvent({
+			id: event.id,
+			name: event.name,
+			starts_at: event.starts_at,
+			time_tba: event.time_tba,
+			is_all_day: event.is_all_day,
+			doors_at: event.doors_at,
+			venue_name: event.location_hidden ? null : event.venue_name,
+			venue_neighborhood: event.location_hidden ? null : event.venue_neighborhood,
+			price: event.price,
+			is_free: event.is_free,
+			priceAdvance: event.priceAdvance,
+			payWhatYouCan: event.payWhatYouCan,
+			image_url: event.image_url ? resolveSiteUrl(event.image_url) : null,
+			image_width: event.image_width,
+			image_height: event.image_height
+		});
 		void goto('/chat');
 	};
 

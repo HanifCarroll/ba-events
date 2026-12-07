@@ -9,6 +9,7 @@ import { z } from 'zod'
 import type { UserToolContext } from '../user-tools.server.ts'
 import type { ChatEventPayload } from '#shared/lib/types.ts'
 import type { SearchRetryBoundary } from './search-retry.ts'
+import type { BackgroundLookupData } from './lookup-background.ts'
 
 // ============================================================================
 // CONTEXT TYPES
@@ -47,6 +48,8 @@ export interface ToolResult {
   success: boolean
   /** Events to display in the UI (optional) */
   events?: ChatEventPayload[]
+  /** Untrusted public background snippets (optional, lookup_background only) */
+  background?: BackgroundLookupData | null
   /** JSON string sent to Claude as tool result */
   formatted: string
   /** Error message if success is false */

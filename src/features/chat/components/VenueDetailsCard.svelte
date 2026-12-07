@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MapPin, Globe, AtSign } from 'lucide-svelte'
+	import { MapPin, Globe, AtSign, Calendar } from 'lucide-svelte'
 	import type { VenueDetailsData } from '#shared/lib/types.ts'
 	import * as m from '#paraglide/messages.js'
 
@@ -12,6 +12,9 @@
 		return /^https?:\/\//i.test(trimmed) ? trimmed : null
 	}
 
+	const venueListingsHref = $derived(
+		venue.venuePath && venue.venuePath.startsWith('/lugares/') ? venue.venuePath : null
+	)
 	const websiteHref = $derived(safeHref(venue.website))
 	const instagramHref = $derived(
 		safeHref(venue.instagram) ??
@@ -38,8 +41,18 @@
 		</div>
 	</div>
 
-	{#if websiteHref || instagramHref}
+	{#if venueListingsHref || websiteHref || instagramHref}
 		<div class="mt-4 flex flex-wrap gap-2">
+			{#if venueListingsHref}
+				<a
+					href={venueListingsHref}
+					data-sveltekit-reload
+					class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#d0ff36]/50 bg-[#29320c]/60 px-4 text-xs font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c]"
+				>
+					<Calendar class="size-3.5 shrink-0" aria-hidden="true" />
+					<span>{m.chat_venue_listings()}</span>
+				</a>
+			{/if}
 			{#if websiteHref}
 				<a
 					href={websiteHref}

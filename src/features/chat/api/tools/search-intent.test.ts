@@ -578,3 +578,23 @@ describe('structured free status with query-language spans', () => {
     expect(inferred.semanticQuery).toBe('jazz')
   })
 })
+
+describe('includeNearby bordering barrio expansion', () => {
+  it('expands neighborhoods with official bordering CABA barrios only when includeNearby is true', async () => {
+    const exact = await canonicalizeSearchIntent(
+      { neighborhoods: ['Palermo'], objective: 'search' },
+      WEDNESDAY_NOON
+    )
+    expect(exact.must.neighborhoodIds).toEqual(['Palermo'])
+
+    const nearby = await canonicalizeSearchIntent(
+      { neighborhoods: ['Palermo'], includeNearby: true, objective: 'search' },
+      WEDNESDAY_NOON
+    )
+    expect(nearby.must.neighborhoodIds?.[0]).toBe('Palermo')
+    expect(nearby.must.neighborhoodIds).toEqual(
+      expect.arrayContaining(['Palermo', 'Almagro', 'Belgrano', 'Chacarita', 'Colegiales', 'Recoleta', 'Villa Crespo'])
+    )
+    expect(new Set(nearby.must.neighborhoodIds).size).toBe(nearby.must.neighborhoodIds?.length)
+  })
+})
