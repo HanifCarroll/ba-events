@@ -48,7 +48,7 @@
 	const alternate = $derived(discoveryAlternate(pathname));
 	const agendaLinks = $derived(dateNavigation(navLocale).links);
 
-	let mobileMenuOpen = $state(false);
+	let menuOpen = $state(false);
 	let isSigningOut = $state(false);
 	let feedbackOpen = $state(false);
 
@@ -84,23 +84,23 @@
 		return pathname === href || pathname.startsWith(`${href}/`);
 	}
 
-	function closeMobile() {
-		mobileMenuOpen = false;
+	function closeMenu() {
+		menuOpen = false;
 	}
 
 	function handleFeedback() {
 		feedbackOpen = true;
-		mobileMenuOpen = false;
+		menuOpen = false;
 	}
 
-	function openTelegram(source: 'sidebar' | 'mobile') {
-		track('telegram:link_clicked', { source });
-		if (source === 'mobile') mobileMenuOpen = false;
+	function openTelegram() {
+		track('telegram:link_clicked', { source: 'nav' });
+		menuOpen = false;
 	}
 
 	async function handleChatAction() {
 		if (isChatRoute) chatState.startNewChat();
-		mobileMenuOpen = false;
+		menuOpen = false;
 		await goto('/chat');
 	}
 
@@ -108,11 +108,11 @@
 		isSigningOut = true;
 		try {
 			await signOut();
-			// Clear the shared auth state so the sidebar updates immediately.
+			// Clear the shared auth state so the navigation updates immediately.
 			const state = getAuthState();
 			state.user = null;
 			state.profile = null;
-			mobileMenuOpen = false;
+			menuOpen = false;
 			await goto('/');
 		} catch (err) {
 			console.error('Sign out error:', err);
@@ -124,11 +124,30 @@
 
 <svelte:window
 	onkeydown={(event) => {
-		if (event.key === 'Escape' && mobileMenuOpen) mobileMenuOpen = false;
+		if (event.key === 'Escape' && menuOpen) menuOpen = false;
 	}}
 />
 
-{#snippet navBody(surface: 'mobile' | 'sidebar')}
+{#snippet languageControl(extraClass = '')}
+	{#if !fixedLanguage}
+		<LanguageSwitcher
+			class={`rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36] ${extraClass}`}
+		/>
+	{:else if alternate}
+		<a
+			data-sveltekit-reload
+			lang={alternate.language}
+			href={alternate.href}
+			aria-label={alternate.label}
+			onclick={closeMenu}
+			class={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36] ${extraClass}`}
+		>
+			{alternate.language.toUpperCase()}
+		</a>
+	{/if}
+{/snippet}
+
+{#snippet drawerBody()}
 	{@const userMenu = [
 		{ href: '/saved', label: t(m.nav_saved), icon: Bookmark },
 		{ href: '/profile', label: t(m.nav_settings), icon: Settings }
@@ -137,7 +156,7 @@
 		<button
 			type="button"
 			onclick={handleChatAction}
-			class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-4 text-sm font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110]"
+			class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-4 text-sm font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110] lg:hidden"
 		>
 			{#if isChatRoute}
 				<MessageSquarePlus class="size-4 shrink-0" aria-hidden="true" />
@@ -149,14 +168,14 @@
 		</button>
 
 		<section class="space-y-1.5">
-			<p class="px-3 text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase">
+			<p class="px-3 text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase lg:hidden">
 				{t(m.nav_section_agenda)}
 			</p>
 			<div class="flex flex-col gap-0.5">
 				<a
 					href="/"
 					aria-current={isAgendaActive('/') ? 'page' : undefined}
-					onclick={closeMobile}
+					onclick={closeMenu}
 					class={[
 						'flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors',
 						isAgendaActive('/')
@@ -173,9 +192,9 @@
 					<a
 						href={item.href}
 						aria-current={active ? 'page' : undefined}
-						onclick={closeMobile}
+						onclick={closeMenu}
 						class={[
-							'flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors',
+							'flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors lg:hidden',
 							active
 								? 'bg-[#29320c] text-[#d0ff36]'
 								: 'text-[#d5d5db] hover:bg-[#19191d] hover:text-white'
@@ -194,7 +213,7 @@
 						<a
 							href={topic.href}
 							aria-current={active ? 'page' : undefined}
-							onclick={closeMobile}
+							onclick={closeMenu}
 							class={[
 								'inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-medium transition-colors',
 								active
@@ -216,7 +235,7 @@
 					<a
 						href={item.href}
 						aria-current={active ? 'page' : undefined}
-						onclick={closeMobile}
+						onclick={closeMenu}
 						class={[
 							'flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors',
 							active
@@ -240,7 +259,7 @@
 					href="https://www.instagram.com/baeventos.app/"
 					target="_blank"
 					rel="noopener noreferrer"
-					onclick={closeMobile}
+					onclick={closeMenu}
 					class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#2f2f36] bg-[#16161a] px-3 text-sm font-medium text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
 				>
 					<Camera class="size-4 shrink-0" aria-hidden="true" />
@@ -251,7 +270,7 @@
 					href="https://t.me/BAEventosBot?start=app"
 					target="_blank"
 					rel="noopener noreferrer"
-					onclick={() => openTelegram(surface)}
+					onclick={openTelegram}
 					class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#2f2f36] bg-[#16161a] px-3 text-sm font-medium text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
 				>
 					<Send class="size-4 shrink-0" aria-hidden="true" />
@@ -261,19 +280,19 @@
 			</div>
 			<InstallApp
 				locale={navLocale}
-				onActivate={closeMobile}
+				onActivate={closeMenu}
 				class="h-auto min-h-11 w-full justify-center gap-2 rounded-lg border border-[#2f2f36] bg-[#16161a] px-3 py-2 text-sm font-medium text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
 			/>
 		</section>
 	</div>
 {/snippet}
 
-{#snippet navFooter()}
+{#snippet drawerFooter()}
 	<div class="space-y-3 border-t border-[#26262c] pt-3">
 		<div class="flex flex-wrap items-center gap-x-3 text-xs text-[#a5a5b2]">
 			<a
 				href={navLocale === 'en' ? '/en/about' : '/que-es-ba-eventos'}
-				onclick={closeMobile}
+				onclick={closeMenu}
 				class="inline-flex min-h-11 items-center hover:text-white"
 			>
 				{t(m.nav_about)}
@@ -287,7 +306,7 @@
 			</button>
 			<a
 				href="/privacy"
-				onclick={closeMobile}
+				onclick={closeMenu}
 				class="inline-flex min-h-11 items-center hover:text-white"
 			>
 				{t(m.nav_privacy)}
@@ -313,7 +332,7 @@
 			{:else}
 				<a
 					href="/login"
-					onclick={closeMobile}
+					onclick={closeMenu}
 					class="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-[#eeeeef] hover:bg-[#19191d] hover:text-[#d0ff36]"
 				>
 					<LogIn class="size-4 shrink-0" aria-hidden="true" />
@@ -321,111 +340,151 @@
 				</a>
 			{/if}
 
-			{#if !fixedLanguage}
-				<LanguageSwitcher
-					class="rounded-lg border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
-				/>
-			{:else if alternate}
-				<a
-					data-sveltekit-reload
-					lang={alternate.language}
-					href={alternate.href}
-					aria-label={alternate.label}
-					onclick={closeMobile}
-					class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
-				>
-					{alternate.language.toUpperCase()}
-				</a>
-			{/if}
+			<div class="lg:hidden">
+				{@render languageControl()}
+			</div>
 		</div>
 	</div>
 {/snippet}
 
 <div
-	class="relative flex h-full flex-col overflow-hidden lg:flex-row"
+	class="relative flex h-full flex-col overflow-hidden"
 	inert={backgroundInert ? true : undefined}
 	data-sveltekit-reload={fixedLanguage ? '' : undefined}
 >
 	<SkipLink />
 
 	{#if !isLanding}
-		<!-- Mobile header -->
-		<header
-			class="z-30 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-[#26262c] bg-[#101012] px-4 lg:hidden"
-		>
-			<a href="/" class="flex min-h-11 items-center gap-2 transition-opacity hover:opacity-80">
-				<BrandLogo />
-			</a>
-			<div class="flex items-center gap-1.5">
-				{#if !isChatRoute}
-					<a
-						href="/chat"
-						class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c]"
-					>
-						<MessageSquare class="size-3.5 shrink-0" aria-hidden="true" />
-						<span>{t(m.nav_chat_short)}</span>
-					</a>
-				{/if}
-				<Button
-					variant="ghost"
-					size="icon"
-					onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
-					aria-label={mobileMenuOpen ? t(m.nav_close_menu) : t(m.nav_open_menu)}
-					aria-expanded={mobileMenuOpen}
-					aria-controls="mobile-nav-drawer"
-					class="size-11 shrink-0 text-[#ccccd4] hover:bg-[#19191d] hover:text-[#d0ff36]"
+		<!-- Unified top header (mobile & desktop) -->
+		<header class="z-30 h-16 shrink-0 border-b border-[#26262c] bg-[#101012]">
+			<div class="mx-auto flex h-full w-full max-w-[90rem] items-center justify-between gap-3 px-4 sm:px-8 lg:px-8 xl:px-12">
+				<a href="/" class="flex min-h-11 shrink-0 items-center gap-2 transition-opacity hover:opacity-80">
+					<BrandLogo />
+				</a>
+
+				<nav
+					class="hidden min-w-0 items-center gap-0.5 lg:flex xl:gap-1.5"
+					aria-label={t(m.landing_nav_label)}
 				>
-					{#if mobileMenuOpen}<X class="size-5" />{:else}<Menu class="size-5" />{/if}
-				</Button>
+					{#each agendaLinks as item (item.href)}
+						{@const active = isAgendaActive(item.href)}
+						<a
+							href={item.href}
+							aria-current={active ? 'page' : undefined}
+							class={[
+								'inline-flex min-h-11 items-center rounded-lg px-2.5 text-sm font-medium whitespace-nowrap transition-colors xl:px-3',
+								active
+									? 'bg-[#29320c] text-[#d0ff36]'
+									: 'text-[#d5d5db] hover:bg-[#19191d] hover:text-white'
+							]}
+						>
+							{item.label}
+						</a>
+					{/each}
+				</nav>
+
+				<div class="flex shrink-0 items-center gap-1.5 lg:gap-2">
+					<!-- Mobile 1-tap Chat shortcut -->
+					{#if !isChatRoute}
+						<a
+							href="/chat"
+							class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] lg:hidden"
+						>
+							<MessageSquare class="size-3.5 shrink-0" aria-hidden="true" />
+							<span>{t(m.nav_chat_short)}</span>
+						</a>
+					{/if}
+
+					<!-- Desktop Chat CTA -->
+					<button
+						type="button"
+						onclick={handleChatAction}
+						class="hidden min-h-11 items-center justify-center gap-2 rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-4 text-sm font-semibold whitespace-nowrap text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110] lg:inline-flex"
+					>
+						{#if isChatRoute}
+							<MessageSquarePlus class="size-4 shrink-0" aria-hidden="true" />
+							<span>{t(m.nav_new_chat)}</span>
+						{:else}
+							<MessageSquare class="size-4 shrink-0" aria-hidden="true" />
+							<span>{t(m.nav_ask_chat)}</span>
+						{/if}
+					</button>
+
+					<!-- Desktop Language toggle -->
+					<div class="hidden lg:flex">
+						{@render languageControl()}
+					</div>
+
+					<!-- Desktop Sign in / Saved shortcut -->
+					{#if auth.user}
+						<a
+							href="/saved"
+							aria-current={isAgendaActive('/saved') ? 'page' : undefined}
+							class={[
+								'hidden min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap transition-colors lg:inline-flex',
+								isAgendaActive('/saved')
+									? 'bg-[#29320c] text-[#d0ff36]'
+									: 'text-[#f6f6f7] hover:bg-[#19191d] hover:text-[#d0ff36]'
+							]}
+						>
+							<Bookmark class="size-4 shrink-0" aria-hidden="true" />
+							<span class="hidden xl:inline">{t(m.nav_saved)}</span>
+							<span class="xl:hidden">{t(m.nav_account)}</span>
+						</a>
+					{:else}
+						<a
+							href="/login"
+							class="hidden min-h-11 items-center rounded-lg px-2.5 text-sm font-medium whitespace-nowrap text-[#f6f6f7] transition-colors hover:bg-[#19191d] hover:text-[#d0ff36] lg:inline-flex"
+						>
+							{t(m.nav_sign_in)}
+						</a>
+					{/if}
+
+					<!-- Menu drawer trigger (mobile full-width drawer; desktop utility/account panel) -->
+					<Button
+						variant="ghost"
+						size="icon"
+						onclick={() => (menuOpen = !menuOpen)}
+						aria-label={menuOpen ? t(m.nav_close_menu) : t(m.nav_open_menu)}
+						aria-expanded={menuOpen}
+						aria-controls="app-nav-drawer"
+						class="size-11 shrink-0 text-[#ccccd4] hover:bg-[#19191d] hover:text-[#d0ff36]"
+					>
+						{#if menuOpen}<X class="size-5" />{:else}<Menu class="size-5" />{/if}
+					</Button>
+				</div>
 			</div>
 		</header>
 
-		<!-- Mobile menu — slides down OVER the content (does not push it) -->
+		<!-- Navigation drawer — slides down over content without pushing it -->
 		<div
-			id="mobile-nav-drawer"
-			inert={!mobileMenuOpen ? true : undefined}
-			aria-hidden={!mobileMenuOpen ? 'true' : undefined}
-			class="absolute inset-x-0 top-16 z-40 grid transition-[grid-template-rows] duration-200 ease-in-out lg:hidden {mobileMenuOpen
+			id="app-nav-drawer"
+			inert={!menuOpen ? true : undefined}
+			aria-hidden={!menuOpen ? 'true' : undefined}
+			class="absolute inset-x-0 top-16 z-40 grid transition-[grid-template-rows] duration-200 ease-in-out lg:inset-x-auto lg:right-8 lg:w-80 xl:right-12 {menuOpen
 				? 'grid-rows-[1fr]'
 				: 'grid-rows-[0fr]'}"
 		>
-			<div class="overflow-hidden shadow-xl shadow-black/40">
+			<div class="overflow-hidden shadow-2xl shadow-black/60 lg:rounded-b-2xl">
 				<nav
-					class="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b border-[#2b2b32] bg-[#101012] px-4 py-4 space-y-4"
+					class="max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto overscroll-contain border-b border-[#2b2b32] bg-[#101012] px-4 py-4 lg:rounded-b-2xl lg:border lg:border-t-0"
 					aria-label={t(m.nav_mobile_menu)}
 				>
-					{@render navBody('mobile')}
-					{@render navFooter()}
+					{@render drawerBody()}
+					{@render drawerFooter()}
 				</nav>
 			</div>
 		</div>
 
-		<!-- Mobile menu backdrop — dims content, closes on tap -->
-		{#if mobileMenuOpen}
+		<!-- Menu backdrop — dims content, closes on tap/click -->
+		{#if menuOpen}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
-				class="fixed inset-0 z-20 bg-black/50 lg:hidden"
-				onclick={closeMobile}
+				class="fixed inset-0 z-20 bg-black/50"
+				onclick={closeMenu}
 			></div>
 		{/if}
-
-		<!-- Sidebar (desktop only) -->
-		<aside class="hidden h-full shrink-0 flex-col border-r border-[#26262c] bg-[#101012] lg:flex lg:w-[252px]">
-			<div class="flex h-16 shrink-0 items-center px-5">
-				<a href="/" class="transition-opacity hover:opacity-80">
-					<BrandLogo />
-				</a>
-			</div>
-
-			<nav class="flex-1 overflow-y-auto px-4 py-3" aria-label={t(m.nav_mobile_menu)}>
-				{@render navBody('sidebar')}
-			</nav>
-
-			<div class="shrink-0 px-4 pb-4">
-				{@render navFooter()}
-			</div>
-		</aside>
 	{/if}
 
 	<!-- Main content -->

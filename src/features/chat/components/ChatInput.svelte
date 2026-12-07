@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte'
 	import { Mic, Send, Square } from 'lucide-svelte'
 	import * as m from '#paraglide/messages.js'
 	import { toast } from 'svelte-sonner'
@@ -10,16 +11,18 @@
 		onStop,
 		canStop = false,
 		disabled = false,
-		emphasized = false
+		emphasized = false,
+		initialValue = ''
 	}: {
 		onSend: (message: string) => void
 		onStop?: () => void
 		canStop?: boolean
 		disabled?: boolean
 		emphasized?: boolean
+		initialValue?: string
 	} = $props()
 
-	let value = $state('')
+	let value = $state(untrack(() => initialValue))
 	let isFocused = $state(false)
 
 	let textareaRef = $state<HTMLTextAreaElement | null>(null)

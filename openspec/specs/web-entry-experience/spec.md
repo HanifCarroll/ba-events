@@ -56,13 +56,13 @@ The homepage SHALL count one visit per browser tab session in local browser stor
 - **AND** the hint is never shown when already running standalone or when local storage is unavailable
 
 ### Requirement: The app header places the menu trigger on the right
-Below the large breakpoint, the app layout’s mobile header on non-homepage routes SHALL place the home wordmark at the left and the menu trigger at the right. The menu SHALL open below the full header without pushing the page content down.
+On non-homepage routes, the app layout’s unified top header SHALL place the home wordmark at the left and the menu trigger at the right across mobile and desktop viewports (without a persistent desktop sidebar), while keeping `/` on its own minimal header. The menu SHALL open below the full header without pushing the page content down.
 
-#### Scenario: A visitor toggles the mobile menu from the keyboard
+#### Scenario: A visitor toggles the navigation menu from the keyboard
 - **WHEN** the visitor focuses and activates the menu trigger
 - **THEN** the trigger retains focus and its accessible name and expanded state reflect whether the menu is open
 - **AND** while the menu is open, Tab from the trigger enters the menu
-- **AND** the mobile menu and desktop sidebar use the same single language toggle as the homepage and show a text sign-in link to signed-out visitors
+- **AND** the top header and navigation menu use the same single language toggle as the homepage and show a text sign-in link to signed-out visitors
 
 ### Requirement: Web branding uses the BA Eventos ticket mark
 The homepage and app navigation SHALL show the ticket wordmark as a home link with the accessible name “BA Eventos”. Browser tab, Apple touch, and installable app icons SHALL use the matching ticket mark.
@@ -233,20 +233,20 @@ Event artwork SHALL preserve the full image without cropping inside a softly tin
 - **AND** the homepage agenda uses a 4:5 frame for portrait, square, and landscape flyers and fills any bars with a darkened blur of the same responsive image, without an additional image URL
 
 ### Requirement: Inner-page navigation is agenda-first across mobile and desktop
-On non-homepage routes, the desktop sidebar and mobile drawer SHALL lead with a single chat CTA (`Preguntar en el chat` / `Ask the chat`, or `Nuevo Chat` / `New Chat` on `/chat`) followed by an Agenda/Listings section linking to `/` and the discovery routes (`Hoy`/`Today`, `Este finde`/`This weekend`, `Esta semana`/`This week`, `Gratis`/`Free`, `Por barrio`/`Neighborhoods`, plus compact topic pills on Spanish routes), signed-in account links when authenticated, uniform compact actions for Instagram, Telegram (`https://t.me/BAEventosBot?start=app`), and app installation, utility links (`Qué es BA Eventos`/`About`, `Comentarios`/`Feedback`, `Privacidad`/`Privacy`), and a bottom account + language bar. On mobile inner pages outside `/chat`, the top header SHALL provide a 1-tap `Chat` link alongside the localized menu toggle (`Abrir menú` / `Cerrar menú` on Spanish routes, `Open menu` / `Close menu` on English routes). Discovery routes SHALL pin navigation labels and links to their route language without changing the visitor's saved language preference.
+On non-homepage routes, the unified top header SHALL provide direct desktop access to the primary discovery routes (`Hoy`/`Today`, `Este finde`/`This weekend`, `Esta semana`/`This week`, `Gratis`/`Free`, `Por barrio`/`Neighborhoods`), a single chat CTA (`Preguntar en el chat` / `Ask the chat`, or `Nuevo Chat` / `New Chat` on `/chat`), the language toggle, sign-in or saved-events access, and the localized menu toggle (`Abrir menú` / `Cerrar menú` on Spanish routes, `Open menu` / `Close menu` on English routes). On mobile inner pages outside `/chat`, the top header SHALL provide a 1-tap `Chat` link alongside the localized menu toggle. Opening the navigation drawer SHALL expose the chat CTA and agenda links on mobile, `/` and compact topic pills on Spanish routes, signed-in account links when authenticated, uniform compact actions for Instagram, Telegram (`https://t.me/BAEventosBot?start=app`), and app installation, and utility links (`Qué es BA Eventos`/`About`, `Comentarios`/`Feedback`, `Privacidad`/`Privacy`). Discovery routes SHALL pin navigation labels and links to their route language without changing the visitor's saved language preference.
 
 #### Scenario: Telegram and social links align cleanly
-- **WHEN** the desktop sidebar or mobile menu renders in any supported locale
+- **WHEN** the navigation menu renders in any supported locale
 - **THEN** Instagram, Telegram, and app install controls share consistent sizing and 16-pixel icons
 - **AND** Telegram links to `https://t.me/BAEventosBot?start=app` with an external-link screen-reader hint
 
 ### Requirement: Chat navigation exposes the Privacy link
-The desktop sidebar and mobile menu SHALL display a localized Privacy link to `/privacy` alongside the utility and language controls. Activating the mobile link SHALL close the menu.
+The navigation menu SHALL display a localized Privacy link to `/privacy` alongside the utility controls. Activating the link SHALL close the menu.
 
 #### Scenario: Visitor opens chat navigation
-- **WHEN** the sidebar or mobile menu renders in any supported locale
+- **WHEN** the navigation menu renders in any supported locale
 - **THEN** it contains a localized Privacy link with a target at least 44 pixels tall
-- **AND** activating the mobile link closes the menu and opens the privacy policy
+- **AND** activating the link closes the menu and opens the privacy policy
 
 ### Requirement: The MCP entry addresses AI assistant users
 The homepage link to MCP setup SHALL address people using AI assistants without implying that building software is required, and SHALL NOT include a beta label.

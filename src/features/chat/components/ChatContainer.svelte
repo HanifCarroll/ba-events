@@ -747,6 +747,14 @@
 		)
 	)
 
+	const activeDraft = $derived(!isHome && !conversationId ? chatState.pendingDraft : null)
+
+	function handleInputSend(message: string) {
+		const eventId = activeDraft?.prompt === message ? activeDraft.eventId : undefined
+		if (activeDraft) chatState.clearDraft()
+		void handleSendMessage(message, eventId ? { eventId } : undefined)
+	}
+
 	const conversationMissing = $derived(
 		!!(
 			conversationId &&
@@ -836,13 +844,14 @@
 
 	{#if !isHome}
 		<div class="shrink-0 bg-background">
-			{#key `${isAuthenticated}:${conversationId ?? ''}`}
+			{#key `${isAuthenticated}:${conversationId ?? ''}:${activeDraft?.prompt ?? ''}`}
 				<ChatInput
-					onSend={handleSendMessage}
+					onSend={handleInputSend}
 					onStop={handleStopResponse}
 					{canStop}
 					disabled={isLoading || showConversationLoading}
 					emphasized={!hasMessages && requestPhase === 'idle' && !conversationId}
+					initialValue={activeDraft?.prompt ?? ''}
 				/>
 			{/key}
 		</div>
