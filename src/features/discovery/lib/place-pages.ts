@@ -1,3 +1,7 @@
+import { formatInTimeZone } from 'date-fns-tz'
+import { enUS, es } from 'date-fns/locale'
+import { BA_TIMEZONE } from '#shared/lib/constants.ts'
+import { EVENT_KINDS, isEventKind, type EventKind } from '#shared/lib/event-kind.ts'
 import { NEIGHBORHOODS, type Neighborhood, type Venue } from '#shared/lib/types.ts'
 import { normalizeText } from '#shared/lib/utils/normalize-text.ts'
 import { groupOccurrences, homeDay, occurrenceEnd, selectHomeEvents, type HomeAgendaCardEvent, type HomeAgendaEvent } from '#features/events/lib/home-feed.ts'
@@ -119,6 +123,98 @@ export const ADJACENT_BARRIOS: Readonly<Record<Neighborhood, readonly Neighborho
 export function rankBarrios(events: ListedLocation[], omit?: Neighborhood) {
   return ranked(events.flatMap(event => publicLocation(event) && event.venue_neighborhood &&
     event.venue_neighborhood !== omit && barrioPaths.has(event.venue_neighborhood) ? [event.venue_neighborhood] : []))
+}
+
+export type BarrioIndexEntry = {
+  name: Neighborhood
+  slug: string
+  href: string
+  englishPage: boolean
+  weeklyCount: number
+  todayCount: number
+  laterCount: number
+  totalCount: number
+  venueCount: number
+  topKinds: EventKind[]
+  nextDateLabel: string | null
+}
+
+const sortedNeighborhoods: readonly Neighborhood[] = [...NEIGHBORHOODS].sort((a, b) => a.localeCompare(b, 'es'))
+const kindOrder = new Map<EventKind, number>(EVENT_KINDS.map((kind, index) => [kind, index]))
+
+function topEventKinds(cards: readonly HomeAgendaCardEvent[]): EventKind[] {
+  const counts = new Map<EventKind, number>()
+  for (const card of cards) {
+    if (isEventKind(card.event_kind)) counts.set(card.event_kind, (counts.get(card.event_kind) ?? 0) + 1)
+  }
+  return [...counts]
+    .sort(([a, n], [b, m]) => m - n || (kindOrder.get(a) ?? 99) - (kindOrder.get(b) ?? 99))
+    .slice(0, 2)
+    .map(([kind]) => kind)
+}
+
+export function buildBarrioIndexEntries(snapshot: DiscoverySnapshot, lang: 'es' | 'en' = 'es'): BarrioIndexEntry[] {
+  const weeklyByBarrio = new Map<Neighborhood, AgendaListing[]>()
+  const todayByBarrio = new Map<Neighborhood, AgendaListing[]>()
+  const laterByBarrio = new Map<Neighborhood, AgendaListing[]>()
+
+  const pushTo = (map: Map<Neighborhood, AgendaListing[]>, barrio: Neighborhood, event: AgendaListing) => {
+    const list = map.get(barrio)
+    if (list) list.push(event)
+    else map.set(barrio, [event])
+  }
+
+  for (const event of selectHomeEvents(snapshot, null)) {
+    if (publicLocation(event) && event.venue_neighborhood && barrioPaths.has(event.venue_neighborhood)) {
+      pushTo(weeklyByBarrio, event.venue_neighborhood, event)
+    }
+  }
+  for (const event of selectHomeEvents(snapshot, 'hoy')) {
+    if (publicLocation(event) && event.venue_neighborhood && barrioPaths.has(event.venue_neighborhood)) {
+      pushTo(todayByBarrio, event.venue_neighborhood, event)
+    }
+  }
+  for (const event of eventsForBarrioIndex(snapshot)) {
+    if (event.starts_at >= snapshot.window.end && event.venue_neighborhood) {
+      pushTo(laterByBarrio, event.venue_neighborhood, event)
+    }
+  }
+
+  const groupCards = (rows: AgendaListing[] | undefined) =>
+    rows?.length ? groupOccurrences(rows.map(({ details: _, ...event }) => event), snapshot.asOf) : []
+
+  return sortedNeighborhoods.map((name) => {
+    const weeklyCards = groupCards(weeklyByBarrio.get(name))
+    const todayCards = groupCards(todayByBarrio.get(name))
+    const laterCards = groupCards(laterByBarrio.get(name))
+    const primaryCards = weeklyCards.length ? weeklyCards : laterCards
+    const venueIds = new Set(primaryCards.flatMap(card => card.venue_id ? [card.venue_id] : []))
+    const nextLater = weeklyCards.length === 0 && laterCards.length > 0 ? laterCards[0] : undefined
+    return {
+      name,
+      slug: placeSlug(name),
+      href: (lang === 'en' ? englishBarrioPaths.get(name) : undefined) ?? barrioPaths.get(name)!,
+      englishPage: lang === 'en' && englishBarrioPaths.has(name),
+      weeklyCount: weeklyCards.length,
+      todayCount: todayCards.length,
+      laterCount: laterCards.length,
+      totalCount: weeklyCards.length + laterCards.length,
+      venueCount: venueIds.size,
+      topKinds: topEventKinds(primaryCards),
+      nextDateLabel: nextLater
+        ? formatInTimeZone(nextLater.starts_at, BA_TIMEZONE, lang === 'es' ? "d 'de' MMM" : 'MMM d', {
+            locale: lang === 'es' ? es : enUS,
+          })
+        : null,
+    }
+  })
+}
+
+export function selectFeaturedBarrios(entries: readonly BarrioIndexEntry[], limit = 6): BarrioIndexEntry[] {
+  return entries
+    .filter(entry => entry.weeklyCount > 0)
+    .toSorted((a, b) => b.weeklyCount - a.weeklyCount || b.todayCount - a.todayCount || a.name.localeCompare(b.name, 'es'))
+    .slice(0, limit)
 }
 
 export function selectNearbyBarrioEvents(

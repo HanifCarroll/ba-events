@@ -81,7 +81,7 @@ describe('GET /sitemap.xml', () => {
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=3600')
     const xml = await response.text()
     const urls = Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/g), match => match[1])
-    expect(urls.slice(0, 23)).toEqual([
+    expect(urls.slice(0, 24)).toEqual([
       'https://baeventos.com',
       'https://baeventos.com/mcp',
       'https://baeventos.com/events/starts-now',
@@ -105,6 +105,7 @@ describe('GET /sitemap.xml', () => {
       'https://baeventos.com/que-es-ba-eventos',
       'https://baeventos.com/en/about',
       'https://baeventos.com/agenda/barrios',
+      'https://baeventos.com/en/neighborhoods',
     ])
     const barrios = urls.filter(loc => loc.includes('/agenda/barrio/'))
     expect(barrios).toHaveLength(48)
@@ -114,7 +115,7 @@ describe('GET /sitemap.xml', () => {
     }
     expect(urls.filter(loc => loc.includes('/lugares/'))).toEqual(['https://baeventos.com/lugares/sala-proof'])
     expect(Array.from(xml.matchAll(/<lastmod>(.*?)<\/lastmod>/g), match => match[1])).toEqual([
-      modified, modified, modified, modified, modified, modified, modified, modified, modified, modified, modified,
+      modified, modified, modified, modified, modified, modified, modified, modified, modified, modified, modified, modified,
     ])
   })
 
@@ -166,7 +167,8 @@ describe('GET /sitemap.xml', () => {
     try {
       await onFixtureDate(async () => {
         const index = await loadBarrioIndex(() => {}, false)
-        expect(index.links.map(link => link.name)).toEqual(['Almagro', 'Boedo', 'Palermo'])
+        expect(index.barrios).toHaveLength(48)
+        expect(index.barrios.filter(b => b.totalCount > 0).map(b => b.name)).toEqual(['Almagro', 'Boedo', 'Palermo'])
         for (const [slug, id] of [['sala-puertas', 'fixture-doors'], ['sala-activa', 'fixture-running']]) {
           const page = await loadVenuePage(slug, () => {}, false)
           expect(page.sections.flatMap(section => section.cards.map(card => card.id))).toEqual([`event-${id}`])
@@ -211,14 +213,20 @@ describe('GET /sitemap.xml', () => {
     })))
     await withPlaceListings(venues, listings, async () => {
       const index = await loadBarrioIndex(() => {}, false)
-      expect(index.links).toEqual([
-        { name: 'Flores', href: '/agenda/barrio/flores' },
-        { name: 'Caballito', href: '/agenda/barrio/caballito' },
-        { name: 'Palermo', href: '/agenda/barrio/palermo' },
-        { name: 'Almagro', href: '/agenda/barrio/almagro' },
-        { name: 'Boedo', href: '/agenda/barrio/boedo' },
-        { name: 'Recoleta', href: '/agenda/barrio/recoleta' },
+      expect(index.barrios).toHaveLength(48)
+      expect(index.barrios.filter(b => b.weeklyCount > 0).map(b => ({ name: b.name, weekly: b.weeklyCount }))).toEqual([
+        { name: 'Almagro', weekly: 1 },
+        { name: 'Boedo', weekly: 1 },
+        { name: 'Caballito', weekly: 3 },
+        { name: 'Palermo', weekly: 2 },
+        { name: 'Recoleta', weekly: 1 },
       ])
+      expect(index.barrios.find(b => b.name === 'Flores')).toMatchObject({
+        weeklyCount: 0,
+        laterCount: 5,
+        href: '/agenda/barrio/flores',
+      })
+      expect(index.featured.map(b => b.name)).toEqual(['Caballito', 'Palermo', 'Almagro', 'Boedo', 'Recoleta'])
       const barrio = await loadBarrioPage('almagro', () => {}, false)
       const recommendation = barrio.faq.find(entry => entry.question === '¿Hay eventos en otros barrios?')?.answer ?? ''
       expect(Array.from(recommendation.matchAll(/\[([^\]]+)\]\((\/agenda\/barrio\/[^)]+)\)/g), ([, name, href]) => ({ name, href }))).toEqual([

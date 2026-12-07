@@ -5,7 +5,7 @@ import { agendaDisplayDay, selectHomeEvents } from '#features/events/lib/home-fe
 import { buildAgendaPage, cardsFor, setDiscoveryHeaders, type DiscoveryInfo } from './agenda-page.server.ts'
 import { readDiscoveryAgenda } from './read-agenda.server.ts'
 import { count, listDate, readDate, venueCount } from '../lib/agenda-pages.ts'
-import { barriosBySlug, barrioPaths, currentPlaceEvents, englishBarrioPaths, eventsByVenue, eventsForBarrioIndex, rankBarrios, selectBarrio, selectNearbyBarrioEvents, venuesBySlug, type EnglishBarrioSlug } from '../lib/place-pages.ts'
+import { barriosBySlug, barrioPaths, buildBarrioIndexEntries, currentPlaceEvents, englishBarrioPaths, eventsByVenue, rankBarrios, selectBarrio, selectFeaturedBarrios, selectNearbyBarrioEvents, venuesBySlug, type EnglishBarrioSlug } from '../lib/place-pages.ts'
 import copy from '../lib/place-copy.json'
 
 export async function loadBarrioPage(
@@ -134,17 +134,56 @@ export async function loadVenuePage(slug: string, setHeaders: (headers: Record<s
   })
 }
 
-export async function loadBarrioIndex(setHeaders: (headers: Record<string, string>) => void, signedIn: boolean) {
+export async function loadBarrioIndex(
+  setHeaders: (headers: Record<string, string>) => void,
+  signedIn: boolean,
+  lang: 'es' | 'en' = 'es',
+) {
   const snapshot = await readDiscoveryAgenda()
-  const path = '/agenda/barrios'
-  const upcoming = cardsFor(eventsForBarrioIndex(snapshot), snapshot.asOf)
+  const path = lang === 'en' ? '/en/neighborhoods' : '/agenda/barrios'
+  const barrios = buildBarrioIndexEntries(snapshot, lang)
+  const featured = selectFeaturedBarrios(barrios, 6)
+  const activeWeeklyCount = barrios.filter(entry => entry.weeklyCount > 0).length
+  const laterOnlyCount = barrios.filter(entry => entry.weeklyCount === 0 && entry.laterCount > 0).length
+  const activeUpcomingCount = activeWeeklyCount + laterOnlyCount
+  const weeklyEventTotal = barrios.reduce((total, entry) => total + entry.weeklyCount, 0)
+
+  const intro = lang === 'en'
+    ? activeWeeklyCount > 0
+      ? `${count(weeklyEventTotal, 'event')} across ${count(activeWeeklyCount, 'neighborhood')} this week${laterOnlyCount > 0 ? `, plus ${count(laterOnlyCount, 'more neighborhood')} with upcoming dates` : ''}.`
+      : activeUpcomingCount > 0
+        ? `${count(activeUpcomingCount, 'neighborhood')} with upcoming cultural events in Buenos Aires.`
+        : 'Browse all 48 Buenos Aires neighborhoods or check this week’s citywide listings.'
+    : activeWeeklyCount > 0
+      ? `${count(weeklyEventTotal, 'evento')} en ${count(activeWeeklyCount, 'barrio')} esta semana${laterOnlyCount > 0 ? `, y ${count(laterOnlyCount, 'barrio más', 'barrios más')} con próximas fechas` : ''}.`
+      : activeUpcomingCount > 0
+        ? `${count(activeUpcomingCount, 'barrio')} con próximos eventos culturales en Buenos Aires.`
+        : 'Explorá los 48 barrios de Buenos Aires o mirá la agenda de esta semana.'
+
   setDiscoveryHeaders(setHeaders, signedIn)
   return {
-    lang: 'es' as const, path, canonical: getSiteUrl() + path,
-    title: 'Agenda por barrio en Buenos Aires | BA Eventos',
-    heading: 'Agenda por barrio en Buenos Aires',
-    description: 'Encontrá próximos eventos culturales en los barrios de Buenos Aires.',
-    updated: `Actualizado el ${readDate(snapshot.asOf)}`,
-    links: rankBarrios(upcoming).map(name => ({ name, href: barrioPaths.get(name) })),
+    lang,
+    path,
+    canonical: getSiteUrl() + path,
+    title: lang === 'en'
+      ? 'Buenos Aires neighborhoods: cultural events by barrio | BA Eventos'
+      : 'Agenda por barrio en Buenos Aires | BA Eventos',
+    heading: lang === 'en'
+      ? 'Cultural events by neighborhood in Buenos Aires'
+      : 'Agenda por barrio en Buenos Aires',
+    description: lang === 'en'
+      ? 'Browse upcoming independent theater, live music, fairs, and exhibitions across all 48 Buenos Aires neighborhoods.'
+      : 'Encontrá próximos eventos culturales en los 48 barrios de Buenos Aires, ordenados alfabéticamente y con mapa interactivo.',
+    updated: lang === 'en'
+      ? `Updated ${readDate(snapshot.asOf, 'en')}`
+      : `Actualizado el ${readDate(snapshot.asOf)}`,
+    intro,
+    barrios,
+    featured,
+    activeWeeklyCount,
+    activeUpcomingCount,
+    weeklyEventTotal,
   }
 }
+
+export type BarrioIndexData = Awaited<ReturnType<typeof loadBarrioIndex>>

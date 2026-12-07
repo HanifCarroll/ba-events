@@ -69,6 +69,7 @@ describe('public date agendas', () => {
       ['/agenda/fin-de-semana', '/en/things-to-do-this-weekend'],
       ['/agenda/esta-semana', '/en/this-week'],
       ['/agenda/gratis', '/en/free-events-this-week'],
+      ['/agenda/barrios', '/en/neighborhoods'],
       ['/agenda/barrio/palermo', '/en/palermo'],
       ['/agenda/barrio/recoleta', '/en/recoleta'],
       ['/agenda/barrio/san-telmo', '/en/san-telmo'],

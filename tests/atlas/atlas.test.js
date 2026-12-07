@@ -44,6 +44,7 @@ const pageExclusions = {
   '/en/things-to-do-today': 'Uses the same agenda and controls as agenda-english-page and agenda-today-page.',
   '/en/today': 'Redirects permanently to /en/things-to-do-today; it renders no independent screen.',
   '/en/this-week': 'Uses the same agenda and controls as agenda-english-page.',
+  '/en/neighborhoods': 'Uses the same neighborhood directory template, mini-map, and controls as agenda-neighborhoods (/agenda/barrios).',
   '/en/palermo': 'Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).',
   '/en/recoleta': 'Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).',
 };

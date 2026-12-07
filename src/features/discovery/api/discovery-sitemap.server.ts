@@ -24,6 +24,7 @@ export async function readDiscoverySitemapUrls(asOf: Date) {
     ...agendas,
     ...aboutPaths.map(path => ({ loc: site + path })),
     { loc: `${site}/agenda/barrios`, lastmod: lastmod(eventsForBarrioIndex(snapshot)) },
+    { loc: `${site}/en/neighborhoods`, lastmod: lastmod(eventsForBarrioIndex(snapshot)) },
     ...barrios,
     ...englishBarrios,
     ...[...venuesBySlug(venues)].flatMap(([slug, venue]) => {

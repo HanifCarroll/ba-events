@@ -3,7 +3,8 @@ import { homeWindow } from '#features/events/lib/home-feed.ts'
 import type { AgendaListing } from '#shared/lib/db/event-reads-d1.server.ts'
 import { agendaEvent } from '../../../../tests/support/home-agenda.ts'
 import { NEIGHBORHOODS } from '#shared/lib/types.ts'
-import { ADJACENT_BARRIOS, barriosBySlug, currentPlaceEvents, eventsForBarrioIndex, placeSlug, rankBarrios, selectBarrio, selectNearbyBarrioEvents, selectRelatedEventCards, venuesBySlug, type DiscoveryVenue } from './place-pages.ts'
+import { BARRIO_MAP_LABELS, BARRIO_MAP_PATHS, BARRIO_MAP_VIEWBOX } from './barrio-map-paths.ts'
+import { ADJACENT_BARRIOS, barriosBySlug, buildBarrioIndexEntries, currentPlaceEvents, eventsForBarrioIndex, placeSlug, rankBarrios, selectBarrio, selectFeaturedBarrios, selectNearbyBarrioEvents, selectRelatedEventCards, venuesBySlug, type DiscoveryVenue } from './place-pages.ts'
 
 const venue = (id: string, name: string, created_at: string): DiscoveryVenue => ({
   id, name, created_at, address: null, neighborhood: 'Villa Crespo', website: null, instagram_handle: null,
@@ -186,4 +187,74 @@ it('uses Buenos Aires day when excluding same-evening slots and keeping next-day
     location_hidden: false, location_tba: false, venue_neighborhood: 'Palermo',
   }, 4)
   expect(from22?.cards.map(c => c.id)).toEqual(['next-day'])
+})
+
+it('provides closed SVG paths and interior points for all 48 CABA neighborhoods', () => {
+  expect(BARRIO_MAP_VIEWBOX).toMatch(/^0 0 \d+(\.\d+)? \d+(\.\d+)?$/)
+  expect(Object.keys(BARRIO_MAP_PATHS)).toHaveLength(48)
+  const valid = new Set(NEIGHBORHOODS)
+  for (const label of BARRIO_MAP_LABELS) {
+    expect(valid.has(label)).toBe(true)
+  }
+  for (const barrio of NEIGHBORHOODS) {
+    const shape = BARRIO_MAP_PATHS[barrio]
+    expect(shape).toBeDefined()
+    expect(shape.d).toMatch(/^(?:M[\d.,L-]+Z)+$/)
+    expect(shape.x).toBeGreaterThan(0)
+    expect(shape.y).toBeGreaterThan(0)
+  }
+})
+
+it('builds alphabetical barrio directory entries with weekly, today, later, and English link metadata', () => {
+  const today = '2026-11-27T20:00:00.000Z'
+  const thisWeek = '2026-11-30T22:00:00.000Z'
+  const nextMonth = '2026-12-10T22:00:00.000Z'
+  const rows = [
+    event('p1', today, { venue_id: 'v-p1', venue_neighborhood: 'Palermo', event_kind: 'music' }),
+    event('p2', thisWeek, { venue_id: 'v-p2', venue_neighborhood: 'Palermo', event_kind: 'theater' }),
+    event('p3', thisWeek, { venue_id: 'v-p1', venue_neighborhood: 'Palermo', event_kind: 'music' }),
+    event('a1', today, { venue_id: 'v-a1', venue_neighborhood: 'Almagro', event_kind: 'jazz' as never }),
+    event('f1', nextMonth, { venue_id: 'v-f1', venue_neighborhood: 'Flores', event_kind: 'fair' }),
+    event('hidden-boedo', today, { venue_id: 'v-b1', venue_neighborhood: 'Boedo', location_hidden: true }),
+  ]
+
+  const esEntries = buildBarrioIndexEntries(snapshot(rows), 'es')
+  expect(esEntries).toHaveLength(48)
+  expect(esEntries.map(e => e.name)).toEqual([...NEIGHBORHOODS].sort((a, b) => a.localeCompare(b, 'es')))
+
+  const palermoEs = esEntries.find(e => e.name === 'Palermo')!
+  expect(palermoEs).toMatchObject({
+    slug: 'palermo',
+    href: '/agenda/barrio/palermo',
+    englishPage: false,
+    weeklyCount: 3,
+    todayCount: 1,
+    laterCount: 0,
+    totalCount: 3,
+    venueCount: 2,
+    topKinds: ['music', 'theater'],
+    nextDateLabel: null,
+  })
+
+  const floresEs = esEntries.find(e => e.name === 'Flores')!
+  expect(floresEs).toMatchObject({
+    weeklyCount: 0,
+    todayCount: 0,
+    laterCount: 1,
+    totalCount: 1,
+    venueCount: 1,
+    topKinds: ['fair'],
+    nextDateLabel: '10 de dic',
+  })
+
+  const boedoEs = esEntries.find(e => e.name === 'Boedo')!
+  expect(boedoEs).toMatchObject({ weeklyCount: 0, todayCount: 0, laterCount: 0, totalCount: 0, venueCount: 0 })
+
+  const enEntries = buildBarrioIndexEntries(snapshot(rows), 'en')
+  expect(enEntries.find(e => e.name === 'Palermo')).toMatchObject({ href: '/en/palermo', englishPage: true })
+  expect(enEntries.find(e => e.name === 'Almagro')).toMatchObject({ href: '/agenda/barrio/almagro', englishPage: false })
+  expect(enEntries.find(e => e.name === 'Flores')?.nextDateLabel).toBe('Dec 10')
+
+  const featured = selectFeaturedBarrios(esEntries, 6)
+  expect(featured.map(e => e.name)).toEqual(['Palermo', 'Almagro'])
 })

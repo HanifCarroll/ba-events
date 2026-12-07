@@ -9,9 +9,10 @@ import { handleLocaleSync, handleParaglide } from '../../hooks.server.ts'
 import { freshD1 } from '../../../tests/support/d1.ts'
 import { loadAboutPage } from './api/about-page.server.ts'
 import { loadAgendaPage } from './api/agenda-page.server.ts'
-import { loadBarrioPage, loadEnglishBarrioPage, loadVenuePage } from './api/place-page.server.ts'
+import { loadBarrioIndex, loadBarrioPage, loadEnglishBarrioPage, loadVenuePage } from './api/place-page.server.ts'
 import AboutPage from './components/AboutPage.svelte'
 import AgendaPage from './components/AgendaPage.svelte'
+import BarrioIndexPage from './components/BarrioIndexPage.svelte'
 
 vi.mock('$app/state', () => ({ page: { url: new URL('https://baeventos.com/agenda/gratis') } }))
 
@@ -267,10 +268,39 @@ describe('initial discovery HTML', () => {
     const enAbout = await loadAboutPage('/en/about', () => {}, false)
     expect(enAbout.description).not.toContain('How it works and who runs it.')
     expect(enAbout.blocks.join(' ')).toContain('can get details wrong')
-    for (const href of ['/en/things-to-do-today', '/en/this-week', '/en/palermo', '/en/recoleta', '/en/san-telmo']) {
+    for (const href of ['/en/things-to-do-today', '/en/this-week', '/en/neighborhoods', '/en/palermo', '/en/recoleta', '/en/san-telmo']) {
       expect(enAbout.blocks.join(' ')).toContain(href)
     }
     const esAbout = await loadAboutPage('/que-es-ba-eventos', () => {}, false)
     expect(esAbout.blocks.join(' ')).toContain('puede equivocarse con algún dato')
+  })
+
+  it('renders Spanish and English neighborhood directories with alphabetical cards, SVG mini-map, nav, and hreflang', async () => {
+    const esHtml = await requestPage('/agenda/barrios', 'cookie', 'en', async () =>
+      render(BarrioIndexPage, { props: { data: await loadBarrioIndex(() => {}, false, 'es') } }),
+    )
+    const $es = load(esHtml)
+    expect(esHtml).toContain('<html lang="es"')
+    expect($es('link[rel="canonical"]').attr('href')).toBe('https://baeventos.com/agenda/barrios')
+    expect($es('link[rel="alternate"][hreflang="en"]').attr('href')).toBe('https://baeventos.com/en/neighborhoods')
+    expect($es('nav[aria-label="Agenda"] [aria-current="page"]').text()).toBe('Por barrio')
+    expect($es('[data-section="barrio-minimap"] svg a[data-barrio-slug]').length).toBe(48)
+    expect($es('[data-section="barrios-weekly"] [data-barrio-card="almagro"]').text()).toContain('1 evento')
+    expect($es('[data-section="barrios-quiet"] summary').text()).toContain('47 barrios')
+    expect($es('[data-section="discovery-cta"] a[href="/chat"]').text()).toContain('Preguntar en el chat')
+
+    const enHtml = await requestPage('/en/neighborhoods', 'cookie', 'es', async () =>
+      render(BarrioIndexPage, { props: { data: await loadBarrioIndex(() => {}, false, 'en') } }),
+    )
+    const $en = load(enHtml)
+    expect(enHtml).toContain('<html lang="en"')
+    expect($en('link[rel="canonical"]').attr('href')).toBe('https://baeventos.com/en/neighborhoods')
+    expect($en('link[rel="alternate"][hreflang="es"]').attr('href')).toBe('https://baeventos.com/agenda/barrios')
+    const enNav = $en('nav[aria-label="Agenda dates"]')
+    expect(enNav.find('[aria-current="page"]').text()).toBe('Neighborhoods')
+    expect(enNav.find('a[href^="/agenda/"]').length).toBe(0)
+    expect($en('[data-section="barrio-minimap"] svg a[data-barrio-slug]').length).toBe(48)
+    expect($en('[data-section="barrio-minimap"] svg a[data-barrio-slug="palermo"]').attr('href')).toBe('/en/palermo')
+    expect($en('[data-section="discovery-cta"] a[href="/chat"]').text()).toContain('Ask the chat')
   })
 })
