@@ -4,7 +4,7 @@
 	import { useMachine } from '@xstate/svelte'
 	import { createAsyncLogic } from 'xstate'
 	import { guestConversationMachine, type GuestConversationRead } from '#features/chat/lib/guest-conversation.machine.ts'
-	import { RotateCw } from 'lucide-svelte'
+	import { MapPin, Music, RotateCw, Sparkles, Ticket } from 'lucide-svelte'
 	import { Chat } from '@ai-sdk/svelte'
 	import { type UIMessage } from 'ai'
 	import { createClientDelivery, saveClientDelivery, loadClientDelivery, clearClientDelivery, deliveryTransport, stopClientDelivery, type ClientDelivery } from '#features/chat/lib/delivery.ts'
@@ -48,10 +48,12 @@
 	import { getFallbackConversationTitle } from '#features/chat/lib/title.ts'
 	import MessageList from './MessageList.svelte'
 	import ChatInput from './ChatInput.svelte'
+	import ConversationHistory from './ConversationHistory.svelte'
 	import {
 		CHAT_CONTRACT_VERSION,
 		type ChatEventPayload,
 		type ChatMessage,
+		type ChatStreamActivity,
 		type ConversationWithMessages,
 		type Message,
 		type CanonicalChatResponse
@@ -103,6 +105,7 @@
 	let error = $state<string | null>(null)
 	let noticeIsStopped = $state(false)
 	let attemptSnapshot = $state.raw<TurnLifecycleSnapshot | null>(null)
+	let requestActivity = $state<ChatStreamActivity | null>(null)
 	const requestPhase = $derived(requestPhaseFor(attemptSnapshot))
 	let progressiveResponse = $state<CanonicalChatResponse | null>(null)
 	const { snapshot: guestSnapshot, send: sendGuest } = useMachine(guestConversationMachine.provide({
@@ -314,6 +317,7 @@
 		localRetryTurn = null
 		isFirstExchangeRef = true
 		attemptSnapshot = null
+		requestActivity = null
 		error = null
 		noticeIsStopped = false
 	}
@@ -375,12 +379,14 @@
 			activeTurn = null
 			activeLifecycle = null
 			attemptSnapshot = null
+			requestActivity = null
 			void flushOutboxNow()
 		}
 
 		const lifecycle = createTurnLifecycle(turn, {
 			isCurrent: () => isCurrentTurn(turn),
 			onSnapshot: (snapshot) => { attemptSnapshot = snapshot },
+			onActivity: (activity) => { if (isCurrentTurn(turn)) requestActivity = activity },
 			onComplete: showCompletedTurn,
 			onProgress: (response) => { if (isCurrentTurn(turn)) progressiveResponse = response },
 			onFailure: (failure) => {
@@ -723,6 +729,8 @@
 			case 'preparing':
 				return m.chat_status_preparing()
 			case 'thinking':
+				if (requestActivity === 'searching') return m.chat_status_searching()
+				if (requestActivity === 'composing') return m.chat_status_composing()
 				return m.chat_status_thinking()
 			case 'persisting':
 				return m.chat_status_persisting()
@@ -839,6 +847,54 @@
 			/>
 		{:else if landing}
 			{@render landing(handleSendMessage)}
+		{:else}
+			<div class="mx-auto flex min-h-full w-full max-w-[860px] flex-col justify-center px-4 py-10 sm:px-8">
+				<h1 class="font-display text-3xl leading-[1.08] font-semibold tracking-tight text-balance text-[#f6f6f7] sm:text-4xl">
+					{m.home_chat_heading()}
+				</h1>
+				<p class="mt-2 max-w-[56ch] text-sm leading-relaxed text-[#ccccd4] sm:text-base">
+					{m.chat_empty_subtitle()}
+				</p>
+
+				<div class="mt-6 flex flex-wrap gap-2">
+					<button
+						type="button"
+						onclick={() => handleInputSend(m.home_prompt_chip_1_query())}
+						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<MapPin class="size-4 shrink-0 text-[#d0ff36]" aria-hidden="true" />
+						<span>{m.home_prompt_chip_1_label()}</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => handleInputSend(m.home_prompt_chip_2_query())}
+						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<Music class="size-4 shrink-0 text-[#d0ff36]" aria-hidden="true" />
+						<span>{m.home_prompt_chip_2_label()}</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => handleInputSend(m.home_prompt_chip_3_query())}
+						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<Ticket class="size-4 shrink-0 text-[#d0ff36]" aria-hidden="true" />
+						<span>{m.home_prompt_chip_3_label()}</span>
+					</button>
+					<button
+						type="button"
+						onclick={() => handleInputSend(m.chat_prompt_surprise_query())}
+						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#d0ff36]/50 bg-[#29320c]/60 px-4 text-sm font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<Sparkles class="size-4 shrink-0" aria-hidden="true" />
+						<span>{m.chat_prompt_surprise_label()}</span>
+					</button>
+				</div>
+
+				<div class="mt-8 w-full">
+					<ConversationHistory />
+				</div>
+			</div>
 		{/if}
 	</div>
 
@@ -850,7 +906,6 @@
 					onStop={handleStopResponse}
 					{canStop}
 					disabled={isLoading || showConversationLoading}
-					emphasized={!hasMessages && requestPhase === 'idle' && !conversationId}
 					initialValue={activeDraft?.prompt ?? ''}
 				/>
 			{/key}

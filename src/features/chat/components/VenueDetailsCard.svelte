@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { MapPin, Globe, AtSign } from 'lucide-svelte'
 	import type { VenueDetailsData } from '#shared/lib/types.ts'
+	import * as m from '#paraglide/messages.js'
 
 	let { venue }: { venue: VenueDetailsData } = $props()
 
@@ -18,54 +19,49 @@
 				? `https://instagram.com/${(venue.instagram as string).replace(/^@/, '').trim()}`
 				: null)
 	)
-
 </script>
 
-<div
-	class="group relative overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-br from-card via-card to-primary/5 shadow-md transition-all duration-300 hover:border-primary/50 hover:shadow-lg"
->
-	<div class="relative p-4">
-		<div class="flex items-start gap-3">
-			<div class="shrink-0 p-2.5 rounded-lg bg-primary/15 border border-primary/20">
-				<MapPin class="h-5 w-5 text-primary" />
-			</div>
-			<div class="flex-1 min-w-0">
-				<h4 class="font-display font-semibold text-lg text-foreground leading-tight">
-					{venue.venueName}
-				</h4>
-				{#if venue.neighborhood || venue.address}
-					<p class="mt-1 text-sm text-muted-foreground leading-relaxed">
-						{[venue.address, venue.neighborhood].filter(Boolean).join(' · ')}
-					</p>
-				{/if}
-			</div>
+<div class="rounded-2xl border border-[#3b3b42] bg-[#19191d] p-4 sm:p-5">
+	<div class="flex items-start gap-3">
+		<div class="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#d0ff36]/30 bg-[#29320c] text-[#d0ff36]">
+			<MapPin class="size-4" aria-hidden="true" />
 		</div>
-
-		{#if websiteHref || instagramHref}
-			<div class="mt-4 flex flex-wrap gap-2">
-				{#if websiteHref}
-					<a
-						href={websiteHref}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-border/60 bg-card/50 hover:border-primary/30 hover:text-primary transition-all"
-					>
-						<Globe class="h-3.5 w-3.5" />
-						Website
-					</a>
-				{/if}
-				{#if instagramHref}
-					<a
-						href={instagramHref}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-border/60 bg-card/50 hover:border-primary/30 hover:text-primary transition-all"
-					>
-						<AtSign class="h-3.5 w-3.5" />
-						Instagram
-					</a>
-				{/if}
-			</div>
-		{/if}
+		<div class="min-w-0 flex-1">
+			<h4 class="font-display text-lg leading-tight font-semibold text-[#f6f6f7] sm:text-xl">
+				{venue.venueName}
+			</h4>
+			{#if venue.neighborhood || venue.address}
+				<p class="mt-1 text-sm leading-relaxed text-[#ccccd4]">
+					{[venue.address, venue.neighborhood].filter(Boolean).join(' · ')}
+				</p>
+			{/if}
+		</div>
 	</div>
+
+	{#if websiteHref || instagramHref}
+		<div class="mt-4 flex flex-wrap gap-2">
+			{#if websiteHref}
+				<a
+					href={websiteHref}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-transparent px-4 text-xs font-medium text-[#f6f6f7] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36]"
+				>
+					<Globe class="size-3.5 shrink-0" aria-hidden="true" />
+					<span>{m.chat_venue_website()}</span>
+				</a>
+			{/if}
+			{#if instagramHref}
+				<a
+					href={instagramHref}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-transparent px-4 text-xs font-medium text-[#f6f6f7] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36]"
+				>
+					<AtSign class="size-3.5 shrink-0" aria-hidden="true" />
+					<span>{m.nav_instagram()}</span>
+				</a>
+			{/if}
+		</div>
+	{/if}
 </div>

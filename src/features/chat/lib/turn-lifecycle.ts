@@ -3,7 +3,7 @@ import { createActor, type EventFromLogic } from 'xstate'
 import { turnLifecycleMachine, type RequestPhase, type TurnLifecycleSnapshot } from './turn-lifecycle.machine.ts'
 export { requestPhaseFor, type RequestPhase, type TurnLifecycleSnapshot } from './turn-lifecycle.machine.ts'
 import { completeGuestTurn, failGuestTurn } from '#shared/lib/db/guest-conversations.ts'
-import type { CanonicalChatResponse, MessageExecutionStep } from '#shared/lib/types.ts'
+import type { CanonicalChatResponse, ChatStreamActivity, MessageExecutionStep } from '#shared/lib/types.ts'
 import { canonicalFromDataResponse } from './canonical.ts'
 import { applyProgressText } from './progress.ts'
 
@@ -45,6 +45,7 @@ export function canonicalFromParts(parts: ReadonlyArray<{ type?: string; data?: 
 export function createTurnLifecycle(turn: ClientTurn, handlers: {
 	isCurrent: () => boolean
 	onPhase?: (phase: RequestPhase) => void
+	onActivity?: (activity: ChatStreamActivity | null) => void
 	onSnapshot?: (snapshot: TurnLifecycleSnapshot) => void
 	onFailure: (error: Error) => void
 	onComplete: (canonical: CanonicalChatResponse) => void | Promise<void>
@@ -79,6 +80,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 
 	function fail(error: Error) {
 		if (!advance({ type: 'FAIL' })) return
+		handlers.onActivity?.(null)
 		handlers.onProgress?.(null)
 		settled = recordFailure().then(() => {
 			if (handlers.isCurrent()) handlers.onFailure(error)
@@ -89,12 +91,20 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 		onData(part) {
 			if (!isCurrent()) return
 			if (part.type === 'data-status') {
-				const phase = (part.data as { phase?: string }).phase
+				const status = part.data as { phase?: string; activity?: ChatStreamActivity }
+				const phase = status.phase
 				if (phase === 'thinking' || phase === 'persisting') {
 					if (snapshot().matches('stopping')) {
 						deferred.push(() => callbacks.onData?.(part))
-					} else if (advance({ type: phase === 'thinking' ? 'THINK' : 'PERSIST' })) {
-						handlers.onPhase?.(phase)
+					} else {
+						if (advance({ type: phase === 'thinking' ? 'THINK' : 'PERSIST' })) {
+							handlers.onPhase?.(phase)
+						}
+						if (phase === 'thinking' && (status.activity === 'searching' || status.activity === 'composing')) {
+							handlers.onActivity?.(status.activity)
+						} else if (phase === 'persisting') {
+							handlers.onActivity?.(null)
+						}
 					}
 				}
 			} else if (part.type === 'data-execution-trace') {
@@ -125,6 +135,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 				return
 			}
 			if (!advance({ type: 'FINISH' })) return
+			handlers.onActivity?.(null)
 			handlers.onProgress?.(null)
 			handlers.onPhase?.('persisting')
 			// The SDK does not await onFinish; expose its persistence to the send owner.
@@ -160,6 +171,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 			deferred = []
 			if (approved) {
 				if (advance({ type: 'STOP' })) {
+					handlers.onActivity?.(null)
 					handlers.onProgress?.(null)
 					settled = recordFailure().then(() => {
 						if (handlers.isCurrent()) handlers.onFailure(new ChatTurnStoppedError())
@@ -174,6 +186,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 		},
 		stop: () => {
 			if (!advance({ type: 'STOP' })) return false
+			handlers.onActivity?.(null)
 			handlers.onProgress?.(null)
 			settled = recordFailure().then(() => {
 				if (handlers.isCurrent()) handlers.onFailure(new ChatTurnStoppedError())

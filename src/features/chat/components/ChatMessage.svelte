@@ -159,8 +159,8 @@
 				</ul>
 			{/if}
 
-			<!-- Refinement suggestions - show after events when not streaming -->
-			{#if !isUser && suggestions.length > 0 && !message.isStreaming && onSuggestionSelect}
+			<!-- Refinement suggestions - show only on the latest completed assistant turn -->
+			{#if !isUser && isLast && suggestions.length > 0 && !message.isStreaming && onSuggestionSelect}
 				<RefinementSuggestions
 					suggestions={suggestions}
 					onSelect={onSuggestionSelect}
@@ -168,22 +168,23 @@
 				/>
 			{/if}
 
-			{#if !isUser && !message.isStreaming && message.responseFeedback}
-				{#key message.responseFeedback.responseId}
-					<ResponseFeedback context={message.responseFeedback} />
-				{/key}
-			{/if}
-
-			<!-- Timestamp - only show when there's content or message is complete -->
+			<!-- Footer row: timestamp + subtle inline helpfulness feedback -->
 			{#if hasContent || events.length > 0 || directions || venue || operations.length > 0 || clarificationQuestions.length > 0 || !message.isStreaming}
-				<p
+				<div
 					class={cn(
-						'text-[11px] text-muted-foreground mt-2',
-						isUser ? 'text-right pr-1' : 'text-left pl-1'
+						'mt-3 flex flex-wrap items-center gap-x-4 gap-y-1',
+						isUser ? 'justify-end pr-1' : 'justify-between pl-1'
 					)}
 				>
-					{timestamp}
-				</p>
+					<p class="text-[11px] text-[#8f8f9b] tabular-nums">
+						{timestamp}
+					</p>
+					{#if !isUser && !message.isStreaming && message.responseFeedback}
+						{#key message.responseFeedback.responseId}
+							<ResponseFeedback context={message.responseFeedback} />
+						{/key}
+					{/if}
+				</div>
 			{/if}
 		</div>
 	</div>

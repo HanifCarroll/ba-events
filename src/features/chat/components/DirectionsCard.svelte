@@ -2,6 +2,7 @@
 	import { MapPin, Navigation, ExternalLink } from 'lucide-svelte'
 	import { openMapsUrl } from '#shared/lib/utils/maps.ts'
 	import type { DirectionsData } from '#shared/lib/types.ts'
+	import * as m from '#paraglide/messages.js'
 
 	let { directions }: { directions: DirectionsData } = $props()
 
@@ -11,51 +12,35 @@
 	}
 </script>
 
-<div
-	class="group relative overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-br from-card via-card to-primary/5 shadow-md transition-all duration-300 hover:border-primary/50 hover:shadow-lg"
->
-	<!-- Decorative glow -->
-	<div
-		class="absolute -top-12 -right-12 w-24 h-24 bg-primary/10 rounded-full blur-2xl opacity-60 group-hover:opacity-80 transition-opacity"
-	></div>
-
-	<!-- Top accent bar -->
-	<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary/40 via-primary to-primary/40"></div>
-
-	<div class="relative p-4">
-		<!-- Header with icon -->
-		<div class="flex items-start gap-3">
-			<div class="shrink-0 p-2.5 rounded-lg bg-primary/15 border border-primary/20">
-				<Navigation class="h-5 w-5 text-primary" />
-			</div>
-
-			<div class="flex-1 min-w-0">
-				{#if directions.eventName}
-					<p class="text-xs text-primary font-medium mb-1 truncate">Directions to event</p>
-				{/if}
-
-				<h4 class="font-display font-semibold text-lg text-foreground leading-tight">
-					{directions.venueName}
-				</h4>
-
-				<div class="flex items-start gap-2 mt-2 text-sm text-muted-foreground">
-					<MapPin class="h-4 w-4 shrink-0 mt-0.5 text-primary/60" />
-					<span class="leading-relaxed">{directions.address}</span>
-				</div>
-			</div>
+<div class="rounded-2xl border border-[#3b3b42] bg-[#19191d] p-4 sm:p-5">
+	<div class="flex items-start gap-3">
+		<div class="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#d0ff36]/30 bg-[#29320c] text-[#d0ff36]">
+			<Navigation class="size-4" aria-hidden="true" />
 		</div>
 
-		<!-- CTA Button -->
-		<a
-			href={directions.mapsUrl}
-			onclick={handleClick}
-			class="group/btn flex items-center justify-center gap-2 w-full mt-4 px-4 py-2.5 rounded-lg text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm shadow-primary/20 hover:shadow-md hover:shadow-primary/25 transition-all duration-200"
-		>
-			<Navigation class="h-4 w-4" />
-			Open in Google Maps
-			<ExternalLink
-				class="h-3.5 w-3.5 opacity-70 group-hover/btn:translate-x-0.5 transition-transform"
-			/>
-		</a>
+		<div class="min-w-0 flex-1">
+			{#if directions.eventName}
+				<p class="mb-0.5 truncate text-xs font-medium text-[#d0ff36]">{m.chat_directions_title()}</p>
+			{/if}
+
+			<h4 class="font-display text-lg leading-tight font-semibold text-[#f6f6f7] sm:text-xl">
+				{directions.venueName}
+			</h4>
+
+			<div class="mt-1.5 flex items-start gap-2 text-sm text-[#ccccd4]">
+				<MapPin class="mt-0.5 size-4 shrink-0 text-[#8f8f9b]" aria-hidden="true" />
+				<span class="leading-relaxed">{directions.address}</span>
+			</div>
+		</div>
 	</div>
+
+	<a
+		href={directions.mapsUrl}
+		onclick={handleClick}
+		class="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#171a0c] bg-[#d0ff36] px-5 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
+	>
+		<Navigation class="size-4 shrink-0" aria-hidden="true" />
+		<span>{m.chat_open_google_maps()}</span>
+		<ExternalLink class="size-3.5 shrink-0 opacity-80" aria-hidden="true" />
+	</a>
 </div>

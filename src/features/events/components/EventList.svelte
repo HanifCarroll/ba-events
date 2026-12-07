@@ -2,13 +2,15 @@
 	import EventCard from './EventCard.svelte';
 	import type { EventWithVenue } from '#shared/lib/types.ts';
 
+	type EventCardItem = EventWithVenue & { recommendation_reason?: string };
+
 	let {
 		events,
 		responseId,
 		commentary,
 		tips
 	}: {
-		events: EventWithVenue[];
+		events: EventCardItem[];
 		responseId?: string;
 		/** Commentary for hero card (single recommendation mode) */
 		commentary?: string;
@@ -25,12 +27,12 @@
 			source="chat"
 			{responseId}
 			variant="hero"
-			commentary={commentary}
+			commentary={commentary ?? events[0].recommendation_reason}
 			tips={tips}
 		/>
 	</div>
 {:else}
-	<div class="stagger-children space-y-3 sm:space-y-0">
+	<div class="stagger-children space-y-4 sm:space-y-0">
 		{#each events as event, index (event.id)}
 			<div>
 				<EventCard event={event} position={index} source="chat" variant="default" {responseId} />

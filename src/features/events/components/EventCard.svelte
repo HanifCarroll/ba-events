@@ -2,9 +2,7 @@
 	import {
 		Calendar,
 		MapPin,
-		Clock,
 		ExternalLink,
-		Ticket,
 		Info,
 		Share2,
 		Check
@@ -37,6 +35,8 @@
 	import type { EventWithVenue } from '#shared/lib/types.ts';
 	import * as m from '#paraglide/messages.js';
 
+	type EventCardItem = EventWithVenue & { recommendation_reason?: string };
+
 	let {
 		event,
 		responseId,
@@ -46,7 +46,7 @@
 		commentary,
 		tips
 	}: {
-		event: EventWithVenue;
+		event: EventCardItem;
 		responseId?: string;
 		/** Position in the list (0-indexed) for analytics */
 		position?: number;
@@ -54,7 +54,7 @@
 		source?: 'chat' | 'saved_page';
 		/** Card variant - hero is larger, always expanded, for single recommendations */
 		variant?: 'default' | 'hero';
-		/** Claude's personalized commentary about why this event fits (hero variant) */
+		/** Personalized commentary about why this event fits */
 		commentary?: string;
 		/** Practical tips like "get there around 10pm" (hero variant) */
 		tips?: string[];
@@ -63,15 +63,21 @@
 	const locale = getLocale() as 'en' | 'es';
 	const dateStr = $derived(formatShortDate(event.starts_at));
 	const timeStr = $derived(formatEventCardTime(event, locale));
-	const priceDisplay = $derived(formatPrice(event.price, event.is_free));
-	const isFree = $derived(event.is_free || event.price === 0);
+	const priceDisplay = $derived(
+		event.payWhatYouCan
+			? m.home_price_pay_what_you_can()
+			: formatPrice(event.price, event.is_free, event.priceAdvance, locale)
+	);
+	const isFree = $derived(!event.payWhatYouCan && (event.is_free || event.price === 0));
 	const summaryDescription = $derived(pickDescriptionSummary(event, locale));
+	const recommendationReason = $derived(commentary?.trim() || event.recommendation_reason?.trim() || null);
 	const hasDescription = $derived(Boolean(summaryDescription));
 	const sourceLabel = $derived(getSourceLabel(event.source));
 	const placeLabel = $derived(
 		event.location_hidden
 			? m.event_location_hidden()
-			: event.venue_name || event.venue_neighborhood || m.concierge_location_tba()
+			: [event.venue_name, event.venue_neighborhood].filter(Boolean).join(' · ') ||
+				m.concierge_location_tba()
 	);
 
 	const externalUrl = $derived(getExternalEventUrl(event));
@@ -80,7 +86,7 @@
 	const eventKindLabel = $derived(event.event_kind ? formatEventKind(event.event_kind, locale) : null);
 	const contextSegments = $derived([
 		...(sourceLabel ? [sourceLabel] : []),
-		...(eventKindLabel ? [eventKindLabel] : event.categories.slice(0, 2).map((category) => formatCategoryLabel(category, locale))),
+		...(eventKindLabel ? [] : event.categories.slice(0, 2).map((category) => formatCategoryLabel(category, locale))),
 		...(!hasDescription ? [m.event_limited_info()] : [])
 	]);
 
@@ -143,8 +149,13 @@
 </script>
 
 {#snippet thumbnail()}
-	<!-- Decorative: the title and the Details link already name and open the event. -->
-	<div class="chat-card-art" aria-hidden="true">
+	<a
+		href={detailsHref}
+		onclick={handleDetailsClick}
+		tabindex="-1"
+		aria-hidden="true"
+		class="chat-card-art block"
+	>
 		{#if event.image_url}
 			<EventArtwork
 				eventId={event.id}
@@ -154,203 +165,272 @@
 				sizes="96px"
 				aspectRatio="4 / 5"
 				blurFill
-				class="w-full rounded-none! bg-muted!"
+				class="w-full rounded-none! bg-[#1d1d23]!"
 			/>
 		{:else}
-			<div class="grid aspect-[4/5] w-full place-items-center bg-muted text-muted-foreground">
+			<div class="grid aspect-[4/5] w-full place-items-center bg-[#1d1d23] text-muted-foreground">
 				<Calendar class="size-6" />
 			</div>
 		{/if}
-	</div>
+	</a>
+{/snippet}
+
+{#snippet kindChip()}
+	{#if eventKindLabel}
+		<span
+			data-event-kind={event.event_kind}
+			class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]"
+		>
+			{eventKindLabel}
+		</span>
+	{/if}
 {/snippet}
 
 {#if variant === 'hero'}
 	<!-- ============================================================================= -->
-	<!-- HERO VARIANT - The confident single recommendation -->
+	<!-- HERO VARIANT - Confident single recommendation                                -->
 	<!-- ============================================================================= -->
-	<div class="mt-6 pb-7">
+	<article class="mt-4 border-y border-[#3b3b42] py-6">
 		<div
-			class={`grid gap-5 ${event.image_url ? 'sm:grid-cols-[148px_minmax(0,1fr)] sm:gap-6' : 'max-w-2xl'}`}
+			class={`grid gap-5 ${event.image_url ? 'sm:grid-cols-[176px_minmax(0,1fr)] sm:items-start sm:gap-6' : 'max-w-2xl'}`}
 		>
 			{#if event.image_url}
-				<EventArtwork
+				<a
+					href={detailsHref}
+					onclick={handleDetailsClick}
+					tabindex="-1"
+					aria-hidden="true"
+					class="block max-w-[220px] sm:max-w-none"
+				>
+					<EventArtwork
 						eventId={event.id}
-						sizes="(min-width: 768px) 50vw, 100vw"
-					imageUrl={event.image_url}
-					imageWidth={event.image_width}
-					imageHeight={event.image_height}
-					loading="eager"
-					class="w-full sm:max-w-none"
-				/>
+						sizes="(min-width: 640px) 176px, 220px"
+						imageUrl={event.image_url}
+						imageWidth={event.image_width}
+						imageHeight={event.image_height}
+						aspectRatio="4 / 5"
+						blurFill
+						loading="eager"
+						class="w-full rounded-none! bg-[#1d1d23]!"
+					/>
+				</a>
 			{/if}
 
 			<div class="min-w-0">
-				<div class={event.image_url ? undefined : 'flex items-start gap-3'}>
-					{#if !event.image_url}
-						<div
-							class="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-						>
-							<Calendar class="h-5 w-5" aria-hidden="true" />
-						</div>
-					{/if}
-					<div class="min-w-0">
-						<div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium tabular-nums">
-							{#if eventKindLabel}
-								<span data-event-kind={event.event_kind} class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]">{eventKindLabel}</span>
-							{/if}
-							<p class="text-primary">{dateStr}{' · '}{timeStr}</p>
-						</div>
-						<h3
-							class="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl"
-						>
-							{event.name}
-						</h3>
-						{#if commentary || summaryDescription}
-							<p class="mt-1.5 max-w-[58ch] text-sm leading-relaxed text-muted-foreground">
-								{commentary || summaryDescription}
-							</p>
-						{/if}
-					</div>
+				<div class="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium tabular-nums sm:text-sm">
+					{@render kindChip()}
+					<p class="text-[#d0ff36]">{dateStr}{' · '}{timeStr}</p>
 				</div>
 
-				<dl class="mt-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-					<div class="flex items-center gap-2.5">
-						<MapPin class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<dd>{event.venue_neighborhood || event.venue_name || m.concierge_location_tba()}</dd>
-					</div>
-					<div class="flex items-center gap-2.5">
-						<Ticket class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<dd>{priceDisplay}</dd>
-					</div>
-					{#if event.venue_name}
-						<div class="flex items-center gap-2.5">
-							<MapPin class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-							<dd>{event.venue_name}</dd>
-						</div>
-					{/if}
-				</dl>
+				<h3 class="font-display text-2xl leading-[1.1] font-semibold tracking-tight text-[#f6f6f7] sm:text-3xl">
+					<a
+						href={detailsHref}
+						onclick={handleDetailsClick}
+						class="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						{event.name}
+					</a>
+				</h3>
 
-				{#if tips && tips.length > 0}
-					<p class="mt-4 text-sm text-muted-foreground">{tips[0]}</p>
+				<p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#ccccd4]">
+					<span>{placeLabel}</span>
+					<span aria-hidden="true" class="text-[#6b6b75]">·</span>
+					<span class={isFree ? 'font-semibold text-[#d0ff36]' : 'font-medium text-[#f6f6f7]'}>
+						{priceDisplay}
+					</span>
+				</p>
+
+				{#if recommendationReason}
+					<p class="mt-3 max-w-[60ch] border-l-2 border-[#d0ff36]/60 pl-3 text-sm leading-relaxed text-[#eeeeef]">
+						{recommendationReason}
+					</p>
+				{:else if summaryDescription}
+					<p class="mt-3 max-w-[60ch] text-sm leading-relaxed text-[#ccccd4]">
+						{summaryDescription}
+					</p>
 				{/if}
 
-				<div class="mt-6 flex flex-wrap items-center gap-1.5">
+				{#if tips && tips.length > 0}
+					<p class="mt-2.5 text-xs text-[#ccccd4]">{tips[0]}</p>
+				{/if}
+
+				<div class="mt-5 flex flex-wrap items-center gap-2">
+					{#if externalUrl}
+						<Button
+							href={externalUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							onclick={handleExternalClick}
+							class="min-h-10 rounded-full border border-[#171a0c] bg-[#d0ff36] px-4 text-xs font-semibold text-[#171a0c] hover:bg-[#bde62f]"
+						>
+							<span>{externalActionLabel}</span>
+							<ExternalLink class="size-3.5 shrink-0" aria-hidden="true" />
+						</Button>
+					{/if}
 					<SaveEventButton
 						{responseId}
 						eventId={event.id}
 						eventName={event.name}
 						size="sm"
+						showLabel
 						source={source}
+						className="h-10 w-auto rounded-full border border-[#3b3b42] bg-transparent px-3.5 text-xs font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
 					/>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onclick={handleShare}
+						aria-label={copied ? m.event_copied() : m.event_share()}
+						class="h-10 rounded-full border border-[#3b3b42] bg-transparent px-3.5 text-xs font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
+					>
+						{#if copied}
+							<Check class="size-3.5 text-[#d0ff36]" aria-hidden="true" />
+						{:else}
+							<Share2 class="size-3.5" aria-hidden="true" />
+						{/if}
+						<span>{copied ? m.event_copied() : m.event_share()}</span>
+					</Button>
 					<a
 						href={detailsHref}
 						onclick={handleDetailsClick}
-						class="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline"
+						class="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#d0ff36] underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					>
-						<Info class="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-						{m.concierge_event_details()}
+						<Info class="size-3.5 shrink-0" aria-hidden="true" />
+						<span>{m.concierge_event_details()}</span>
 					</a>
 				</div>
 			</div>
 		</div>
-	</div>
+	</article>
 {:else}
 	<!-- ============================================================================= -->
-	<!-- DEFAULT VARIANT - The original collapsible card -->
+	<!-- DEFAULT VARIANT - Editorial comparison row                                    -->
 	<!-- ============================================================================= -->
-	<div class={source === 'chat' ? 'chat-card flex sm:hidden' : 'sm:hidden'}>
+	<div class={source === 'chat' ? 'chat-card flex border-b border-[#3b3b42]/70 py-4 last:border-b-0 sm:hidden' : 'border-b border-[#3b3b42]/70 py-4 last:border-b-0 sm:hidden'}>
 		{#if source === 'chat'}{@render thumbnail()}{/if}
 		<!-- Mobile -->
-		<article class="rounded-xl bg-card/60 px-3 py-3">
-			<div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-				<h3 class="line-clamp-2 text-base font-medium leading-snug text-foreground">
+		<article class="min-w-0 flex-1">
+			<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium tabular-nums">
+				{@render kindChip()}
+				<span class="text-[#d0ff36]">{dateStr}{' · '}{timeStr}</span>
+			</div>
+
+			<h3 class="mt-1 line-clamp-2 text-base leading-snug font-semibold text-[#f6f6f7]">
+				<a
+					href={detailsHref}
+					onclick={handleDetailsClick}
+					class="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
 					{event.name}
-				</h3>
-				<span
-					class={`rounded-lg border px-2.5 py-1 text-xs font-medium tracking-wide ${isFree ? 'border-primary/20 bg-primary/15 text-primary' : 'border-border/50 bg-muted text-muted-foreground'}`}
-				>
-					{priceDisplay}
-				</span>
-			</div>
+				</a>
+			</h3>
 
-			<div class="mt-2 grid gap-1 text-xs text-muted-foreground">
-				<p class="flex min-w-0 items-center gap-1.5">
-					<MapPin class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-					<span class="truncate">
-						{event.location_hidden
-							? m.event_location_hidden()
-							: event.venue_name || m.concierge_location_tba()}
-					</span>
-				</p>
-			</div>
+			<p class="mt-1 flex items-center gap-1.5 text-xs text-[#ccccd4]">
+				<MapPin class="size-3.5 shrink-0 text-[#8f8f9b]" aria-hidden="true" />
+				<span class="truncate">{placeLabel}</span>
+			</p>
 
-			<div class="mt-2 flex items-center gap-2">
-				<p
-					class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-primary tabular-nums"
-				>
-					{#if eventKindLabel}
-						<span data-event-kind={event.event_kind} class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]">{eventKindLabel}</span>
-					{/if}
-					<span class="flex items-center gap-1.5">
-						<Calendar class="h-3.5 w-3.5" aria-hidden="true" />
-						{dateStr}
-					</span>
-					<span class="flex items-center gap-1.5">
-						<Clock class="h-3.5 w-3.5" aria-hidden="true" />
-						{timeStr}
-					</span>
+			<p class="mt-0.5 text-xs font-medium {isFree ? 'text-[#d0ff36]' : 'text-[#f6f6f7]'}">
+				{priceDisplay}
+			</p>
+
+			{#if recommendationReason}
+				<p class="mt-2 border-l-2 border-[#d0ff36]/60 pl-2.5 text-xs leading-relaxed text-[#eeeeef]">
+					{recommendationReason}
 				</p>
-				<div class="flex shrink-0 items-center gap-1">
-					<SaveEventButton
-						{responseId}
-						eventId={event.id}
-						eventName={event.name}
-						size="sm"
-						source={source}
-						className="size-9"
-					/>
+			{:else if summaryDescription}
+				<p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#ccccd4]">
+					{summaryDescription}
+				</p>
+			{/if}
+
+			<div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+				{#if externalUrl}
 					<a
-						href={detailsHref}
-						onclick={handleDetailsClick}
-						class="inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline"
+						href={externalUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						onclick={handleExternalClick}
+						class="inline-flex min-h-9 items-center gap-1 rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-3 text-xs font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36]"
 					>
-						<Info class="h-3.5 w-3.5" aria-hidden="true" />
-						<span>{m.event_details_short()}</span>
+						<span>{externalActionLabel}</span>
+						<ExternalLink class="size-3 shrink-0" aria-hidden="true" />
 					</a>
-				</div>
+				{/if}
+				<a
+					href={detailsHref}
+					onclick={handleDetailsClick}
+					class="inline-flex min-h-9 items-center gap-1 rounded-full border border-[#3b3b42] px-3 text-xs font-medium text-[#f6f6f7] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36]"
+				>
+					<Info class="size-3.5 shrink-0" aria-hidden="true" />
+					<span>{m.event_details_short()}</span>
+				</a>
+				<SaveEventButton
+					{responseId}
+					eventId={event.id}
+					eventName={event.name}
+					size="sm"
+					source={source}
+					className="size-9 rounded-full border border-[#3b3b42] text-[#f6f6f7] hover:border-[#d0ff36] hover:text-[#d0ff36]"
+				/>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					onclick={handleShare}
+					aria-label={copied ? m.event_copied() : m.event_share()}
+					class="size-9 rounded-full border border-[#3b3b42] text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
+				>
+					{#if copied}
+						<Check class="size-3.5 text-[#d0ff36]" aria-hidden="true" />
+					{:else}
+						<Share2 class="size-3.5" aria-hidden="true" />
+					{/if}
+				</Button>
 			</div>
 		</article>
 	</div>
 
-	<div class={source === 'chat' ? 'chat-card hidden sm:flex' : 'hidden sm:block'}>
+	<div class={source === 'chat' ? 'chat-card hidden border-b border-[#3b3b42]/70 py-4 last:border-b-0 sm:flex' : 'hidden border-b border-[#3b3b42]/70 py-4 last:border-b-0 sm:block'}>
 		{#if source === 'chat'}{@render thumbnail()}{/if}
 		<!-- Desktop -->
-		<article class="border-b border-border/40 py-4 last:border-b-0">
-			<div class="flex items-baseline justify-between gap-4">
-				<h3
-					class="min-w-0 truncate text-[15px] font-medium tracking-[-0.01em] text-foreground"
-				>
-					{event.name}
-				</h3>
-				<span class="shrink-0 text-sm font-medium text-foreground/85">{priceDisplay}</span>
+		<article class="min-w-0 flex-1">
+			<div class="flex items-start justify-between gap-4">
+				<div class="min-w-0">
+					<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium tabular-nums">
+						{@render kindChip()}
+						<span class="text-[#d0ff36]">{dateStr}{' · '}{timeStr}</span>
+						<span aria-hidden="true" class="text-[#6b6b75]">·</span>
+						<span class="truncate font-normal text-[#ccccd4]">{placeLabel}</span>
+					</div>
+					<h3 class="mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-[-0.01em] text-[#f6f6f7]">
+						<a
+							href={detailsHref}
+							onclick={handleDetailsClick}
+							class="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+						>
+							{event.name}
+						</a>
+					</h3>
+				</div>
+				<span class="shrink-0 pt-0.5 text-sm font-semibold {isFree ? 'text-[#d0ff36]' : 'text-[#f6f6f7]'}">
+					{priceDisplay}
+				</span>
 			</div>
 
-			<p class="mt-1 flex flex-nowrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
-				<span class="shrink-0 font-medium text-primary tabular-nums">{dateStr}</span>
-				<span aria-hidden="true" class="text-primary">·</span>
-				<span class="shrink-0 font-medium text-primary tabular-nums">{timeStr}</span>
-				<span aria-hidden="true">·</span>
-				<span class="min-w-0 truncate">{placeLabel}</span>
-			</p>
-
-			{#if summaryDescription}
-				<p class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+			{#if recommendationReason}
+				<p class="mt-2 border-l-2 border-[#d0ff36]/60 pl-3 text-sm leading-relaxed text-[#eeeeef]">
+					{recommendationReason}
+				</p>
+			{:else if summaryDescription}
+				<p class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#ccccd4]">
 					{summaryDescription}
 				</p>
 			{/if}
 
 			{#if contextSegments.length > 0}
-				<p class="mt-1.5 text-xs text-muted-foreground">
+				<p class="mt-1.5 text-xs text-[#8f8f9b]">
 					{#each contextSegments as segment, index (segment)}
 						{#if index > 0}
 							<span aria-hidden="true" class="mx-1.5">·</span>
@@ -360,7 +440,7 @@
 				</p>
 			{/if}
 
-			<div class="mt-3 flex flex-wrap items-center gap-1.5">
+			<div class="mt-3 flex flex-wrap items-center gap-2">
 				<SaveEventButton
 					{responseId}
 					eventId={event.id}
@@ -368,6 +448,7 @@
 					size="sm"
 					showLabel
 					source={source}
+					className="h-9 w-auto rounded-full border border-[#3b3b42] bg-transparent px-3 text-xs font-medium text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
 				/>
 				<Button
 					type="button"
@@ -375,12 +456,12 @@
 					size="sm"
 					onclick={handleShare}
 					aria-label={copied ? m.event_copied() : m.event_share()}
-					class="h-7 px-2 text-xs text-muted-foreground hover:text-primary hover:bg-muted"
+					class="h-9 rounded-full border border-[#3b3b42] bg-transparent px-3 text-xs font-medium text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
 				>
 					{#if copied}
-						<Check class="h-3.5 w-3.5" />
+						<Check class="size-3.5 text-[#d0ff36]" aria-hidden="true" />
 					{:else}
-						<Share2 class="h-3.5 w-3.5" />
+						<Share2 class="size-3.5" aria-hidden="true" />
 					{/if}
 					<span>{copied ? m.event_copied() : m.event_share()}</span>
 				</Button>
@@ -389,14 +470,11 @@
 					variant="ghost"
 					size="sm"
 					onclick={handleDetailsClick}
-					class="h-7 px-2 text-xs text-muted-foreground hover:text-primary hover:bg-muted"
+					class="h-9 rounded-full border border-[#3b3b42] bg-transparent px-3 text-xs font-medium text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
 				>
-					<Info class="h-3.5 w-3.5" aria-hidden="true" />
+					<Info class="size-3.5" aria-hidden="true" />
 					<span>{m.event_details_short()}</span>
 				</Button>
-				<!-- Comparison-list external actions are quiet outlines, not filled
-				primaries: transparent at rest, lime border/text, a lime-tinted
-				hover surface, and the shared Button focus ring. -->
 				{#if externalUrl}
 					<Button
 						href={externalUrl}
@@ -405,10 +483,10 @@
 						variant="outline"
 						size="sm"
 						onclick={handleExternalClick}
-						class="ml-auto h-7 px-2 text-xs border-primary bg-transparent text-primary shadow-none hover:bg-primary-tint hover:text-primary"
+						class="ml-auto h-9 rounded-full border-[#d0ff36]/70 bg-transparent px-3.5 text-xs font-medium text-[#d0ff36] shadow-none hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36]"
 					>
-						<ExternalLink class="h-3.5 w-3.5" aria-hidden="true" />
 						<span>{externalActionLabel}</span>
+						<ExternalLink class="size-3.5" aria-hidden="true" />
 					</Button>
 				{/if}
 			</div>
@@ -419,13 +497,12 @@
 <style>
 	.chat-card {
 		align-items: flex-start;
-		gap: 0.75rem;
+		gap: 0.875rem;
 	}
 
 	.chat-card-art {
-		width: 72px;
+		width: 76px;
 		flex-shrink: 0;
-		padding-top: 0.75rem;
 	}
 
 	.chat-card > :global(article) {
@@ -435,12 +512,11 @@
 
 	@media (width >= 40rem) {
 		.chat-card {
-			gap: 1rem;
+			gap: 1.125rem;
 		}
 
 		.chat-card-art {
 			width: 96px;
-			padding-top: 1rem;
 		}
 	}
 </style>
