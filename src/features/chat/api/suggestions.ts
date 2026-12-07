@@ -2,7 +2,7 @@
  * Refinement Suggestions Generator
  *
  * Generates contextual refinement suggestions based on search results.
- * Used to help users refine their event searches.
+ * Used to help users refine their event searches or recover from empty results.
  */
 
 import type { ChatEventPayload, RefinementSuggestion } from '#shared/lib/types.ts'
@@ -18,7 +18,7 @@ export interface SuggestionContext {
   /** The tool input that was used for the search */
   toolInput: SearchEventsInput
   /** The search results */
-  results: Pick<ChatEventPayload, 'categories' | 'is_free' | 'price' | 'venue_neighborhood'>[]
+  results: Pick<ChatEventPayload, 'categories' | 'event_kind' | 'is_free' | 'price' | 'venue_neighborhood'>[]
   /** Eligible matches, including cards shown by this search. */
   totalMatches?: number
   /** Distinct eligible events already shown, including the current response. */
@@ -27,13 +27,15 @@ export interface SuggestionContext {
   locale: 'en' | 'es'
 }
 
+const HIGH_ENERGY_KINDS = new Set(['music', 'festival', 'dance'])
+const CHILL_KINDS = new Set(['exhibition', 'literature', 'theater', 'film', 'talk', 'workshop'])
+
 /**
  * Generate refinement suggestions based on search context.
  *
- * The suggestions are contextual:
- * - For single recommendations: suggestions help explore alternatives
- * - For multiple results: suggestions help narrow down
- * - For no results: suggestions help pivot to new searches
+ * - For single recommendations: contextual pivots based on vibe, area, and price
+ * - For multiple results: concise narrowing refinements
+ * - For no results: constraint-aware relaxations before general in-scope fallbacks
  */
 export function generateSuggestions(context: SuggestionContext): RefinementSuggestion[] {
   const { toolInput, results, locale } = context
@@ -55,9 +57,13 @@ export function generateSuggestions(context: SuggestionContext): RefinementSugge
     if (isSingleRecommendation) {
       const event = results[0]
 
-      // Vibe-based refinements based on event categories
-      const isHighEnergy = event.categories.some(c => ['music', 'festival'].includes(c))
-      const isChill = event.categories.some(c => ['arts', 'food'].includes(c))
+      // Prefer structured event_kind when available, falling back to legacy categories.
+      const isHighEnergy = event.event_kind
+        ? HIGH_ENERGY_KINDS.has(event.event_kind)
+        : event.categories.some(c => ['music', 'festival'].includes(c))
+      const isChill = event.event_kind
+        ? CHILL_KINDS.has(event.event_kind)
+        : event.categories.some(c => ['arts', 'food'].includes(c))
 
       if (isHighEnergy) {
         suggestions.push({
@@ -103,8 +109,8 @@ export function generateSuggestions(context: SuggestionContext): RefinementSugge
       } else if (event.is_free) {
         suggestions.push({
           id: 'more-upscale',
-          label: locale === 'es' ? 'Más premium' : 'More upscale',
-          prompt: locale === 'es' ? 'algo más exclusivo o premium' : 'something more upscale or exclusive',
+          label: locale === 'es' ? 'Con entrada' : 'Paid options too',
+          prompt: locale === 'es' ? 'algo similar con entrada paga' : 'something similar including paid events',
           icon: 'sparkles',
           type: 'price',
         })
@@ -162,38 +168,81 @@ export function generateSuggestions(context: SuggestionContext): RefinementSugge
       }
     }
   } else {
-    // REPLACE MODE: pivot to new search (escape hatches)
-    suggestions.push({
-      id: 'tonight',
-      label: locale === 'es' ? "¿Qué hay esta noche?" : "What's tonight?",
-      prompt: locale === 'es' ? "qué hay esta noche" : "what's happening tonight",
-      icon: 'moon',
-      type: 'broader',
-    })
-    suggestions.push({
-      id: 'browse-all',
-      label: locale === 'es' ? 'Ver todos' : 'Browse all',
-      prompt: locale === 'es' ? 'eventos esta semana' : 'events this week',
-      icon: 'calendar',
-      type: 'broader',
-    })
-
-    // Suggest some categories
-    const categoriesToSuggest = ['music', 'food', 'arts'] as const
-    const categoryLabels: Record<string, { en: string; es: string }> = {
-      music: { en: 'Live music', es: 'Música en vivo' },
-      food: { en: 'Food & dining', es: 'Gastronomía' },
-      arts: { en: 'Arts & culture', es: 'Arte y cultura' },
+    // ZERO-RESULT RECOVERY: relax one constraint at a time before generic fallbacks.
+    if (toolInput.neighborhoods?.length) {
+      suggestions.push({
+        id: 'relax-neighborhood',
+        label: locale === 'es' ? 'En cualquier barrio' : 'Any neighborhood',
+        prompt: locale === 'es' ? 'lo mismo pero en cualquier barrio' : 'same search in any neighborhood',
+        icon: 'map-pin',
+        type: 'neighborhood',
+      })
     }
 
-    for (const cat of categoriesToSuggest.slice(0, 2)) {
+    if (toolInput.timeFilter === 'today' || toolInput.timeFilter === 'tonight' || toolInput.timeFilter === 'now') {
       suggestions.push({
-        id: `category-${cat}`,
-        label: locale === 'es' ? categoryLabels[cat].es : categoryLabels[cat].en,
-        prompt: locale === 'es' ? `${categoryLabels[cat].es} esta semana` : `${categoryLabels[cat].en} this week`,
+        id: 'relax-time-week',
+        label: locale === 'es' ? 'Ver toda la semana' : 'Expand to this week',
+        prompt: locale === 'es' ? 'ampliá la búsqueda a toda esta semana' : 'expand this search to the whole week',
+        icon: 'calendar',
+        type: 'time',
+      })
+    } else if (toolInput.timeFilter === 'weekend') {
+      suggestions.push({
+        id: 'relax-time-week',
+        label: locale === 'es' ? 'Ver toda la semana' : 'Expand to this week',
+        prompt: locale === 'es' ? 'ampliá la búsqueda a toda esta semana' : 'expand this search to the whole week',
+        icon: 'calendar',
+        type: 'time',
+      })
+    }
+
+    if (toolInput.isFree) {
+      suggestions.push({
+        id: 'relax-free',
+        label: locale === 'es' ? 'Incluir con entrada' : 'Include paid events',
+        prompt: locale === 'es' ? 'lo mismo pero incluyendo eventos pagos' : 'same search including paid events',
+        icon: 'ticket',
+        type: 'price',
+      })
+    }
+
+    // In-scope general escape hatches to fill remaining slots (max 4).
+    const fallbacks: RefinementSuggestion[] = [
+      {
+        id: 'tonight',
+        label: locale === 'es' ? '¿Qué hay esta noche?' : "What's tonight?",
+        prompt: locale === 'es' ? 'qué hay esta noche' : "what's happening tonight",
+        icon: 'moon',
+        type: 'broader',
+      },
+      {
+        id: 'browse-all',
+        label: locale === 'es' ? 'Esta semana' : 'This week',
+        prompt: locale === 'es' ? 'eventos esta semana' : 'events this week',
+        icon: 'calendar',
+        type: 'broader',
+      },
+      {
+        id: 'category-music',
+        label: locale === 'es' ? 'Música en vivo' : 'Live music',
+        prompt: locale === 'es' ? 'música en vivo esta semana' : 'live music this week',
         icon: 'sparkles',
         type: 'category',
-      })
+      },
+      {
+        id: 'category-theater',
+        label: locale === 'es' ? 'Teatro' : 'Theater',
+        prompt: locale === 'es' ? 'teatro esta semana' : 'theater this week',
+        icon: 'sparkles',
+        type: 'category',
+      },
+    ]
+
+    for (const fallback of fallbacks) {
+      if (suggestions.length >= 4) break
+      if (fallback.id === 'tonight' && (toolInput.timeFilter === 'today' || toolInput.timeFilter === 'tonight')) continue
+      suggestions.push(fallback)
     }
   }
 

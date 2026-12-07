@@ -69,9 +69,10 @@
 	// attribute that Svelte's HTML element types do not include.
 	const autocorrectAttrs: Record<string, string> = { autocorrect: 'on' }
 
-	// Refocus when re-enabled.
+	// Refocus on desktop/fine-pointer devices only so mobile keyboards don't
+	// pop back up and cover event cards right after a reply arrives.
 	$effect(() => {
-		if (!disabled && textareaRef) {
+		if (!disabled && textareaRef && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
 			textareaRef.focus()
 		}
 	})

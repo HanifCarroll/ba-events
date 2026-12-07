@@ -291,8 +291,11 @@ export type ChatStreamStatusPhase =
   | 'done'
   | 'error'
 
+export type ChatStreamActivity = 'searching' | 'composing'
+
 export interface ChatStreamStatusData {
   phase: ChatStreamStatusPhase
+  activity?: ChatStreamActivity
   requestId: string
   assistantMessageId?: string
   timestamp: string

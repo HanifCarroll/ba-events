@@ -34,6 +34,7 @@ import { formatTime } from '#shared/lib/utils/formatting.ts'
 import * as m from '#paraglide/messages.js'
 import type {
   CanonicalChatResponse,
+  ChatStreamActivity,
   ChatStreamStatusPhase,
   Message,
   PinResolution,
@@ -322,13 +323,14 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
       let providerRequestId: string | null = null
       let lastProgressArtifacts: string | null = null
 
-      const writeStatus = (phase: ChatStreamStatusPhase) => {
+      const writeStatus = (phase: ChatStreamStatusPhase, activity?: ChatStreamActivity) => {
         writer.write({
           type: 'data-status',
           id: `status:${requestId}`,
           transient: true,
           data: {
             phase,
+            ...(activity ? { activity } : {}),
             requestId,
             assistantMessageId,
             timestamp: new Date().toISOString(),
@@ -392,6 +394,12 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
           pinFacts,
           recentMessages,
           abortSignal: request.signal,
+          onSearchStart: () => {
+            writeStatus('thinking', 'searching')
+          },
+          onTrustedSearchProgress: () => {
+            writeStatus('thinking', 'composing')
+          },
           onProgress: (response) => {
             const artifacts = progressArtifactKey(response)
             if (artifacts !== lastProgressArtifacts) {

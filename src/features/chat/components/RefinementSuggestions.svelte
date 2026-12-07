@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Moon, Calendar, Ticket, MapPin, Sparkles } from 'lucide-svelte'
+	import { Moon, Calendar, Ticket, MapPin, Sparkles, List } from 'lucide-svelte'
 	import type { IconProps } from 'lucide-svelte'
 	import type { SvelteComponentTyped } from 'svelte'
 	import { cn } from '#shared/lib/utils/index.ts'
@@ -14,7 +14,8 @@
 		calendar: Calendar,
 		ticket: Ticket,
 		'map-pin': MapPin,
-		sparkles: Sparkles
+		sparkles: Sparkles,
+		list: List
 	}
 
 	let {
@@ -29,27 +30,27 @@
 </script>
 
 {#if suggestions.length > 0}
-	<div class="mt-4 flex flex-wrap gap-1.5 animate-fade-in-up">
+	<div class="mt-4 flex flex-wrap gap-2 animate-fade-in-up">
 		{#each suggestions as suggestion (suggestion.id)}
 			{@const Icon = suggestion.icon ? iconMap[suggestion.icon] : null}
+			{@const isAlternatives = suggestion.id === 'show-alternatives'}
 			<button
 				type="button"
 				onclick={() => onSelect(suggestion.prompt)}
 				{disabled}
 				class={cn(
-					'inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5',
-					'text-xs font-medium rounded-full',
-					'border border-primary-foreground bg-primary text-primary-foreground',
-					'hover:bg-primary-hover',
+					'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors',
+					isAlternatives
+						? 'border-[#d0ff36]/55 bg-[#29320c]/70 text-[#d0ff36] hover:border-[#d0ff36] hover:bg-[#29320c]'
+						: 'border-[#3b3b42] bg-[#19191d] text-[#e4e4e9] hover:border-[#d0ff36] hover:bg-[#29320c]/60 hover:text-[#d0ff36]',
 					'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-					'transition-all duration-200',
-					'disabled:opacity-50 disabled:cursor-not-allowed'
+					'disabled:cursor-not-allowed disabled:opacity-50'
 				)}
 			>
 				{#if Icon}
-					<Icon class="h-3 w-3" />
+					<Icon class="size-3.5 shrink-0" aria-hidden="true" />
 				{/if}
-				{suggestion.label}
+				<span>{suggestion.label}</span>
 			</button>
 		{/each}
 	</div>
