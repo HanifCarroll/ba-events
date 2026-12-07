@@ -14,7 +14,17 @@
 	import { installState, promptInstall } from '#shared/lib/pwa/install.svelte.ts'
 	import { hideInstallHint, recordInstallHintVisit } from '#shared/lib/pwa/install-hint.ts'
 
-	let { class: className = '', hint = false }: { class?: string; hint?: boolean } = $props()
+	let {
+		class: className = '',
+		hint = false,
+		onActivate,
+		locale,
+	}: {
+		class?: string
+		hint?: boolean
+		onActivate?: () => void
+		locale?: 'es' | 'en'
+	} = $props()
 	let iosDialogOpen = $state(false)
 	let returningVisitor = $state(false)
 	let available = $derived(
@@ -33,6 +43,7 @@
 	}
 
 	async function handleInstall() {
+		onActivate?.()
 		if (installState.deferredPrompt) {
 			await promptInstall()
 			if (installState.phase === 'dismissed') dismissHint()
@@ -59,8 +70,8 @@
 		{/if}
 	{:else}
 		<Button variant="ghost" class={className} onclick={handleInstall}>
-			<Download class="size-4" aria-hidden="true" />
-			<span>{m.install_app()}</span>
+			<Download class="size-4 shrink-0" aria-hidden="true" />
+			<span>{m.install_app({}, locale ? { locale } : undefined)}</span>
 		</Button>
 	{/if}
 {/if}

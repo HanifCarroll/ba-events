@@ -232,19 +232,19 @@ Event artwork SHALL preserve the full image without cropping inside a softly tin
 - **THEN** the full poster remains visible and unused image space uses a subtle background
 - **AND** the homepage agenda uses a 4:5 frame for portrait, square, and landscape flyers and fills any bars with a darkened blur of the same responsive image, without an additional image URL
 
-### Requirement: Telegram navigation preserves icon alignment
-The desktop sidebar and mobile menu SHALL align the Telegram icon with the other primary navigation icons using the same horizontal padding and icon size. The Telegram icon SHALL retain its size when its label wraps.
+### Requirement: Inner-page navigation is agenda-first across mobile and desktop
+On non-homepage routes, the desktop sidebar and mobile drawer SHALL lead with a single chat CTA (`Preguntar en el chat` / `Ask the chat`, or `Nuevo Chat` / `New Chat` on `/chat`) followed by an Agenda/Listings section linking to `/` and the discovery routes (`Hoy`/`Today`, `Este finde`/`This weekend`, `Esta semana`/`This week`, `Gratis`/`Free`, `Por barrio`/`Neighborhoods`, plus compact topic pills on Spanish routes), signed-in account links when authenticated, uniform compact actions for Instagram, Telegram (`https://t.me/BAEventosBot?start=app`), and app installation, utility links (`Qué es BA Eventos`/`About`, `Comentarios`/`Feedback`, `Privacidad`/`Privacy`), and a bottom account + language bar. On mobile inner pages outside `/chat`, the top header SHALL provide a 1-tap `Chat` link alongside the localized menu toggle (`Abrir menú` / `Cerrar menú` on Spanish routes, `Open menu` / `Close menu` on English routes). Discovery routes SHALL pin navigation labels and links to their route language without changing the visitor's saved language preference.
 
-#### Scenario: Telegram label wraps
-- **WHEN** the Telegram link label occupies multiple lines
-- **THEN** its icon remains 20 pixels wide and aligned with the New Chat and Feedback icons
-- **AND** the full translated label remains visible
+#### Scenario: Telegram and social links align cleanly
+- **WHEN** the desktop sidebar or mobile menu renders in any supported locale
+- **THEN** Instagram, Telegram, and app install controls share consistent sizing and 16-pixel icons
+- **AND** Telegram links to `https://t.me/BAEventosBot?start=app` with an external-link screen-reader hint
 
 ### Requirement: Chat navigation exposes the Privacy link
-The desktop chat sidebar and mobile menu SHALL display a localized Privacy link to `/privacy` alongside the language controls. Activating the mobile link SHALL close the menu.
+The desktop sidebar and mobile menu SHALL display a localized Privacy link to `/privacy` alongside the utility and language controls. Activating the mobile link SHALL close the menu.
 
 #### Scenario: Visitor opens chat navigation
-- **WHEN** the chat sidebar or mobile menu renders in any supported locale
+- **WHEN** the sidebar or mobile menu renders in any supported locale
 - **THEN** it contains a localized Privacy link with a target at least 44 pixels tall
 - **AND** activating the mobile link closes the menu and opens the privacy policy
 
