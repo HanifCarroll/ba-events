@@ -12,6 +12,11 @@ Define the current `search_events` intent boundary: canonicalize user/tool input
 - **WHEN** a request includes free status, a neighborhood, category, date/time bounds, venue identity, age, price, or an explicit genre exclusion
 - **THEN** the corresponding canonical `must` constraints are converted to search filters and the search does not widen or discard them
 
+#### Scenario: Nearby neighborhood expansion uses official bordering barrios
+- **WHEN** a request specifies one or more neighborhoods with `includeNearby: true`
+- **THEN** canonicalization expands `must.neighborhoodIds` with official bordering Buenos Aires barrios while keeping the requested neighborhood(s) first and deduplicated
+- **AND** when `includeNearby` is omitted or false, `must.neighborhoodIds` remains strictly the requested neighborhood(s)
+
 #### Scenario: Paid-only search reaches semantic and lexical retrieval
 - **WHEN** the effective free-status constraint is explicitly false
 - **THEN** happening-now results and filter-only, count, semantic and lexical database requests retain false rather than converting it to an unconstrained null

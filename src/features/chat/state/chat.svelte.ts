@@ -20,6 +20,24 @@ import type {
 	Message,
 	MessageAttachedData
 } from '#shared/lib/types.ts'
+export interface PinnedChatEvent {
+	id: string
+	name: string
+	starts_at: string
+	time_tba?: boolean
+	is_all_day?: boolean
+	doors_at?: string | null
+	venue_name?: string | null
+	venue_neighborhood?: string | null
+	price?: number | null
+	is_free?: boolean
+	priceAdvance?: boolean
+	payWhatYouCan?: boolean
+	image_url?: string | null
+	image_width?: number | null
+	image_height?: number | null
+}
+
 export class ChatState {
 	/**
 	 * Bumped after any conversation mutation (create/rename/delete/message/
@@ -30,7 +48,7 @@ export class ChatState {
 	#conversationScrollPositions = new Map<string, number>()
 
 	#startNewChatHandler: (() => void) | null = null
-	pendingDraft = $state<{ prompt: string; eventId?: string } | null>(null)
+	pinnedEvent = $state<PinnedChatEvent | null>(null)
 
 	/** Register the handler called when `startNewChat` is invoked. */
 	registerStartNewChatHandler(handler: () => void): () => void {
@@ -42,18 +60,18 @@ export class ChatState {
 
 	/** Start a new chat session — clears messages and resets state. */
 	startNewChat(): void {
-		this.pendingDraft = null
+		this.pinnedEvent = null
 		this.#startNewChatHandler?.()
 	}
 
-	/** Queue a prefilled draft prompt for the next blank `/chat` view. */
-	queueDraft(prompt: string, eventId?: string): void {
-		this.pendingDraft = { prompt, eventId }
+	/** Pin an event as active context for the next blank `/chat` turn. */
+	pinEvent(event: PinnedChatEvent): void {
+		this.pinnedEvent = event
 	}
 
-	/** Clear any queued draft prompt. */
-	clearDraft(): void {
-		this.pendingDraft = null
+	/** Clear the pinned event context. */
+	clearPinnedEvent(): void {
+		this.pinnedEvent = null
 	}
 
 	saveConversationScrollPosition(id: string, scrollTop: number): void {

@@ -137,6 +137,7 @@ export function frozenReadExecutors(corpus: readonly ChatEventPayload[] = frozen
         address: row.venue_address, neighborhood: row.venue_neighborhood, website: null, instagram: null } } : missing()
     },
     listSaved: async () => ({ success: false, formatted: '', error: 'authentication_required' }),
+    lookupBackground: async () => ({ success: false, formatted: '', error: 'no_background_found' }),
   }
 }
 

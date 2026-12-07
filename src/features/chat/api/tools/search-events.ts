@@ -63,6 +63,9 @@ export const searchEventsInputSchema = z.object({
   neighborhoods: z.array(z.string()).optional().describe(
     'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.'
   ),
+  includeNearby: z.boolean().optional().describe(
+    'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood (or asks for similar events nearby). Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios. Omit or set false when the user asks strictly for a specific barrio.'
+  ),
   venueName: z.string().optional().describe(
     'A named venue / venue alias to search for (e.g. "Niceto"). Resolves to venue ids via venue lookup.'
   ),
@@ -127,6 +130,10 @@ The result includes coverage metadata: the window you searched, total matches, a
         type: 'array',
         items: { type: 'string' },
         description: 'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.',
+      },
+      includeNearby: {
+        type: 'boolean',
+        description: 'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood. Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios.',
       },
       venueName: {
         type: 'string',

@@ -12,7 +12,8 @@
 		canStop = false,
 		disabled = false,
 		emphasized = false,
-		initialValue = ''
+		initialValue = '',
+		placeholder = undefined
 	}: {
 		onSend: (message: string) => void
 		onStop?: () => void
@@ -20,6 +21,7 @@
 		disabled?: boolean
 		emphasized?: boolean
 		initialValue?: string
+		placeholder?: string
 	} = $props()
 
 	let value = $state(untrack(() => initialValue))
@@ -102,7 +104,7 @@
 						onkeydown={handleKeyDown}
 						onfocus={() => (isFocused = true)}
 						onblur={() => (isFocused = false)}
-						placeholder={m.chat_placeholder()}
+						placeholder={placeholder ?? m.chat_placeholder()}
 						{disabled}
 						rows={1}
 						autocomplete="off"

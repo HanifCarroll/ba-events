@@ -15,6 +15,7 @@
 
 import { getDay, addDays, startOfDay, setHours } from 'date-fns'
 import type { Neighborhood, EventFilters } from '#shared/lib/types.ts'
+import { ADJACENT_BARRIOS } from '#features/discovery/lib/place-pages.ts'
 import { searchVenuesByName } from '#shared/lib/db/client.server.ts'
 import { normalizeText } from '#shared/lib/utils/normalize-text.ts'
 import {
@@ -91,6 +92,8 @@ export interface CanonicalizeInput {
   query?: string
   categories?: string[]
   neighborhoods?: string[]
+  /** When true, expand resolved neighborhoods to include bordering CABA barrios. */
+  includeNearby?: boolean
   venueName?: string
   venueIds?: string[]
   dateFrom?: string
@@ -286,6 +289,17 @@ function resolveNeighborhoods(
     }
   }
   return [...resolved]
+}
+
+/** Expand neighborhoods with their official bordering CABA barrios (deduped, requested first). */
+function expandAdjacentNeighborhoods(base: Neighborhood[]): Neighborhood[] {
+  const expanded = new Set<Neighborhood>(base)
+  for (const nb of base) {
+    for (const neighbor of ADJACENT_BARRIOS[nb] ?? []) {
+      expanded.add(neighbor)
+    }
+  }
+  return [...expanded]
 }
 
 // ============================================================================
@@ -550,8 +564,12 @@ export async function canonicalizeSearchIntent(
   if (isFree === undefined && spans.some((s) => s.kind === 'free')) isFree = true
   if (isFree !== undefined) must.isFree = isFree
 
-  // --- neighborhoods (explicit + contiguous query spans) ---
-  const neighborhoods = resolveNeighborhoods(input.neighborhoods ?? [], queryNeighborhoods)
+  // --- neighborhoods (explicit + contiguous query spans, optionally expanded to bordering barrios) ---
+  const baseNeighborhoods = resolveNeighborhoods(input.neighborhoods ?? [], queryNeighborhoods)
+  const neighborhoods =
+    input.includeNearby && baseNeighborhoods.length > 0
+      ? expandAdjacentNeighborhoods(baseNeighborhoods)
+      : baseNeighborhoods
   if (neighborhoods.length > 0) must.neighborhoodIds = neighborhoods
 
   // --- venues ---

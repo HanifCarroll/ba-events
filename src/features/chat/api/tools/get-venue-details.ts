@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import { defineTool } from './types.ts'
 import { getVenueById, searchVenuesByName } from '#shared/lib/db/client.server.ts'
+import { placeSlug } from '#features/discovery/lib/place-pages.ts'
 import { formatVenueForClaude } from './utils.ts'
 
 // ============================================================================
@@ -79,6 +80,8 @@ export const createGetVenueDetailsTool = (readers = { getVenueById, searchVenues
 
     console.log(`[DEBUG] get_venue_details returned: ${venue?.name ?? 'not found'}`)
 
+    const slug = venue?.name ? placeSlug(venue.name) : ''
+
     return {
       success: !!venue,
       formatted: formatVenueForClaude(venue),
@@ -90,6 +93,7 @@ export const createGetVenueDetailsTool = (readers = { getVenueById, searchVenues
             address: venue.address ?? null,
             website: venue.website ?? null,
             instagram: venue.instagram_handle ?? null,
+            venuePath: slug ? `/lugares/${slug}` : null,
           }
         : null,
       metadata: {

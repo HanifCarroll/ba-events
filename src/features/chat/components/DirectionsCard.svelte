@@ -31,6 +31,12 @@
 				<MapPin class="mt-0.5 size-4 shrink-0 text-[#8f8f9b]" aria-hidden="true" />
 				<span class="leading-relaxed">{directions.address}</span>
 			</div>
+
+			{#if directions.origin}
+				<p class="mt-1.5 text-xs font-medium text-[#b5b5c0]">
+					{m.chat_directions_from({ origin: directions.origin })}
+				</p>
+			{/if}
 		</div>
 	</div>
 
@@ -40,7 +46,7 @@
 		class="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#171a0c] bg-[#d0ff36] px-5 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
 	>
 		<Navigation class="size-4 shrink-0" aria-hidden="true" />
-		<span>{m.chat_open_google_maps()}</span>
+		<span>{directions.origin ? m.chat_open_transit_maps() : m.chat_open_google_maps()}</span>
 		<ExternalLink class="size-3.5 shrink-0 opacity-80" aria-hidden="true" />
 	</a>
 </div>

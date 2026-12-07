@@ -100,7 +100,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 						if (advance({ type: phase === 'thinking' ? 'THINK' : 'PERSIST' })) {
 							handlers.onPhase?.(phase)
 						}
-						if (phase === 'thinking' && (status.activity === 'searching' || status.activity === 'composing')) {
+						if (phase === 'thinking' && (status.activity === 'searching' || status.activity === 'looking_up' || status.activity === 'composing')) {
 							handlers.onActivity?.(status.activity)
 						} else if (phase === 'persisting') {
 							handlers.onActivity?.(null)

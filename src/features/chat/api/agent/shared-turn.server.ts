@@ -32,6 +32,7 @@ export interface SharedChatTurnInput extends ConciergeTraceContext {
   pinFacts?: { name: string; venueName: string | null } | null
   recentMessages?: AgentHistoryMessage[]
   onSearchStart?: () => void
+  onLookupStart?: () => void
   onTrustedSearchProgress?: () => void
   onProgress?: (response: import('#shared/lib/types.ts').CanonicalChatResponse) => void
   abortSignal?: AbortSignal
@@ -145,6 +146,7 @@ export function runSharedChatTurnEffect(
       pinFacts: input.pinFacts,
       recentMessages: input.recentMessages,
       onSearchStart: input.onSearchStart,
+      onLookupStart: input.onLookupStart,
       onTrustedSearchProgress: input.onTrustedSearchProgress,
       onProgress: input.onProgress,
       abortSignal: input.abortSignal,

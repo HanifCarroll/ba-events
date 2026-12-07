@@ -213,8 +213,12 @@ export const scenarios = [
     },
     'home-chat-prefilled': async ({ p }) => {
       await button(firstCard(p), `Preguntar sobre ${featured}`).click();
-      assert.equal(await composer(p).inputValue(), `Contame sobre ${featured}`);
-      return composer(p);
+      await p.waitForURL(/\/chat$/);
+      const pinned = p.locator('[data-section="pinned-event"]');
+      await visible(pinned);
+      await visible(pinned.getByText(featured, { exact: false }));
+      assert.equal(await chatTextbox(p).inputValue(), '');
+      return pinned;
     },
   } },
   { chat: true, steps: {

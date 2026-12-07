@@ -6,7 +6,7 @@ Define the bounded, read-only concierge turn that produces prose and server-owne
 ## Requirements
 
 ### Requirement: Concierge execution is bounded and read-only
-The concierge MUST use a bounded ToolLoopAgent with only search, event detail, venue detail, directions, saved-list, clarification, and recommendation-mismatch reads. It MUST NOT expose save or unsave mutations.
+The concierge MUST use a bounded ToolLoopAgent with only search, event detail, venue detail, directions, scoped background lookup, saved-list, clarification, and recommendation-mismatch reads. It MUST NOT expose save or unsave mutations or open web search.
 
 #### Scenario: Agent completes a normal turn
 - **WHEN** the model handles a request
@@ -63,6 +63,15 @@ The concierge MUST use a bounded ToolLoopAgent with only search, event detail, v
 #### Scenario: User asks to save an event
 - **WHEN** save or unsave intent is detected
 - **THEN** the agent may retrieve the event for display but provides no mutation tool
+
+#### Scenario: User asks for artist or venue background context
+- **WHEN** the agent invokes `lookup_background` for an artist or venue
+- **THEN** the server requires a known `eventRef` or `venueRef` from the server ledger and rejects unknown references before making any outbound network request
+- **AND** lookup results are explicitly labeled untrusted background context with source domains and cannot alter canonical event facts, dates, times, prices, or addresses
+
+#### Scenario: User asks for directions from a starting point
+- **WHEN** `get_directions` receives an optional `origin`
+- **THEN** the directions artifact records that origin and builds a Google Maps public transit directions URL from the origin to the venue
 
 #### Scenario: Long prior dialogue reaches the context budget
 - **WHEN** prior dialogue exceeds twelve messages, two thousand characters per message or six thousand characters overall
