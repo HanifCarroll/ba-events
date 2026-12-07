@@ -131,6 +131,7 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
 
   let uiMessages: UIMessage[]
   let locale: 'en' | 'es'
+  let uiLocale: 'en' | 'es'
   let happeningSoonEventId: string | undefined
   let happeningSoonEventIds: string[]
   let conversationId: string | null
@@ -144,6 +145,7 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
     if (!body) return createErrorStream('Invalid request body')
 
     locale = body.locale === 'es' ? 'es' : 'en'
+    uiLocale = locale
     uiMessages = Array.isArray(body.messages) ? body.messages : []
     happeningSoonEventId = body.happeningSoonEventId
     happeningSoonEventIds = Array.isArray(body.happeningSoonEventIds)
@@ -314,6 +316,9 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
   const [pinContext, historyContext] = await Promise.all([preparePin(), prepareHistory()])
   if (historyContext instanceof Response) return historyContext
   const { pin, pinFacts } = pinContext
+  if (!userContext.isAuthenticated && pinFacts) {
+    locale = normalizeChatTurn(originalQuery, uiLocale, [pinFacts.name, pinFacts.venueName]).locale
+  }
   const { priorHints, lastSearch, historyLoadFailed, recentMessages } = historyContext
 
   const stream = createUIMessageStream({

@@ -52,11 +52,15 @@ class SharedChatTurnError extends Data.TaggedError('SharedChatTurnError')<{
   readonly cause?: unknown
 }> {}
 
-export function normalizeChatTurn(text: string, fallbackLocale: 'en' | 'es') {
+export function normalizeChatTurn(
+  text: string,
+  fallbackLocale: 'en' | 'es',
+  ignorePhrases?: ReadonlyArray<string | null | undefined>
+) {
   const originalQuery = sanitizeText(text, MAX_USER_TEXT)
   return {
     originalQuery,
-    locale: detectResponseLanguage(originalQuery, fallbackLocale),
+    locale: detectResponseLanguage(originalQuery, fallbackLocale, ignorePhrases),
   }
 }
 
@@ -68,7 +72,10 @@ export function runSharedChatTurnEffect(
   const fetchEventFacts = dependencies.fetchEventFacts ?? getEventFactsByIds
   const getSavedMembership = dependencies.getSavedMembership ?? getSavedMembershipForIds
   return Effect.gen(function* () {
-    const normalized = normalizeChatTurn(input.text, input.locale)
+    const normalized = normalizeChatTurn(input.text, input.locale, [
+      input.pinFacts?.name,
+      input.pinFacts?.venueName,
+    ])
     const contextProgram = Effect.gen(function* () {
       const rehydrate = (hints: PriorResponseHint[]) => Effect.gen(function* () {
         const ids = collectEventIds(hints)

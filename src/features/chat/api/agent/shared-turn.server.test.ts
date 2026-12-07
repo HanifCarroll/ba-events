@@ -107,6 +107,34 @@ describe('shared chat turn', () => {
       originalQuery: 'qué eventos',
       locale: 'es',
     })
+    expect(
+      normalizeChatTurn(
+        'Tell me about Concierto de Alumnos de Batería - Prof. Ramos Juan Pablo en Niceto Bar',
+        'en'
+      ).locale
+    ).toBe('en')
+    expect(
+      normalizeChatTurn(
+        'How do I get to El Camarín de las Musas?',
+        'en'
+      ).locale
+    ).toBe('en')
+    expect(
+      normalizeChatTurn(
+        'Show me similar events nearby Peña Folklórica de la Noche',
+        'en'
+      ).locale
+    ).toBe('en')
+    expect(
+      normalizeChatTurn(
+        'Noche de Música Gratis para el Fin de Semana — worth going?',
+        'en',
+        ['Noche de Música Gratis para el Fin de Semana']
+      ).locale
+    ).toBe('en')
+    expect(normalizeChatTurn('Núñez', 'en').locale).toBe('en')
+    expect(normalizeChatTurn('Contame sobre Business Networking Night', 'en').locale).toBe('es')
+    expect(normalizeChatTurn('¿Cómo llego a Business Networking Night?', 'en').locale).toBe('es')
   })
 
   it('rehydrates authoritative membership and passes prior search context to orchestration', async () => {

@@ -136,6 +136,8 @@
 		{#if event.sourceUrl}
 			<a
 				href={event.sourceUrl}
+				target="_blank"
+				rel="noopener noreferrer"
 				onclick={() => trackAgendaCardClick(event.id, surface, 'source')}
 				aria-label={sourceIsPost ? m.home_view_post_for_event({ name: event.name }) : m.home_view_event_named({ name: event.name })}
 				class="action-link inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-[#ccccd4] underline-offset-4 hover:text-white hover:underline focus-visible:underline"
