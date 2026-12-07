@@ -49,33 +49,38 @@ import MainLayout from './MainLayout.svelte'
 
 const children = createRawSnippet(() => ({ render: () => '<p>Body</p>' }))
 
-describe('MainLayout agenda-first navigation', () => {
+describe('MainLayout agenda-first top header navigation', () => {
   beforeEach(() => {
     mockState.pathname = '/agenda/barrios'
     mockState.locale = 'es'
     mockState.user = null
   })
 
-  it('renders Spanish agenda links, topic pills, chat CTA, social links, and localized controls on Spanish discovery routes even with English preference', () => {
+  it('renders a unified top header without a sidebar and pins Spanish navigation on Spanish discovery routes', () => {
     mockState.locale = 'en'
     const { body } = render(MainLayout, { props: { children } })
     const $ = load(body)
 
-    expect($('header a[href="/chat"]').text()).toContain('Chat')
-    expect($('header button[aria-label="Abrir menú"]').length).toBe(1)
+    expect($('aside').length).toBe(0)
 
-    const sidebar = $('aside')
-    expect(sidebar.text()).toContain('Preguntar en el chat')
-    expect(sidebar.find('a[href="/"]').text()).toContain('Inicio')
-    expect(sidebar.find('a[href="/agenda/hoy"]').text()).toContain('Hoy')
-    expect(sidebar.find('a[href="/agenda/barrios"]').attr('aria-current')).toBe('page')
-    expect(sidebar.find('a[href="/agenda/teatro"]').text()).toContain('Teatro')
-    expect(sidebar.find('a[href="https://www.instagram.com/baeventos.app/"]').text()).toContain('Instagram')
-    expect(sidebar.find('a[href="https://t.me/BAEventosBot?start=app"]').text()).toContain('Telegram')
-    expect(sidebar.find('a[href="/que-es-ba-eventos"]').text()).toContain('Qué es BA Eventos')
-    expect(sidebar.find('a[href="/privacy"]').text()).toContain('Privacidad')
-    expect(sidebar.find('a[href="/login"]').text()).toContain('Entrar')
-    expect(sidebar.find('a[href="/en/neighborhoods"]').text()).toBe('EN')
+    const header = $('header')
+    expect(header.find('a[href="/chat"]').text()).toContain('Chat')
+    expect(header.find('button[aria-label="Abrir menú"]').length).toBe(1)
+    expect(header.text()).toContain('Preguntar en el chat')
+    expect(header.find('a[href="/agenda/hoy"]').text()).toContain('Hoy')
+    expect(header.find('a[href="/agenda/barrios"]').attr('aria-current')).toBe('page')
+    expect(header.find('a[href="/login"]').text()).toContain('Entrar')
+    expect(header.find('a[href="/en/neighborhoods"]').text().trim()).toBe('EN')
+
+    const drawer = $('#app-nav-drawer')
+    expect(drawer.find('a[href="/"]').text()).toContain('Inicio')
+    expect(drawer.find('a[href="/agenda/teatro"]').text()).toContain('Teatro')
+    expect(drawer.find('a[href="https://www.instagram.com/baeventos.app/"]').text()).toContain('Instagram')
+    expect(drawer.find('a[href="https://t.me/BAEventosBot?start=app"]').text()).toContain('Telegram')
+    expect(drawer.find('a[href="/que-es-ba-eventos"]').text()).toContain('Qué es BA Eventos')
+    expect(drawer.find('a[href="/privacy"]').text()).toContain('Privacidad')
+    expect(drawer.find('a[href="/login"]').text()).toContain('Entrar')
+    expect(drawer.find('a[href="/en/neighborhoods"]').text().trim()).toBe('EN')
   })
 
   it('renders English navigation and omits Spanish topic pills on /en/* discovery routes even with Spanish preference', () => {
@@ -84,29 +89,47 @@ describe('MainLayout agenda-first navigation', () => {
     const { body } = render(MainLayout, { props: { children } })
     const $ = load(body)
 
-    expect($('header button[aria-label="Open menu"]').length).toBe(1)
-    const sidebar = $('aside')
-    expect(sidebar.text()).toContain('Ask the chat')
-    expect(sidebar.find('a[href="/"]').text()).toContain('Home')
-    expect(sidebar.find('a[href="/en/things-to-do-today"]').text()).toContain('Today')
-    expect(sidebar.find('a[href="/en/neighborhoods"]').attr('aria-current')).toBe('page')
-    expect(sidebar.find('a[href="/agenda/teatro"]').length).toBe(0)
-    expect(sidebar.find('a[href="/en/about"]').text()).toContain('About')
-    expect(sidebar.find('a[href="/agenda/barrios"]').text()).toBe('ES')
+    expect($('aside').length).toBe(0)
+
+    const header = $('header')
+    expect(header.find('button[aria-label="Open menu"]').length).toBe(1)
+    expect(header.text()).toContain('Ask the chat')
+    expect(header.find('a[href="/en/things-to-do-today"]').text()).toContain('Today')
+    expect(header.find('a[href="/en/neighborhoods"]').attr('aria-current')).toBe('page')
+    expect(header.find('a[href="/agenda/barrios"]').text().trim()).toBe('ES')
+
+    const drawer = $('#app-nav-drawer')
+    expect(drawer.find('a[href="/"]').text()).toContain('Home')
+    expect(drawer.find('a[href="/agenda/teatro"]').length).toBe(0)
+    expect(drawer.find('a[href="/en/about"]').text()).toContain('About')
   })
 
-  it('switches the chat CTA to New Chat and hides the mobile Chat header shortcut on /chat', () => {
+  it('switches the chat CTA to New Chat, hides the mobile Chat shortcut, and exposes account controls on /chat', () => {
     mockState.pathname = '/chat'
     mockState.locale = 'es'
     mockState.user = { id: 'u1', email: 'ana@example.test' }
     const { body } = render(MainLayout, { props: { children } })
     const $ = load(body)
 
-    expect($('header a[href="/chat"]').length).toBe(0)
-    const sidebar = $('aside')
-    expect(sidebar.text()).toContain('Nuevo Chat')
-    expect(sidebar.find('a[href="/saved"]').text()).toContain('Eventos Guardados')
-    expect(sidebar.find('a[href="/profile"]').text()).toContain('Perfil')
-    expect(sidebar.text()).toContain('Cerrar sesión')
+    const header = $('header')
+    expect(header.find('a[href="/chat"]').length).toBe(0)
+    expect(header.text()).toContain('Nuevo Chat')
+    expect(header.find('a[href="/saved"]').text()).toContain('Eventos Guardados')
+
+    const drawer = $('#app-nav-drawer')
+    expect(drawer.text()).toContain('Nuevo Chat')
+    expect(drawer.find('a[href="/saved"]').text()).toContain('Eventos Guardados')
+    expect(drawer.find('a[href="/profile"]').text()).toContain('Perfil')
+    expect(drawer.text()).toContain('Cerrar sesión')
+  })
+
+  it('hides the app header on the homepage so / keeps its minimal header', () => {
+    mockState.pathname = '/'
+    const { body } = render(MainLayout, { props: { children } })
+    const $ = load(body)
+
+    expect($('header').length).toBe(0)
+    expect($('aside').length).toBe(0)
+    expect($('#app-nav-drawer').length).toBe(0)
   })
 })

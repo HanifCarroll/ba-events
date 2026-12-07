@@ -4,12 +4,11 @@
 	import { page } from '$app/state';
 	import {
 		ArrowLeft,
-		Calendar,
-		MapPin,
+		ArrowUpRight,
 		ExternalLink,
+		MessageCircle,
 		Share2,
 		Check,
-		Ticket,
 		UsersRound,
 		Mic2
 	} from 'lucide-svelte';
@@ -18,13 +17,13 @@
 	import { renderMarkdown } from '#features/events/lib/render-markdown.ts';
 	import { Button } from '#shared/ui/button/index.ts';
 	import { Badge } from '#shared/ui/badge/index.ts';
-	import { formatDoorsTime, formatEventTime, formatShortDate } from '#shared/lib/utils/formatting.ts';
+	import { chatState } from '#features/chat/state/chat.svelte.ts';
+	import { formatDoorsTime, formatEventTime, formatShortDate, formatTime } from '#shared/lib/utils/formatting.ts';
 	import { getEventUrl, resolveSiteUrl } from '#shared/lib/utils/url.ts';
 	import { openMapsUrl } from '#shared/lib/utils/maps.ts';
 	import { track, trackAgendaCardClick, trackEventAgendaClick } from '#shared/lib/analytics.ts';
 	import { barrioPaths, type RelatedEventAgenda } from '#features/discovery/lib/place-pages.ts';
-	import { formatPrice } from '#features/events/lib/format-price.ts';
-	import { formatTime } from '#shared/lib/utils/formatting.ts';
+	import { formatPaidPrice, formatPrice } from '#features/events/lib/format-price.ts';
 	import { HOME_ARTWORK_SIZES } from '#features/events/lib/artwork-delivery.ts';
 	import type { buildEventDetailData } from '#features/events/lib/event-detail-data.ts';
 	import { getEventResponseId } from '#features/events/lib/event-detail-navigation.ts';
@@ -38,7 +37,6 @@
 		getSourceLabel
 	} from '#features/events/lib/source-presentation.ts';
 	import { getDistinctVenueAddress } from '#features/events/lib/location-presentation.ts';
-	import { formatPaidPrice } from '#features/events/lib/format-price.ts';
 	import { buildEventSummary, formatCategoryLabel, formatEventKind } from '#features/events/lib/event-summary.ts';
 	import { EVENT_KIND_TOPIC_HREF } from '#shared/lib/event-kind.ts';
 	import * as m from '#paraglide/messages.js';
@@ -95,6 +93,8 @@
 				: formatPaidPrice(event.price, event.priceAdvance && !event.payWhatYouCan, locale)
 	);
 	const hasKnownPrice = $derived(event.is_free || event.price !== null);
+	const hasVenueInfo = $derived(Boolean(event.location_hidden || event.venue_name || event.venue_neighborhood));
+	const hasFacts = $derived(Boolean(hasVenueInfo || hasKnownPrice || event.organizer_name || performerNames));
 	const eventKindLabel = $derived(event.event_kind ? formatEventKind(event.event_kind, locale) : null);
 	const eventKindTopicHref = $derived(
 		!isChatOverlay && event.event_kind ? EVENT_KIND_TOPIC_HREF[event.event_kind] ?? null : null
@@ -131,6 +131,11 @@
 			link_type: getExternalLinkType(externalActionKind)
 		});
 		window.open(externalEventUrl, '_blank', 'noopener,noreferrer');
+	};
+
+	const handleAskAboutEvent = () => {
+		chatState.queueDraft(m.home_happening_soon_prompt({ name: event.name }), event.id);
+		void goto('/chat');
 	};
 
 	const handleBackToChat = () => {
@@ -179,272 +184,351 @@
 		'script>'}
 </svelte:head>
 
+{#snippet metaChips()}
+	{#if eventKindLabel}
+		{#if eventKindTopicHref}
+			<a
+				href={eventKindTopicHref}
+				hreflang="es"
+				data-sveltekit-reload={locale === 'en' ? '' : undefined}
+				data-event-kind={event.event_kind}
+				class="inline-flex min-h-8 shrink-0 items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-2.5 text-xs font-medium whitespace-nowrap text-[#ccccd4] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			>
+				{eventKindLabel}
+			</a>
+		{:else}
+			<span
+				data-event-kind={event.event_kind}
+				class="inline-flex min-h-7 shrink-0 items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-2.5 text-xs font-medium whitespace-nowrap text-[#ccccd4]"
+			>
+				{eventKindLabel}
+			</span>
+		{/if}
+	{:else}
+		{#each event.categories as category (category)}
+			<span class="inline-flex min-h-7 shrink-0 items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-2.5 text-xs font-medium whitespace-nowrap text-[#ccccd4]">
+				{formatCategoryLabel(category, locale)}
+			</span>
+		{/each}
+	{/if}
+	{#if sourceLabel}
+		<span class="text-xs text-[#8f8f9b]">{m.event_via_source({ source: sourceLabel })}</span>
+	{/if}
+	{#if !hasDescription}
+		<Badge class="border-amber-400/30 bg-amber-400/10 text-amber-300">
+			{m.event_limited_info()}
+		</Badge>
+	{/if}
+{/snippet}
+
 {#snippet agendaLink(agenda: NonNullable<typeof followUp>)}
-	<div>
-		{#if agenda.ended}<p class="text-sm text-muted-foreground">{m.event_ended()}</p>{/if}
+	<div class={agenda.ended ? 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-[#3b3b42] bg-[#19191d] px-4 py-2' : ''}>
+		{#if agenda.ended}<p class="text-sm text-[#ccccd4]">{m.event_ended()}</p>{/if}
 		<a
 			href={agenda.href}
 			hreflang="es"
 			data-sveltekit-reload={locale === 'en' ? '' : undefined}
 			onclick={() => trackEventAgendaClick(event.id, agenda.kind)}
-			class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			class="inline-flex min-h-11 items-center text-sm font-medium text-[#d0ff36] underline underline-offset-4 hover:text-[#bde62f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>{agenda.kind === 'barrio' && event.venue_neighborhood ? m.event_barrio_agenda({ barrio: event.venue_neighborhood }) : m.event_weekly_agenda()}</a>
 	</div>
 {/snippet}
 
-<div class="h-full overflow-y-auto">
-	<div class="relative px-5 py-5 sm:px-6 sm:py-6">
-		<div class="mx-auto max-w-4xl">
+{#snippet descriptionBody()}
+	<div
+		use:renderMarkdown={displayDescription}
+		class="prose prose-warm max-w-[64ch] text-base leading-[1.68] text-[#d5d5db] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_ol]:my-4 [&_p]:my-4 [&_strong]:font-semibold [&_strong]:text-[#f6f6f7] [&_ul]:my-4"
+	></div>
+{/snippet}
+
+{#snippet relatedEvents(agenda: RelatedEventAgenda)}
+	{@const heading = agenda.scope === 'barrio' && agenda.barrio
+		? (locale === 'es' ? `Próximos eventos en ${agenda.barrio}` : `Upcoming in ${agenda.barrio}`)
+		: agenda.scope === 'nearby' && agenda.barrio
+			? (locale === 'es' ? `Cerca de ${agenda.barrio} esta semana` : `Near ${agenda.barrio} this week`)
+			: (locale === 'es' ? 'Esta semana en Buenos Aires' : 'This week in Buenos Aires')}
+	<section
+		data-section="related-events"
+		aria-labelledby="related-events-heading"
+		class="mt-12 border-t border-[#3b3b42] pt-8"
+	>
+		<h2
+			id="related-events-heading"
+			class="mb-6 font-display text-2xl font-semibold tracking-tight text-[#f6f6f7] sm:text-3xl"
+		>
+			{heading}
+		</h2>
+		<div class="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+			{#each agenda.cards as item (item.id)}
+				{@const itemBarrio = !item.location_hidden && !item.location_tba && item.venue_neighborhood && barrioPaths.get(item.venue_neighborhood) ? item.venue_neighborhood : null}
+				{@const itemVenue = item.location_hidden ? m.event_location_hidden() : [item.venue_name, itemBarrio].filter(Boolean).join(' · ') || m.concierge_location_tba()}
+				{@const itemPrice = item.payWhatYouCan ? m.home_price_pay_what_you_can() : formatPrice(item.price, item.is_free, item.priceAdvance, locale)}
+				<article class="group flex min-w-0 flex-col border-b border-[#3b3b42] pb-4">
+					<a
+						href={`/events/${item.id}`}
+						onclick={() => trackAgendaCardClick(item.id, 'event_detail', 'event_detail')}
+						class="flex flex-1 flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring"
+					>
+						{#if item.image_url}
+							<EventArtwork
+								imageUrl={item.image_url}
+								eventId={item.id}
+								alt=""
+								sizes={HOME_ARTWORK_SIZES}
+								aspectRatio="4 / 5"
+								blurFill
+								class="w-full rounded-none! bg-[#1d1d23]!"
+							/>
+						{/if}
+						<div class="space-y-1.5 pt-3">
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium tabular-nums">
+								{#if item.event_kind}
+									<span
+										data-event-kind={item.event_kind}
+										class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]"
+									>
+										{formatEventKind(item.event_kind, locale)}
+									</span>
+								{/if}
+								<p class="text-[#d0ff36]">
+									{formatShortDate(item.starts_at)}{#if !item.time_tba && !item.is_all_day}{' · '}{formatTime(item.starts_at)}{/if}
+								</p>
+							</div>
+							<h3 class="line-clamp-2 text-base leading-tight font-semibold text-[#f6f6f7] group-hover:underline">
+								{item.name}
+							</h3>
+							<p class="truncate text-xs text-[#ccccd4]">
+								{itemVenue}{#if itemPrice}{' · '}{itemPrice}{/if}
+							</p>
+						</div>
+					</a>
+				</article>
+			{/each}
+		</div>
+	</section>
+{/snippet}
+
+<div class="h-full overflow-y-auto bg-[#101012] text-[#f6f6f7]">
+	<div class="mx-auto w-full max-w-[90rem] px-4 pt-4 pb-12 sm:px-8 sm:pt-6 lg:px-8 xl:px-12 lg:pt-8">
+		<div class="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
 			{#if fromChat}
 				<Button
 					type="button"
 					variant="ghost"
 					size="sm"
 					onclick={handleBackToChat}
-					class="-ml-3 mb-5 min-h-11 text-primary underline-offset-4 hover:bg-transparent hover:text-primary hover:underline"
+					class="-ml-3 min-h-11 text-primary underline-offset-4 hover:bg-transparent hover:text-primary hover:underline"
 				>
 					<ArrowLeft class="h-4 w-4" aria-hidden="true" />
 					{m.event_back_to_chat()}
 				</Button>
+			{:else}
+				<a
+					href="/"
+					class="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#ccccd4] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					<ArrowLeft class="size-4 shrink-0" aria-hidden="true" />
+					<span>{m.nav_home()}</span>
+				</a>
 			{/if}
+			{@render metaChips()}
+		</div>
 
-			<div
-				class={event.image_url
-					? 'grid gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)] md:items-start md:gap-8'
-					: 'max-w-2xl'}
-			>
-				{#if event.image_url}
+		<div
+			class={event.image_url
+				? 'grid gap-8 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:items-start lg:gap-12 xl:grid-cols-[minmax(0,29rem)_minmax(0,1fr)] xl:gap-14'
+				: 'max-w-3xl'}
+		>
+			{#if event.image_url}
+				<div class="lg:sticky lg:top-8">
 					<EventArtwork
 						eventId={event.id}
-						sizes="(min-width: 768px) 50vw, 100vw"
+						sizes="(min-width: 1280px) 464px, (min-width: 1024px) 400px, 100vw"
 						imageUrl={resolveSiteUrl(event.image_url)}
 						imageWidth={event.image_width}
 						imageHeight={event.image_height}
+						aspectRatio="4 / 5"
+						blurFill
 						alt={event.name}
 						loading="eager"
 						fetchpriority="high"
-						class="w-full rounded-2xl"
+						class="w-full rounded-none! bg-[#1d1d23]!"
 					/>
-				{/if}
+				</div>
+			{/if}
 
-				<section class="min-w-0 space-y-5" aria-labelledby="event-title">
-					<div class="space-y-3">
-						<div class="flex flex-wrap items-center gap-2 text-xs">
-							{#if sourceLabel}
-								<Badge class="bg-muted text-muted-foreground border-border/60">
-									{sourceLabel}
-								</Badge>
-							{/if}
-							{#if !hasDescription}
-								<Badge class="bg-amber-400/10 text-amber-300 border-amber-400/30">
-									{m.event_limited_info()}
-								</Badge>
-							{/if}
-							{#if eventKindLabel}
-								{#if eventKindTopicHref}
-									<a
-										href={eventKindTopicHref}
-										hreflang="es"
-										data-sveltekit-reload={locale === 'en' ? '' : undefined}
-										data-event-kind={event.event_kind}
-										class="inline-flex w-fit shrink-0 items-center justify-center rounded-full border border-primary/60 bg-transparent px-2.5 py-0.5 text-xs font-medium text-primary whitespace-nowrap transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-									>
-										{eventKindLabel}
-									</a>
-								{:else}
-									<Badge data-event-kind={event.event_kind} class="bg-transparent text-primary border-primary/60">
-										{eventKindLabel}
-									</Badge>
-								{/if}
-							{:else}
-								{#each event.categories as category (category)}
-									<Badge class="bg-transparent text-primary border-primary/60">
-										{formatCategoryLabel(category, locale)}
-									</Badge>
-								{/each}
-							{/if}
-						</div>
+			<section class="min-w-0" aria-labelledby="event-title">
+				<p class="text-sm font-medium tabular-nums text-[#d0ff36] sm:text-base">
+					{#if event.time_tba}
+						{dateStr}{' · '}
+						{#if event.doors_at}
+							<time datetime={event.doors_at}>{formatDoorsTime(event.doors_at, event.starts_at)}</time>
+						{:else}
+							{m.concierge_time_tba()}
+						{/if}
+					{:else}
+						{formatEventTime(event.starts_at, event.ends_at)}
+						{#if event.doors_at}
+							<span class="text-[#ccccd4]">{' · '}<time datetime={event.doors_at}>{formatDoorsTime(event.doors_at, event.starts_at)}</time></span>
+						{/if}
+					{/if}
+				</p>
 
-						<h1
-							id="event-title"
-							class="text-balance text-2xl font-semibold leading-[1.08] tracking-[-0.035em] text-foreground"
-						>
-							{event.name}
-						</h1>
-					</div>
+				<h1
+					id="event-title"
+					class="mt-2 font-display text-3xl leading-[1.06] font-semibold tracking-tight text-balance text-[#f6f6f7] sm:text-4xl lg:text-5xl"
+				>
+					{event.name}
+				</h1>
 
-					<dl class="space-y-3 text-sm text-muted-foreground">
-						<div class="flex items-start gap-3 font-medium text-primary">
-							<Calendar class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-							<dd>
-								{#if event.time_tba}
-									{dateStr} ·
-									{#if event.doors_at}<time datetime={event.doors_at}>{formatDoorsTime(event.doors_at, event.starts_at)}</time>{:else}{m.concierge_time_tba()}{/if}
-								{:else}
-									{formatEventTime(event.starts_at, event.ends_at)}
-									{#if event.doors_at}<time class="block" datetime={event.doors_at}>{formatDoorsTime(event.doors_at, event.starts_at)}</time>{/if}
-								{/if}
-							</dd>
-						</div>
-
-						{#if event.location_hidden || event.venue_name || event.venue_neighborhood}
-							<div class="flex items-start gap-3">
-								<MapPin class="mt-0.5 h-4 w-4 shrink-0 text-primary/70" aria-hidden="true" />
-								<dd class="min-w-0">
+				{#if hasFacts}
+					<dl class="mt-6 grid grid-cols-1 gap-x-8 gap-y-4 border-y border-[#3b3b42] py-5 sm:grid-cols-2">
+						{#if hasVenueInfo}
+							<div class="min-w-0">
+								<dt class="text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase">
+									{m.event_venue_label()}
+								</dt>
+								<dd class="mt-1 min-w-0 text-sm sm:text-base">
 									{#if event.location_hidden}
-										{m.event_location_hidden()}
+										<span class="text-[#d5d5db]">{m.event_location_hidden()}</span>
 									{:else}
-										<span class="block text-foreground/90">
+										<span class="block font-medium text-[#f6f6f7]">
 											{event.venue_name || event.venue_neighborhood}
 										</span>
-										{#if distinctVenueAddress}
-											<span class="mt-0.5 block">{distinctVenueAddress}</span>
+										{#if distinctVenueAddress || mapUrl}
+											<span class="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-[#ccccd4]">
+												{#if distinctVenueAddress}
+													<span>{distinctVenueAddress}</span>
+												{/if}
+												{#if distinctVenueAddress && mapUrl}
+													<span aria-hidden="true" class="text-[#6b6b75]">·</span>
+												{/if}
+												{#if mapUrl}
+													<button
+														type="button"
+														onclick={() => openMapsUrl(mapUrl)}
+														aria-label={m.event_open_maps()}
+														class="inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-[#d0ff36] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+													>
+														<span>{m.event_maps()}</span>
+														<ArrowUpRight class="size-3.5 shrink-0" aria-hidden="true" />
+													</button>
+												{/if}
+											</span>
 										{/if}
 									{/if}
 								</dd>
 							</div>
 						{/if}
 
+						{#if hasKnownPrice}
+							<div class="min-w-0">
+								<dt class="text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase">
+									{m.event_price_label()}
+								</dt>
+								<dd class="mt-1 text-base font-semibold text-[#f6f6f7] sm:text-lg">
+									{priceDisplay}
+								</dd>
+							</div>
+						{/if}
+
 						{#if event.organizer_name}
-							<div class="flex items-start gap-3">
-								<UsersRound class="mt-0.5 h-4 w-4 shrink-0 text-primary/70" aria-hidden="true" />
+							<div class="flex items-start gap-2.5 text-sm text-[#ccccd4] sm:col-span-2">
+								<UsersRound class="mt-0.5 size-4 shrink-0 text-[#8f8f9b]" aria-hidden="true" />
 								<dd>{m.event_organized_by({ name: event.organizer_name })}</dd>
 							</div>
 						{/if}
+
 						{#if performerNames}
-							<div class="flex items-start gap-3">
-								<Mic2 class="mt-0.5 h-4 w-4 shrink-0 text-primary/70" aria-hidden="true" />
+							<div class="flex items-start gap-2.5 text-sm text-[#ccccd4] sm:col-span-2">
+								<Mic2 class="mt-0.5 size-4 shrink-0 text-[#8f8f9b]" aria-hidden="true" />
 								<dd>{m.event_with_performers({ names: performerNames })}</dd>
 							</div>
 						{/if}
-
-						{#if hasKnownPrice}
-							<div class="flex items-start gap-3">
-								<Ticket class="mt-0.5 h-4 w-4 shrink-0 text-primary/70" aria-hidden="true" />
-								<dd>{priceDisplay}</dd>
-							</div>
-						{/if}
 					</dl>
+				{/if}
 
-					<div class="space-y-2.5">
-						{#if followUp?.ended}{@render agendaLink(followUp)}{/if}
-						<Button
+				{#if followUp?.ended}
+					<div class="mt-6">
+						{@render agendaLink(followUp)}
+					</div>
+				{/if}
+
+				<div class="mt-6 flex flex-wrap items-center gap-2.5">
+					<Button
+						type="button"
+						size="lg"
+						disabled={!externalEventUrl}
+						onclick={handleExternalLink}
+						class="min-h-11 rounded-full border border-[#171a0c] bg-[#d0ff36] px-6 text-sm font-semibold text-[#171a0c] hover:bg-[#bde62f] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring"
+					>
+						<span>{sourceCtaLabel}</span>
+						<ExternalLink class="size-4 shrink-0" aria-hidden="true" />
+					</Button>
+
+					{#if !isChatOverlay}
+						<button
 							type="button"
-							size="lg"
-							disabled={!externalEventUrl}
-							onclick={handleExternalLink}
-							class="min-h-11 w-full border border-primary-foreground font-semibold hover:bg-primary-hover focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring"
+							onclick={handleAskAboutEvent}
+							aria-label={m.home_ask_event({ name: event.name })}
+							class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-5 text-sm font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 						>
-							<ExternalLink class="h-4 w-4" />
-							{sourceCtaLabel}
-						</Button>
-						{#if followUp && !followUp.ended}{@render agendaLink(followUp)}{/if}
+							<MessageCircle class="size-4 shrink-0" aria-hidden="true" />
+							<span>{m.home_ask()}</span>
+						</button>
+					{/if}
 
-						<div class="grid grid-cols-3 gap-2">
-							<SaveEventButton
-								{responseId}
-								eventId={event.id}
-								eventName={event.name}
-								source="event_detail"
-								showLabel
-								className="border border-border bg-transparent text-primary hover:border-primary hover:bg-primary-tint"
-							/>
-							<Button
-								type="button"
-								variant="ghost"
-								onclick={handleShare}
-								aria-label={copied ? m.event_copied() : m.event_share()}
-								class="h-9 min-w-0 border border-border bg-transparent px-2 text-primary hover:border-primary hover:bg-primary-tint hover:text-primary"
-							>
-								{#if copied}
-									<Check class="h-4 w-4" />
-								{:else}
-									<Share2 class="h-4 w-4" />
-								{/if}
-								<span class="truncate">{copied ? m.event_copied() : m.event_share()}</span>
-							</Button>
-							<Button
-								type="button"
-								variant="ghost"
-								disabled={!mapUrl}
-								onclick={() => mapUrl && openMapsUrl(mapUrl)}
-								aria-label={m.event_open_maps()}
-								class="h-9 min-w-0 border border-border bg-transparent px-2 text-primary hover:border-primary hover:bg-primary-tint hover:text-primary"
-							>
-								<MapPin class="h-4 w-4" />
-								<span class="truncate">{m.event_maps()}</span>
-							</Button>
-						</div>
-					</div>
-				</section>
-			</div>
+					<SaveEventButton
+						{responseId}
+						eventId={event.id}
+						eventName={event.name}
+						source="event_detail"
+						showLabel
+						className="h-11 w-auto rounded-full border border-[#3b3b42] bg-transparent px-5 text-sm font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
+					/>
 
-			{#snippet relatedEvents(agenda: RelatedEventAgenda)}
-				{@const heading = agenda.scope === 'barrio' && agenda.barrio
-					? (locale === 'es' ? `Próximos eventos en ${agenda.barrio}` : `Upcoming in ${agenda.barrio}`)
-					: agenda.scope === 'nearby' && agenda.barrio
-						? (locale === 'es' ? `Cerca de ${agenda.barrio} esta semana` : `Near ${agenda.barrio} this week`)
-						: (locale === 'es' ? 'Esta semana en Buenos Aires' : 'This week in Buenos Aires')}
-				<section data-section="related-events" aria-labelledby="related-events-heading" class="mt-6 space-y-4">
-					<h2 id="related-events-heading" class="text-lg font-semibold tracking-tight text-foreground">{heading}</h2>
-					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-						{#each agenda.cards as item (item.id)}
-							{@const itemBarrio = !item.location_hidden && !item.location_tba && item.venue_neighborhood && barrioPaths.get(item.venue_neighborhood) ? item.venue_neighborhood : null}
-							{@const itemVenue = item.location_hidden ? m.event_location_hidden() : [item.venue_name, itemBarrio].filter(Boolean).join(' · ') || m.concierge_location_tba()}
-							{@const itemPrice = item.payWhatYouCan ? m.home_price_pay_what_you_can() : formatPrice(item.price, item.is_free, item.priceAdvance, locale)}
-							<article class="group overflow-hidden rounded-xl border border-border bg-card transition hover:border-primary/60">
-								<a
-									href={`/events/${item.id}`}
-									onclick={() => trackAgendaCardClick(item.id, 'event_detail', 'event_detail')}
-									class="flex gap-3 p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-								>
-									{#if item.image_url}
-										<div class="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-muted">
-											<EventArtwork
-												imageUrl={item.image_url}
-												eventId={item.id}
-												alt=""
-												sizes={HOME_ARTWORK_SIZES}
-												crop={true}
-												class="h-full w-full"
-											/>
-										</div>
-									{/if}
-									<div class="min-w-0 flex-1 space-y-1">
-										<div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium">
-											{#if item.event_kind}
-												<span data-event-kind={item.event_kind} class="inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[10px] leading-none font-medium text-[#ccccd4]">{formatEventKind(item.event_kind, locale)}</span>
-											{/if}
-											<p class="text-primary">
-												{formatShortDate(item.starts_at)}{#if !item.time_tba && !item.is_all_day}{' · '}{formatTime(item.starts_at)}{/if}
-											</p>
-										</div>
-										<h3 class="line-clamp-2 text-sm font-semibold leading-snug text-foreground group-hover:text-primary">{item.name}</h3>
-										<p class="truncate text-xs text-muted-foreground">{itemVenue}{#if itemPrice} · {itemPrice}{/if}</p>
-									</div>
-								</a>
-							</article>
-						{/each}
-					</div>
-				</section>
-			{/snippet}
-
-			{#if followUp?.ended && relatedAgenda?.cards.length}
-				{@render relatedEvents(relatedAgenda)}
-			{/if}
-
-			{#if hasDescription}
-				<div class="mt-6 rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
-					<div
-						use:renderMarkdown={displayDescription}
-						class="mx-auto max-w-[70ch] text-sm prose prose-sm prose-warm leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_strong]:text-foreground [&_strong]:font-semibold"
-					></div>
+					<Button
+						type="button"
+						variant="ghost"
+						onclick={handleShare}
+						aria-label={copied ? m.event_copied() : m.event_share()}
+						class="h-11 rounded-full border border-[#3b3b42] bg-transparent px-5 text-sm font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
+					>
+						{#if copied}
+							<Check class="size-4 shrink-0 text-[#d0ff36]" aria-hidden="true" />
+						{:else}
+							<Share2 class="size-4 shrink-0" aria-hidden="true" />
+						{/if}
+						<span>{copied ? m.event_copied() : m.event_share()}</span>
+					</Button>
 				</div>
-			{/if}
 
-			{#if !followUp?.ended && relatedAgenda?.cards.length}
-				{@render relatedEvents(relatedAgenda)}
-			{/if}
+				{#if followUp && !followUp.ended}
+					<div class="mt-3">
+						{@render agendaLink(followUp)}
+					</div>
+				{/if}
+
+				{#if hasDescription && !followUp?.ended}
+					<div class="mt-7">
+						{@render descriptionBody()}
+					</div>
+				{/if}
+			</section>
 		</div>
+
+		{#if followUp?.ended && relatedAgenda?.cards.length}
+			{@render relatedEvents(relatedAgenda)}
+		{/if}
+
+		{#if hasDescription && followUp?.ended}
+			<div class="mt-10 border-t border-[#3b3b42] pt-8">
+				{@render descriptionBody()}
+			</div>
+		{/if}
+
+		{#if !followUp?.ended && relatedAgenda?.cards.length}
+			{@render relatedEvents(relatedAgenda)}
+		{/if}
 	</div>
 </div>

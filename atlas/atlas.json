@@ -1998,7 +1998,7 @@
       "id": "app-menu-guest",
       "title": "Guest app navigation",
       "route": "/chat",
-      "description": "Open phone menu or persistent laptop sidebar showing New Chat, Comentarios, Telegram, language, privacy, and sign-in.",
+      "description": "Open header navigation menu showing Comentarios, Instagram, Telegram, app install, privacy, and sign-in.",
       "notes": "",
       "viewport": "desktop",
       "area": "chat",
@@ -2974,7 +2974,7 @@
       "id": "app-menu-account",
       "title": "Signed-in app navigation",
       "route": "/events/{eventId}",
-      "description": "Open phone menu or persistent laptop sidebar showing saved events, profile, and sign-out.",
+      "description": "Open header navigation menu showing saved events, profile, and sign-out.",
       "notes": "",
       "viewport": "desktop",
       "area": "event",
@@ -3900,7 +3900,7 @@
       "title": "Install instructions on iPhone",
       "route": "/ (phone), /chat (laptop)",
       "description": "Add to Home Screen help dialog",
-      "notes": "Open Add to Home Screen help from the returning homepage hint on phone or the /chat sidebar’s Instalar app button at laptop width.",
+      "notes": "Open Add to Home Screen help from the returning homepage hint on phone or the /chat header menu’s Instalar app button at laptop width.",
       "viewport": "desktop",
       "area": "help",
       "phone": {
@@ -5309,7 +5309,7 @@
         },
         {
           "from": "event-saved",
-          "action": "Opens the phone menu or uses the laptop sidebar",
+          "action": "Opens the header navigation menu",
           "to": "app-menu-account"
         },
         {
@@ -5425,7 +5425,7 @@
         },
         {
           "from": "home-ios",
-          "action": "Selects Agregar on the phone hint or opens /chat and selects Instalar app in the laptop sidebar",
+          "action": "Selects Agregar on the phone hint or opens /chat and selects Instalar app in the header menu",
           "to": "install-ios",
           "kind": "alt"
         },
@@ -5463,7 +5463,7 @@
       "branches": [
         {
           "from": "chat-new",
-          "action": "Opens the phone menu or uses the laptop sidebar",
+          "action": "Opens the header navigation menu",
           "to": "app-menu-guest",
           "kind": "alt"
         },

@@ -30,14 +30,11 @@ async function center(locator) {
   return locator;
 }
 
-async function nav({ p, mobile }) {
+async function nav({ p }) {
   await waitForRouter(p);
-  if (mobile) {
-    await button(p, 'Abrir menú').click();
-    await visible(button(p, 'Cerrar menú'));
-    return p.getByRole('navigation', { name: 'Menú principal' });
-  }
-  return p.locator('aside');
+  await button(p, 'Abrir menú').click();
+  await visible(button(p, 'Cerrar menú'));
+  return p.getByRole('navigation', { name: 'Menú principal' });
 }
 
 function matchingFilter(name, key) {
@@ -311,10 +308,10 @@ export const scenarios = [
     'app-menu-account': async (env) => {
       const menu = await nav(env);
       const proof = link(menu, 'Eventos Guardados');
-      return env.mobile ? overlay(proof) : proof;
+      return overlay(proof);
     },
-    'saved-upcoming': async ({ p, mobile }) => {
-      const menu = mobile ? p.getByRole('navigation', { name: 'Menú principal' }) : p.locator('aside');
+    'saved-upcoming': async ({ p }) => {
+      const menu = p.getByRole('navigation', { name: 'Menú principal' });
       await link(menu, 'Eventos Guardados').click();
       await p.waitForURL((url) => url.pathname === '/saved');
       const list = '.animate-fade-in-up';
@@ -426,7 +423,7 @@ export const scenarios = [
     'app-menu-guest': async (env) => {
       await env.go('/chat');
       const proof = button(await nav(env), 'Comentarios');
-      return env.mobile ? overlay(proof) : proof;
+      return overlay(proof);
     },
     'feedback-form': async ({ p }) => {
       await button(p, 'Comentarios').filter({ visible: true }).click();

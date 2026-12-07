@@ -161,4 +161,17 @@ describe('standalone event detail', () => {
       await fixture.db.prepare("UPDATE events SET event_kind = NULL WHERE id = 'upcoming'").run()
     }
   })
+
+  it('renders an editorial serif title and an Ask action on standalone pages, omitting Ask in chat overlays', async () => {
+    const $es = await detail('upcoming', 'es')
+    expect($es('h1#event-title').hasClass('font-display')).toBe(true)
+    expect($es('button[aria-label="Preguntar sobre Evento de ejemplo"]').text().trim()).toBe('Preguntar')
+
+    const $en = await detail('upcoming', 'en')
+    expect($en('button[aria-label="Ask about Evento de ejemplo"]').text().trim()).toBe('Ask')
+
+    const $overlay = await detail('upcoming', 'es', { overlay: true })
+    expect($overlay('h1#event-title').hasClass('font-display')).toBe(true)
+    expect($overlay('button[aria-label="Preguntar sobre Evento de ejemplo"]')).toHaveLength(0)
+  })
 })

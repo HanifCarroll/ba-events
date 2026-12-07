@@ -30,6 +30,7 @@ export class ChatState {
 	#conversationScrollPositions = new Map<string, number>()
 
 	#startNewChatHandler: (() => void) | null = null
+	pendingDraft = $state<{ prompt: string; eventId?: string } | null>(null)
 
 	/** Register the handler called when `startNewChat` is invoked. */
 	registerStartNewChatHandler(handler: () => void): () => void {
@@ -41,7 +42,18 @@ export class ChatState {
 
 	/** Start a new chat session — clears messages and resets state. */
 	startNewChat(): void {
+		this.pendingDraft = null
 		this.#startNewChatHandler?.()
+	}
+
+	/** Queue a prefilled draft prompt for the next blank `/chat` view. */
+	queueDraft(prompt: string, eventId?: string): void {
+		this.pendingDraft = { prompt, eventId }
+	}
+
+	/** Clear any queued draft prompt. */
+	clearDraft(): void {
+		this.pendingDraft = null
 	}
 
 	saveConversationScrollPosition(id: string, scrollTop: number): void {
