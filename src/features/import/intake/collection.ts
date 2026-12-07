@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Cause, Effect, Schema } from 'effect'
 import { importTry, ImportOperationError } from '../core/effect-utils.ts'
 import type { CollectionStore, CollectorActor, SourcePollState, SourcePollUpdate, UnreviewedMedia } from './store.ts'
@@ -19,7 +20,8 @@ const ProfileSchema = Schema.Struct({
   latestPosts: Schema.optional(Schema.Array(PostSchema)),
 })
 export type Profile = typeof ProfileSchema.Type
-const sha256 = async (value: string | Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', typeof value === 'string' ? new TextEncoder().encode(value) : value))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+// Bun 1.3.14 can exit with a Web Crypto digest pending after the Apify subprocess closes.
+const sha256 = (value: string | Uint8Array<ArrayBuffer>) => createHash('sha256').update(value).digest('hex')
 const fail = (message: string) => new ImportOperationError({ operation: 'instagram.collection', message })
 const Run = Schema.Struct({ data: Schema.Struct({ id: Schema.String, status: Schema.String, defaultDatasetId: Schema.String,
   usageTotalUsd: Schema.optional(Schema.Finite) }) })
@@ -187,7 +189,7 @@ export async function describeImage(bytes: Uint8Array<ArrayBuffer>) {
     bytes[0] === 137 && String.fromCharCode(...bytes.slice(1, 4)) === 'PNG' ? 'png' :
     String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP' ? 'webp' : null
   if (!type) throw new Error('Unsupported image bytes')
-  const hash = await sha256(bytes)
+  const hash = sha256(bytes)
   return { bytes, content_type: `image/${type}`, sha256: hash, object_key: `${hash}.${type === 'jpeg' ? 'jpg' : type}` }
 }
 
@@ -232,8 +234,8 @@ export const retainPostsEffect = Effect.fn('intake.retainPosts')(function*(store
     const urls = mediaUrls(post)
     if (urls.length > 30) { failures.push('A post exceeded the supported carousel size'); continue }
     const caption = post.caption ?? ''
-    const hash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption, images: urls.map(canonicalImageKey) })))
-    const legacyHash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption, images: urls.map(legacyImageKey) })))
+    const hash = sha256(JSON.stringify({ caption, images: urls.map(canonicalImageKey) }))
+    const legacyHash = sha256(JSON.stringify({ caption, images: urls.map(legacyImageKey) }))
     work.push({ post: { ...post, id: post.id, shortCode: post.shortCode }, source, urls, hash, legacyHash })
   }
   const retained = yield* Effect.forEach(work, ({ post, source, urls, hash, legacyHash }) => Effect.gen(function*() {
@@ -333,8 +335,8 @@ export const retainProfilesEffect = Effect.fn('intake.retainProfiles')(function*
       const urls = mediaUrls(post)
       if (urls.length > 30) { failures.push('A post exceeded the supported carousel size'); continue }
       const caption = post.caption ?? ''
-      const hash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption, images: urls.map(canonicalImageKey) })))
-      const legacyHash = yield* importTry('intake.hash', () => sha256(JSON.stringify({ caption, images: urls.map(legacyImageKey) })))
+      const hash = sha256(JSON.stringify({ caption, images: urls.map(canonicalImageKey) }))
+      const legacyHash = sha256(JSON.stringify({ caption, images: urls.map(legacyImageKey) }))
       work.push({ post: { ...post, id: post.id, shortCode: post.shortCode }, source, urls, hash, legacyHash })
       keptForProfile++
     }

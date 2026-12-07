@@ -417,6 +417,10 @@ Where the jobs Worker binds the D1 database, `/intake/*` on that Worker SHALL se
 - **WHEN** a request to `/intake/*` has no bearer token or the wrong one
 - **THEN** it is refused with 401 and nothing is read or written
 
+#### Scenario: An intake command is still pending when the process would exit
+- **WHEN** the CLI has no remaining event-loop work but the command has not finished
+- **THEN** it names the unfinished command on stderr and exits nonzero instead of reporting silent success
+
 #### Scenario: A jobs Worker without D1
 - **WHEN** `baeventos-jobs` has no D1 binding
 - **THEN** every `/intake/*` request answers 404 and a CLI operation reports missing configuration or fails if the API is unavailable

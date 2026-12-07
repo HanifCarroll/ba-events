@@ -1,5 +1,10 @@
-import { expect, it, vi } from 'vitest'
-import { apifyRequest, withEventLoopKeepalive } from '../../../../scripts/instagram-intake.ts'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, it } from 'vitest'
+import { apifyRequest } from '../../../../scripts/instagram-intake.ts'
 
 it('recovers an Actor-only wrapper on a GET, then uses the full CLI for the paid request', async () => {
   const calls: string[][] = []
@@ -29,19 +34,39 @@ it('does not retry a POST or switch credentials for any other GET failure', asyn
   }
 })
 
-it('keeps a refed interval alive across async work and clears it on success or rejection', async () => {
-  const setSpy = vi.spyOn(globalThis, 'setInterval')
-  const clearSpy = vi.spyOn(globalThis, 'clearInterval')
+function collectInBun(scenario: 'profile' | 'unfinished') {
+  const dir = mkdtempSync(join(tmpdir(), 'ba-collect-'))
   try {
-    await expect(withEventLoopKeepalive(async () => 'ok', 60_000)).resolves.toBe('ok')
-    expect(setSpy).toHaveBeenCalledTimes(1)
-    expect(clearSpy).toHaveBeenCalledWith(setSpy.mock.results[0]!.value)
-
-    await expect(withEventLoopKeepalive(async () => { throw new Error('boom') }, 60_000)).rejects.toThrow('boom')
-    expect(setSpy).toHaveBeenCalledTimes(2)
-    expect(clearSpy).toHaveBeenCalledWith(setSpy.mock.results[1]!.value)
+    const apify = join(dir, 'apify')
+    writeFileSync(apify, `#!/bin/sh
+case "$2 $3" in
+  'GET actor-runs/synthetic-run') echo '{"data":{"id":"synthetic-run","status":"SUCCEEDED","defaultDatasetId":"synthetic-dataset","usageTotalUsd":0.0023}}';;
+  'GET datasets/synthetic-dataset/items') echo '[{"username":"synthetic_venue","latestPosts":[{"id":"synthetic-post","shortCode":"Synthetic","caption":"Synthetic show"}]}]';;
+  'GET users/me/limits') echo '{"data":{"limits":{"maxMonthlyUsageUsd":19},"current":{"monthlyUsageUsd":1}}}';;
+  *) exit 1;;
+esac
+`, { mode: 0o700 })
+    const cli = fileURLToPath(new URL('../../../../scripts/instagram-intake.ts', import.meta.url))
+    const preload = fileURLToPath(new URL('./collect-cli.fixture.ts', import.meta.url))
+    const result = spawnSync('bun', ['--no-env-file', '--preload', preload, cli, 'collect'], {
+      encoding: 'utf8', timeout: 5_000,
+      env: { PATH: process.env.PATH, APIFY_CLI_PATH: apify, INTAKE_API_URL: 'https://synthetic.invalid',
+        INTAKE_API_TOKEN: 'synthetic-token', COLLECT_FIXTURE: scenario },
+    })
+    if (result.error) throw result.error
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr }
   } finally {
-    setSpy.mockRestore()
-    clearSpy.mockRestore()
+    rmSync(dir, { recursive: true, force: true })
   }
+}
+
+it('prints a JSON summary after the profile dataset subprocess closes', () => {
+  const result = collectInBun('profile')
+  expect(result).toEqual({ status: 0, stdout: expect.stringContaining('"state": "succeeded"'), stderr: '' })
+  expect(JSON.parse(result.stdout)).toMatchObject({ state: 'succeeded', charged_usd: 0.0023, posts: 1, changed: 1, failures: [] })
+})
+
+it('exits nonzero with a stderr diagnostic when collect is left unfinished', () => {
+  expect(collectInBun('unfinished')).toEqual({ status: 1, stdout: '',
+    stderr: 'Instagram intake collect did not finish before the event loop emptied\n' })
 })
