@@ -33,9 +33,9 @@ async function center(locator) {
 async function nav({ p, mobile }) {
   await waitForRouter(p);
   if (mobile) {
-    await button(p, 'Open menu').click();
-    await visible(button(p, 'Close menu'));
-    return p.getByRole('navigation', { name: 'Mobile menu' });
+    await button(p, 'Abrir menú').click();
+    await visible(button(p, 'Cerrar menú'));
+    return p.getByRole('navigation', { name: 'Menú principal' });
   }
   return p.locator('aside');
 }
@@ -314,7 +314,7 @@ export const scenarios = [
       return env.mobile ? overlay(proof) : proof;
     },
     'saved-upcoming': async ({ p, mobile }) => {
-      const menu = mobile ? p.getByRole('navigation', { name: 'Mobile menu' }) : p.locator('aside');
+      const menu = mobile ? p.getByRole('navigation', { name: 'Menú principal' }) : p.locator('aside');
       await link(menu, 'Eventos Guardados').click();
       await p.waitForURL((url) => url.pathname === '/saved');
       const list = '.animate-fade-in-up';
