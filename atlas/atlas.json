@@ -1315,7 +1315,7 @@
       "id": "home-chat-composer",
       "title": "Search prompt on the home agenda",
       "route": "/",
-      "description": "Chat prompt after six phone listings or two laptop grid rows.",
+      "description": "Chat prompt after six phone listings or two laptop grid rows. The English heading asks “Looking for something specific?”",
       "notes": "",
       "viewport": "desktop",
       "area": "agenda",

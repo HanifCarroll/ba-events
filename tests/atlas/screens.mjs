@@ -212,9 +212,15 @@ export const scenarios = [
   { steps: {
     'home-chat-composer': async ({ p, go }) => {
       await go('/');
-      return center(heading(p, 'Buscá por barrio, día o plan'));
+      await waitForRouter(p);
+      await button(p, 'EN: Ver en inglés').click();
+      return center(heading(p, 'Looking for something specific?'));
     },
-    'home-chat-prefilled': async ({ p }) => {
+  } },
+  { steps: {
+    'home-chat-prefilled': async ({ p, go }) => {
+      await go('/');
+      await waitForRouter(p);
       await button(firstCard(p), `Preguntar sobre ${featured}`).click();
       assert.equal(await composer(p).inputValue(), `Contame sobre ${featured}`);
       return composer(p);
