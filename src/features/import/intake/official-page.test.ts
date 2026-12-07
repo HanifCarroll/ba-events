@@ -835,6 +835,22 @@ describe('official-page evidence', () => {
     expect(officialSites({ website: 'https://www.facebook.com/sala' }).has('facebook.com')).toBe(false)
   })
 
+  it.each(['etickets.com.ar', 'www.etickets.com.ar'])('accepts %s as a known ticket seller', async host => {
+    const url = `https://${host}/forever-sintetico/`
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([
+      evidence(url, 'LUNES 23 NOVIEMBRE 21:00'),
+    ], facts, readHtml(SHOWTIMES)))).toEqual([])
+  })
+
+  it.each(['etickets.com.ar.evil.example', 'notetickets.com.ar'])('rejects %s as a lookalike ticket seller', async host => {
+    const url = `https://${host}/forever-sintetico/`
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([
+      evidence(url, 'LUNES 23 NOVIEMBRE 21:00'),
+    ], facts, readHtml(SHOWTIMES)))).toEqual([
+      `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${url}`,
+    ])
+  })
+
   it('reads a scheme-less ticket domain next to caption punctuation, but only if cited', () => {
     const source = { website: 'https://sala.example.org' }
     expect(officialSites({ ...source, captions: ['Link en la bio'] }).has('entradas-sinteticas.net')).toBe(false)
