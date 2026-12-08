@@ -68,6 +68,69 @@ async function readUsig(base: string, params: Record<string, string>): Promise<u
   return JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)))
 }
 
+const TITLE_EXPANSIONS: Record<string, string> = {
+  tte: 'teniente',
+  gral: 'general',
+  dr: 'doctor',
+  dra: 'doctora',
+  pres: 'presidente',
+  pte: 'presidente',
+  cnel: 'coronel',
+  almte: 'almirante',
+  brig: 'brigadier',
+  ing: 'ingeniero',
+  prof: 'profesor',
+  gdor: 'gobernador',
+  cmdte: 'comandante',
+  cte: 'comandante',
+  cap: 'capitan',
+  sgto: 'sargento',
+  mons: 'monsenor',
+}
+const TITLE_WORDS = new Set(Object.values(TITLE_EXPANSIONS))
+
+const streetTokens = (value: string) =>
+  words(value).split(' ').filter(Boolean).map(token => TITLE_EXPANSIONS[token] ?? token).filter(token => !TITLE_WORDS.has(token))
+
+/** Match USIG's inverted/abbreviated street names ("FRIAS, EUSTOQUIO, TTE. GENERAL", "ARANGUREN, JUAN F., DR.") against `addressKey`. */
+export function usigMatchesStreet(nombreCalle: string, requestedKey: string): boolean {
+  const height = requestedKey.split(' ').at(-1)
+  if (!height) return false
+  const flipped = nombreCalle.replace(/^([^,]+), ([^,]+?)( AV\.)?$/, '$2 $1$3')
+  if (addressKey(`${flipped} ${height}`) === requestedKey) return true
+
+  const usigAvenue = /\bav\.?$/i.test(nombreCalle.trim())
+  const reqAvenue = requestedKey.startsWith('avenida ')
+  if (usigAvenue !== reqAvenue) return false
+
+  const rawStreet = nombreCalle.trim().replace(/\s+av\.?$/i, '')
+  const reqStreet = requestedKey.replace(/^avenida /, '').replace(/ \d+$/, '')
+  const parts = rawStreet.split(',').map(part => part.trim()).filter(Boolean)
+  if (!parts.length) return false
+
+  const usigSurname = streetTokens(parts[0])
+  const usigCore = parts.flatMap(streetTokens)
+  const reqCore = streetTokens(reqStreet)
+  if (!usigSurname.length || usigCore.length !== reqCore.length) return false
+  if (!usigSurname.every(token => reqCore.includes(token))) return false
+
+  const used = new Set<number>()
+  const remainingUsig: string[] = []
+  for (const token of usigCore) {
+    const exactIndex = reqCore.findIndex((candidate, idx) => !used.has(idx) && candidate === token)
+    if (exactIndex >= 0) used.add(exactIndex)
+    else remainingUsig.push(token)
+  }
+  for (const token of remainingUsig) {
+    const initialIndex = reqCore.findIndex((candidate, idx) => !used.has(idx) && (
+      (token.length === 1 && candidate.startsWith(token)) || (candidate.length === 1 && token.startsWith(candidate))
+    ))
+    if (initialIndex < 0) return false
+    used.add(initialIndex)
+  }
+  return true
+}
+
 /** USIG can suggest fuzzy matches. Confirm the exact CABA street and height before reading their barrio. */
 export function lookupUsig(address: string, key: string, explicit: boolean) {
   const height = Number(key.split(' ').at(-1))
@@ -75,7 +138,7 @@ export function lookupUsig(address: string, key: string, explicit: boolean) {
     const candidates = Schema.decodeUnknownResult(usigAddresses)(await readUsig('https://servicios.usig.buenosaires.gob.ar/normalizar', { direccion: address }))
     if (candidates._tag !== 'Success') return null
     const exact = candidates.success.direccionesNormalizadas.filter(item => item.altura === height &&
-      addressKey(`${item.nombre_calle.replace(/^([^,]+), ([^,]+?)( AV\.)?$/, '$2 $1$3')} ${height}`) === key)
+      usigMatchesStreet(item.nombre_calle, key))
     const city = exact.filter(item => item.cod_partido === 'caba')
     if (!city.length) return null
     if (!explicit && city.length !== exact.length) return 'provincia-namesake' as const
