@@ -727,6 +727,14 @@ export type PinResolution =
       eventIdHint: string | null
     }
 
+export interface PinFacts {
+  name: string
+  venueName: string | null
+  neighborhood?: string | null
+  categories?: string[]
+  description?: string | null
+}
+
 /** Where a canonical response's provenance came from. */
 export type ProvenanceOrigin = 'validated' | 'fallback' | 'legacy_unknown'
 

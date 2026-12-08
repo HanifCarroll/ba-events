@@ -204,7 +204,14 @@ The result includes coverage metadata: the window you searched, total matches, a
       if (widened.length) return rejectedSearchRetry(widened)
       // must -> hard filters, plus avoid genres as hard facet excludes.
       const filters = applyPreferAvoid(intent)
-      if (context.excludeShownEvents && context.shownEventIds?.size) filters.excludeEventIds = [...context.shownEventIds]
+      const excludedIds = new Set<string>()
+      if (context.excludeShownEvents && context.shownEventIds?.size) {
+        for (const id of context.shownEventIds) excludedIds.add(id)
+      }
+      if (context.excludeEventIds?.size) {
+        for (const id of context.excludeEventIds) excludedIds.add(id)
+      }
+      if (excludedIds.size > 0) filters.excludeEventIds = [...excludedIds]
       // Multi-weekday asks carry disjoint per-day windows (never a spanning
       // hull — a continuous range would admit unrequested weekdays). Each is
       // retrieved separately and unioned before the single rerank pass.

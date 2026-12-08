@@ -31,6 +31,7 @@ const turnId = '10000000-0000-4000-8000-000000000001'
 const attemptId = '20000000-0000-4000-8000-000000000001'
 mock.module('#shared/lib/db/client.server.ts', () => ({
   getEventFactsByIds: async () => { started.push('pin'); await gate; return [] },
+  getPinnedEventById: async () => { started.push('pin'); await gate; return null },
   getEventsWithVenues: async () => [],
 }))
 mock.module('#features/auth/api/rate-limit.server.ts', () => ({
@@ -106,7 +107,10 @@ if (mode === 'events') {
     assert.equal(response.status, 200)
     assert.deepEqual(await readReplayFrames(response), [])
     assert.deepEqual(checkpoint, { canonical: saved, executionTrace: [] })
-    return execute('commit')
+    const commitResponse = await execute('commit')
+    const commitText = await commitResponse.clone().text()
+    assert(!commitText.includes('"type":"start"'), 'commit stage must not emit a duplicate start chunk')
+    return commitResponse
   }) : execute()
 }
 // Use the pre-refactor wire values directly, not the production codec, so this

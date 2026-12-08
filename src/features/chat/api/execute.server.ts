@@ -29,7 +29,7 @@ import type { UIMessage } from 'ai'
 import { generateId, createUIMessageStream, createUIMessageStreamResponse } from 'ai'
 import { checkRateLimit, RATE_LIMIT_REQUESTS, RATE_LIMIT_RETRY_SECONDS } from '#features/auth/api/rate-limit.server.ts'
 import { getUserToolContext } from '#features/chat/api/user-tools.server.ts'
-import { getEventFactsByIds } from '#shared/lib/db/client.server.ts'
+import { getEventFactsByIds, getPinnedEventById } from '#shared/lib/db/client.server.ts'
 import { formatTime } from '#shared/lib/utils/formatting.ts'
 import * as m from '#paraglide/messages.js'
 import type {
@@ -37,6 +37,7 @@ import type {
   ChatStreamActivity,
   ChatStreamStatusPhase,
   Message,
+  PinFacts,
   PinResolution,
 } from '#shared/lib/types.ts'
 import {
@@ -75,10 +76,9 @@ import { buildAgentHistoryFromStoredMessages, buildAgentHistoryFromUIMessages } 
 import { parseMainChatRequest } from '#features/chat/api/main-request.ts'
 import { beginChatDeliveryCommit, getChatDeliveryCheckpoint, saveChatDeliveryCheckpoint } from './delivery.server.ts'
 import {
-  CHAT_PROGRESS_CHUNK, CHAT_RESPONSE_CHUNK, DELIVERY_CLIENT_IP_HEADER, DELIVERY_OWNER_HEADER, DELIVERY_TURN_HEADER,
+  CHAT_RESPONSE_CHUNK, DELIVERY_CLIENT_IP_HEADER, DELIVERY_OWNER_HEADER, DELIVERY_TURN_HEADER,
   EXECUTION_FENCE_HEADER, EXECUTION_STAGE_HEADER, parseDeliveryIdentity,
 } from '#features/chat/lib/delivery-protocol.ts'
-import { progressArtifactKey, progressText } from '#features/chat/lib/progress.ts'
 import { requestChatTiming } from '#features/chat/lib/timing.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -246,19 +246,26 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
   // failure (no discovery fallback); never interpolate its name.
   const preparePin = async () => {
     let pin: PinResolution = { requested: false }
-    let pinFacts: { name: string; venueName: string | null } | null = null
+    let pinFacts: PinFacts | null = null
     if (happeningSoonEventId != null) {
       if (!UUID_RE.test(happeningSoonEventId)) {
         pin = { requested: true, status: 'invalid', eventIdHint: happeningSoonEventId.slice(0, 128) }
       } else {
         try {
-          const facts = await getEventFactsByIds([happeningSoonEventId], request.signal)
-          const fact = facts.find((f) => f.id === happeningSoonEventId)
+          const fact = await getPinnedEventById(happeningSoonEventId, request.signal)
           if (fact && isDisplayableStatus(fact.status)) {
             pin = { requested: true, status: 'resolved', eventId: fact.id, venueId: fact.venue_id }
+            const rawDescription = locale === 'es'
+              ? (fact.description_summary_es ?? fact.description_summary_en ?? fact.description_es ?? fact.description_en)
+              : (fact.description_summary_en ?? fact.description_summary_es ?? fact.description_en ?? fact.description_es)
+            const description = rawDescription ? sanitizeText(rawDescription, 300) : null
+            const categories = fact.categories.map((cat) => sanitizeText(cat, 60)).filter(Boolean)
             pinFacts = {
               name: sanitizeText(fact.name),
               venueName: fact.venue_name ? sanitizeText(fact.venue_name) : null,
+              ...(fact.venue_neighborhood ? { neighborhood: sanitizeText(fact.venue_neighborhood) } : {}),
+              ...(categories.length > 0 ? { categories } : {}),
+              ...(description ? { description } : {}),
             }
           } else if (fact) {
             pin = { requested: true, status: 'unavailable', eventIdHint: happeningSoonEventId }
@@ -321,7 +328,6 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
       const execution = (async () => {
       let assistantMessageId: string | undefined
       let providerRequestId: string | null = null
-      let lastProgressArtifacts: string | null = null
 
       const writeStatus = (phase: ChatStreamStatusPhase, activity?: ChatStreamActivity) => {
         writer.write({
@@ -349,7 +355,9 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
         const claimedTurn = authoritativeTurn
 
         if (replayAssistant) {
-          writer.write({ type: 'start', messageId: assistantClientMessageId ?? replayAssistant.id })
+          if (stage !== 'commit') {
+            writer.write({ type: 'start', messageId: assistantClientMessageId ?? replayAssistant.id })
+          }
           if (stage === 'generate') {
             await saveChatDeliveryCheckpoint(event, { canonical: replayAssistant.canonical, executionTrace: [] })
             return
@@ -367,9 +375,12 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
         const messageId = assistantClientMessageId ?? generateId()
         assistantMessageId = messageId
 
-        // `start` MUST precede any data/status chunk.
-        writer.write({ type: 'start', messageId })
-        writeStatus('thinking')
+        // `start` MUST precede any data/status chunk on the initial generation stream;
+        // commit runs after generate has already opened the stream.
+        if (stage !== 'commit') {
+          writer.write({ type: 'start', messageId })
+          writeStatus('thinking')
+        }
 
         if (!userContext.isAuthenticated && stage !== 'commit') {
           await Effect.runPromise(recordGuestRequestStartedEffect({ requestId, conversationId }))
@@ -402,15 +413,6 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
           },
           onTrustedSearchProgress: () => {
             writeStatus('thinking', 'composing')
-          },
-          onProgress: (response) => {
-            const artifacts = progressArtifactKey(response)
-            if (artifacts !== lastProgressArtifacts) {
-              lastProgressArtifacts = artifacts
-              writer.write({ type: CHAT_PROGRESS_CHUNK, id: `progress:${requestId}`, transient: true, data: response } as never)
-            } else {
-              writer.write({ type: 'data-progress-text', id: `progress-text:${requestId}`, transient: true, data: progressText(response) } as never)
-            }
           },
 		}), { signal: request.signal })
 

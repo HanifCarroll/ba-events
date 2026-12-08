@@ -182,5 +182,10 @@ describe('chat UI improvements', () => {
 
     const $latest = load(render(ChatMessage, { props: { message, onSuggestionSelect: vi.fn(), isLast: true } }).body)
     expect($latest('button:contains("Ver alternativas")').length).toBe(1)
+
+    const streamingMessage: ChatMessageType = { ...message, isStreaming: true }
+    const $streaming = load(render(ChatMessage, { props: { message: streamingMessage, onSuggestionSelect: vi.fn(), isLast: true } }).body)
+    expect($streaming('button:contains("Ver alternativas")').length).toBe(0)
+    expect($streaming('p.tabular-nums').length).toBe(0)
   })
 })

@@ -12,6 +12,7 @@ import type {
   DirectionsData,
   FallbackReason,
   MessageExecutionStep,
+  PinFacts,
   PinResolution,
   VenueDetailsData,
 } from '#shared/lib/types.ts'
@@ -62,7 +63,11 @@ const replyLocaleField = z.enum(['en', 'es']).optional().describe(
 
 const agentSearchSchema = searchEventsInputSchema
   .omit({ venueIds: true, objective: true })
-  .extend({ objective: z.enum(['search', 'surprise']), replyLocale: replyLocaleField })
+  .extend({
+    objective: z.enum(['search', 'surprise']),
+    excludePinned: z.boolean().optional().describe('Set true when finding similar events or alternatives to the pinned event so the pinned event itself is omitted.'),
+    replyLocale: replyLocaleField,
+  })
   .strict()
 const eventRefSchema = z.object({
   eventRef: z.string().min(1).max(160),
@@ -169,7 +174,7 @@ export interface OrchestrateInput extends ConciergeTraceContext {
   lastSearch?: LastSearchContext | null
   currentDateInBA?: string
   pin?: PinResolution
-  pinFacts?: { name: string; venueName: string | null } | null
+  pinFacts?: PinFacts | null
   recentMessages?: Array<{ role: 'user' | 'assistant'; content: string }>
   runAgentFn?: AgentRunner
   readExecutors?: ReadExecutors
@@ -327,7 +332,12 @@ function publicOutput(raw: RawToolOutput, callId: string, registerRef: (ref: str
 
 function failed(message: string): RawToolOutput { return { success: false, formatted: JSON.stringify({ success: false, error: message }), error: message } }
 
-function buildTools(ctx: ToolExecutionContext, refs: Map<string, RefRecord>, ledger: Map<string, LedgerRecord>, calls: { count: number }, executors: ReadExecutors, normalizeSearch: (input: SearchEventsInput) => SearchEventsInput, onSearchStart?: () => void, onLookupStart?: () => void, onTrustedSearchProgress?: () => void, requestId?: string, onRead?: () => void, abortSignal?: AbortSignal) {
+function asksForSimilarOrOtherToPinned(query: string): boolean {
+  return /\b(similar|other|else|alternatives?|like\s+(?:this|that|it)|instead)\b/i.test(query) ||
+    /\b(parecid[oa]s?|similares?|otr[oa]s?|alternativas?|en\s+lugar|en\s+vez)\b/i.test(query)
+}
+
+function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs: Map<string, RefRecord>, ledger: Map<string, LedgerRecord>, calls: { count: number }, executors: ReadExecutors, normalizeSearch: (input: SearchEventsInput) => SearchEventsInput, onSearchStart?: () => void, onLookupStart?: () => void, onTrustedSearchProgress?: () => void, requestId?: string, onRead?: () => void, abortSignal?: AbortSignal) {
   const search = createSearchLifecycle()
   const execute = async (options: Pick<ToolExecutionOptions<unknown>, 'toolCallId' | 'abortSignal'>, toolName: string, input: unknown, fn: (context: ToolExecutionContext) => Promise<RawToolOutput>): Promise<PublicToolOutput> => {
     const { toolCallId } = options
@@ -368,7 +378,7 @@ function buildTools(ctx: ToolExecutionContext, refs: Map<string, RefRecord>, led
     return value ?? null
   }
   return {
-    search_events: tool({ description: `${searchEventsTool.description}\nUse returned eventRef and venueRef handles for follow-up reads in displayed order.`, inputSchema: agentSearchSchema, execute: ({ replyLocale, ...proposed }, options) => {
+    search_events: tool({ description: `${searchEventsTool.description}\nUse returned eventRef and venueRef handles for follow-up reads in displayed order.`, inputSchema: agentSearchSchema, execute: ({ replyLocale, excludePinned, ...proposed }, options) => {
       const input = normalizeSearch(proposed)
       const ledgerInput = replyLocale ? { ...input, replyLocale } : input
       return execute(options, 'search_events', ledgerInput, async (readContext) => {
@@ -378,11 +388,20 @@ function buildTools(ctx: ToolExecutionContext, refs: Map<string, RefRecord>, led
         readContext.abortSignal?.addEventListener('abort', release, { once: true })
         try {
           onSearchStart?.()
-          const result = await (executors.search ?? searchEventsTool.execute)(input, { ...readContext, searchRetryBoundary: admission.boundary })
+          const pinnedExclusion = excludePinned && ctx.pinnedEventId ? ctx.pinnedEventId : null
+          const combinedExclusions = ctx.excludeEventIds || pinnedExclusion
+            ? new Set([...(ctx.excludeEventIds ?? []), ...(pinnedExclusion ? [pinnedExclusion] : [])])
+            : undefined
+          const searchContext = combinedExclusions ? { ...readContext, excludeEventIds: combinedExclusions } : readContext
+          const result = await (executors.search ?? searchEventsTool.execute)(input, { ...searchContext, searchRetryBoundary: admission.boundary })
           readContext.abortSignal?.throwIfAborted()
           // Apply the same invariant at the ledger boundary, including injected readers.
-          const raw = ctx.excludeShownEvents && result.events?.some(event => ctx.shownEventIds?.has(event.id))
-            ? { ...result, events: result.events.filter(event => !ctx.shownEventIds?.has(event.id)) }
+          const hiddenIds = new Set([
+            ...(ctx.excludeShownEvents && ctx.shownEventIds ? ctx.shownEventIds : []),
+            ...(combinedExclusions ?? []),
+          ])
+          const raw = hiddenIds.size && result.events?.some(event => hiddenIds.has(event.id))
+            ? { ...result, events: result.events.filter(event => !hiddenIds.has(event.id)) }
             : result
           search.complete(admission.attempt, raw.success && ((raw.events?.length ?? 0) > 0 || !!ctx.excludeShownEvents), raw.searchRetryBoundary)
           if (raw.success && (raw.events?.length ?? 0) > 0) {
@@ -655,6 +674,11 @@ function assemble(input: OrchestrateInput, run: AgentRun, reads: LedgerRecord[],
   const direction = [...successful].reverse().find((read) => read.toolName === 'get_directions')
   const venue = [...successful].reverse().find((read) => read.toolName === 'get_venue_details')
   const background = [...successful].reverse().find((read) => read.toolName === 'lookup_background')
+  const selectedIndex = selected ? successful.lastIndexOf(selected) : -1
+  const venueIndex = venue ? successful.lastIndexOf(venue) : -1
+  const directionIndex = direction ? successful.lastIndexOf(direction) : -1
+  const venueSupersededBySearch = selected?.toolName === 'search_events' && selectedIndex > venueIndex
+  const primaryVenue = venueSupersededBySearch ? undefined : venue
   const selectedEvents = selected?.raw.events ?? []
   // Details reads ground follow-up prose; they are not a request to display the
   // same card again. Home suggestions have not yet appeared in the conversation.
@@ -665,7 +689,7 @@ function assemble(input: OrchestrateInput, run: AgentRun, reads: LedgerRecord[],
     .flatMap((group) => group.events.map((event) => event.eventId)))
   const displayEvents = isDetailFollowUp ? selectedEvents.filter((event) => !displayedIds.has(event.id)) : selectedEvents
   const events = selected?.toolName === 'list_saved_events' ? stamp(displayEvents, saved, true) : stamp(displayEvents, saved)
-  const canonical: CanonicalChatResponse = { contractVersion: CHAT_CONTRACT_VERSION, requestId: input.requestId, kind: 'error', messageKey: 'error', text: run.text.trim(), events, directions: direction?.raw.directions ?? null, venue: venue?.raw.venue ?? null, operations: [], suggestions: [], clarificationQuestions: [], provenance: emptyProvenance() }
+  const canonical: CanonicalChatResponse = { contractVersion: CHAT_CONTRACT_VERSION, requestId: input.requestId, kind: 'error', messageKey: 'error', text: run.text.trim(), events, directions: direction?.raw.directions ?? null, venue: primaryVenue?.raw.venue ?? null, operations: [], suggestions: [], clarificationQuestions: [], provenance: emptyProvenance() }
   if (canonical.text) canonical.text = removeFramingMarkers(canonical.text)
   // Alternatives must have a read before any claim about new options is visible.
   if (repeatSearch && !selected && !direction && !venue && !background && !clarification && !mismatch) canonical.text = phase === 'final' ? fallbackText(responseLocale) : ''
@@ -685,8 +709,8 @@ function assemble(input: OrchestrateInput, run: AgentRun, reads: LedgerRecord[],
       canonical.clarificationQuestions = [{ key: key as ClarificationKey, label }]
     }
   }
-  else if (direction) { canonical.kind = 'directions'; canonical.messageKey = 'directions' }
-  else if (venue) { canonical.kind = 'venue_details'; canonical.messageKey = 'venue_details' }
+  else if (direction && (selected?.toolName !== 'search_events' || directionIndex > selectedIndex)) { canonical.kind = 'directions'; canonical.messageKey = 'directions' }
+  else if (primaryVenue && (selectedIndex < 0 || venueIndex > selectedIndex)) { canonical.kind = 'venue_details'; canonical.messageKey = 'venue_details' }
   else if (selected?.toolName === 'get_event_details') {
     const purpose = (selected.input as { purpose?: unknown })?.purpose
     if (purpose === 'recommendation') {
@@ -711,7 +735,7 @@ function assemble(input: OrchestrateInput, run: AgentRun, reads: LedgerRecord[],
   else if (reads.length === 0 && run.text.trim() && !repeatSearch) { canonical.kind = 'out_of_scope'; canonical.messageKey = 'out_of_scope' }
   canonical.provenance.sourceToolCallIds = selected ? [selected.toolCallId] : background ? [background.toolCallId] : []
   canonical.provenance.directionToolCallIds = direction ? [direction.toolCallId] : []
-  canonical.provenance.venueToolCallIds = venue ? [venue.toolCallId] : []
+  canonical.provenance.venueToolCallIds = primaryVenue ? [primaryVenue.toolCallId] : []
   canonical.provenance.searchAttemptToolCallIds = reads.filter((read) => read.toolName === 'search_events').map((read) => read.toolCallId)
   if (canonical.messageKey === 'recommendations_pick' && events.length === 0) {
     const reasons = extractRecommendationReasons(run.text, selectedEvents)
@@ -828,8 +852,12 @@ export function orchestrateEffect(input: OrchestrateInput): Effect.Effect<Orches
       try: (fiberSignal) => {
         executionSignal = input.abortSignal ? AbortSignal.any([input.abortSignal, fiberSignal]) : fiberSignal
         executionSignal.throwIfAborted()
+        const pinnedEventId = pin.requested && pin.status === 'resolved' && pin.eventId ? pin.eventId : undefined
+        const excludeEventIds = pinnedEventId && asksForSimilarOrOtherToPinned(input.originalQuery)
+          ? new Set([pinnedEventId])
+          : undefined
         const tools = buildTools({ userContext: input.userContext, locale: input.locale, shownEventIds,
-          excludeShownEvents: repeatSearch, searchAnchor }, refs, ledger, { count: 0 }, input.readExecutors ?? {}, normalizeSearch, input.onSearchStart, input.onLookupStart, input.onTrustedSearchProgress, input.requestId, publishProgress, executionSignal)
+          excludeShownEvents: repeatSearch, excludeEventIds, pinnedEventId, searchAnchor }, refs, ledger, { count: 0 }, input.readExecutors ?? {}, normalizeSearch, input.onSearchStart, input.onLookupStart, input.onTrustedSearchProgress, input.requestId, publishProgress, executionSignal)
         return (input.runAgentFn ?? runToolLoop)({ messages, instructions: instructions(input, hints, repeatSearch),
           tools, repeatSearch, requestId: input.requestId, sessionId: input.sessionId, channel: input.channel, abortSignal: executionSignal, retainTask: input.retainTask, timing: input.timing,
         ...(input.onProgress ? { onText: (text: string) => { progressiveText = text; publishProgress() } } : {}),

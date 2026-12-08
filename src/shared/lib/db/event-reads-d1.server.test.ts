@@ -10,6 +10,7 @@ import {
   getDisplayableEventById,
   getEventArtwork,
   getEventFactsByIds,
+  getPinnedEventById,
   getEventsWithVenues,
   getEventWithVenue,
   getHomeAgendaEvents,
@@ -329,6 +330,29 @@ describe('public event reads on D1', () => {
       { id: tba, name: 'A confirmar', venue_id: null, venue_name: 'Bar Sintético', status: 'scheduled' },
     ])
     expect(await getEventFactsByIds([])).toEqual([])
+  })
+
+  it('pinned event lookup: returns neighborhood, categories, and summaries while masking hidden/TBA locations', async () => {
+    const bar = await venue('Bar Sintético', { neighborhood: 'Palermo' })
+    const shown = await event('Visible', { venue_id: bar, description_es: 'Noche acústica.' })
+    const hidden = await event('Secreto', { venue_id: bar, location_hidden: true })
+    expect(await getPinnedEventById(shown)).toMatchObject({
+      id: shown,
+      name: 'Visible',
+      venue_id: bar,
+      venue_name: 'Bar Sintético',
+      venue_neighborhood: 'Palermo',
+      categories: ['music'],
+      status: 'scheduled',
+    })
+    expect(await getPinnedEventById(hidden)).toMatchObject({
+      id: hidden,
+      name: 'Secreto',
+      venue_id: null,
+      venue_neighborhood: null,
+      status: 'scheduled',
+    })
+    expect(await getPinnedEventById(id())).toBeNull()
   })
 
   it('venue details: the venue row, and a missing id throws as PostgREST .single() did', async () => {

@@ -31,6 +31,8 @@ export interface ToolExecutionContext {
   /** Only used as retrieval exclusions when requesting new options. */
   shownEventIds?: ReadonlySet<string>
   excludeShownEvents?: boolean
+  /** Explicit server-owned exclusions (e.g., pinned event on similar-events search). */
+  excludeEventIds?: ReadonlySet<string>
   /** Producer/SDK cancellation combined with this read's deadline. */
   abortSignal?: AbortSignal
 }

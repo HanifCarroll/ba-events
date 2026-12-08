@@ -982,4 +982,125 @@ describe('scoped lookup_background and origin transit directions', () => {
     expect(result.responseLocale).toBe('en')
     expect(result.canonical.suggestions.some((s) => s.label === 'Show alternatives')).toBe(true)
   })
+
+  it('classifies get_venue_details followed by search_events as recommendations without leaking venue or framing markers', async () => {
+    const result = await orchestrate({
+      ...base,
+      originalQuery: 'Show me events similar to MATIAS VAZQUEZ nearby',
+      readExecutors: {
+        venueDetails: async () => ({
+          success: true,
+          venue: { venueId: 'v-temple', venueName: 'CLUB TEMPLE', neighborhood: 'Palermo', address: 'Av. Corrientes 1660', website: null, instagram: null, venuePath: '/lugares/club-temple' },
+          formatted: '{}',
+        }),
+        search: async () => ({
+          success: true,
+          events: [priorEvent('evt-a', 'Acoustic Night'), priorEvent('evt-b', 'Indie Session')],
+          formatted: '{}',
+        }),
+      },
+      runAgentFn: async (input) => {
+        const venueTool = input.tools.get_venue_details as unknown as { execute: (v: unknown, o: unknown) => Promise<Record<string, unknown>> }
+        const searchTool = input.tools.search_events as unknown as { execute: (v: unknown, o: unknown) => Promise<Record<string, unknown>> }
+        const venueOutput = await venueTool.execute({ venueName: 'CLUB TEMPLE' }, { toolCallId: 'venue-1' })
+        const searchOutput = await searchTool.execute({ objective: 'search', query: 'acoustic', limit: 2 }, { toolCallId: 'search-1' })
+        return {
+          text: 'ACK: Similar intimate nights nearby.\nREASON_1: Acoustic showcase in the same vein.\nREASON_2: Stripped-down indie session nearby.\nNEXT: Want directions to either?',
+          steps: [
+            { toolResults: [{ toolCallId: 'venue-1', toolName: 'get_venue_details', output: venueOutput }] },
+            { toolResults: [{ toolCallId: 'search-1', toolName: 'search_events', output: searchOutput }] },
+          ],
+          responseId: null,
+        }
+      },
+    })
+    expect(result.canonical.kind).toBe('recommendations')
+    expect(result.canonical.messageKey).toBe('recommendations')
+    expect(result.canonical.venue).toBeNull()
+    expect(result.canonical.provenance.venueToolCallIds).toEqual([])
+    expect(result.canonical.text).toBe('Similar intimate nights nearby.')
+    expect(result.canonical.framing?.nextStep).toBe('Want directions to either?')
+    expect(result.canonical.events.map((e) => e.recommendation_reason)).toEqual([
+      'Acoustic showcase in the same vein.',
+      'Stripped-down indie session nearby.',
+    ])
+  })
+
+  it('keeps search_events followed by get_venue_details classified as venue_details with venue preserved', async () => {
+    const result = await orchestrate({
+      ...base,
+      originalQuery: 'Tell me about the venue for the first show',
+      readExecutors: {
+        search: async () => ({
+          success: true,
+          events: [priorEvent('evt-a', 'Acoustic Night')],
+          formatted: '{}',
+        }),
+        venueDetails: async () => ({
+          success: true,
+          venue: { venueId: 'v-temple', venueName: 'CLUB TEMPLE', neighborhood: 'Palermo', address: 'Av. Corrientes 1660', website: null, instagram: null, venuePath: '/lugares/club-temple' },
+          formatted: '{}',
+        }),
+      },
+      runAgentFn: async (input) => {
+        const searchTool = input.tools.search_events as unknown as { execute: (v: unknown, o: unknown) => Promise<Record<string, unknown>> }
+        const venueTool = input.tools.get_venue_details as unknown as { execute: (v: unknown, o: unknown) => Promise<Record<string, unknown>> }
+        const searchOutput = await searchTool.execute({ objective: 'search', query: 'acoustic', limit: 1 }, { toolCallId: 'search-1' })
+        const venueOutput = await venueTool.execute({ venueName: 'CLUB TEMPLE' }, { toolCallId: 'venue-1' })
+        return {
+          text: 'CLUB TEMPLE is at Av. Corrientes 1660 in Palermo.',
+          steps: [
+            { toolResults: [{ toolCallId: 'search-1', toolName: 'search_events', output: searchOutput }] },
+            { toolResults: [{ toolCallId: 'venue-1', toolName: 'get_venue_details', output: venueOutput }] },
+          ],
+          responseId: null,
+        }
+      },
+    })
+    expect(result.canonical.kind).toBe('venue_details')
+    expect(result.canonical.venue?.venueName).toBe('CLUB TEMPLE')
+    expect(result.canonical.provenance.venueToolCallIds).toEqual(['venue-1'])
+  })
+
+  it('passes enriched pinFacts in instructions and excludes the pinned event on similar-events searches', async () => {
+    let seenExcludeIds: string[] = []
+    let seenInstructions = ''
+    const result = await orchestrate({
+      ...base,
+      originalQuery: 'Show me events similar to MATIAS VAZQUEZ nearby',
+      pin: { requested: true, status: 'resolved', eventId: 'pinned-1', venueId: 'venue-1' },
+      pinFacts: {
+        name: 'MATIAS VAZQUEZ',
+        venueName: 'CLUB TEMPLE',
+        neighborhood: 'Palermo',
+        categories: ['music'],
+        description: 'Intimate acoustic pop and R&B classics.',
+      },
+      readExecutors: {
+        search: async (_input, context) => {
+          seenExcludeIds = [...(context.excludeEventIds ?? [])]
+          return {
+            success: true,
+            events: [priorEvent('pinned-1', 'MATIAS VAZQUEZ'), priorEvent('other-1', 'MARTIN TONELLO')],
+            formatted: '{}',
+          }
+        },
+      },
+      runAgentFn: async (input) => {
+        seenInstructions = input.instructions
+        const searchTool = input.tools.search_events as unknown as { execute: (v: unknown, o: unknown) => Promise<Record<string, unknown>> }
+        const output = await searchTool.execute({ objective: 'search', query: 'acoustic', limit: 3 }, { toolCallId: 'search-1' })
+        return {
+          text: 'ACK: Similar live music nearby.\nREASON_1: Another intimate acoustic studio session.\nNEXT: Want directions?',
+          steps: [{ toolResults: [{ toolCallId: 'search-1', toolName: 'search_events', output }] }],
+          responseId: null,
+        }
+      },
+    })
+    expect(seenInstructions).toContain('"neighborhood":"Palermo"')
+    expect(seenInstructions).toContain('"categories":["music"]')
+    expect(seenInstructions).toContain('"description":"Intimate acoustic pop and R&B classics."')
+    expect(seenExcludeIds).toEqual(['pinned-1'])
+    expect(result.canonical.events.map((e) => e.id)).toEqual(['other-1'])
+  })
 })

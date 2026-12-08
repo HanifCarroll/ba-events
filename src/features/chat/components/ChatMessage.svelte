@@ -169,7 +169,7 @@
 			{/if}
 
 			<!-- Footer row: timestamp + subtle inline helpfulness feedback -->
-			{#if hasContent || events.length > 0 || directions || venue || operations.length > 0 || clarificationQuestions.length > 0 || !message.isStreaming}
+			{#if isUser || !message.isStreaming}
 				<div
 					class={cn(
 						'mt-3 flex flex-wrap items-center gap-x-4 gap-y-1',

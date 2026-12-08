@@ -47,8 +47,10 @@ describe('recommendation framing contract', () => {
     expect(reason).not.toContain('worksh…')
   })
 
-  it('removes only a complete marker envelope', () => {
+  it('removes complete and multi-line marker envelopes without stripping ordinary prose', () => {
     expect(removeFramingMarkers('ACK: Warm intro\nNEXT: Want details?')).toBe('')
+    expect(removeFramingMarkers('ACK: Warm intro\nREASON_1: First\nREASON_2: Second\nREASON_3: Third\nNEXT: Want details?')).toBe('')
+    expect(removeFramingMarkers('ACK: Warm intro\nCLUB TEMPLE is in Palermo.\nNEXT: Want details?')).toBe('CLUB TEMPLE is in Palermo.')
     expect(removeFramingMarkers('Directions are ready.\nNext: open the map.')).toBe('Directions are ready.\nNext: open the map.')
   })
 

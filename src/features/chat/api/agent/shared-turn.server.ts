@@ -1,5 +1,5 @@
 import { Data, Effect } from 'effect'
-import type { PinResolution } from '#shared/lib/types.ts'
+import type { PinFacts, PinResolution } from '#shared/lib/types.ts'
 import { getEventFactsByIds } from '#shared/lib/db/client.server.ts'
 import {
   getSavedMembershipForIds,
@@ -29,7 +29,7 @@ export interface SharedChatTurnInput extends ConciergeTraceContext {
   lastSearch?: LastSearchContext | null
   homeEventIds?: string[]
   pin?: PinResolution
-  pinFacts?: { name: string; venueName: string | null } | null
+  pinFacts?: PinFacts | null
   recentMessages?: AgentHistoryMessage[]
   onSearchStart?: () => void
   onLookupStart?: () => void

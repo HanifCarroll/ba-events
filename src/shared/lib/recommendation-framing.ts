@@ -128,7 +128,13 @@ export function extractRecommendationReasons(text: string, events: ReadonlyArray
   return reasons
 }
 
+const PROTOCOL_FRAMING_LINE = /^(?:ACK|NEXT|REASON_\d+)\s*:/
+
 export function removeFramingMarkers(value: string): string {
   const lines = value.replace(/\r\n?/g, '\n').split('\n')
-  return lines.length === 2 && lines.every((line) => MARKER.test(line)) ? '' : value.trim()
+  const nonEmpty = lines.filter((line) => line.trim().length > 0)
+  if (nonEmpty.length === 0) return ''
+  const isFramingLine = (line: string) => PROTOCOL_FRAMING_LINE.test(line.trim())
+  if (nonEmpty.every(isFramingLine)) return ''
+  return lines.filter((line) => !isFramingLine(line)).join('\n').trim()
 }

@@ -154,6 +154,51 @@ export async function getEventFactsByIds(
   }))
 }
 
+const PINNED_FACT_COLUMNS = 'id, name, venue_id, venue_name, venue_neighborhood, categories, description_summary_en, description_summary_es, description_en, description_es, status, location_hidden, location_tba'
+
+export async function getPinnedEventById(
+  id: string,
+  abortSignal?: AbortSignal,
+): Promise<{
+  id: string
+  name: string
+  venue_id: string | null
+  venue_name: string | null
+  venue_neighborhood: string | null
+  categories: string[]
+  description_summary_en: string | null
+  description_summary_es: string | null
+  description_en: string | null
+  description_es: string | null
+  status: EventStatus
+} | null> {
+  if (typeof id !== 'string' || id.length === 0) return null
+  const rows = await withReadSignal(() => eventsByIdsD1(boundCatalogD1(), [id]), abortSignal)
+  const row = rows.find((item) => item.id === id)
+  if (!row) return null
+  const { location_hidden, location_tba, ...fact } = pickColumns<{
+    id: string
+    name: string
+    venue_id: string | null
+    venue_name: string | null
+    venue_neighborhood: string | null
+    categories: string[]
+    description_summary_en: string | null
+    description_summary_es: string | null
+    description_en: string | null
+    description_es: string | null
+    status: EventStatus
+    location_hidden: boolean | null
+    location_tba: boolean
+  }>(row, PINNED_FACT_COLUMNS)
+  const hideLocation = Boolean(location_hidden) || location_tba
+  return {
+    ...fact,
+    venue_id: hideLocation ? null : fact.venue_id,
+    venue_neighborhood: hideLocation ? null : fact.venue_neighborhood,
+  }
+}
+
 // ============================================================================
 // SEARCH OPERATIONS
 // ============================================================================

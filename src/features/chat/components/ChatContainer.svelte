@@ -165,36 +165,6 @@
 		}))
 	}
 
-	type AssistantVisibilityMessage = Pick<
-		ChatMessage,
-		'content' | 'events' | 'directions' | 'venue' | 'operations'
-	>
-
-	function assistantMessageHasVisibleContent(
-		message: AssistantVisibilityMessage | null | undefined
-	): boolean {
-		if (!message) return false
-		return !!(
-			message.content.trim().length > 0 ||
-			(message.events && message.events.length > 0) ||
-			message.directions ||
-			message.venue ||
-			(message.operations && message.operations.length > 0)
-		)
-	}
-
-	function shouldShowLoadingIndicator(
-		status: 'submitted' | 'streaming' | 'ready' | 'error',
-		lastAssistantMessage: AssistantVisibilityMessage | null | undefined,
-		phase: RequestPhase
-	): boolean {
-		const hasVisibleAssistantContent = assistantMessageHasVisibleContent(lastAssistantMessage)
-		if (hasVisibleAssistantContent) return false
-		if (phase === 'error') return false
-		if (phase !== 'idle') return true
-		return status === 'submitted' || status === 'streaming'
-	}
-
 	// ==========================================================================
 	// Request lifecycle / correlations
 	// ==========================================================================
@@ -425,7 +395,17 @@
 		const delivery = resuming ?? createClientDelivery(turn)
 		const turnChat = new Chat<ChatUIMessage>({
 			id: turn.turnId,
-			messages: [...chat.messages],
+			messages: !resuming && !chat.messages.some((message) => message.id === turn.userClientMessageId)
+				? [
+						...chat.messages,
+						{
+							id: turn.userClientMessageId,
+							role: 'user',
+							parts: [{ type: 'text', text: content }],
+							metadata: { createdAt: new Date().toISOString() }
+						}
+					]
+				: [...chat.messages],
 			transport: deliveryTransport<ChatUIMessage>(delivery),
 			...lifecycle.callbacks
 		})
@@ -457,7 +437,6 @@
 			await lifecycle.settled()
 			if (!stillCurrent()) return
 			if (!conversationId) {
-				turnChat.messages = [{ id: turn.userClientMessageId, role: 'user', parts: [{ type: 'text', text: content }], metadata: { createdAt: new Date().toISOString() } }]
 				await onConversationChange?.(turn.conversationId)
 				if (!stillCurrent()) return
 				if (!adoptedPendingConversationId(turn.conversationId, conversationId)) {
@@ -640,15 +619,22 @@
 	// ==========================================================================
 	// Derived display state
 	// ==========================================================================
+	const isLoading = $derived(
+		chat.status === 'submitted' ||
+			chat.status === 'streaming' ||
+			(requestPhase !== 'idle' && requestPhase !== 'error')
+	)
+	const canStop = $derived(isLoading && requestPhase !== 'persisting' && requestPhase !== 'error')
+
 	const chatMessages = $derived.by(() => {
 		return chat.messages.map((message, index) => {
 			const parts = message.parts as Array<{ type?: string; text?: string; data?: unknown }>
 			const textContent = extractVisibleTextFromUIMessageParts(parts)
 			const isLastAssistant =
 				message.role === 'assistant' && index === chat.messages.length - 1
-			const isStreaming = isLastAssistant && chat.status === 'streaming'
+			const isStreaming = isLastAssistant && isLoading
 			const completedCanonical = message.role === 'assistant' ? canonicalFromParts(parts) : null
-			const canonical = completedCanonical ?? (isLastAssistant ? progressiveResponse : null)
+			const canonical = completedCanonical ?? (isLastAssistant && !isLoading ? progressiveResponse : null)
 			const render = canonical
 				? canonicalToRender(canonical)
 				: {
@@ -675,7 +661,7 @@
 				content: canonical?.text ?? textContent,
 				timestamp: resolveMessageTimestamp(message, messageTimestampsById),
 				isStreaming,
-				responseFeedback: responseFeedbackContext(completedCanonical, isStreaming || (isLastAssistant && requestPhase !== 'idle')),
+				responseFeedback: responseFeedbackContext(completedCanonical, isStreaming),
 				events: render.events.length > 0 ? render.events : undefined,
 				suggestions: render.suggestions.length > 0 ? render.suggestions : undefined,
 				directions: render.directions ?? undefined,
@@ -704,19 +690,6 @@
 	})
 
 	const hasMessages = $derived(displayMessages.length > 0)
-	const lastAssistantMessage = $derived(
-		[...chatMessages].reverse().find((message) => message.role === 'assistant')
-	)
-	const showLoading = $derived(
-		shouldShowLoadingIndicator(chat.status, lastAssistantMessage, requestPhase)
-	)
-
-	const isLoading = $derived(
-		chat.status === 'submitted' ||
-			chat.status === 'streaming' ||
-			(requestPhase !== 'idle' && requestPhase !== 'error')
-	)
-	const canStop = $derived(isLoading && requestPhase !== 'persisting' && requestPhase !== 'error')
 
 	const showNotice = $derived(Boolean(error || (visibleRetryTurn && !isLoading)))
 	const noticeMessageId = $derived.by(() => {
@@ -870,7 +843,7 @@
 				messages={displayMessages}
 				{noticeMessageId}
 				messageNotice={responseNotice}
-				isLoading={showLoading}
+				isLoading={isLoading}
 				loadingPhase={requestPhase}
 				loadingLabel={loadingLabel}
 				onSuggestionSelect={handleSendMessage}
