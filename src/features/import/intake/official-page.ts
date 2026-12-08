@@ -70,7 +70,14 @@ export function requireOfficialPageUrl(url: string, sites: ReadonlySet<string>, 
 export const normalizePageText = normalizeEvidenceText
 /** Ordinary ticket-page titles can use a standalone Spanish `y` as an artist separator. */
 const nameText = (value: string) => normalizeTitle(value).split(' ').filter(word => word !== 'y').join(' ')
-const TICKET_PREFIX = /^(?:compra tus |tus )?entradas para /
+const TICKET_H1_PREFIX = /^(?:compra tus |tus )?entradas para /
+const TICKET_TITLE_PREFIX = /^comprar entradas para /
+function withoutSellerPrefix(title: string, url: string): string | undefined {
+  const site = siteOf(new URL(url).hostname)
+  if (!TICKET_SELLERS.includes(site)) return
+  const [, prefix, show] = /^(.+?)\s*[-–—|:]\s*(.+)$/u.exec(title) ?? []
+  if (prefix && normalizePageText(prefix).replaceAll(' ', '') === site.split('.')[0]) return show
+}
 const AGE_RATING = /^(?:atp|apto todo publico|\+(?:13|16|18)|sam (?:13|16|18)|r(?:13|16|18))$/
 type Heading = { text: string; withoutRating?: string[] }
 const pageTitleHint = (title: string | null) => title ? ` (page title: ${JSON.stringify(title.slice(0, 255))})` : ''
@@ -107,7 +114,7 @@ function revealStreamedSegments($: CheerioAPI) {
 
 type Performance = { text: string; date: string; time: string; title: string }
 type SelectedPerformance = Omit<Performance, 'text'> & { lines: string[]; confirmed: boolean }
-type PageRead = { visible: string; title: string | null; h1: string | null; h1WithoutRating?: string[]; h1WithoutSite?: string; titleName?: string; ogTitle?: string;
+type PageRead = { url?: string; visible: string; title: string | null; h1: string | null; h1WithoutRating?: string[]; h1WithoutSite?: string; titleName?: string; ogTitle?: string;
   identityNeedsRender?: boolean; selected?: SelectedPerformance | null; calendar?: { host: string; entries: Performance[] } }
 
 const UNAVAILABLE_PERFORMANCE = /suspens|suspend|cancel|reprogram|posterg|pospue|pospon/
@@ -174,15 +181,17 @@ function withoutSiteSuffix(text: string, site: string): string | undefined {
   return site && text.endsWith(suffix) ? text.slice(0, -suffix.length) : undefined
 }
 
-function identity(title: string | null, headings: readonly Heading[], siteName?: string | null, hasStyles = false) {
+function identity(url: string, title: string | null, headings: readonly Heading[], siteName?: string | null, hasStyles = false) {
   const documentTitle = normalizePageText(title ?? '')
   const [, left, right] = /^(.*) (?:-|\|) (.+)$/.exec(documentTitle) ?? []
   const site = normalizePageText(siteName ?? '')
   const [first, next, ...later] = headings.filter(({ text }) => text.trim())
   const heading = normalizePageText(first?.text ?? '')
-  const titleShow = heading === left ? right : heading === right ? left : undefined
+  // In `Seller - Event`, the Event heading corroborates the show, not trailing site branding.
+  const sellerEventHeading = !!heading && withoutSellerPrefix(documentTitle, url) === heading
+  const titleShow = sellerEventHeading ? undefined : heading === left ? right : heading === right ? left : undefined
   const titleWithoutSite = withoutSiteSuffix(documentTitle, site)
-  const titleWithoutHeader = withoutSiteSuffix(titleWithoutSite ?? documentTitle, heading)
+  const titleWithoutHeader = sellerEventHeading ? undefined : withoutSiteSuffix(titleWithoutSite ?? documentTitle, heading)
   const agreesWithHeader = (text: string) => !!titleWithoutHeader &&
     (text === titleWithoutHeader || withoutSiteSuffix(text, heading) === titleWithoutHeader)
   const confirmsHeading = (text: string) => {
@@ -339,7 +348,7 @@ export async function readOfficialPage(url: string, sites: ReadonlySet<string>, 
       { visible, singleDate: cards?.length === 1 ? cards.text() : '', rendered: false })
     const entries = $ && selected === undefined ? calendarPerformances($, final) : undefined
     const calendar = entries === undefined ? undefined : { host: calendarHost(final.hostname), entries }
-    return { visible, ogTitle, ...identity(title, headings, site, hasStyles), ...(selected !== undefined ? { selected } : {}), ...(calendar ? { calendar } : {}) }
+    return { url: current, visible, ogTitle, ...identity(current, title, headings, site, hasStyles), ...(selected !== undefined ? { selected } : {}), ...(calendar ? { calendar } : {}) }
   }
 }
 export type ReadPage = (url: string, sites: ReadonlySet<string>) => Promise<PageRead>
@@ -353,7 +362,7 @@ export function renderedPageRead(requested: string, snapshot: { url: string; vis
   if (challenge || challengeTitle(title) || !visible.trim()) throw new Error(UNREADABLE)
   if (visible.length > MAX_BYTES) throw new Error('page exceeds 2 MB')
   const selected = selectedFanzPerformance(new URL(url), new URL(requested), fanzLink(fanzLinks), fanzJson, { visible, singleDate, rendered: true })
-  return { url, visible, ogTitle: hasH1 ? undefined : ogTitle ?? undefined, ...identity(title || null, headings.map(text => ({ text })), siteName),
+  return { url, visible, ogTitle: hasH1 ? undefined : ogTitle ?? undefined, ...identity(url, title || null, headings.map(text => ({ text })), siteName),
     ...(selected !== undefined ? { selected } : {}) }
 }
 
@@ -483,7 +492,7 @@ function matchedTimingReason(lines: readonly string[], quoted: RegExp, date: str
   return null
 }
 
-function pageReason({ visible, title, titleName, ogTitle, h1, h1WithoutRating, h1WithoutSite, selected, calendar, identityNeedsRender }: PageRead, quoted: RegExp, excerpt: string,
+function pageReason({ url, visible, title, titleName, ogTitle, h1, h1WithoutRating, h1WithoutSite, selected, calendar, identityNeedsRender }: PageRead, quoted: RegExp, excerpt: string,
   fields: readonly string[], facts: PageFacts): string | null {
   if (calendar) {
     if (fields.some(field => field !== 'date' && field !== 'time')) return 'A calendar performance excerpt can only support date and time'
@@ -528,7 +537,9 @@ function pageReason({ visible, title, titleName, ogTitle, h1, h1WithoutRating, h
   }
   if (identityNeedsRender) return UNCONFIRMED_HEADING
   const name = nameText(facts.name)
-  const names = h1 ? [h1, h1WithoutSite, ...(h1WithoutRating ?? []), normalizeTitle(h1).replace(TICKET_PREFIX, '')] : [title, titleName, ogTitle]
+  const names = h1
+    ? [h1, h1WithoutSite, ...(h1WithoutRating ?? []), normalizeTitle(h1).replace(TICKET_H1_PREFIX, '')]
+    : [title, titleName, ogTitle, title && normalizeTitle(title).replace(TICKET_TITLE_PREFIX, ''), title && url && withoutSellerPrefix(title, url)]
   if (name && names.some(value => value && nameText(value) === name)) return null
   const headings = [title && `page title: ${JSON.stringify(title.slice(0, 255))}`, h1 && `H1: ${JSON.stringify(h1.slice(0, 255))}`].filter(Boolean).join('; ')
   return `Official page does not name "${facts.name}"${headings ? ` (${headings})` : ''}`

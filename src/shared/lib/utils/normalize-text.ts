@@ -13,3 +13,6 @@ export function normalizeText(value: string): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+/** Fold typographic variants, such as mathematical bold, without removing caption line breaks. */
+export const normalizeEvidenceSpelling = (value: string) => value.normalize('NFKC')
