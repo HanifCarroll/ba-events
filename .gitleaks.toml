@@ -16,3 +16,10 @@ condition = "AND"
 paths = ['''^\.env\.example$''']
 regexTarget = "secret"
 regexes = ['''^replace-with-64-hex-characters$''']
+
+[[allowlists]]
+description = "Synthetic TMDB v3 test key in lookup-background unit test"
+condition = "AND"
+paths = ['''^src/features/chat/api/tools/lookup-background\.test\.ts$''']
+regexTarget = "secret"
+regexes = ['''^v3-short-api-key$''']
