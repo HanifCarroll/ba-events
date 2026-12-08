@@ -146,6 +146,12 @@ describe('Instagram candidate publication rules', () => {
     expect(verify('de 19 a 22. Horario: 22 hs')).toEqual([])
     expect(verify('de 🕙 19 a 22 hrs. Horario: 22 hs')).toEqual([])
   })
+  it.each([['time', 'Start'], ['doors_time', 'Door']] as const)('does not read the age threshold in Mayores de 18 a las 21 hrs as %s', (field, label) => {
+    const excerpt = 'Mayores de 18 a las 21 hrs'
+    const quote = { ...candidate().evidence[0], fields: ['name', 'date', 'venue', field] as const, excerpt }
+    expect(validateEvidence({ ...candidate(), time: null, [field]: '18:00', evidence: [quote] }, [{ ...post, caption: excerpt }], [], now))
+      .toEqual([`${label} time must appear in the cited excerpt`])
+  })
   it('requires the full marked range and does not mistake a price or duration for a start', () => {
     const verify = (caption: string, excerpt = caption) => validateEvidence({ ...candidate(), time: '19:00',
       evidence: [{ ...candidate().evidence[0], excerpt }] }, [{ ...post, caption }], [], now)
@@ -227,6 +233,17 @@ describe('Instagram candidate publication rules', () => {
       expect(validateEvidence({ ...input, evidence: [{ ...evidence[0], excerpt: range }] }, [{ ...post, caption: range }], [], now))
         .toEqual(['Door time must appear in the cited excerpt'])
     }
+  })
+  const changeDeadline = 'Los cambios pueden realizarse únicamente 24 horas antes de la fecha del evento'
+  it.each([
+    [changeDeadline, changeDeadline], [changeDeadline, '24 horas'],
+    ['Emitimos el aviso 24 h después de la función', '24 h'],
+    ['Emitimos el aviso 24 h. después de la función', '24 h'],
+    ['Reservar con 24 hs de anticipación', '24 hs'],
+  ])('does not use a relative duration as next-day midnight: %s (quote: %s)', (caption, excerpt) => {
+    const evidence = [{ ...candidate().evidence[0], fields: ['name', 'venue', 'date', 'doors_time'] as const, excerpt }]
+    const input = { ...candidate(), date: '2026-12-19', time: null, doors_time: '00:00', doors_date: '2026-12-20', evidence }
+    expect(validateEvidence(input, [{ ...post, caption }], [], now)).toEqual(['Door time must appear in the cited excerpt'])
   })
   it('requires an explicit doors date before 06:00 even when only doors are known', () => {
     const excerpt = 'Synthetic Jazz, Puerta 00:30'

@@ -424,13 +424,31 @@ describe('official-page evidence', () => {
 
   it.each([
     ['Culto Gitano — Un homenaje a Sandro', 'Comprar entradas para CULTO GITANO UN HOMENAJE A SANDRO', 'entradauno.com'],
-    ['Fiesta ¡FA!', 'Passline - FIESTA ¡FA!', 'passline.com'],
     ['Emmanuel Horvilleur despide el año en C Art Media', 'Passline - EMMANUEL HORVILLEUR DESPIDE EL AÑO EN C ART MEDIA', 'passline.com'],
     ['Festival Sintético', 'Tu Entrada – FESTIVAL SINTÉTICO', 'www.tuentrada.com'],
   ])('matches the seller page title %s: %s', async (name, title, host) => {
     const url = `https://${host}/obra`
     const read = readHtml(`<title>${title}</title><p>${officialQuote}</p>`)
     expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, officialQuote)], { ...facts, name }, read))).toEqual([])
+  })
+
+  it('keeps the Fiesta ¡FA! event H1 on the styled Passline page', async () => {
+    const url = 'https://www.passline.com/eventos/fiesta-fa-581061', name = 'Fiesta ¡FA!', h1 = 'FIESTA ¡FA!', title = `Passline - ${h1}`
+    const excerpt = 'Lunes 14 de Diciembre 2026 - 19:00 hrs.'
+    const read = readHtml(`<title>${title}</title><meta property="og:title" content="${title}">
+      <link rel="stylesheet" href="/evento.css"><h1 class="titulo_evento">${h1}</h1><p>${excerpt}</p>`)
+    const render = vi.fn(async () => renderedPageRead(url, { url, title, headings: [h1], hasH1: true, ogTitle: title,
+      siteName: null, visible: `${h1}\n${excerpt}`, fanzLinks: [], fanzJson: '', singleDate: '', challenge: false }))
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, excerpt)],
+      { ...facts, name, date: '2026-12-14', time: '19:00' }, read, render))).toEqual([])
+    expect(render).not.toHaveBeenCalled()
+  })
+
+  it.each(['Tus entradas para', 'Entradas para', 'Comprá tus entradas para'])('does not remove %s from a document title', async prefix => {
+    const title = `${prefix} X`
+    expect(await verifyShow('X', `<title>${title}</title><p>${officialQuote}</p>`)).toEqual([
+      `Official page does not name "X" (page title: "${title}"): ${officialUrl}`,
+    ])
   })
 
   it.each(['Algo - FIESTA ¡FA!', 'Ticketek - FIESTA ¡FA!', 'Passline FIESTA ¡FA!'])('keeps an unverified title prefix: %s', async title => {
