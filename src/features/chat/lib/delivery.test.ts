@@ -135,4 +135,22 @@ describe('reconnectable delivery transport', () => {
 		expect(await verifyChatExecution(headers, 'secret')).toBe(false)
 		expect(await verifyChatExecution(headers, undefined)).toBe(false)
 	})
+	it('forwards data-status activity detail and clears it on persisting', () => {
+		const turn: ClientTurn = { conversationId: crypto.randomUUID(), startingConversationId: null, turnId: crypto.randomUUID(),
+			claimId: crypto.randomUUID(), userClientMessageId: crypto.randomUUID(), assistantClientMessageId: crypto.randomUUID(), userId: 'owner', locale: 'en', content: 'Events' }
+		const seen: Array<[string | null, string | null]> = []
+		const lifecycle = createTurnLifecycle(turn, {
+			isCurrent: () => true,
+			onActivity: (activity, detail = null) => { seen.push([activity, detail]) },
+			onFailure: () => {},
+			onComplete: () => {},
+		})
+		lifecycle.think()
+		lifecycle.callbacks.onData?.({ type: 'data-status', id: 's1', transient: true, data: { phase: 'thinking', activity: 'searching', detail: 'Searching music in Palermo & nearby…' } } as never)
+		lifecycle.callbacks.onData?.({ type: 'data-status', id: 's1', transient: true, data: { phase: 'persisting' } } as never)
+		expect(seen).toEqual([
+			['searching', 'Searching music in Palermo & nearby…'],
+			[null, null],
+		])
+	})
 })

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orchestrate, type AgentRun } from './orchestrate.ts'
-import { orchestrateEffect } from './orchestrate.ts'
+import { formatSearchStatusDetail, orchestrate, orchestrateEffect, type AgentRun } from './orchestrate.ts'
 import { asksForAlternatives } from './answer-constraints.ts'
 import type { SearchEventsInput } from '../tools/search-events.ts'
 import { Effect } from 'effect'
@@ -1102,5 +1101,156 @@ describe('scoped lookup_background and origin transit directions', () => {
     expect(seenInstructions).toContain('"description":"Intimate acoustic pop and R&B classics."')
     expect(seenExcludeIds).toEqual(['pinned-1'])
     expect(result.canonical.events.map((e) => e.id)).toEqual(['other-1'])
+  })
+
+  it('formats concise localized search status details from structured search parameters', () => {
+    expect(formatSearchStatusDetail({ categories: ['music'], neighborhoods: ['Palermo'], includeNearby: true }, 'en'))
+      .toBe('Searching music in Palermo & nearby…')
+    expect(formatSearchStatusDetail({ categories: ['music'], neighborhoods: ['Palermo'], includeNearby: true }, 'es'))
+      .toBe('Buscando música por Palermo y alrededores…')
+    expect(formatSearchStatusDetail({ isFree: true, timeFilter: 'tonight' }, 'en'))
+      .toBe('Searching free events tonight…')
+    expect(formatSearchStatusDetail({ categories: ['theater'], neighborhoods: ['Villa Crespo'] }, 'es'))
+      .toBe('Buscando teatro en Villa Crespo…')
+    expect(formatSearchStatusDetail({ query: 'something fun' }, 'en')).toBeUndefined()
+  })
+
+  it('fast-paths pinned directions with zero model calls and falls back when directions fail', async () => {
+    let modelCalls = 0
+    const direct = await orchestrate({
+      ...base,
+      originalQuery: 'How do I get to MATIAS VAZQUEZ?',
+      pin: { requested: true, status: 'resolved', eventId: 'pinned-1', venueId: 'venue-1' },
+      pinnedAction: 'directions',
+      readExecutors: {
+        directions: async () => ({
+          success: true,
+          directions: { eventId: 'pinned-1', venueName: 'CLUB TEMPLE', address: 'Av. Corrientes 1660', mapsUrl: 'https://maps.google.com/?q=Club+Temple' },
+          formatted: '{}',
+        }),
+      },
+      runAgentFn: async () => {
+        modelCalls++
+        return { text: 'Unexpected', steps: [], responseId: null }
+      },
+    })
+    expect(modelCalls).toBe(0)
+    expect(direct.canonical.kind).toBe('directions')
+    expect(direct.canonical.text).toBe('Open the map for directions.')
+    expect(direct.canonical.directions?.venueName).toBe('CLUB TEMPLE')
+
+    const fallback = await orchestrate({
+      ...base,
+      originalQuery: 'How do I get to Secret Show?',
+      pin: { requested: true, status: 'resolved', eventId: 'pinned-2', venueId: null },
+      pinnedAction: 'directions',
+      readExecutors: {
+        directions: async () => ({ success: false, formatted: '{}', error: 'missing_location' }),
+      },
+      runAgentFn: async () => {
+        modelCalls++
+        return { text: 'The location is not confirmed yet.', steps: [], responseId: null }
+      },
+    })
+    expect(modelCalls).toBe(1)
+    expect(fallback.canonical.text).toBe('The location is not confirmed yet.')
+  })
+
+  it('fast-paths pinned similar_nearby search with specific status and single no-tools writer pass', async () => {
+    const searchDetails: Array<string | undefined> = []
+    let trustedProgressCalls = 0
+    let seenSearchInput: SearchEventsInput | undefined
+    let seenExcludeIds: string[] = []
+    let writerToolKeys: string[] = ['unexpected']
+    let writerInstructions = ''
+
+    const result = await orchestrate({
+      ...base,
+      originalQuery: 'Show me events similar to MATIAS VAZQUEZ nearby',
+      pin: { requested: true, status: 'resolved', eventId: 'pinned-1', venueId: 'venue-1' },
+      pinFacts: {
+        name: 'MATIAS VAZQUEZ - STUDIO SESSIONS!',
+        venueName: 'CLUB TEMPLE - Espacio Studio',
+        neighborhood: 'Palermo',
+        categories: ['music'],
+        description: 'Intimate night of pop and R&B classics in acoustic versions at Club Temple.',
+      },
+      pinnedAction: 'similar_nearby',
+      onSearchStart: (detail) => { searchDetails.push(detail) },
+      onTrustedSearchProgress: () => { trustedProgressCalls++ },
+      readExecutors: {
+        search: async (input, context) => {
+          seenSearchInput = input
+          seenExcludeIds = [...(context.excludeEventIds ?? [])]
+          return {
+            success: true,
+            events: [priorEvent('pinned-1', 'MATIAS VAZQUEZ - STUDIO SESSIONS!'), priorEvent('other-1', 'Valentín Caba')],
+            formatted: '{}',
+            metadata: { toolInput: input, totalMatches: 4, previouslyShownMatches: 0 },
+          }
+        },
+      },
+      runAgentFn: async (input) => {
+        writerToolKeys = Object.keys(input.tools)
+        writerInstructions = input.instructions
+        return {
+          text: 'ACK: Here are intimate acoustic nights around Palermo:\nREASON_1: Acoustic session in the same spirit nearby.\nNEXT: Want directions?',
+          steps: [],
+          responseId: 'writer-resp-1',
+        }
+      },
+    })
+
+    expect(searchDetails).toEqual(['Searching music in Palermo & nearby…'])
+    expect(trustedProgressCalls).toBe(1)
+    expect(seenSearchInput).toMatchObject({
+      objective: 'search',
+      limit: 3,
+      categories: ['music'],
+      neighborhoods: ['Palermo'],
+      includeNearby: true,
+      query: 'Intimate night of pop and R&B classics in acoustic versions',
+    })
+    expect(seenExcludeIds).toEqual(['pinned-1'])
+    expect(writerToolKeys).toEqual([])
+    expect(writerInstructions).toContain('Pre-fetched search_events result DATA')
+    expect(result.canonical.kind).toBe('recommendations')
+    expect(result.canonical.events.map((e) => e.id)).toEqual(['other-1'])
+    expect(result.canonical.text).toBe('Here are intimate acoustic nights around Palermo:')
+    expect(result.canonical.suggestions.some((s) => s.id === 'show-alternatives')).toBe(true)
+    expect(result.executionTrace.some((step) => step.toolCalls?.some((c) => c.toolName === 'search_events'))).toBe(true)
+  })
+
+  it('fast-paths pinned details with pre-fetched event_details and single no-tools writer pass', async () => {
+    let writerToolKeys: string[] = ['unexpected']
+    let writerInstructions = ''
+    const result = await orchestrate({
+      ...base,
+      originalQuery: 'Tell me about MATIAS VAZQUEZ',
+      pin: { requested: true, status: 'resolved', eventId: 'pinned-1', venueId: 'venue-1' },
+      pinnedAction: 'details',
+      readExecutors: {
+        eventDetails: async () => ({
+          success: true,
+          events: [priorEvent('pinned-1', 'MATIAS VAZQUEZ - STUDIO SESSIONS!')],
+          formatted: '{}',
+        }),
+      },
+      runAgentFn: async (input) => {
+        writerToolKeys = Object.keys(input.tools)
+        writerInstructions = input.instructions
+        return {
+          text: 'Matías Vázquez plays an intimate acoustic set at Club Temple.',
+          steps: [],
+          responseId: 'writer-resp-2',
+        }
+      },
+    })
+
+    expect(writerToolKeys).toEqual([])
+    expect(writerInstructions).toContain('Pre-fetched get_event_details result DATA')
+    expect(result.canonical.kind).toBe('event_details')
+    expect(result.canonical.text).toBe('Matías Vázquez plays an intimate acoustic set at Club Temple.')
+    expect(result.canonical.events.map((e) => e.id)).toEqual(['pinned-1'])
   })
 })

@@ -1,5 +1,6 @@
 import type { UIMessage } from 'ai'
 import { Schema } from 'effect'
+import type { PinnedEventAction } from '#shared/lib/types.ts'
 
 /** The AI SDK owns the UIMessage shape; only this route's control fields are decoded here. */
 const mainChatRequestSchema = Schema.Struct({
@@ -8,6 +9,7 @@ const mainChatRequestSchema = Schema.Struct({
 	messages: Schema.optional(Schema.Unknown),
 	locale: Schema.optional(Schema.Unknown),
 	happeningSoonEventId: Schema.optional(Schema.Unknown),
+	pinnedAction: Schema.optional(Schema.Unknown),
 	happeningSoonEventIds: Schema.optional(Schema.Unknown),
 	conversationId: Schema.optional(Schema.Unknown),
 	userClientMessageId: Schema.optional(Schema.Unknown),
@@ -20,12 +22,17 @@ export interface MainChatRequest {
 	messages?: UIMessage[]
 	locale?: 'en' | 'es'
 	happeningSoonEventId?: string
+	pinnedAction?: PinnedEventAction
 	happeningSoonEventIds?: unknown[]
 	conversationId?: string | null
 	userClientMessageId?: string | null
 	assistantClientMessageId?: string | null
 	turnId?: string | null
 	retry?: boolean
+}
+
+function isPinnedEventAction(value: unknown): value is PinnedEventAction {
+	return value === 'details' || value === 'directions' || value === 'similar_nearby'
 }
 
 export function parseMainChatRequest(body: unknown): MainChatRequest | null {
@@ -38,6 +45,7 @@ export function parseMainChatRequest(body: unknown): MainChatRequest | null {
 		...(typeof input.happeningSoonEventId === 'string'
 			? { happeningSoonEventId: input.happeningSoonEventId }
 			: {}),
+		...(isPinnedEventAction(input.pinnedAction) ? { pinnedAction: input.pinnedAction } : {}),
 		...(Array.isArray(input.happeningSoonEventIds)
 			? { happeningSoonEventIds: input.happeningSoonEventIds }
 			: {}),

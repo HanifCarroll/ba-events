@@ -38,6 +38,7 @@ import type {
   ChatStreamStatusPhase,
   Message,
   PinFacts,
+  PinnedEventAction,
   PinResolution,
 } from '#shared/lib/types.ts'
 import {
@@ -132,6 +133,7 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
   let uiMessages: UIMessage[]
   let locale: 'en' | 'es'
   let happeningSoonEventId: string | undefined
+  let pinnedAction: PinnedEventAction | undefined
   let happeningSoonEventIds: string[]
   let conversationId: string | null
   let userClientMessageId: string | null
@@ -146,6 +148,7 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
     locale = body.locale === 'es' ? 'es' : 'en'
     uiMessages = Array.isArray(body.messages) ? body.messages : []
     happeningSoonEventId = body.happeningSoonEventId
+    pinnedAction = body.pinnedAction
     happeningSoonEventIds = Array.isArray(body.happeningSoonEventIds)
       ? body.happeningSoonEventIds.filter((id): id is string => typeof id === 'string')
       : []
@@ -329,7 +332,7 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
       let assistantMessageId: string | undefined
       let providerRequestId: string | null = null
 
-      const writeStatus = (phase: ChatStreamStatusPhase, activity?: ChatStreamActivity) => {
+      const writeStatus = (phase: ChatStreamStatusPhase, activity?: ChatStreamActivity, detail?: string) => {
         writer.write({
           type: 'data-status',
           id: `status:${requestId}`,
@@ -337,6 +340,7 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
           data: {
             phase,
             ...(activity ? { activity } : {}),
+            ...(detail ? { detail } : {}),
             requestId,
             assistantMessageId,
             timestamp: new Date().toISOString(),
@@ -403,10 +407,11 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
           homeEventIds: historyLoadFailed ? [] : happeningSoonEventIds,
           pin,
           pinFacts,
+          ...(pin.requested && pin.status === 'resolved' && pinnedAction ? { pinnedAction } : {}),
           recentMessages,
           abortSignal: request.signal,
-          onSearchStart: () => {
-            writeStatus('thinking', 'searching')
+          onSearchStart: (detail) => {
+            writeStatus('thinking', 'searching', detail)
           },
           onLookupStart: () => {
             writeStatus('thinking', 'looking_up')

@@ -59,6 +59,7 @@
 		type ChatStreamActivity,
 		type ConversationWithMessages,
 		type Message,
+		type PinnedEventAction,
 		type CanonicalChatResponse
 	} from '#shared/lib/types.ts'
 
@@ -109,6 +110,7 @@
 	let noticeIsStopped = $state(false)
 	let attemptSnapshot = $state.raw<TurnLifecycleSnapshot | null>(null)
 	let requestActivity = $state<ChatStreamActivity | null>(null)
+	let requestActivityDetail = $state<string | null>(null)
 	const requestPhase = $derived(requestPhaseFor(attemptSnapshot))
 	let progressiveResponse = $state<CanonicalChatResponse | null>(null)
 	const { snapshot: guestSnapshot, send: sendGuest } = useMachine(guestConversationMachine.provide({
@@ -291,6 +293,7 @@
 		isFirstExchangeRef = true
 		attemptSnapshot = null
 		requestActivity = null
+		requestActivityDetail = null
 		error = null
 		noticeIsStopped = false
 	}
@@ -353,13 +356,19 @@
 			activeLifecycle = null
 			attemptSnapshot = null
 			requestActivity = null
+			requestActivityDetail = null
 			void flushOutboxNow()
 		}
 
 		const lifecycle = createTurnLifecycle(turn, {
 			isCurrent: () => isCurrentTurn(turn),
 			onSnapshot: (snapshot) => { attemptSnapshot = snapshot },
-			onActivity: (activity) => { if (isCurrentTurn(turn)) requestActivity = activity },
+			onActivity: (activity, detail = null) => {
+				if (isCurrentTurn(turn)) {
+					requestActivity = activity
+					requestActivityDetail = detail ?? null
+				}
+			},
 			onComplete: showCompletedTurn,
 			onProgress: (response) => { if (isCurrentTurn(turn)) progressiveResponse = response },
 			onFailure: (failure) => {
@@ -471,6 +480,7 @@
 				locale: turn.locale,
 				retry,
 				...(options?.eventId ? { happeningSoonEventId: options.eventId } : {}),
+				...(options?.pinnedAction ? { pinnedAction: options.pinnedAction } : {}),
 				...(homeEventIds !== undefined ? { happeningSoonEventIds: homeEventIds } : {})
 			}
 			const metadata = { createdAt: new Date().toISOString() }
@@ -705,7 +715,7 @@
 			case 'preparing':
 				return m.chat_status_preparing()
 			case 'thinking':
-				if (requestActivity === 'searching') return m.chat_status_searching()
+				if (requestActivity === 'searching') return requestActivityDetail ?? m.chat_status_searching()
 				if (requestActivity === 'looking_up') return m.chat_status_looking_up()
 				if (requestActivity === 'composing') return m.chat_status_composing()
 				return m.chat_status_thinking()
@@ -760,10 +770,10 @@
 			.join(' · ')
 	})
 
-	function handleInputSend(message: string) {
+	function handleInputSend(message: string, pinnedAction?: PinnedEventAction) {
 		const eventId = pinnedEvent?.id
 		if (pinnedEvent) chatState.clearPinnedEvent()
-		void handleSendMessage(message, eventId ? { eventId } : undefined)
+		void handleSendMessage(message, eventId ? { eventId, ...(pinnedAction ? { pinnedAction } : {}) } : undefined)
 	}
 
 	const conversationMissing = $derived(
@@ -914,7 +924,7 @@
 				<div class="mt-5 flex flex-wrap gap-2">
 					<button
 						type="button"
-						onclick={() => handleInputSend(m.home_happening_soon_prompt({ name: pinnedEvent.name }))}
+						onclick={() => handleInputSend(m.home_happening_soon_prompt({ name: pinnedEvent.name }), 'details')}
 						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#d0ff36]/50 bg-[#29320c]/60 px-4 text-sm font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					>
 						<MessageCircle class="size-4 shrink-0" aria-hidden="true" />
@@ -922,7 +932,7 @@
 					</button>
 					<button
 						type="button"
-						onclick={() => handleInputSend(m.chat_pinned_chip_directions_query({ name: pinnedEvent.name }))}
+						onclick={() => handleInputSend(m.chat_pinned_chip_directions_query({ name: pinnedEvent.name }), 'directions')}
 						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					>
 						<Navigation class="size-4 shrink-0 text-[#d0ff36]" aria-hidden="true" />
@@ -930,7 +940,7 @@
 					</button>
 					<button
 						type="button"
-						onclick={() => handleInputSend(m.chat_pinned_chip_similar_query({ name: pinnedEvent.name }))}
+						onclick={() => handleInputSend(m.chat_pinned_chip_similar_query({ name: pinnedEvent.name }), 'similar_nearby')}
 						class="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					>
 						<Sparkles class="size-4 shrink-0 text-[#d0ff36]" aria-hidden="true" />

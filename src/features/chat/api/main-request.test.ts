@@ -3,7 +3,7 @@ import { parseMainChatRequest } from './main-request.ts'
 
 describe('main chat request decoder', () => {
 	it('keeps legacy defaults for malformed optional fields', () => {
-		expect(parseMainChatRequest({ messages: {}, locale: 'fr', happeningSoonEventIds: 'nope', retry: 'yes' })).toEqual({})
+		expect(parseMainChatRequest({ messages: {}, locale: 'fr', pinnedAction: 'bogus', happeningSoonEventIds: 'nope', retry: 'yes' })).toEqual({})
 	})
 
 	it('keeps owned control values and strips unknown fields', () => {
@@ -11,6 +11,7 @@ describe('main chat request decoder', () => {
 		locale: 'es',
 		conversationId: null,
 		turnId: 'turn',
+		pinnedAction: 'similar_nearby',
 		happeningSoonEventIds: ['a', 2],
 		forged: 'ignored',
 		thinking: 'disabled',
@@ -19,6 +20,7 @@ describe('main chat request decoder', () => {
 		locale: 'es',
 		conversationId: null,
 		turnId: 'turn',
+		pinnedAction: 'similar_nearby',
 		happeningSoonEventIds: ['a', 2],
 		})
 	})

@@ -298,6 +298,7 @@ export type ChatStreamActivity = 'searching' | 'looking_up' | 'composing'
 export interface ChatStreamStatusData {
   phase: ChatStreamStatusPhase
   activity?: ChatStreamActivity
+  detail?: string
   requestId: string
   assistantMessageId?: string
   timestamp: string
@@ -734,6 +735,8 @@ export interface PinFacts {
   categories?: string[]
   description?: string | null
 }
+
+export type PinnedEventAction = 'details' | 'directions' | 'similar_nearby'
 
 /** Where a canonical response's provenance came from. */
 export type ProvenanceOrigin = 'validated' | 'fallback' | 'legacy_unknown'

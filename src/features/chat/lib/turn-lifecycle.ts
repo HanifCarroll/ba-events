@@ -45,7 +45,7 @@ export function canonicalFromParts(parts: ReadonlyArray<{ type?: string; data?: 
 export function createTurnLifecycle(turn: ClientTurn, handlers: {
 	isCurrent: () => boolean
 	onPhase?: (phase: RequestPhase) => void
-	onActivity?: (activity: ChatStreamActivity | null) => void
+	onActivity?: (activity: ChatStreamActivity | null, detail?: string | null) => void
 	onSnapshot?: (snapshot: TurnLifecycleSnapshot) => void
 	onFailure: (error: Error) => void
 	onComplete: (canonical: CanonicalChatResponse) => void | Promise<void>
@@ -80,7 +80,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 
 	function fail(error: Error) {
 		if (!advance({ type: 'FAIL' })) return
-		handlers.onActivity?.(null)
+		handlers.onActivity?.(null, null)
 		handlers.onProgress?.(null)
 		settled = recordFailure().then(() => {
 			if (handlers.isCurrent()) handlers.onFailure(error)
@@ -91,7 +91,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 		onData(part) {
 			if (!isCurrent()) return
 			if (part.type === 'data-status') {
-				const status = part.data as { phase?: string; activity?: ChatStreamActivity }
+				const status = part.data as { phase?: string; activity?: ChatStreamActivity; detail?: unknown }
 				const phase = status.phase
 				if (phase === 'thinking' || phase === 'persisting') {
 					if (snapshot().matches('stopping')) {
@@ -101,9 +101,10 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 							handlers.onPhase?.(phase)
 						}
 						if (phase === 'thinking' && (status.activity === 'searching' || status.activity === 'looking_up' || status.activity === 'composing')) {
-							handlers.onActivity?.(status.activity)
+							const detail = typeof status.detail === 'string' && status.detail.trim() ? status.detail.trim() : null
+							handlers.onActivity?.(status.activity, detail)
 						} else if (phase === 'persisting') {
-							handlers.onActivity?.(null)
+							handlers.onActivity?.(null, null)
 						}
 					}
 				}
@@ -135,7 +136,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 				return
 			}
 			if (!advance({ type: 'FINISH' })) return
-			handlers.onActivity?.(null)
+			handlers.onActivity?.(null, null)
 			handlers.onProgress?.(null)
 			handlers.onPhase?.('persisting')
 			// The SDK does not await onFinish; expose its persistence to the send owner.
@@ -171,7 +172,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 			deferred = []
 			if (approved) {
 				if (advance({ type: 'STOP' })) {
-					handlers.onActivity?.(null)
+					handlers.onActivity?.(null, null)
 					handlers.onProgress?.(null)
 					settled = recordFailure().then(() => {
 						if (handlers.isCurrent()) handlers.onFailure(new ChatTurnStoppedError())
@@ -186,7 +187,7 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 		},
 		stop: () => {
 			if (!advance({ type: 'STOP' })) return false
-			handlers.onActivity?.(null)
+			handlers.onActivity?.(null, null)
 			handlers.onProgress?.(null)
 			settled = recordFailure().then(() => {
 				if (handlers.isCurrent()) handlers.onFailure(new ChatTurnStoppedError())
