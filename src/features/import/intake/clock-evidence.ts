@@ -23,7 +23,8 @@ const currency = String.raw`\p{Sc}|\b(?:ars|usd|u\$s|pesos?|dolar(?:es)?)\b`
 const nonClockPrefix = new RegExp(String.raw`(?:${currency}|\b(?:precios?|costos?|tarifas?|duran?|duracion)(?: (?:estimad[ao]|aproximad[ao]|aproximadamente))? *[:=]?(?: (?:de|desde|entre)(?: las?)?)?)$`, 'u')
 const currencySuffix = new RegExp(String.raw`^(?:\( *)?(?:en )?(?:${currency})`, 'u')
 const durationSuffix = /^\.? *de duracion\b/u
-const relativeDuration = /^\.? *(?:antes\b|despues\b|de (?:anticipacion|antelacion)\b|previ[oa]s? a(?:l)?\b)/u
+const relativeDurationPrefix = /\b(?:de|en|con|hasta|las ultimas)$/u
+const relativeDurationSuffix = /^\.? *(?:antes\b|despues\b|de (?:anticipacion|antelacion)\b|previ[oa]s? a(?:l)?\b)/u
 const ageCutoff = /\b(?:mayor|menor)(?:es)? de$/u
 
 const captionDecoration = /[\p{Extended_Pictographic}\uFE0F\u200D \t]*$/u
@@ -66,7 +67,8 @@ function clockLexemes(source: string, caption: boolean) {
     const minutes = explicitMinutes(separator, minute)
     const datedPrefix = bareHour && opener && datedRangePrefix.exec(linePrefix)
     const validEnd = hours < 24 || !minute || minute === '00'
-    const captionMidnight = caption && hours === 24 && validEnd && !meridiem && (hourUnit || separator === ':') && !relativeDuration.test(tail)
+    const captionMidnight = caption && hours === 24 && /^24(?:[ \t]+hs?|:00)$/iu.test(source.slice(start, listEvidenceEnd)) &&
+      !relativeDurationPrefix.test(prefix) && !relativeDurationSuffix.test(tail)
     return [{ start, end, bareAfterColon, nonClock, meridiem, hasDayPrefix, opensRange: !!opener, opensWithArticle: !!opener?.[1], listOnly, listEvidenceEnd,
       time: `${String(localHour).padStart(2, '0')}:${minute ?? '00'}`,
       standalone: captionMidnight || validStart && Boolean(suffix || introduced || minutes || bareAfterColon),

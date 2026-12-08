@@ -424,6 +424,7 @@ describe('official-page evidence', () => {
 
   it.each([
     ['Culto Gitano — Un homenaje a Sandro', 'Comprar entradas para CULTO GITANO UN HOMENAJE A SANDRO', 'entradauno.com'],
+    ['Fiesta ¡FA!', 'Passline - FIESTA ¡FA!', 'passline.com'],
     ['Emmanuel Horvilleur despide el año en C Art Media', 'Passline - EMMANUEL HORVILLEUR DESPIDE EL AÑO EN C ART MEDIA', 'passline.com'],
     ['Festival Sintético', 'Tu Entrada – FESTIVAL SINTÉTICO', 'www.tuentrada.com'],
   ])('matches the seller page title %s: %s', async (name, title, host) => {

@@ -220,6 +220,9 @@ describe('Instagram candidate publication rules', () => {
     const posts = [{ ...post, caption: excerpt }]
     expect(validateEvidence(input, posts, [], now)).toEqual([])
     expect(candidateDoors(input)).toBe('2026-12-20T03:00:00.000Z')
+    const shortUnit = 'Puertas: 24 h'
+    expect(validateEvidence({ ...input, evidence: [{ ...evidence[0], excerpt: shortUnit }] },
+      [{ ...post, caption: shortUnit }], [], now)).toEqual([])
     const yearEnd = 'Boletería: 24:00'
     expect(validateEvidence({ ...input, date: '2026-12-31', doors_date: '2027-01-01', evidence: [{ ...evidence[0], excerpt: yearEnd }] },
       [{ ...post, caption: yearEnd }], [], now)).toEqual([])
@@ -240,7 +243,17 @@ describe('Instagram candidate publication rules', () => {
     ['Emitimos el aviso 24 h después de la función', '24 h'],
     ['Emitimos el aviso 24 h. después de la función', '24 h'],
     ['Reservar con 24 hs de anticipación', '24 hs'],
-  ])('does not use a relative duration as next-day midnight: %s (quote: %s)', (caption, excerpt) => {
+    ['Reservá con una anticipación mínima de 24 horas'],
+    ['Reservá con una anticipación mínima de 24 hs'],
+    ['Reservá con una anticipación mínima de 24 hs', '24 hs'],
+    ['Cancelaciones hasta 24 hs antes'],
+    ['Cancelaciones hasta 24 hs', '24 hs'],
+    ['Confirmamos en 24 hs', '24 hs'],
+    ['Reservá con 24 hs', '24 hs'],
+    ['Cambios durante las últimas 24 hs', '24 hs'],
+    ['Reservá antes de 24:00', '24:00'],
+    ...['24 horas', '24 hrs', '24.00 hs', '24:00 hrs', '24:00 hs'].map(clock => [`Puertas: ${clock}`]),
+  ])('rejects unsupported next-day midnight evidence: %s (quote: %s)', (caption, excerpt = caption) => {
     const evidence = [{ ...candidate().evidence[0], fields: ['name', 'venue', 'date', 'doors_time'] as const, excerpt }]
     const input = { ...candidate(), date: '2026-12-19', time: null, doors_time: '00:00', doors_date: '2026-12-20', evidence }
     expect(validateEvidence(input, [{ ...post, caption }], [], now)).toEqual(['Door time must appear in the cited excerpt'])
