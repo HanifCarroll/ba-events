@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { freshD1 } from '../../../../../tests/support/d1.ts'
 import { createLookupBackgroundTool, parseSafePublicHttpsUrl } from './lookup-background.ts'
 
 const context = {
@@ -489,5 +490,174 @@ describe('lookup_background tool', () => {
       tool.execute({ subject: 'Niceto Club', kind: 'venue' }, { ...context, abortSignal: controller.signal })
     ).rejects.toThrow()
     expect(calls).toBe(0)
+  })
+
+  it('looks up films via TMDB with es-AR fallback for Spanish titles, supports v4 Bearer and v3 api_key, and confirms matching director', async () => {
+    const authModes: string[] = []
+    const tool = createLookupBackgroundTool({
+      tmdbApiKey: () => 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJ0bWRiLXY0LXRva2VuLTEyMzQ1Njc4OTAxMjM0NTY3ODkwIn0.sig',
+      fetchFn: async (input, init) => {
+        const url = String(input)
+        const auth = (init?.headers as Record<string, string> | undefined)?.Authorization
+        if (auth) authModes.push(auth)
+        if (url.includes('cinenacional.com')) return new Response('Not Found', { status: 404 })
+        if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+        if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
+
+        if (url.includes('/3/search/movie') && url.includes('language=en-US')) {
+          return jsonResponse({ results: [] })
+        }
+        if (url.includes('/3/search/movie') && url.includes('language=es-AR')) {
+          return jsonResponse({
+            results: [{ id: 10347, title: 'Los inútiles', original_title: 'I vitelloni', release_date: '1953-08-26', popularity: 25 }],
+          })
+        }
+        if (url.includes('/3/movie/10347?language=en-US')) {
+          return jsonResponse({
+            id: 10347,
+            title: 'I Vitelloni',
+            original_title: 'I vitelloni',
+            release_date: '1953-08-26',
+            popularity: 25,
+            overview: 'Five young men dream of escaping their quiet Adriatic town but struggle to grow up.',
+            credits: { crew: [{ job: 'Director', name: 'Federico Fellini' }] },
+          })
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+
+    const unverified = await tool.execute(
+      { subject: 'Los inútiles', kind: 'work', workType: 'film', locale: 'en' },
+      context
+    )
+    expect(unverified.success).toBe(true)
+    expect(unverified.background?.matchConfidence).toBe('unverified_title')
+    expect(unverified.background?.snippets[0]).toMatchObject({
+      sourceDomain: 'themoviedb.org',
+      sourceTitle: 'I Vitelloni',
+      excerpt: expect.stringContaining('Federico Fellini'),
+    })
+    expect(authModes[0]).toMatch(/^Bearer /)
+
+    const v3Urls: string[] = []
+    const v3Tool = createLookupBackgroundTool({
+      tmdbApiKey: () => 'v3-short-api-key',
+      fetchFn: async (input) => {
+        const url = String(input)
+        if (url.includes('api.themoviedb.org')) v3Urls.push(url)
+        if (url.includes('cinenacional.com')) return new Response('Not Found', { status: 404 })
+        if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+        if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
+        if (url.includes('/3/search/movie')) {
+          return jsonResponse({ results: [{ id: 10347, title: 'Los inútiles', release_date: '1953-08-26' }] })
+        }
+        if (url.includes('/3/movie/10347')) {
+          return jsonResponse({
+            id: 10347,
+            title: 'Los inútiles',
+            release_date: '1953-08-26',
+            overview: 'Cinco jóvenes ociosos en una pequeña ciudad costera de Italia sueñan con irse a Roma.',
+            credits: { crew: [{ job: 'Director', name: 'Federico Fellini' }] },
+          })
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+    const confirmed = await v3Tool.execute(
+      { subject: 'Los inútiles', kind: 'work', workType: 'film', creator: 'Federico Fellini', locale: 'es' },
+      context
+    )
+    expect(confirmed.success).toBe(true)
+    expect(confirmed.background?.matchConfidence).toBe('confirmed')
+    expect(v3Urls.some((u) => u.includes('api_key=v3-short-api-key'))).toBe(true)
+  })
+
+  it('uses Serper Google JSON fallback for local BA musicians, filters social login shells, and skips DDG when Serper succeeds', async () => {
+    let ddgCalled = 0
+    const tool = createLookupBackgroundTool({
+      serperApiKey: () => 'serper-test-key',
+      fetchFn: async (input, init) => {
+        const url = String(input)
+        if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+        if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
+        if (url.includes('musicbrainz.org')) return jsonResponse({ artists: [] })
+        if (url.includes('html.duckduckgo.com')) {
+          ddgCalled++
+          return new Response('', { status: 202 })
+        }
+        if (url === 'https://google.serper.dev/search') {
+          expect((init?.headers as Record<string, string>)['X-API-KEY']).toBe('serper-test-key')
+          return jsonResponse({
+            organic: [
+              {
+                title: 'Carlos Michelini (@carlosmichelini) • Instagram',
+                link: 'https://www.instagram.com/carlosmichelini/',
+                snippet: '1,200 Followers, 400 Following, 80 Posts - See Instagram photos and videos from Carlos Michelini',
+              },
+              {
+                title: 'Carlos Michelini Cuarteto en Prez Jazz',
+                link: 'https://www.pagina12.com.ar/jazz-carlos-michelini',
+                snippet: 'El saxofonista porteño Carlos Michelini lidera su cuarteto de jazz contemporáneo en la escena local.',
+              },
+            ],
+          })
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+    })
+
+    const res = await tool.execute({ subject: 'Carlos Michelini Cuarteto', kind: 'artist', locale: 'es' }, context)
+    expect(res.success).toBe(true)
+    expect(ddgCalled).toBe(0)
+    expect(res.background?.snippets).toHaveLength(1)
+    expect(res.background?.snippets[0]).toMatchObject({
+      sourceDomain: 'pagina12.com.ar',
+      excerpt: expect.stringContaining('saxofonista porteño'),
+    })
+  })
+
+  it('serves subsequent identical lookups from D1 cache with zero outbound HTTP calls', async () => {
+    const { db, dispose } = await freshD1()
+    try {
+      let fetchCalls = 0
+      const tool = createLookupBackgroundTool({
+        getCacheDb: () => db,
+        fetchFn: async (input) => {
+          fetchCalls++
+          const url = String(input)
+          if (url === 'https://cinenacional.com/pelicula/hermanados') {
+            return htmlResponse(`
+              <html><head>
+                <title>Hermanados (2026) — cinenacional.com</title>
+                <meta name="description" content="Antonio, un joven con síndrome de Down, vive en una habitación de su club de barrio junto a su madre.">
+              </head></html>
+            `)
+          }
+          if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+          if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
+          throw new Error(`Unexpected URL: ${url}`)
+        },
+      })
+
+      const first = await tool.execute(
+        { subject: 'Hermanados', kind: 'work', workType: 'film', locale: 'es' },
+        context
+      )
+      expect(first.success).toBe(true)
+      expect(first.metadata?.cached).toBe(false)
+      const callsAfterFirst = fetchCalls
+      expect(callsAfterFirst).toBeGreaterThan(0)
+
+      const second = await tool.execute(
+        { subject: 'Hermanados', kind: 'work', workType: 'film', locale: 'es' },
+        context
+      )
+      expect(second.success).toBe(true)
+      expect(second.metadata?.cached).toBe(true)
+      expect(fetchCalls).toBe(callsAfterFirst)
+    } finally {
+      await dispose()
+    }
   })
 })

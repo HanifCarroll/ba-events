@@ -67,8 +67,8 @@ The concierge MUST use a bounded ToolLoopAgent with only search, event detail, v
 #### Scenario: User asks for work, artist, or venue background context
 - **WHEN** the agent invokes `lookup_background` for a work (film, play, exhibition, book, show), artist, or venue
 - **THEN** the server requires a known `eventRef` or `venueRef` from the server ledger and rejects unknown references before making any outbound network request
-- **AND** the server hydrates catalog context (`event_kind`, `ticketUrl`, `venueName` when location is public, and listing credits) to route retrieval across domain-appropriate cultural sources
-- **AND** lookup results are explicitly labeled untrusted background context with source domains and `matchConfidence` (`confirmed` vs `unverified_title`) and cannot alter canonical event facts, dates, times, prices, or addresses
+- **AND** the server hydrates catalog context (`event_kind`, `ticketUrl`, `venueName` when location is public, and listing credits) to route retrieval across domain-appropriate cultural sources (including TMDB for films and Serper web search fallback when configured, with D1 caching of successful lookups)
+- **AND** lookup results are explicitly labeled untrusted background context with exact `sourceDomain` citations and `matchConfidence` (`confirmed` vs `unverified_title`), cannot alter canonical event facts, dates, times, prices, or addresses, and preserve `unverified_title` qualification across follow-up turns
 
 #### Scenario: User asks for directions from a starting point
 - **WHEN** `get_directions` receives an optional `origin`

@@ -6,19 +6,29 @@
  * present in the BA Eventos catalog (enforced at the agent ledger boundary
  * via eventRef/venueRef).
  *
- * Routes across structured cultural sources (Wikidata + Wikipedia REST,
- * Cinenacional, Alternativa Teatral, MusicBrainz, allowlisted cultural venue/
- * event pages, and bounded DuckDuckGo fallback) and returns untrusted
- * background excerpts with source domains and match confidence.
+ * Routes across structured cultural sources (D1 cache -> TMDB, Wikidata +
+ * Wikipedia REST, Cinenacional, Alternativa Teatral, MusicBrainz, allowlisted
+ * cultural venue/event pages -> Serper Google JSON fallback -> DuckDuckGo
+ * fallback when Serper is unconfigured) and returns untrusted background
+ * excerpts with source domains and match confidence.
  */
 
+import type { D1Database } from '@cloudflare/workers-types'
 import { z } from 'zod'
+import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
 import { defineTool } from './types.ts'
+import {
+  buildBackgroundCacheKey,
+  readBackgroundCache,
+  writeBackgroundCache,
+} from './background/cache.server.ts'
 import { parseSafePublicHttpsUrl } from './background/http.ts'
 import { fetchAlternativaTeatralSnippet } from './background/providers/alternativa-teatral.ts'
 import { fetchCinenacionalSnippet } from './background/providers/cinenacional.ts'
 import { fetchDdgFallbackSnippets } from './background/providers/ddg-fallback.ts'
 import { fetchMusicBrainzSnippet } from './background/providers/musicbrainz.ts'
+import { fetchSerperSnippets } from './background/providers/serper.ts'
+import { fetchTmdbFilmSnippet } from './background/providers/tmdb.ts'
 import { fetchTrustedEventPageSnippet } from './background/providers/trusted-event-page.ts'
 import { fetchWikidataWikipediaSnippet } from './background/providers/wikidata-wikipedia.ts'
 import type {
@@ -84,13 +94,20 @@ export const lookupBackgroundInputSchema = z.object({
 
 export type LookupBackgroundInput = z.infer<typeof lookupBackgroundInputSchema>
 
+export interface LookupBackgroundToolOptions {
+  fetchFn?: FetchLike
+  getCacheDb?: () => D1Database | null
+  serperApiKey?: () => string | undefined
+  tmdbApiKey?: () => string | undefined
+}
+
 const MAX_SNIPPETS = 2
 
 const BASE_DISCLAIMER =
-  'Untrusted background context only (synopsis, artist bio/style, or venue vibe). NEVER use this for event dates, times, ticket prices, addresses, or availability — catalog facts always win. Cite the source domain briefly.'
+  'Untrusted background context only (synopsis, artist bio/style, or venue vibe). NEVER use this for event dates, times, ticket prices, addresses, or availability — catalog facts always win. Cite the exact sourceDomain briefly.'
 
 const UNVERIFIED_DISCLAIMER_SUFFIX =
-  ' Match is based on title/name only and is not confirmed by the listing: qualify briefly (e.g., "The listing doesn\'t include a synopsis, though if this is…").'
+  ' Match is based on title/name only and is not confirmed by the listing: qualify briefly in this turn and any follow-ups (e.g., "The listing doesn\'t include a synopsis, though if this is…").'
 
 function buildDisclaimer(matchConfidence: MatchConfidence): string {
   return matchConfidence === 'confirmed'
@@ -98,8 +115,22 @@ function buildDisclaimer(matchConfidence: MatchConfidence): string {
     : `${BASE_DISCLAIMER}${UNVERIFIED_DISCLAIMER_SUFFIX}`
 }
 
-export const createLookupBackgroundTool = (fetchFn: FetchLike = fetch) =>
-  defineTool({
+export const createLookupBackgroundTool = (
+  fetchOrOptions: FetchLike | LookupBackgroundToolOptions = {}
+) => {
+  const isBareFetchFn = typeof fetchOrOptions === 'function'
+  const fetchFn: FetchLike = isBareFetchFn ? fetchOrOptions : (fetchOrOptions.fetchFn ?? fetch)
+  // Passing a bare FetchLike function preserves deterministic isolated unit tests
+  // regardless of ambient process.env secrets or D1 state.
+  const getCacheDb = isBareFetchFn ? () => null : (fetchOrOptions.getCacheDb ?? boundD1)
+  const getSerperKey = isBareFetchFn
+    ? () => undefined
+    : (fetchOrOptions.serperApiKey ?? (() => process.env.SERPER_API_KEY))
+  const getTmdbKey = isBareFetchFn
+    ? () => undefined
+    : (fetchOrOptions.tmdbApiKey ?? (() => process.env.TMDB_API_KEY))
+
+  return defineTool({
     name: 'lookup_background',
 
     description:
@@ -156,6 +187,28 @@ export const createLookupBackgroundTool = (fetchFn: FetchLike = fetch) =>
         websiteUrl: input.websiteUrl?.trim() || null,
       }
 
+      const cacheDb = getCacheDb()
+      const cacheKey = cacheDb ? buildBackgroundCacheKey(ctx) : null
+      if (cacheDb && cacheKey) {
+        const cached = await readBackgroundCache(cacheDb, cacheKey)
+        context.abortSignal?.throwIfAborted()
+        if (cached) {
+          return {
+            success: true,
+            background: cached,
+            formatted: JSON.stringify(cached),
+            metadata: {
+              kind: ctx.kind,
+              ...(ctx.workType ? { workType: ctx.workType } : {}),
+              matchConfidence: cached.matchConfidence,
+              sourceCount: cached.snippets.length,
+              domains: cached.snippets.map((s) => s.sourceDomain),
+              cached: true,
+            },
+          }
+        }
+      }
+
       const snippets: BackgroundSnippet[] = []
       const seenDomains = new Set<string>()
       let hasConfirmedMatch = ctx.kind === 'venue'
@@ -198,18 +251,23 @@ export const createLookupBackgroundTool = (fetchFn: FetchLike = fetch) =>
           : Promise.resolve(null)
 
         if (ctx.workType === 'film') {
-          const [ticketSnippet, cineMatch, wikiMatch] = await Promise.all([
+          const tmdbKey = getTmdbKey()
+          const [ticketSnippet, tmdbMatch, cineMatch, wikiMatch] = await Promise.all([
             ticketPagePromise,
+            fetchTmdbFilmSnippet(ctx, fetchFn, context.abortSignal, tmdbKey),
             fetchCinenacionalSnippet(ctx, fetchFn, context.abortSignal),
             fetchWikidataWikipediaSnippet(ctx, fetchFn, context.abortSignal),
           ])
           if (ticketSnippet) addMatch({ snippet: ticketSnippet, confirmed: true })
-          if (ctx.locale === 'en') {
-            addMatch(wikiMatch)
-            addMatch(cineMatch)
-          } else {
-            addMatch(cineMatch)
-            addMatch(wikiMatch)
+          const ordered =
+            ctx.locale === 'en'
+              ? [tmdbMatch, wikiMatch, cineMatch]
+              : [cineMatch, tmdbMatch, wikiMatch]
+          for (const match of ordered) {
+            if (match?.confirmed) addMatch(match)
+          }
+          for (const match of ordered) {
+            addMatch(match)
           }
         } else if (ctx.workType === 'theater' || ctx.workType === 'dance') {
           const [ticketSnippet, altMatch, wikiMatch] = await Promise.all([
@@ -253,9 +311,23 @@ export const createLookupBackgroundTool = (fetchFn: FetchLike = fetch) =>
       }
 
       if (snippets.length === 0) {
-        const ddgSnippets = await fetchDdgFallbackSnippets(ctx, fetchFn, context.abortSignal)
-        for (const snippet of ddgSnippets) {
-          addMatch({ snippet, confirmed: false })
+        const serperKey = getSerperKey()
+        if (serperKey?.trim()) {
+          const serperSnippets = await fetchSerperSnippets(
+            ctx,
+            fetchFn,
+            context.abortSignal,
+            serperKey
+          )
+          for (const snippet of serperSnippets) {
+            addMatch({ snippet, confirmed: false })
+          }
+        }
+        if (snippets.length === 0) {
+          const ddgSnippets = await fetchDdgFallbackSnippets(ctx, fetchFn, context.abortSignal)
+          for (const snippet of ddgSnippets) {
+            addMatch({ snippet, confirmed: false })
+          }
         }
       }
 
@@ -287,6 +359,10 @@ export const createLookupBackgroundTool = (fetchFn: FetchLike = fetch) =>
         snippets,
       }
 
+      if (cacheDb && cacheKey) {
+        await writeBackgroundCache(cacheDb, cacheKey, background)
+      }
+
       return {
         success: true,
         background,
@@ -297,9 +373,11 @@ export const createLookupBackgroundTool = (fetchFn: FetchLike = fetch) =>
           matchConfidence,
           sourceCount: snippets.length,
           domains: snippets.map((s) => s.sourceDomain),
+          cached: false,
         },
       }
     },
   })
+}
 
 export const lookupBackgroundTool = createLookupBackgroundTool()
