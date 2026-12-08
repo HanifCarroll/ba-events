@@ -944,4 +944,42 @@ describe('scoped lookup_background and origin transit directions', () => {
     expect(capturedOrigin).toBe('Palermo')
     expect(result.canonical.directions?.origin).toBe('Palermo')
   })
+
+  it('uses model-supplied replyLocale for chips, clarifications, and OrchestrateResult without passing replyLocale to search executor', async () => {
+    let forwardedInput: Record<string, unknown> | undefined
+    const result = await orchestrate({
+      ...base,
+      locale: 'es',
+      originalQuery: 'Find live music tonight',
+      readExecutors: {
+        search: async (input) => {
+          forwardedInput = input as Record<string, unknown>
+          return {
+            success: true,
+            events: [priorEvent('evt-1', 'Live Jazz')],
+            formatted: '{}',
+            metadata: { toolInput: input, totalMatches: 2, previouslyShownMatches: 0 },
+          }
+        },
+      },
+      runAgentFn: async (input) => {
+        expect(input.instructions).toContain('Match the language the user wrote their latest message in')
+        const search = input.tools.search_events as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<Record<string, unknown>>
+        }
+        const output = await search.execute(
+          { objective: 'search', query: 'live music', timeFilter: 'tonight', limit: 1, replyLocale: 'en' },
+          { toolCallId: 'search-en' }
+        )
+        return {
+          text: 'ACK: Great pick for live music tonight.\nREASON_1: Live jazz set.\nNEXT: Want directions?',
+          steps: [{ toolResults: [{ toolCallId: 'search-en', toolName: 'search_events', output }] }],
+          responseId: null,
+        }
+      },
+    })
+    expect(forwardedInput).not.toHaveProperty('replyLocale')
+    expect(result.responseLocale).toBe('en')
+    expect(result.canonical.suggestions.some((s) => s.label === 'Show alternatives')).toBe(true)
+  })
 })

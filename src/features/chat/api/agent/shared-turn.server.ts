@@ -5,7 +5,7 @@ import {
   getSavedMembershipForIds,
   type UserToolContext,
 } from '#features/chat/api/user-tools.server.ts'
-import { detectResponseLanguage, MAX_USER_TEXT } from './context.ts'
+import { MAX_USER_TEXT } from './context.ts'
 import {
   collectEventIds,
   homeHintsFromIds,
@@ -52,15 +52,11 @@ class SharedChatTurnError extends Data.TaggedError('SharedChatTurnError')<{
   readonly cause?: unknown
 }> {}
 
-export function normalizeChatTurn(
-  text: string,
-  fallbackLocale: 'en' | 'es',
-  ignorePhrases?: ReadonlyArray<string | null | undefined>
-) {
+export function normalizeChatTurn(text: string, fallbackLocale: 'en' | 'es') {
   const originalQuery = sanitizeText(text, MAX_USER_TEXT)
   return {
     originalQuery,
-    locale: detectResponseLanguage(originalQuery, fallbackLocale, ignorePhrases),
+    locale: fallbackLocale,
   }
 }
 
@@ -72,10 +68,7 @@ export function runSharedChatTurnEffect(
   const fetchEventFacts = dependencies.fetchEventFacts ?? getEventFactsByIds
   const getSavedMembership = dependencies.getSavedMembership ?? getSavedMembershipForIds
   return Effect.gen(function* () {
-    const normalized = normalizeChatTurn(input.text, input.locale, [
-      input.pinFacts?.name,
-      input.pinFacts?.venueName,
-    ])
+    const normalized = normalizeChatTurn(input.text, input.locale)
     const contextProgram = Effect.gen(function* () {
       const rehydrate = (hints: PriorResponseHint[]) => Effect.gen(function* () {
         const ids = collectEventIds(hints)

@@ -257,19 +257,26 @@ describe('Telegram turn processor', () => {
     expect(declined.markCompleted).not.toHaveBeenCalled()
   })
 
-  it('detects and persists a changed natural-text locale per turn', async () => {
+  it('persists and renders the responseLocale selected by the agent per turn', async () => {
     const deps = dependencies({ locale: 'es' })
+    deps.runTurn = vi.fn(async () => ({
+      canonical: { text: 'Here are tonight’s events.' },
+      executionTrace: [{ tool: 'search_events' }],
+      reads: [],
+      providerRequestId: null,
+      responseLocale: 'en',
+    })) as never
     await processTelegramTurn(
       payload({ chatId: '123', userId: '123', messageId: '9', text: 'events tonight' }),
       deps
     )
 
+    expect(deps.runTurn).toHaveBeenCalledWith(expect.objectContaining({ locale: 'es' }))
     expect(deps.updateMetadata).toHaveBeenCalledWith({
       channel: 'telegram',
       conversationId: conversation.id,
       metadataPatch: { locale: 'en' },
     })
-    expect(deps.runTurn).toHaveBeenCalledWith(expect.objectContaining({ locale: 'en' }))
     expect(deps.render).toHaveBeenCalledWith(expect.anything(), 'en')
   })
 

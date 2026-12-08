@@ -43,7 +43,7 @@ import { extractRecommendationFraming, extractRecommendationReasons, extractReco
 const MAX_STEPS = 5
 const MODEL_MAX_RETRIES = 1
 // Bump when instruction templates or tool descriptions change; release identifies the code.
-export const CONCIERGE_PROMPT_VERSION = 'concierge-prompt-v4'
+export const CONCIERGE_PROMPT_VERSION = 'concierge-prompt-v5'
 const MAX_TOOL_CALLS = 8
 const MAX_CONTEXT_INPUT_TOKENS = 16_000
 const MAX_OUTPUT_TOKENS = 8_192
@@ -56,38 +56,48 @@ class PlannerExecutionError extends Data.TaggedError('PlannerExecutionError')<{
   readonly cause?: unknown
 }> {}
 
+const replyLocaleField = z.enum(['en', 'es']).optional().describe(
+  'Language of the user’s latest message ("en" or "es"), ignoring Spanish/English event, artist, venue, or neighborhood names. Omit if language-neutral.'
+)
+
 const agentSearchSchema = searchEventsInputSchema
   .omit({ venueIds: true, objective: true })
-  .extend({ objective: z.enum(['search', 'surprise']) })
+  .extend({ objective: z.enum(['search', 'surprise']), replyLocale: replyLocaleField })
   .strict()
 const eventRefSchema = z.object({
   eventRef: z.string().min(1).max(160),
   purpose: z.enum(['details', 'save', 'unsave', 'recommendation']).optional(),
+  replyLocale: replyLocaleField,
 }).strict()
 const directionRefSchema = z.object({
   eventRef: z.string().min(1).max(160).optional(),
   venueRef: z.string().min(1).max(160).optional(),
   origin: z.string().min(1).max(160).optional().describe('Optional starting neighborhood, station, landmark, or address in Buenos Aires when the user says where they are coming from.'),
+  replyLocale: replyLocaleField,
 }).strict().refine((value) => value.eventRef !== undefined || value.venueRef !== undefined, 'eventRef or venueRef is required')
 const completeDirectionRefSchema = z.object({
   eventRef: z.string().min(1).max(160).optional(),
   venueRef: z.string().min(1).max(160).optional(),
   origin: z.string().min(1).max(160).optional().describe('Optional starting neighborhood, station, landmark, or address in Buenos Aires when the user says where they are coming from.'),
+  replyLocale: replyLocaleField,
   completeAnswer: z.boolean().describe('True only when verified directions alone fully answer the entire request. False for assessments, comparisons or other remaining tasks.'),
 }).strict().refine((value) => value.eventRef !== undefined || value.venueRef !== undefined, 'eventRef or venueRef is required')
 const venueRefSchema = z.object({
   venueRef: z.string().min(1).max(160).optional(),
   venueName: z.string().min(1).max(200).optional(),
+  replyLocale: replyLocaleField,
 }).strict().refine((value) => value.venueRef !== undefined || value.venueName !== undefined, 'venueRef or venueName is required')
 const lookupBackgroundRefSchema = z.object({
   subject: z.string().min(1).max(160).describe('Artist, band, performer, or venue name to look up public background info for.'),
   kind: z.enum(['artist', 'venue']).describe('Whether the subject is an artist/performer or a venue.'),
   eventRef: z.string().min(1).max(160).optional().describe('An eventRef from server context or a prior read that features this artist or venue.'),
   venueRef: z.string().min(1).max(160).optional().describe('A venueRef from server context or a prior read for this venue.'),
+  replyLocale: replyLocaleField,
 }).strict().refine((value) => value.eventRef !== undefined || value.venueRef !== undefined, 'eventRef or venueRef is required')
 const clarificationSchema = z.object({
   key: z.enum(['which_event', 'which_venue', 'which_day', 'which_time', 'which_neighborhood', 'which_category', 'budget']),
   reason: z.string().min(1).max(240),
+  replyLocale: replyLocaleField,
 }).strict()
 const recommendationsMismatchSchema = z.object({
   reason: z.string().refine(isValidRecommendationReason, 'invalid recommendation reason'),
@@ -176,6 +186,8 @@ export interface OrchestrateResult {
   executionTrace: MessageExecutionStep[]
   reads: ReadSummary[]
   providerRequestId: string | null
+  /** Language selected by the model for this turn (falls back to input.locale). */
+  responseLocale?: 'en' | 'es'
 }
 export interface ReadSummary { toolCallId: string; toolName: string; input: unknown; success: boolean; eventIds: string[] }
 
@@ -231,11 +243,12 @@ function instructions(input: OrchestrateInput, hints: PriorEventHint[], alternat
     const { venueIds: _venueIds, ...safeInput } = input.lastSearch.input as LastSearchContext['input'] & { venueIds?: unknown }
     return { ...input.lastSearch, input: safeInput }
   })() : null
-  const responseLanguage = input.locale === 'es'
-    ? 'Spanish only, using a natural Rioplatense register.'
-    : 'English only. Do not switch to Spanish because the events are in Buenos Aires.'
+  const defaultLanguage = input.locale === 'es'
+    ? 'Spanish (natural Rioplatense register)'
+    : 'English'
+  const responseLanguage = `Match the language the user wrote their latest message in (English, or Spanish in a natural Rioplatense register). Ignore Spanish or English event, artist, venue, and neighborhood names when deciding—for example, "Tell me about Concierto de Alumnos de Batería" is English, and "Contame sobre Business Networking Night" is Spanish. Only when the user's message is language-neutral (such as a bare venue, artist, or neighborhood name), default to ${defaultLanguage}. Whenever you call a tool, set replyLocale to "en" or "es" matching that chosen response language.`
   const followUp = alternatives ? '\nThis request asks for new options. Call search_events with objective=search. The server keeps the previous search constraints and excludes displayed cards; do not add the follow-up wording to query or broaden the search.' : ''
-  return `${STATIC_INSTRUCTIONS}${followUp}\n\nEmpty search results do not authorize relaxing the user's constraints. A retry in this turn must preserve or narrow the original dates/time, neighborhood, venue, category, free status, budget, age, and genre exclusions. You may vary subjective query wording, but never drop a hard filter to find alternatives. Report no matching results and ask the user before broadening.\n\nThe latest request is the final user message. Locale: ${input.locale}; Buenos Aires date: ${input.currentDateInBA ?? 'unknown'}. Prior server-rehydrated event DATA (use exact eventRef handles, newest response has highest order):\n${prior}\nPinned event is available as eventRef "pinned_event" only when present: ${input.pinFacts ? JSON.stringify(input.pinFacts) : 'none'}. Previous executed search DATA: ${safeLastSearch ? JSON.stringify(safeLastSearch) : 'none'}. Final response language: ${responseLanguage}`
+  return `${STATIC_INSTRUCTIONS}${followUp}\n\nEmpty search results do not authorize relaxing the user's constraints. A retry in this turn must preserve or narrow the original dates/time, neighborhood, venue, category, free status, budget, age, and genre exclusions. You may vary subjective query wording, but never drop a hard filter to find alternatives. Report no matching results and ask the user before broadening.\n\nThe latest request is the final user message. UI default locale: ${input.locale}; Buenos Aires date: ${input.currentDateInBA ?? 'unknown'}. Prior server-rehydrated event DATA (use exact eventRef handles, newest response has highest order):\n${prior}\nPinned event is available as eventRef "pinned_event" only when present: ${input.pinFacts ? JSON.stringify(input.pinFacts) : 'none'}. Previous executed search DATA: ${safeLastSearch ? JSON.stringify(safeLastSearch) : 'none'}. Final response language: ${responseLanguage}`
 }
 function localDateTime(value: string | null, dateOnly = false): string | null {
   if (!value) return null
@@ -355,9 +368,10 @@ function buildTools(ctx: ToolExecutionContext, refs: Map<string, RefRecord>, led
     return value ?? null
   }
   return {
-    search_events: tool({ description: `${searchEventsTool.description}\nUse returned eventRef and venueRef handles for follow-up reads in displayed order.`, inputSchema: agentSearchSchema, execute: (proposed, options) => {
+    search_events: tool({ description: `${searchEventsTool.description}\nUse returned eventRef and venueRef handles for follow-up reads in displayed order.`, inputSchema: agentSearchSchema, execute: ({ replyLocale, ...proposed }, options) => {
       const input = normalizeSearch(proposed)
-      return execute(options, 'search_events', input, async (readContext) => {
+      const ledgerInput = replyLocale ? { ...input, replyLocale } : input
+      return execute(options, 'search_events', ledgerInput, async (readContext) => {
         const admission = search.begin()
         if ('error' in admission) return failed(admission.error)
         const release = () => search.fail(admission.attempt)
@@ -429,7 +443,7 @@ function buildTools(ctx: ToolExecutionContext, refs: Map<string, RefRecord>, led
       }
       onLookupStart?.()
       const runLookup = executors.lookupBackground ?? (async (value: LookupBackgroundInput, context: ToolExecutionContext) => lookupBackgroundTool.execute(value, context) as Promise<RawToolOutput>)
-      return runLookup({ subject: input.subject, kind: input.kind, websiteUrl, locale: readContext.locale }, readContext)
+      return runLookup({ subject: input.subject, kind: input.kind, websiteUrl, locale: input.replyLocale ?? readContext.locale }, readContext)
     }) }),
     list_saved_events: tool({ description: listSavedEventsTool.description, inputSchema: z.object({ filter: z.enum(['upcoming', 'past', 'all']).optional() }).strict(), execute: (input, options) => execute(options, 'list_saved_events', input, async (readContext) => (executors.listSaved ?? (async (value, context) => listSavedEventsTool.execute(value, context) as Promise<RawToolOutput>))(input, readContext)) }),
     ask_clarification: tool({ description: 'Ask one concise clarification when event or venue reference is genuinely ambiguous. Do not use for a clear request.', inputSchema: clarificationSchema, execute: (input, options) => execute(options, 'ask_clarification', input, async (readContext) => ({ success: true, formatted: JSON.stringify(input), metadata: { clarification: input } })) }),
@@ -624,7 +638,16 @@ function isExhaustedSearch(repeatSearch: boolean, response: CanonicalChatRespons
   return repeatSearch && response.kind === 'no_results'
 }
 
+function detectedReplyLocale(reads: LedgerRecord[], fallback: 'en' | 'es'): 'en' | 'es' {
+  for (let i = reads.length - 1; i >= 0; i--) {
+    const candidate = (reads[i].input as { replyLocale?: unknown } | undefined)?.replyLocale
+    if (candidate === 'en' || candidate === 'es') return candidate
+  }
+  return fallback
+}
+
 function assemble(input: OrchestrateInput, run: AgentRun, reads: LedgerRecord[], saved: Map<string, boolean>, repeatSearch: boolean, phase: 'preview' | 'final' = 'final'): CanonicalChatResponse {
+  const responseLocale = detectedReplyLocale(reads, input.locale)
   const successful = reads.filter((read) => read.raw.success)
   const clarification = [...successful].reverse().find((read) => read.toolName === 'ask_clarification')
   const mismatch = [...successful].reverse().find((read) => read.toolName === 'recommendations_mismatch')
@@ -645,7 +668,7 @@ function assemble(input: OrchestrateInput, run: AgentRun, reads: LedgerRecord[],
   const canonical: CanonicalChatResponse = { contractVersion: CHAT_CONTRACT_VERSION, requestId: input.requestId, kind: 'error', messageKey: 'error', text: run.text.trim(), events, directions: direction?.raw.directions ?? null, venue: venue?.raw.venue ?? null, operations: [], suggestions: [], clarificationQuestions: [], provenance: emptyProvenance() }
   if (canonical.text) canonical.text = removeFramingMarkers(canonical.text)
   // Alternatives must have a read before any claim about new options is visible.
-  if (repeatSearch && !selected && !direction && !venue && !background && !clarification && !mismatch) canonical.text = phase === 'final' ? fallbackText(input.locale) : ''
+  if (repeatSearch && !selected && !direction && !venue && !background && !clarification && !mismatch) canonical.text = phase === 'final' ? fallbackText(responseLocale) : ''
   if (mismatch) {
     const mismatchInput = mismatch.input as { reason?: unknown }
     canonical.kind = 'recommendations'
@@ -658,7 +681,7 @@ function assemble(input: OrchestrateInput, run: AgentRun, reads: LedgerRecord[],
     canonical.messageKey = 'clarification'
     const key = (clarification.input as { key?: unknown })?.key
     if (typeof key === 'string' && key in CLARIFICATION_LABELS) {
-      const label = CLARIFICATION_LABELS[key as ClarificationKey][input.locale]
+      const label = CLARIFICATION_LABELS[key as ClarificationKey][responseLocale]
       canonical.clarificationQuestions = [{ key: key as ClarificationKey, label }]
     }
   }
@@ -715,32 +738,36 @@ function assemble(input: OrchestrateInput, run: AgentRun, reads: LedgerRecord[],
         ?? extractRecommendationFraming(run.text, events, venueNames)
         // Incomplete model text is expected during previews. Reserve fallback
         // prose for completion so visible introductions are not replaced.
-        ?? (phase === 'final' ? warmRecommendationFallback(input.locale, events.length) : undefined)
+        ?? (phase === 'final' ? warmRecommendationFallback(responseLocale, events.length) : undefined)
       canonical.framing = framing
       canonical.text = framing?.acknowledgement ?? ''
       addReasons(parsed?.reasons ?? null)
     }
   }
   const searchInput = selected?.toolName === 'search_events' && selected.raw.metadata?.toolInput ? searchInputFor(selected) : undefined
-  if (isExhaustedSearch(repeatSearch, canonical)) canonical.text = noOtherOptions(input.locale)
+  if (isExhaustedSearch(repeatSearch, canonical)) canonical.text = noOtherOptions(responseLocale)
   else if (searchInput && selected) {
     const totalMatches = selected.raw.metadata?.totalMatches
     const previouslyShown = selected.raw.metadata?.previouslyShownMatches
     const shown = input.shownEventIds ?? displayedIds
     const newCards = repeatSearch ? events.length : events.filter(event => !shown.has(event.id)).length
     const shownMatches = (typeof previouslyShown === 'number' ? previouslyShown : 0) + newCards
-    canonical.suggestions = generateSuggestions({ originalQuery: input.originalQuery, toolInput: searchInput, results: events, locale: input.locale,
+    canonical.suggestions = generateSuggestions({ originalQuery: input.originalQuery, toolInput: searchInput, results: events, locale: responseLocale,
       totalMatches: typeof totalMatches === 'number' ? totalMatches : undefined, shownMatches })
     if (canonical.suggestions.length) canonical.provenance.suggestionToolCallIds = [selected.toolCallId]
   }
-  canonical.text = neutralizeUnsupportedTimes(canonical.text, successful.flatMap(read => read.raw.events ?? []), input.locale, phase === 'preview',
+  canonical.text = neutralizeUnsupportedTimes(canonical.text, successful.flatMap(read => read.raw.events ?? []), responseLocale, phase === 'preview',
     selected?.toolName === 'get_event_details' && selectedEvents.length === 1 ? selectedEvents[0] : undefined)
   if (!events.length && selected && ['search_events', 'list_saved_events'].includes(selected.toolName)) canonical.provenance.emptySourceToolCallIds = [selected.toolCallId]
   return canonical
 }
 
 function searchInputFor(read: LedgerRecord): SearchEventsInput | undefined {
-  const parsed = searchEventsInputSchema.safeParse(read.raw.metadata?.toolInput ?? read.input)
+  const candidate = read.raw.metadata?.toolInput ?? read.input
+  const stripped = candidate && typeof candidate === 'object' && 'replyLocale' in candidate
+    ? (() => { const { replyLocale: _replyLocale, ...rest } = candidate as Record<string, unknown>; return rest })()
+    : candidate
+  const parsed = searchEventsInputSchema.safeParse(stripped)
   return parsed.success ? parsed.data : undefined
 }
 
@@ -831,14 +858,15 @@ export function orchestrateEffect(input: OrchestrateInput): Effect.Effect<Orches
   if (agentResult._tag === 'Failure') return agentResult.result
   const run = agentResult.run
   const reads = orderedReads(run, ledger)
+  const responseLocale = detectedReplyLocale(reads, input.locale)
   const canonical = assemble(input, run, reads, saved, repeatSearch)
   const completedDirections = run.completedDirections === true && canonical.kind === 'directions' && !!canonical.directions &&
     reads.some(read => read.toolName === 'get_directions' && read.raw.success && read.raw.directions)
-  if (completedDirections) canonical.text = input.locale === 'es' ? 'Abrí el mapa para ver cómo llegar.' : 'Open the map for directions.'
+  if (completedDirections) canonical.text = responseLocale === 'es' ? 'Abrí el mapa para ver cómo llegar.' : 'Open the map for directions.'
   if (reads.length === 0 && isShareRequest(input.originalQuery)) canonical.messageKey = 'share_guidance'
   const needsPlannerFallback = !completedDirections && !isExhaustedSearch(repeatSearch, canonical) && (!run.text.trim() || (!canonical.text && canonical.kind !== 'recommendations'))
   if (needsPlannerFallback) {
-    if (canonical.kind !== 'recommendations') canonical.text = fallbackText(input.locale)
+    if (canonical.kind !== 'recommendations') canonical.text = fallbackText(responseLocale)
     canonical.provenance.origin = 'fallback'
     canonical.provenance.fallbackUsed = true
     canonical.provenance.fallbackReason = 'planner_error'
@@ -847,7 +875,7 @@ export function orchestrateEffect(input: OrchestrateInput): Effect.Effect<Orches
   if (searchRead) attachSearchContext(canonical, { originalQuery: previousSearch?.originalQuery ?? input.originalQuery,
     input: searchInputFor(searchRead), searchAnchor: searchRead.raw.searchAnchor })
   const readSummaries = reads.map((read) => ({ toolCallId: read.toolCallId, toolName: read.toolName, input: read.input, success: read.raw.success, eventIds: (read.raw.events ?? []).map((event) => event.id) }))
-  return { canonical, executionTrace: buildSanitizedTrace(traceSteps(run, ledger)), reads: readSummaries, providerRequestId: run.responseId }
+  return { canonical, executionTrace: buildSanitizedTrace(traceSteps(run, ledger)), reads: readSummaries, providerRequestId: run.responseId, responseLocale }
   })
 }
 

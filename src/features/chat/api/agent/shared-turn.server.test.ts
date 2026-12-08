@@ -102,39 +102,20 @@ describe('shared chat turn', () => {
     expect(orchestrateFn).toHaveBeenCalledWith(expect.objectContaining({ priorDisplayedEvents: [] }))
   })
 
-  it('normalizes text and detects the response language', () => {
+  it('normalizes text and preserves the caller default locale without word-list guessing', () => {
     expect(normalizeChatTurn('  qué\n\u0000 eventos  ', 'en')).toEqual({
       originalQuery: 'qué eventos',
-      locale: 'es',
+      locale: 'en',
     })
     expect(
       normalizeChatTurn(
         'Tell me about Concierto de Alumnos de Batería - Prof. Ramos Juan Pablo en Niceto Bar',
         'en'
-      ).locale
-    ).toBe('en')
-    expect(
-      normalizeChatTurn(
-        'How do I get to El Camarín de las Musas?',
-        'en'
-      ).locale
-    ).toBe('en')
-    expect(
-      normalizeChatTurn(
-        'Show me similar events nearby Peña Folklórica de la Noche',
-        'en'
-      ).locale
-    ).toBe('en')
-    expect(
-      normalizeChatTurn(
-        'Noche de Música Gratis para el Fin de Semana — worth going?',
-        'en',
-        ['Noche de Música Gratis para el Fin de Semana']
-      ).locale
-    ).toBe('en')
-    expect(normalizeChatTurn('Núñez', 'en').locale).toBe('en')
-    expect(normalizeChatTurn('Contame sobre Business Networking Night', 'en').locale).toBe('es')
-    expect(normalizeChatTurn('¿Cómo llego a Business Networking Night?', 'en').locale).toBe('es')
+      )
+    ).toEqual({
+      originalQuery: 'Tell me about Concierto de Alumnos de Batería - Prof. Ramos Juan Pablo en Niceto Bar',
+      locale: 'en',
+    })
   })
 
   it('rehydrates authoritative membership and passes prior search context to orchestration', async () => {
@@ -178,7 +159,7 @@ describe('shared chat turn', () => {
     expect(orchestrateFn).toHaveBeenCalledWith(
       expect.objectContaining({
         originalQuery: 'más tarde',
-        locale: 'es',
+        locale: 'en',
         lastSearch,
         currentDateInBA: '2026-08-23',
         priorDisplayedEvents: [
