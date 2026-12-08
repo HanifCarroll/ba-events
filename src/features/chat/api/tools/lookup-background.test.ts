@@ -42,6 +42,9 @@ describe('lookup_background tool', () => {
           '<html><head><title>Niceto Club</title><meta name="description" content="Sala icónica de música en vivo y fiestas en Palermo, Buenos Aires desde 1998."></head><body></body></html>'
         )
       }
+      if (url.includes('wikidata.org')) {
+        return jsonResponse({ search: [] })
+      }
       if (url.includes('es.wikipedia.org/w/api.php')) {
         return jsonResponse({ query: { search: [{ title: 'Niceto Club' }] } })
       }
@@ -63,6 +66,7 @@ describe('lookup_background tool', () => {
 
     expect(result.success).toBe(true)
     expect(result.background?.untrustedBackgroundOnly).toBe(true)
+    expect(result.background?.matchConfidence).toBe('confirmed')
     expect(result.background?.snippets).toHaveLength(2)
     expect(result.background?.snippets[0]).toMatchObject({
       sourceDomain: 'nicetoclub.com',
@@ -74,9 +78,334 @@ describe('lookup_background tool', () => {
     })
   })
 
+  it('resolves cross-language film titles via Wikidata (Los inútiles -> I Vitelloni) and sets matchConfidence based on creator', async () => {
+    const mockFetch = async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('cinenacional.com/pelicula/')) {
+        return new Response('Not Found', { status: 404 })
+      }
+      if (url.includes('wbsearchentities')) {
+        return jsonResponse({
+          search: [
+            { id: 'Q18399', label: 'I Vitelloni', description: '1953 film directed by Federico Fellini' },
+            { id: 'Q16593358', label: 'Los inutiles', description: undefined },
+          ],
+        })
+      }
+      if (url.includes('wbgetentities') && url.includes('ids=Q18399')) {
+        return jsonResponse({
+          entities: {
+            Q18399: {
+              labels: { en: { value: 'I Vitelloni' }, es: { value: 'Los inútiles' } },
+              descriptions: { en: { value: '1953 film directed by Federico Fellini' } },
+              sitelinks: { enwiki: { title: 'I Vitelloni' }, eswiki: { title: 'Los inútiles' } },
+            },
+          },
+        })
+      }
+      if (url.includes('en.wikipedia.org/api/rest_v1/page/summary/I_Vitelloni')) {
+        return jsonResponse({
+          type: 'standard',
+          title: 'I Vitelloni',
+          extract: 'I Vitelloni is a 1953 Italian comedy-drama film directed by Federico Fellini about five aimless young men in a small Adriatic coastal town.',
+          content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/I_Vitelloni' } },
+        })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }
+
+    const tool = createLookupBackgroundTool(mockFetch)
+
+    const unverified = await tool.execute(
+      { subject: 'Los inútiles', kind: 'work', workType: 'film', locale: 'en' },
+      context
+    )
+    expect(unverified.success).toBe(true)
+    expect(unverified.background?.matchConfidence).toBe('unverified_title')
+    expect(unverified.background?.disclaimer).toContain('not confirmed by the listing')
+    expect(unverified.background?.snippets[0]).toMatchObject({
+      sourceDomain: 'en.wikipedia.org',
+      sourceTitle: 'I Vitelloni',
+    })
+
+    const confirmed = await tool.execute(
+      { subject: 'Los inútiles', kind: 'work', workType: 'film', creator: 'Federico Fellini', locale: 'en' },
+      context
+    )
+    expect(confirmed.success).toBe(true)
+    expect(confirmed.background?.matchConfidence).toBe('confirmed')
+  })
+
+  it('rejects Wikidata homonyms by entity type (Árbol band vs tree; film vs song)', async () => {
+    const tool = createLookupBackgroundTool(async (input) => {
+      const url = String(input)
+      if (url.includes('cinenacional.com')) return new Response('Not Found', { status: 404 })
+      if (url.includes('musicbrainz.org')) return jsonResponse({ artists: [] })
+
+      if (url.includes('wbsearchentities') && url.includes('search=%C3%81rbol')) {
+        return jsonResponse({
+          search: [
+            { id: 'Q10884', label: 'tree', description: 'perennial woody plant' },
+            { id: 'Q223655', label: 'tree', description: 'abstract data type' },
+            { id: 'Q9098443', label: 'Árbol', description: 'rock band from Argentina' },
+          ],
+        })
+      }
+      if (url.includes('wbgetentities') && url.includes('ids=Q9098443')) {
+        return jsonResponse({
+          entities: {
+            Q9098443: {
+              sitelinks: { eswiki: { title: 'Árbol (banda)' } },
+            },
+          },
+        })
+      }
+      if (url.includes('es.wikipedia.org/api/rest_v1/page/summary/%C3%81rbol_(banda)')) {
+        return jsonResponse({
+          type: 'standard',
+          title: 'Árbol (banda)',
+          extract: 'Árbol es una banda argentina de rock alternativo formada en Haedo en 1994.',
+          content_urls: { desktop: { page: 'https://es.wikipedia.org/wiki/%C3%81rbol_(banda)' } },
+        })
+      }
+
+      if (url.includes('wbsearchentities') && url.includes('c%C3%ADrculo')) {
+        return jsonResponse({
+          search: [
+            { id: 'Q2894528', label: 'Los amantes del círculo polar', description: 'song performed by La Oreja de Van Gogh' },
+            { id: 'Q224985', label: 'Lovers of the Arctic Circle', description: '1998 film directed by Julio Médem' },
+          ],
+        })
+      }
+      if (url.includes('wbgetentities') && url.includes('ids=Q224985')) {
+        return jsonResponse({
+          entities: {
+            Q224985: {
+              sitelinks: { eswiki: { title: 'Los amantes del círculo polar' } },
+            },
+          },
+        })
+      }
+      if (url.includes('es.wikipedia.org/api/rest_v1/page/summary/Los_amantes_del_c%C3%ADrculo_polar')) {
+        return jsonResponse({
+          type: 'standard',
+          title: 'Los amantes del círculo polar',
+          extract: 'Los amantes del círculo polar es una película española de 1998 dirigida por Julio Medem.',
+          content_urls: { desktop: { page: 'https://es.wikipedia.org/wiki/Los_amantes_del_c%C3%ADrculo_polar' } },
+        })
+      }
+
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+
+    const arbol = await tool.execute({ subject: 'Árbol', kind: 'artist', locale: 'es' }, context)
+    expect(arbol.success).toBe(true)
+    expect(arbol.background?.snippets[0]?.sourceTitle).toBe('Árbol (banda)')
+
+    const medem = await tool.execute(
+      { subject: 'Los amantes del círculo polar', kind: 'work', workType: 'film', locale: 'es' },
+      context
+    )
+    expect(medem.success).toBe(true)
+    expect(medem.background?.snippets[0]?.excerpt).toContain('Julio Medem')
+  })
+
+  it('rejects unrelated direct Wikipedia title mismatches when Wikidata misses', async () => {
+    const tool = createLookupBackgroundTool(async (input) => {
+      const url = String(input)
+      if (url.includes('cinenacional.com')) return new Response('Not Found', { status: 404 })
+      if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+      if (url.includes('wikipedia.org/w/api.php')) {
+        return jsonResponse({ query: { search: [{ title: 'The Settlers (2023 film)' }] } })
+      }
+      if (url.includes('wikipedia.org/api/rest_v1/page/summary/The_Settlers_(2023_film)')) {
+        return jsonResponse({
+          type: 'standard',
+          title: 'The Settlers (2023 film)',
+          extract: 'The Settlers (Spanish: Los colonos) is a 2023 Chilean-Argentine drama film.',
+        })
+      }
+      if (url === 'https://html.duckduckgo.com/html/') {
+        return new Response('', { status: 202 })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+
+    const result = await tool.execute(
+      { subject: 'Los inútiles', kind: 'work', workType: 'film', locale: 'en' },
+      context
+    )
+    expect(result).toMatchObject({ success: false, error: 'no_background_found' })
+  })
+
+  it('looks up Argentine films directly on Cinenacional by ASCII slug', async () => {
+    const tool = createLookupBackgroundTool(async (input) => {
+      const url = String(input)
+      if (url === 'https://cinenacional.com/pelicula/museo-de-la-subversion') {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>Museo de la subversión (2025) — cinenacional.com</title>
+              <meta name="description" content="Documental que parte de un material inédito: en 1985, un grupo de periodistas extranjeros registra una visita guiada a un museo antisubversivo en Palermo.">
+            </head>
+          </html>
+        `)
+      }
+      if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+      if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+
+    const result = await tool.execute(
+      { subject: 'Museo de la subversión', kind: 'work', workType: 'film', locale: 'es' },
+      context
+    )
+
+    expect(result.success).toBe(true)
+    expect(result.background?.snippets[0]).toMatchObject({
+      sourceDomain: 'cinenacional.com',
+      sourceTitle: 'Museo de la subversión (2025)',
+      excerpt: expect.stringContaining('periodistas extranjeros'),
+    })
+  })
+
+  it('looks up independent BA plays on Alternativa Teatral and confirms matching venue', async () => {
+    const tool = createLookupBackgroundTool(async (input) => {
+      const url = String(input)
+      if (url.includes('alternativateatral.com/buscar.asp')) {
+        return htmlResponse(`
+          <a href="/obra36093-la-pilarcita">La Pilarcita</a>
+          <a href="/obra94108-la-pilarcita">La Pilarcita (gira)</a>
+        `)
+      }
+      if (url === 'https://www.alternativateatral.com/obra36093-la-pilarcita') {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>La Pilarcita - Alternativa Teatral</title>
+              <meta property="og:description" content="Selva, y su enigmática pareja, Horacio, llegan desde la gran ciudad a este remoto pueblo correntino en busca de un milagro.">
+            </head>
+            <body><div>Sala: El Camarín de las Musas</div></body>
+          </html>
+        `)
+      }
+      if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+      if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+
+    const result = await tool.execute(
+      {
+        subject: 'La Pilarcita',
+        kind: 'work',
+        workType: 'theater',
+        venueName: 'El Camarín de las Musas',
+        locale: 'es',
+      },
+      context
+    )
+
+    expect(result.success).toBe(true)
+    expect(result.background?.matchConfidence).toBe('confirmed')
+    expect(result.background?.snippets[0]).toMatchObject({
+      sourceDomain: 'alternativateatral.com',
+      sourceTitle: 'La Pilarcita',
+      excerpt: expect.stringContaining('pueblo correntino'),
+    })
+  })
+
+  it('synthesizes Argentine band metadata from MusicBrainz and ignores bare stub entries', async () => {
+    const tool = createLookupBackgroundTool(async (input) => {
+      const url = String(input)
+      if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+      if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
+      if (url.includes('musicbrainz.org/ws/2/artist/')) {
+        return jsonResponse({
+          artists: [
+            {
+              id: 'stub-id',
+              name: 'Octafonic',
+              score: 95,
+            },
+            {
+              id: 'd5b700e5-dbcc-4c4f-8359-e881f0971023',
+              name: 'Octafonic',
+              score: 100,
+              type: 'Group',
+              country: 'AR',
+              area: { name: 'Argentina' },
+              disambiguation: 'Argentine jazz-rock octet',
+              'life-span': { begin: '2013' },
+              tags: [{ name: 'jazz rock', count: 3 }, { name: 'progressive rock', count: 2 }],
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+
+    const result = await tool.execute({ subject: 'Octafonic', kind: 'artist', locale: 'es' }, context)
+
+    expect(result.success).toBe(true)
+    expect(result.background?.matchConfidence).toBe('confirmed')
+    expect(result.background?.snippets[0]).toMatchObject({
+      sourceDomain: 'musicbrainz.org',
+      excerpt: expect.stringContaining('jazz rock'),
+    })
+  })
+
+  it('ignores ticket-seller SEO boilerplate on non-allowlisted ticket URLs and uses allowlisted cultural pages', async () => {
+    const tool = createLookupBackgroundTool(async (input) => {
+      const url = String(input)
+      if (url === 'https://www.complejoteatral.gob.ar/ver/la-verdadera-historia-de-ricardo-iii') {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>La verdadera historia de Ricardo III</title>
+              <meta property="og:description" content="Versión libre sobre el clásico shakespeariano centrada en la ambición y la intriga política.">
+            </head>
+          </html>
+        `)
+      }
+      if (url.includes('alternativateatral.com')) return new Response('Not found', { status: 404 })
+      if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+      if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
+      if (url.includes('html.duckduckgo.com')) return new Response('', { status: 202 })
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+
+    const passlineBlocked = await tool.execute(
+      {
+        subject: 'Unknown Show',
+        kind: 'work',
+        workType: 'theater',
+        ticketUrl: 'https://www.passline.com/eventos/unknown-show-123',
+        locale: 'es',
+      },
+      context
+    )
+    expect(passlineBlocked.success).toBe(false)
+
+    const ctbaAllowed = await tool.execute(
+      {
+        subject: 'La verdadera historia de Ricardo III',
+        kind: 'work',
+        workType: 'theater',
+        ticketUrl: 'https://www.complejoteatral.gob.ar/ver/la-verdadera-historia-de-ricardo-iii',
+        locale: 'es',
+      },
+      context
+    )
+    expect(ctbaAllowed.success).toBe(true)
+    expect(ctbaAllowed.background?.matchConfidence).toBe('confirmed')
+    expect(ctbaAllowed.background?.snippets[0]?.sourceDomain).toBe('complejoteatral.gob.ar')
+  })
+
   it('falls back from es.wikipedia to en.wikipedia for an artist and skips disambiguation pages', async () => {
     const tool = createLookupBackgroundTool(async (input) => {
       const url = String(input)
+      if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
+      if (url.includes('musicbrainz.org')) return jsonResponse({ artists: [] })
       if (url.includes('es.wikipedia.org/w/api.php')) {
         return jsonResponse({ query: { search: [{ title: 'Juana Molina (desambiguación)' }] } })
       }
@@ -109,38 +438,43 @@ describe('lookup_background tool', () => {
     ])
   })
 
-  it('falls back to DuckDuckGo Lite when Wikipedia has no matches and unwraps safe HTTPS URLs', async () => {
-    const tool = createLookupBackgroundTool(async (input) => {
+  it('falls back to DuckDuckGo Lite with work-type qualifiers when primary sources miss and handles HTTP 202 gracefully', async () => {
+    let capturedBody = ''
+    const tool = createLookupBackgroundTool(async (input, init) => {
       const url = String(input)
+      if (url.includes('cinenacional.com')) return new Response('Not Found', { status: 404 })
+      if (url.includes('wikidata.org')) return jsonResponse({ search: [] })
       if (url.includes('wikipedia.org')) return jsonResponse({ query: { search: [] } })
       if (url === 'https://html.duckduckgo.com/html/') {
+        capturedBody = String(init?.body ?? '')
         return htmlResponse(`
           <div class="result">
-            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Findiehoy.com%2Fbanda-local">Banda Local en Indie Hoy</a>
-            <a class="result__snippet">Trío porteño de jazz rock y psicodelia formado en Villa Crespo con shows íntimos.</a>
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fletterboxd.com%2Ffilm%2Frare-indie-film">Rare Indie Film on Letterboxd</a>
+            <a class="result__snippet">A lyrical coming-of-age documentary filmed in coastal Patagonia.</a>
           </div>
         `)
       }
       throw new Error(`Unexpected URL: ${url}`)
     })
 
-    const result = await tool.execute({ subject: 'Banda Local', kind: 'artist', locale: 'es' }, context)
+    const result = await tool.execute(
+      { subject: 'Rare Indie Film', kind: 'work', workType: 'film', locale: 'en' },
+      context
+    )
 
     expect(result.success).toBe(true)
-    expect(result.background?.snippets).toEqual([
-      {
-        sourceTitle: 'Banda Local en Indie Hoy',
-        sourceDomain: 'indiehoy.com',
-        sourceUrl: 'https://indiehoy.com/banda-local',
-        excerpt: 'Trío porteño de jazz rock y psicodelia formado en Villa Crespo con shows íntimos.',
-      },
-    ])
-  })
+    const parsedQuery = new URLSearchParams(capturedBody).get('q') ?? ''
+    expect(parsedQuery).toContain('film synopsis')
+    expect(parsedQuery).not.toContain('Buenos Aires music')
+    expect(result.background?.snippets[0]?.sourceDomain).toBe('letterboxd.com')
 
-  it('returns no_background_found cleanly when every source fails or is empty', async () => {
-    const tool = createLookupBackgroundTool(async () => new Response('rate limited', { status: 429 }))
-    const result = await tool.execute({ subject: 'Unknown Indie Trio', kind: 'artist' }, context)
-    expect(result).toMatchObject({ success: false, error: 'no_background_found' })
+    const challenged = createLookupBackgroundTool(async (input) => {
+      const url = String(input)
+      if (url.includes('html.duckduckgo.com')) return new Response('', { status: 202 })
+      return jsonResponse({ search: [], query: { search: [] }, artists: [] })
+    })
+    const empty = await challenged.execute({ subject: 'Unknown Indie Trio', kind: 'artist' }, context)
+    expect(empty).toMatchObject({ success: false, error: 'no_background_found' })
   })
 
   it('rejects immediately when already aborted', async () => {

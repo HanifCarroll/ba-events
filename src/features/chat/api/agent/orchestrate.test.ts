@@ -863,6 +863,7 @@ describe('scoped lookup_background and origin transit directions', () => {
           background: {
             subject,
             kind,
+            matchConfidence: 'unverified_title',
             untrustedBackgroundOnly: true,
             disclaimer: 'Background context only.',
             snippets: [{
@@ -899,6 +900,107 @@ describe('scoped lookup_background and origin transit directions', () => {
     expect(result.canonical.messageKey).toBe('event_details')
     expect(result.canonical.text).toContain('es.wikipedia.org')
     expect(result.canonical.provenance.sourceToolCallIds).toEqual(['bg-1'])
+  })
+
+  it('hydrates workType, ticketUrl, venueName, and creator from eventDetails for kind="work" and suppresses venueName when location_hidden is true', async () => {
+    const capturedInputs: Array<Record<string, unknown>> = []
+    await orchestrate({
+      ...base,
+      originalQuery: "What's the movie about?",
+      priorDisplayedEvents: [{
+        requestId: 'prior', assistantMessageId: 'assistant', createdAt: null,
+        events: [
+          { eventId: 'evt-film', displayIndex: 0, name: 'Los inútiles', saved: null },
+          { eventId: 'evt-secret', displayIndex: 1, name: 'Secret Screening', saved: null },
+        ],
+      }],
+      readExecutors: {
+        eventDetails: async ({ eventId }) => ({
+          success: true,
+          events: [{
+            ...priorEvent(eventId, eventId === 'evt-film' ? 'Los inútiles' : 'Secret Screening'),
+            event_kind: 'film',
+            venue_name: eventId === 'evt-film' ? 'Cine Cosmos UBA' : 'Secret Basement',
+            location_hidden: eventId === 'evt-secret',
+            ticket_url: 'https://cosmos.uba.ar/los-inutiles',
+            performers: [{ name: 'Federico Fellini' }],
+          }],
+          formatted: '{}',
+        }),
+        lookupBackground: async (input) => {
+          capturedInputs.push(input as unknown as Record<string, unknown>)
+          return {
+            success: true,
+            background: {
+              subject: input.subject,
+              kind: input.kind,
+              workType: input.workType,
+              matchConfidence: 'confirmed',
+              untrustedBackgroundOnly: true,
+              disclaimer: 'Background context only.',
+              snippets: [{
+                sourceTitle: 'I Vitelloni',
+                sourceDomain: 'en.wikipedia.org',
+                sourceUrl: 'https://en.wikipedia.org/wiki/I_Vitelloni',
+                excerpt: '1953 film directed by Federico Fellini.',
+              }],
+            },
+            formatted: '{}',
+          }
+        },
+      },
+      runAgentFn: async (input) => {
+        const details = input.tools.get_event_details as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<Record<string, unknown>>
+        }
+        const detailsOutput = await details.execute(
+          { eventRef: 'prior:event_0', purpose: 'details' },
+          { toolCallId: 'det-1' }
+        ) as { events?: Array<Record<string, unknown>> }
+        expect(detailsOutput.events?.[0]).toMatchObject({
+          event_kind: 'film',
+          performers: ['Federico Fellini'],
+        })
+
+        const lookup = input.tools.lookup_background as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<Record<string, unknown>>
+        }
+        const out1 = await lookup.execute(
+          { subject: 'Los inútiles', kind: 'work', eventRef: 'prior:event_0', replyLocale: 'en' },
+          { toolCallId: 'bg-film' }
+        )
+        const out2 = await lookup.execute(
+          { subject: 'Secret Screening', kind: 'work', eventRef: 'prior:event_1', replyLocale: 'en' },
+          { toolCallId: 'bg-secret' }
+        )
+        return {
+          text: 'It is Fellini’s 1953 film I Vitelloni (en.wikipedia.org).',
+          steps: [{
+            toolResults: [
+              { toolCallId: 'bg-film', toolName: 'lookup_background', output: out1 },
+              { toolCallId: 'bg-secret', toolName: 'lookup_background', output: out2 },
+            ],
+          }],
+          responseId: null,
+        }
+      },
+    })
+
+    expect(capturedInputs[0]).toMatchObject({
+      subject: 'Los inútiles',
+      kind: 'work',
+      workType: 'film',
+      creator: 'Federico Fellini',
+      venueName: 'Cine Cosmos UBA',
+      ticketUrl: 'https://cosmos.uba.ar/los-inutiles',
+      locale: 'en',
+    })
+    expect(capturedInputs[1]).toMatchObject({
+      subject: 'Secret Screening',
+      kind: 'work',
+      workType: 'film',
+      venueName: null,
+    })
   })
 
   it('forwards optional origin on get_directions to build a transit route', async () => {

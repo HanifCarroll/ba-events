@@ -64,10 +64,11 @@ The concierge MUST use a bounded ToolLoopAgent with only search, event detail, v
 - **WHEN** save or unsave intent is detected
 - **THEN** the agent may retrieve the event for display but provides no mutation tool
 
-#### Scenario: User asks for artist or venue background context
-- **WHEN** the agent invokes `lookup_background` for an artist or venue
+#### Scenario: User asks for work, artist, or venue background context
+- **WHEN** the agent invokes `lookup_background` for a work (film, play, exhibition, book, show), artist, or venue
 - **THEN** the server requires a known `eventRef` or `venueRef` from the server ledger and rejects unknown references before making any outbound network request
-- **AND** lookup results are explicitly labeled untrusted background context with source domains and cannot alter canonical event facts, dates, times, prices, or addresses
+- **AND** the server hydrates catalog context (`event_kind`, `ticketUrl`, `venueName` when location is public, and listing credits) to route retrieval across domain-appropriate cultural sources
+- **AND** lookup results are explicitly labeled untrusted background context with source domains and `matchConfidence` (`confirmed` vs `unverified_title`) and cannot alter canonical event facts, dates, times, prices, or addresses
 
 #### Scenario: User asks for directions from a starting point
 - **WHEN** `get_directions` receives an optional `origin`
