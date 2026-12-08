@@ -44,8 +44,11 @@ export type IntakePlanRow = {
   artwork_media_id: string | null; artwork_note?: string | null; evidence: Candidate['evidence']; reasons: string[]; receipt: Row | null
 }
 export type PlanInsert = Omit<IntakePlanRow, 'id' | 'receipt'>
-export type VenueRow = { id: string; name: string; address: string | null; neighborhood: string | null }
-export type VenueFill = { address?: string; neighborhood?: string }
+export type VenueRow = {
+  id: string; name: string; address: string | null; neighborhood: string | null
+  website?: string | null; instagram_handle?: string | null
+}
+export type VenueFill = { address?: string; neighborhood?: string; website?: string; instagram_handle?: string }
 export type VenueCreate = { name: string; address?: string | null; neighborhood?: string | null; website?: string | null
   instagram_handle?: string | null; parent_id?: string | null }
 export type CandidateRow = { id: string; revision: number; payload: Omit<Candidate, 'expected_revision'>; updated_at: string }
@@ -124,6 +127,8 @@ export interface IntakeStore extends CollectionStore {
   completeVenue(id: string, fill: VenueFill): Op<VenueRow[]>
   /** Replaces the barrio only while it is still `from`; returns the row if it changed. */
   correctVenueNeighborhood(id: string, from: string, to: string): Op<VenueRow[]>
+  /** Replaces the address only while it is still `from`; returns the row if it changed. */
+  replaceVenueAddress(id: string, from: string, to: string): Op<VenueRow[]>
   venueRow(id: string): Op<VenueRow>
   createVenue(venue: VenueCreate): Op<VenueRow>
   recordVenueEvidence(row: Row): Op<void>

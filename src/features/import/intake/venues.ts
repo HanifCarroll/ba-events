@@ -8,11 +8,13 @@ import { trimVenueName } from '../core/venue-identity.ts'
 import { REVIEW_QUEUE_THRESHOLD, areaOnlyVenueName, isGarbageVenueName, isPlaceholderVenue } from '../core/venue-settlement.ts'
 import { validPublicUrl } from './schema.ts'
 import { baDate, normalizeTitle } from './planning.ts'
-import type { CandidateRow, IntakeStore, PlanSummary, VenueRow } from './store.ts'
+import type { CandidateRow, IntakeStore, PlanSummary, VenueFill, VenueRow } from './store.ts'
 import { addressKey, barrio, duplicateAddressKey, fold, lookupUsig, municipalAddress } from './venue-address.ts'
 
 const text = (min: number, max: number) => Schema.String.pipe(Schema.check(Schema.isMinLength(min), Schema.isMaxLength(max)))
+const uuid = Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)))
 export const VenueRequestSchema = Schema.Struct({
+  venue_id: Schema.optional(uuid),
   name: text(3, 150),
   address: text(3, 300),
   neighborhood: Schema.optional(Schema.NullOr(text(3, 80))),
@@ -27,7 +29,7 @@ export const VenueRequestSchema = Schema.Struct({
 export type VenueRequest = typeof VenueRequestSchema.Type
 export type VenueOutcome =
   | { outcome: 'existing'; venue: VenueRow; match: string; completed?: string[]; warnings?: string[]
-    corrected?: { neighborhood: { from: string; to: string } } }
+    corrected?: { neighborhood?: { from: string; to: string }; address?: { from: string; to: string } } }
   | { outcome: 'created'; venue: VenueRow; warnings: string[]; distinct_from?: VenueRequest['distinct_from'] }
   | { outcome: 'ambiguous'; candidates: Array<VenueRow & { why: string }>; reasons?: string[] }
   | { outcome: 'rejected'; reasons: string[] }
@@ -54,6 +56,10 @@ export function possibleAlias(a: string, b: string): boolean {
 
 export function decodeVenueRequest(input: unknown): VenueRequest {
   const request = Schema.decodeUnknownSync(VenueRequestSchema, { onExcessProperty: 'error' })(input)
+  if (request.website !== undefined && request.website !== null) {
+    const website = request.website.trim()
+    if (!website || !validPublicUrl(website)) throw new Error('Venue website must be a public HTTPS address')
+  }
   if (request.evidence.some(item => !validPublicUrl(item.url))) throw new Error('Each evidence URL must be a public HTTPS address')
   return request
 }
@@ -61,8 +67,9 @@ export function decodeVenueRequest(input: unknown): VenueRequest {
 /**
  * Reuses a catalog venue automatically only when exactly one venue has the same normalized name, no other venue could be the
  * same place (similar name, alias, or the same address), and nothing about its location conflicts. Everything else that
- * might be a match is `ambiguous`, unless every candidate is only a similar name or alias that the operator lists in
- * `distinct_from` with a reason. A repeated request finds the venue it created (same name), so `venue` is idempotent.
+ * might be a match is `ambiguous`, unless every candidate is only a similar name, alias, or another venue at the same
+ * address that the operator lists in `distinct_from` with a reason. When `venue_id` is supplied, targets that specific
+ * catalog row directly to fill empty fields, replace an unnumbered address, or correct its barrio.
  */
 export const resolveIntakeVenueEffect = Effect.fn('intake.venue')(function*(store: IntakeStore, request: VenueRequest,
   { geocode, cityLookup }: { geocode: Geocode; cityLookup?: CityLookup } = { geocode: nominatim, cityLookup: lookupUsig }) {
@@ -74,18 +81,116 @@ export const resolveIntakeVenueEffect = Effect.fn('intake.venue')(function*(stor
   const key = addressKey(address)
   if (!key) return { outcome: 'rejected', reasons: ['Address needs a street name followed by a house number'] } satisfies VenueOutcome
   const locate = (given: string | null) => locateEffect(geocode, cityLookup, address, key, given, request.evidence)
+  const stated = request.neighborhood ? barrio(request.neighborhood) : null
+  const normalizedWebsite = request.website?.trim() || null
+  const normalizedHandle = request.instagram_handle?.trim().replace(/^@/, '') || null
   // Strict reads: a database outage must fail here rather than look like "no match" and create a duplicate.
   const venues = yield* store.allVenues
+
+  if (request.venue_id) {
+    const target = venues.find(venue => venue.id === request.venue_id)
+    if (!target) return { outcome: 'rejected', reasons: ['Selected venue_id does not exist'] } satisfies VenueOutcome
+    const targetKey = addressKey(target.address)
+    if (targetKey && targetKey !== key) {
+      return { outcome: 'ambiguous', candidates: [{ ...pick(target), why: 'target venue has a different numbered address' }] } satisfies VenueOutcome
+    }
+    const duplicateKey = duplicateAddressKey(address, key)
+    const sameNamedAtAddress = venues.filter(venue => {
+      if (venue.id === target.id || nameKey(venue.name) !== nameKey(target.name)) return false
+      const storedKey = addressKey(venue.address)
+      return storedKey === key || (!!duplicateKey && duplicateAddressKey(venue.address, storedKey) === duplicateKey)
+    })
+    if (sameNamedAtAddress.length) {
+      return { outcome: 'ambiguous', candidates: sameNamedAtAddress.map(venue => ({ ...pick(venue), why: 'same name and address' })) } satisfies VenueOutcome
+    }
+    const replaceUnnumbered = !!target.address?.trim() && !targetKey
+    const fillAddress = !target.address?.trim()
+    const correctBarrio = !!stated && !!target.neighborhood && target.neighborhood !== stated
+    const fillBarrio = !target.neighborhood
+    const fillWebsite = !!normalizedWebsite && !target.website?.trim()
+    const fillInstagram = !!normalizedHandle && !target.instagram_handle?.trim()
+
+    let located: { neighborhood: string; method: string; warnings: string[]; official: string | null } | null = null
+    if (replaceUnnumbered || fillAddress || correctBarrio || fillBarrio) {
+      const result = yield* locate(request.neighborhood ?? null)
+      if ('outcome' in result) return result satisfies VenueOutcome
+      located = result
+      if (correctBarrio && located.official !== stated) {
+        return { outcome: 'ambiguous', candidates: [{ ...pick(target), why: located.official
+          ? `same name and address, stored in ${target.neighborhood}; the geocoder places it in ${located.official}, not ${stated}`
+          : `same name and address, stored in ${target.neighborhood}; the geocoder could not confirm ${stated}` }] } satisfies VenueOutcome
+      }
+      if (!stated && target.neighborhood && located.neighborhood !== target.neighborhood) {
+        return { outcome: 'ambiguous', candidates: [{ ...pick(target),
+          why: `target venue is stored in ${target.neighborhood}, but this address is in ${located.neighborhood}` }] } satisfies VenueOutcome
+      }
+    }
+
+    let current = target
+    const completed: string[] = []
+    const corrected: { neighborhood?: { from: string; to: string }; address?: { from: string; to: string } } = {}
+    const actions: string[] = []
+    if (replaceUnnumbered) {
+      const rows = yield* store.replaceVenueAddress(target.id, target.address!, address)
+      if (!rows.length) return yield* failure(`Venue ${target.id} changed while replacing its address; run venue again`)
+      current = rows[0]
+      corrected.address = { from: target.address!, to: address }
+      actions.push(`replaced address from ${target.address} to ${address}`)
+    }
+    if (correctBarrio) {
+      const rows = yield* store.correctVenueNeighborhood(target.id, target.neighborhood!, stated!)
+      if (!rows.length) return yield* failure(`Venue ${target.id} changed while correcting its barrio; run venue again`)
+      current = rows[0]
+      corrected.neighborhood = { from: target.neighborhood!, to: stated! }
+      actions.push(`corrected neighborhood from ${target.neighborhood} to ${stated}`)
+    }
+    const fill: VenueFill = {
+      ...(fillAddress ? { address } : {}),
+      ...(fillBarrio ? { neighborhood: located!.neighborhood } : {}),
+      ...(fillWebsite ? { website: normalizedWebsite! } : {}),
+      ...(fillInstagram ? { instagram_handle: normalizedHandle! } : {}),
+    }
+    if (Object.keys(fill).length) {
+      const rows = yield* store.completeVenue(target.id, fill)
+      if (rows.length) {
+        current = rows[0]
+        completed.push(...Object.keys(fill))
+        actions.push(`completed ${Object.keys(fill).join(', ')}`)
+      } else {
+        current = yield* store.venueRow(target.id)
+      }
+    }
+    if (actions.length) {
+      yield* recordEvidenceEffect(store, current, request, actions.join('; '), located ?? { method: 'existing', warnings: [] }, {
+        ...(corrected.address ? { replaced_address: corrected.address } : {}),
+        ...(corrected.neighborhood ? { corrected_neighborhood: corrected.neighborhood } : {}),
+      })
+    }
+    const warnings = [...(located?.warnings ?? [])]
+    const otherAliases = venues.filter(venue => venue.id !== target.id && !venue.address?.trim() &&
+      (nameKey(venue.name) === nameKey(target.name) || possibleAlias(venue.name, target.name)))
+    if (otherAliases.length) {
+      warnings.push(`Other addressless catalog aliases exist (${otherAliases.map(venue => `${venue.name} [${venue.id}]`).join(', ')})`)
+    }
+    return {
+      outcome: 'existing',
+      venue: pick(current),
+      match: 'venue_id',
+      ...(completed.length ? { completed } : {}),
+      ...(Object.keys(corrected).length ? { corrected } : {}),
+      ...(warnings.length ? { warnings } : {}),
+    } satisfies VenueOutcome
+  }
+
   const similar = yield* store.similarVenues(name, REVIEW_QUEUE_THRESHOLD)
   // Refuse an unusually large set of lookalikes rather than taking a partial match.
   if (similar.length >= 1000) return yield* failure('Too many similar venue names to check; use a more specific name')
   const candidates = new Map<string, VenueRow & { why: string }>()
-  const blocking = new Set<string>() // same name or same address: `distinct_from` can never override these
+  const blocking = new Set<string>() // same name: `distinct_from` can never override this
   const flag = (venue: VenueRow, why: string, blocks = false) => {
     if (blocks) blocking.add(venue.id)
     if (!candidates.has(venue.id)) candidates.set(venue.id, { ...pick(venue), why })
   }
-  const stated = request.neighborhood ? barrio(request.neighborhood) : null
   const conflict = (venue: VenueRow, neighborhood: string | null) => !!venue.address && addressKey(venue.address) !== key ||
     !!venue.neighborhood && !!neighborhood && venue.neighborhood !== neighborhood
   const same = venues.filter(venue => nameKey(venue.name) === nameKey(name))
@@ -96,7 +201,7 @@ export const resolveIntakeVenueEffect = Effect.fn('intake.venue')(function*(stor
   const duplicateKey = duplicateAddressKey(address, key)
   for (const venue of venues) {
     const storedKey = addressKey(venue.address)
-    if (storedKey === key || duplicateKey && duplicateAddressKey(venue.address, storedKey) === duplicateKey) flag(venue, 'same address', true)
+    if (storedKey === key || duplicateKey && duplicateAddressKey(venue.address, storedKey) === duplicateKey) flag(venue, 'same address', false)
   }
   const distinct = new Map((request.distinct_from ?? []).map(item => [item.venue_id, item.reason.trim()]))
   const cleared = (id: string) => !blocking.has(id) && !!distinct.get(id)
@@ -114,32 +219,60 @@ export const resolveIntakeVenueEffect = Effect.fn('intake.venue')(function*(stor
     const from = named.neighborhood
     const rows = yield* store.correctVenueNeighborhood(named.id, from, stated)
     if (!rows.length) return yield* failure(`Venue ${named.id} changed while correcting its barrio; run venue again`)
-    yield* recordEvidenceEffect(store, rows[0], request, `corrected neighborhood from ${from} to ${stated}`, located)
-    return { outcome: 'existing', venue: pick(rows[0]), match: 'same name and address', corrected: { neighborhood: { from, to: stated } },
+    let current = rows[0]
+    const metaFill: VenueFill = {
+      ...(normalizedWebsite && !named.website?.trim() ? { website: normalizedWebsite } : {}),
+      ...(normalizedHandle && !named.instagram_handle?.trim() ? { instagram_handle: normalizedHandle } : {}),
+    }
+    let completed: string[] = []
+    if (Object.keys(metaFill).length) {
+      const filled = yield* store.completeVenue(named.id, metaFill)
+      if (filled.length) {
+        current = filled[0]
+        completed = Object.keys(metaFill)
+      }
+    }
+    const action = completed.length
+      ? `corrected neighborhood from ${from} to ${stated}; completed ${completed.join(', ')}`
+      : `corrected neighborhood from ${from} to ${stated}`
+    yield* recordEvidenceEffect(store, current, request, action, located)
+    return { outcome: 'existing', venue: pick(current), match: 'same name and address',
+      ...(completed.length ? { completed } : {}), corrected: { neighborhood: { from, to: stated } },
       warnings: located.warnings } satisfies VenueOutcome
   }
   if (named && !conflict(named, stated)) {
     const found = { outcome: 'existing', venue: pick(named), match: 'same name' } as const
-    if (named.address && named.neighborhood) return found satisfies VenueOutcome
+    const fillWebsite = !!normalizedWebsite && !named.website?.trim()
+    const fillInstagram = !!normalizedHandle && !named.instagram_handle?.trim()
+    const needsLocation = !named.address || !named.neighborhood
+    if (!needsLocation && !fillWebsite && !fillInstagram) return found satisfies VenueOutcome
     // An incomplete catalog venue gets its empty fields filled, never overwritten, after the same city and barrio checks.
-    const located = yield* locate(request.neighborhood ?? null)
-    if ('outcome' in located) return located satisfies VenueOutcome
-    if (conflict(named, located.neighborhood)) {
+    const located = needsLocation ? yield* locate(request.neighborhood ?? null) : null
+    if (located && 'outcome' in located) return located satisfies VenueOutcome
+    if (located && conflict(named, located.neighborhood)) {
       return { outcome: 'ambiguous', candidates: [{ ...pick(named), why: `same name, but this address is in ${located.neighborhood}` }] } satisfies VenueOutcome
     }
-    const fill = { ...(named.address ? {} : { address }), ...(named.neighborhood ? {} : { neighborhood: located.neighborhood }) }
+    const fill: VenueFill = {
+      ...(named.address ? {} : { address }),
+      ...(named.neighborhood ? {} : { neighborhood: located!.neighborhood }),
+      ...(fillWebsite ? { website: normalizedWebsite! } : {}),
+      ...(fillInstagram ? { instagram_handle: normalizedHandle! } : {}),
+    }
     const rows = yield* store.completeVenue(named.id, fill)
-    if (rows.length) yield* recordEvidenceEffect(store, rows[0], request, `completed ${Object.keys(fill).join(', ')}`, located)
+    if (rows.length) {
+      yield* recordEvidenceEffect(store, rows[0], request, `completed ${Object.keys(fill).join(', ')}`,
+        located ?? { method: 'existing', warnings: [] })
+    }
     // No row means another writer filled it first; report what is there now.
     const current = rows[0] ?? (yield* store.venueRow(named.id))
-    return { ...found, venue: pick(current), completed: rows.length ? Object.keys(fill) : [], warnings: located.warnings } satisfies VenueOutcome
+    return { ...found, venue: pick(current), completed: rows.length ? Object.keys(fill) : [], warnings: located?.warnings ?? [] } satisfies VenueOutcome
   }
   if (![...candidates.keys()].every(cleared)) return { outcome: 'ambiguous', candidates: [...candidates.values()] } satisfies VenueOutcome
 
   const located = yield* locate(request.neighborhood ?? null)
   if ('outcome' in located) return located satisfies VenueOutcome
   const parsed = createVenueSchema.safeParse({ name, address, neighborhood: located.neighborhood,
-    website: request.website ?? '', instagram_handle: request.instagram_handle ?? '' })
+    website: normalizedWebsite ?? '', instagram_handle: normalizedHandle ?? '' })
   if (!parsed.success) return { outcome: 'rejected', reasons: parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`) } satisfies VenueOutcome
   const venue = yield* store.createVenue(parsed.data)
   yield* recordEvidenceEffect(store, venue, request, 'created', located)
@@ -149,15 +282,22 @@ export const resolveIntakeVenueEffect = Effect.fn('intake.venue')(function*(stor
 
 /** The venue's evidence lives in the existing review log as an approved row tied to the venue. A rerun of `venue` repeats it. */
 const recordEvidenceEffect = (store: IntakeStore, venue: VenueRow, request: VenueRequest, action: string,
-  located: { method: string; warnings: string[] }) => store.recordVenueEvidence({
+  located: { method: string; warnings: string[] }, extra: Record<string, unknown> = {}) => store.recordVenueEvidence({
   source: INTAKE_VENUE_SOURCE, source_venue_name: request.name.trim(), source_address: request.address.trim(), status: 'approved',
   final_venue_id: venue.id, best_match_venue_id: null, match_confidence: null, reviewed_at: new Date().toISOString(),
   notes: JSON.stringify({ action, evidence: request.evidence, distinct_from: request.distinct_from ?? [],
-    neighborhood_method: located.method, warnings: located.warnings }),
+    neighborhood_method: located.method, warnings: located.warnings, ...extra }),
 }).pipe(Effect.mapError(error => failure(
   `Venue ${venue.id} (${venue.name}) was ${action} but has no evidence row (${error.message}). A retry returns it as existing without adding one, so note this venue ID in the run memory and report`)))
 
-const pick = (venue: VenueRow): VenueRow => ({ id: venue.id, name: venue.name, address: venue.address, neighborhood: venue.neighborhood })
+const pick = (venue: VenueRow): VenueRow => ({
+  id: venue.id,
+  name: venue.name,
+  address: venue.address,
+  neighborhood: venue.neighborhood,
+  ...(venue.website?.trim() ? { website: venue.website } : {}),
+  ...(venue.instagram_handle?.trim() ? { instagram_handle: venue.instagram_handle } : {}),
+})
 
 const inCity = (result: NominatimResult) => result.address.country_code === 'ar' && !!result.address.state && fold(result.address.state) === CITY_STATE
 const rejectLocation = (reason: string) => ({ outcome: 'rejected' as const, reasons: [reason] })
@@ -210,8 +350,8 @@ export type HeldGroup = {
   candidates: Array<{ id: string; revision: number; name: string; date: string; time: string | null; reasons: string[]; venue_only: boolean }>
 }
 const VENUE_REASON = /venue|lugar|sede|location|ubicaci/i
-// Venue reasons a new venue cannot fix. The runbook asks operators to start such issues with "Outside the city".
-const UNFIXABLE = /outside (the city|supported caba|caba)|fuera de (caba|la ciudad)|multi-venue|several venues|no location|missing evidence/i
+// Venue reasons a new venue cannot fix. The runbook asks operators to start such issues with "Outside the city" or "Low-yield ambiguous venue (skipped)".
+const UNFIXABLE = /outside (the city|supported caba|caba)|fuera de (caba|la ciudad)|multi-venue|several venues|no location|missing evidence|low-yield ambiguous venue|ambiguous venue skipped/i
 
 /**
  * Future candidates never published, grouped by the physical venue they name, so one venue is resolved once.

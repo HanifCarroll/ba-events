@@ -1088,7 +1088,44 @@ describe.skipIf(bun)('the operator flow on D1', () => {
     const venueId = await venue('Club Social Sintético', 'Almagro', 'Defensa 1179')
     expect(await run(store.correctVenueNeighborhood(venueId, 'Palermo', 'San Telmo'))).toEqual([])
     expect(await run(store.correctVenueNeighborhood(venueId, 'Almagro', 'San Telmo'))).toEqual([
-      { id: venueId, name: 'Club Social Sintético', address: 'Defensa 1179', neighborhood: 'San Telmo' }])
+      { id: venueId, name: 'Club Social Sintético', address: 'Defensa 1179', neighborhood: 'San Telmo', website: null, instagram_handle: null }])
+  })
+
+  it('completes empty website/instagram_handle (including blank strings), replaces unnumbered addresses optimistically, and resolves by venue_id on D1', async () => {
+    const venueId = id()
+    await db.prepare("INSERT INTO venues (id, name, neighborhood, address, website, instagram_handle) VALUES (?, 'Museo Sintético', 'Balvanera', 'Museo Sintético', '', NULL)")
+      .bind(venueId).run()
+    await venue('Museo Sintético Alias', null, null)
+
+    expect(await run(store.replaceVenueAddress(venueId, 'Otra Dirección', 'Riobamba 750'))).toEqual([])
+    expect(await run(store.completeVenue(venueId, { website: 'https://museo.example.org', instagram_handle: 'museosintetico' }))).toEqual([
+      { id: venueId, name: 'Museo Sintético', address: 'Museo Sintético', neighborhood: 'Balvanera', website: 'https://museo.example.org', instagram_handle: 'museosintetico' },
+    ])
+    // Populated website cannot be overwritten by completeVenue.
+    expect(await run(store.completeVenue(venueId, { website: 'https://other.example.org' }))).toEqual([])
+
+    const targetId = id()
+    await db.prepare("INSERT INTO venues (id, name, neighborhood, address, website, instagram_handle) VALUES (?, 'Museo del Agua', 'Balvanera', 'Museo del Agua y de la Historia Sanitaria', '', NULL)")
+      .bind(targetId).run()
+    const geocode = () => Effect.succeed({
+      lat: '0', lon: '0', display_name: 'synthetic',
+      address: { state: 'Ciudad Autónoma de Buenos Aires', suburb: 'Balvanera', road: 'Riobamba', house_number: '750', country_code: 'ar' },
+    })
+    const req = decodeVenueRequest({
+      venue_id: targetId,
+      name: 'Museo del Agua',
+      address: 'Riobamba 750',
+      neighborhood: 'Balvanera',
+      website: 'https://aysa.example.org/museo',
+      evidence: [{ url: 'https://aysa.example.org/museo', confirms: 'official address and website' }],
+    })
+    expect(await run(resolveIntakeVenueEffect(store, req, { geocode }))).toMatchObject({
+      outcome: 'existing',
+      match: 'venue_id',
+      venue: { id: targetId, address: 'Riobamba 750', neighborhood: 'Balvanera', website: 'https://aysa.example.org/museo' },
+      completed: ['website'],
+      corrected: { address: { from: 'Museo del Agua y de la Historia Sanitaria', to: 'Riobamba 750' } },
+    })
   })
 
   it('finds venues and events by an accented fragment in any case', async () => {

@@ -274,7 +274,7 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
     // Unicode case folding like ILIKE, which SQLite's LIKE lacks for accented letters; the venue list is small.
     lookupVenues: fragment => d1('intake.venues', async () => {
       const needle = fragment.toLowerCase()
-      return (await all<VenueRow>(db.prepare('SELECT id, name, address, neighborhood FROM venues')))
+      return (await all<VenueRow>(db.prepare('SELECT id, name, address, neighborhood, website, instagram_handle FROM venues')))
         .filter(venue => venue.name.toLowerCase().includes(needle)).slice(0, 30)
     }),
     lookupEvents: fragment => d1('intake.events', async () => {
@@ -528,25 +528,30 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
     // ---------------------------------------------------------------------------------------------------------------
     // Venues
 
-    allVenues: d1('intake.read', () => all<VenueRow>(db.prepare('SELECT id, name, address, neighborhood FROM venues ORDER BY id'))),
+    allVenues: d1('intake.read', () => all<VenueRow>(db.prepare('SELECT id, name, address, neighborhood, website, instagram_handle FROM venues ORDER BY id'))),
     /** intake_similar_venues on the trigram port (delivery PR 03). */
     similarVenues: (name, threshold) => d1('intake.venue-similar', async () =>
-      similarIntakeVenues(await all<VenueRow>(db.prepare('SELECT id, name, address, neighborhood FROM venues ORDER BY created_at, id')), name, threshold)),
+      similarIntakeVenues(await all<VenueRow>(db.prepare('SELECT id, name, address, neighborhood, website, instagram_handle FROM venues ORDER BY created_at, id')), name, threshold)),
     completeVenue: (id, fill) => d1('intake.venue-complete', () => {
-      const columns = Object.keys(fill).filter(column => column === 'address' || column === 'neighborhood')
+      const columns = Object.keys(fill).filter(column =>
+        (column === 'address' || column === 'neighborhood' || column === 'website' || column === 'instagram_handle') &&
+        fill[column as keyof typeof fill] !== undefined)
+      if (!columns.length) return Promise.resolve([])
       return all<VenueRow>(db.prepare(`UPDATE venues SET ${columns.map(column => `${column} = ?`).join(', ')} WHERE id = ?
-        ${columns.map(column => `AND ${column} IS NULL`).join(' ')} RETURNING id, name, address, neighborhood`)
+        ${columns.map(column => `AND (${column} IS NULL OR TRIM(${column}) = '')`).join(' ')} RETURNING id, name, address, neighborhood, website, instagram_handle`)
         .bind(...columns.map(column => fill[column as keyof typeof fill]), id))
     }),
     correctVenueNeighborhood: (id, from, to) => d1('intake.venue-correct', () => all<VenueRow>(db.prepare(
-      'UPDATE venues SET neighborhood = ? WHERE id = ? AND neighborhood = ? RETURNING id, name, address, neighborhood').bind(to, id, from))),
+      'UPDATE venues SET neighborhood = ? WHERE id = ? AND neighborhood = ? RETURNING id, name, address, neighborhood, website, instagram_handle').bind(to, id, from))),
+    replaceVenueAddress: (id, from, to) => d1('intake.venue-replace-address', () => all<VenueRow>(db.prepare(
+      'UPDATE venues SET address = ? WHERE id = ? AND address = ? RETURNING id, name, address, neighborhood, website, instagram_handle').bind(to, id, from))),
     venueRow: id => d1('intake.venue-read', async () => {
-      const row = await first<VenueRow>(db.prepare('SELECT id, name, address, neighborhood FROM venues WHERE id = ?').bind(id))
+      const row = await first<VenueRow>(db.prepare('SELECT id, name, address, neighborhood, website, instagram_handle FROM venues WHERE id = ?').bind(id))
       if (!row) throw new Error('Venue not found')
       return row
     }),
     createVenue: venue => d1('intake.venue-create', async () => (await first<VenueRow>(db.prepare(`INSERT INTO venues
-        (id, name, address, neighborhood, website, instagram_handle, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, name, address, neighborhood`)
+        (id, name, address, neighborhood, website, instagram_handle, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, name, address, neighborhood, website, instagram_handle`)
       .bind(crypto.randomUUID(), venue.name, venue.address ?? null, venue.neighborhood ?? null, venue.website ?? null,
         venue.instagram_handle ?? null, venue.parent_id ?? null)))!),
     recordVenueEvidence: row => d1('intake.venue-evidence', async () => {

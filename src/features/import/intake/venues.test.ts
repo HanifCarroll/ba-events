@@ -16,17 +16,22 @@ function fakeDb(venues: VenueRow[], options: { similar?: Record<string, number>;
     })).filter(row => row.similarity >= threshold).sort((a, b) => b.similarity - a.similarity)),
     completeVenue: (id, fill) => Effect.sync(() => {
       const row = venues.find(row => row.id === id)
-      if (!row || Object.keys(fill).some(key => row[key as keyof typeof fill] !== null)) return []
+      const isEmpty = (value: unknown) => value === null || value === undefined || String(value).trim() === ''
+      if (!row || Object.keys(fill).some(key => !isEmpty(row[key as keyof typeof fill]))) return []
       return [Object.assign(row, fill)]
     }),
     correctVenueNeighborhood: (id, from, to) => Effect.sync(() => {
       const row = venues.find(row => row.id === id && row.neighborhood === from)
       return row ? [Object.assign(row, { neighborhood: to })] : []
     }),
+    replaceVenueAddress: (id, from, to) => Effect.sync(() => {
+      const row = venues.find(row => row.id === id && row.address === from)
+      return row ? [Object.assign(row, { address: to })] : []
+    }),
     venueRow: id => Effect.sync(() => venues.find(row => row.id === id)!),
     createVenue: input => Effect.sync(() => {
       inserts.push({ table: 'venues', row: input })
-      const row = { id: `venue-${venues.length + 1}`, address: null, neighborhood: null, ...input }
+      const row: VenueRow = { id: `venue-${venues.length + 1}`, address: null, neighborhood: null, website: null, instagram_handle: null, ...input }
       venues.push(row)
       return row
     }),
@@ -155,7 +160,7 @@ describe('intake venue resolution', () => {
       expect(await run(fakeDb(structuredClone(lookalikes), { similar: scores }).db, request({ ...museum, distinct_from: listed(7) }),
         geocoded('Ciudad Autónoma de Buenos Aires', 'Saavedra'))).toMatchObject({ outcome: 'created' })
     })
-    it('stays ambiguous for an unlisted candidate, an empty reason, the same name, or the same street and number', async () => {
+    it('stays ambiguous for an unlisted candidate, an empty reason, or the same name, while distinct_from can clear a different-named venue at the same address', async () => {
       const alias = () => fakeDb([{ id: id(1), name: 'Saavedra', address: null, neighborhood: null },
         { id: id(2), name: 'Saavedra Club', address: null, neighborhood: null }])
       expect(await run(alias().db, request({ ...museum, distinct_from: [{ venue_id: id(1), reason: why }] }))).toMatchObject({ outcome: 'ambiguous' })
@@ -163,18 +168,21 @@ describe('intake venue resolution', () => {
       expect(await run(alias().db, request({ ...museum, distinct_from: [{ venue_id: id(1), reason: why }, { venue_id: id(2), reason: '          ' }] }))).toMatchObject({ outcome: 'ambiguous' })
       const sameName = fakeDb([{ id: id(3), name: 'MUSEO SINTETICO  SAAVEDRA', address: 'Lejana 99', neighborhood: 'Boedo' }])
       expect(await run(sameName.db, request({ ...museum, distinct_from: [{ venue_id: id(3), reason: why }] }))).toMatchObject({ outcome: 'ambiguous' })
-      // Also similar by name, but at the same street and number: never overridable.
+      // Unlisted same-address lookalike holds; listing it in distinct_from with a concrete reason clears it for a shared complex.
       const sameAddress = fakeDb([{ id: id(4), name: 'Saavedra', address: 'Av. Ficticia 1234', neighborhood: 'Saavedra' }])
-      expect(await run(sameAddress.db, request({ ...museum, distinct_from: [{ venue_id: id(4), reason: why }] }))).toMatchObject({ outcome: 'ambiguous' })
+      expect(await run(sameAddress.db, request({ ...museum }))).toMatchObject({ outcome: 'ambiguous', candidates: [{ id: id(4) }] })
+      expect(sameAddress.inserts).toHaveLength(0)
+      expect(await run(sameAddress.db, request({ ...museum, distinct_from: [{ venue_id: id(4), reason: why }] }),
+        geocoded('Ciudad Autónoma de Buenos Aires', 'Saavedra'))).toMatchObject({ outcome: 'created', distinct_from: [{ venue_id: id(4) }] })
       for (const variant of ['Av. Corrientes 1530 - CABA', 'Av. Corrientes N° 1530', 'Av. Corrientes nro. 1530, C1043AAB', 'Avenida Corrientes Nº 1530, C.A.B.A.', '1530 Avenida Corrientes, CABA, C1042']) {
         const messy = fakeDb([{ id: id(7), name: 'Saavedra', address: variant, neighborhood: null }])
-        expect(await run(messy.db, request({ ...museum, address: 'Av. Corrientes 1530', distinct_from: [{ venue_id: id(7), reason: why }] })))
+        expect(await run(messy.db, request({ ...museum, address: 'Av. Corrientes 1530' })))
           .toMatchObject({ outcome: 'ambiguous', candidates: [{ id: id(7) }] })
         expect(messy.inserts).toHaveLength(0)
       }
       const twins = fakeDb([{ id: id(5), name: 'Museo Sintético Saavedra', address: null, neighborhood: null }, { id: id(6), name: 'museo sintetico saavedra', address: null, neighborhood: null }])
       expect(await run(twins.db, request({ ...museum, distinct_from: [{ venue_id: id(5), reason: why }, { venue_id: id(6), reason: why }] }))).toMatchObject({ outcome: 'ambiguous' })
-      expect([...sameName.inserts, ...sameAddress.inserts, ...twins.inserts]).toHaveLength(0)
+      expect([...sameName.inserts, ...twins.inserts]).toHaveLength(0)
     })
   })
   it('holds a same-name venue whose barrio conflicts instead of giving it an address elsewhere', async () => {
@@ -247,14 +255,130 @@ describe('intake venue resolution', () => {
     ['Rivadavia 4732', 'Rivadavia Av. 4732'],
     ['Av. Roque Sáenz Peña 943', 'Roque Sáenz Peña 943'],
     ['Av. Roque Sáenz Peña 943', 'Diagonal Norte 943'],
-  ])('holds a different name at %s when the catalog has %s', async (address, stored) => {
+  ])('holds an unlisted different name at %s when the catalog has %s, and allows creating with distinct_from', async (address, stored) => {
     const id = '00000000-0000-4000-8000-000000000001'
     const { db, inserts } = fakeDb([{ id, name: 'Centro Cultural Ficticio', address: stored, neighborhood: 'Almagro' }])
     const [road, height] = address.split(/ (?=\d+$)/)
     const geocode = geocoded('Ciudad Autónoma de Buenos Aires', 'Almagro', road, height)
-    expect(await run(db, request({ address, distinct_from: [{ venue_id: id, reason: 'The recorded name is different' }] }), geocode))
+    expect(await run(db, request({ address }), geocode))
       .toMatchObject({ outcome: 'ambiguous', candidates: [{ id, why: 'same address' }] })
     expect(inserts).toHaveLength(0)
+    expect(await run(db, request({ address, distinct_from: [{ venue_id: id, reason: 'Separate room on the 4th floor per city programme' }] }), geocode))
+      .toMatchObject({ outcome: 'created', distinct_from: [{ venue_id: id }] })
+  })
+  it('completes empty website and instagram_handle on an existing matched venue without overwriting populated fields', async () => {
+    const { db, inserts, venues } = fakeDb([{
+      id: 'v1', name: 'Sala Sintética', address: 'Av. Ficticia 1234', neighborhood: 'Almagro',
+      website: null, instagram_handle: 'already_set',
+    }])
+    const first = await run(db, request({ website: 'https://salasintetica.org/', instagram_handle: '@new_handle' }))
+    expect(first).toMatchObject({
+      outcome: 'existing',
+      match: 'same name',
+      venue: { id: 'v1', website: 'https://salasintetica.org/', instagram_handle: 'already_set' },
+      completed: ['website'],
+    })
+    expect(venues[0].instagram_handle).toBe('already_set')
+    expect(inserts).toHaveLength(1)
+    // Repeating is idempotent and does not write another evidence row.
+    const second = await run(db, request({ website: 'https://other.example.org/', instagram_handle: '@new_handle' }))
+    expect(second).toMatchObject({ outcome: 'existing', venue: { id: 'v1', website: 'https://salasintetica.org/' } })
+    expect(inserts).toHaveLength(1)
+    expect(() => request({ website: 'http://insecure.example.org' })).toThrow('HTTPS')
+    expect(() => request({ website: '   ' })).toThrow('HTTPS')
+  })
+  describe('explicit venue_id targeting', () => {
+    const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
+    it('completes an addressless venue directly even when addressless aliases exist, emitting a non-blocking warning', async () => {
+      const { db, inserts, venues } = fakeDb([
+        { id: uuid(1), name: 'Teatro Abasto Concert', address: null, neighborhood: null, website: null, instagram_handle: null },
+        { id: uuid(2), name: 'ABASTO Concert', address: null, neighborhood: null, website: null, instagram_handle: null },
+      ])
+      const geocode = geocoded('Ciudad Autónoma de Buenos Aires', 'Almagro', 'Agüero', '485')
+      const result = await run(db, request({
+        venue_id: uuid(1),
+        name: 'Teatro Abasto Concert',
+        address: 'Agüero 485, Almagro',
+        neighborhood: 'Almagro',
+        website: 'https://abastoconcert.com.ar/',
+      }), geocode)
+      expect(result).toMatchObject({
+        outcome: 'existing',
+        match: 'venue_id',
+        venue: { id: uuid(1), address: 'Agüero 485, Almagro', neighborhood: 'Almagro', website: 'https://abastoconcert.com.ar/' },
+        completed: ['address', 'neighborhood', 'website'],
+        warnings: [expect.stringContaining(`ABASTO Concert [${uuid(2)}]`)],
+      })
+      expect(venues).toHaveLength(2)
+      expect(inserts).toHaveLength(1)
+    })
+    it('replaces an unnumbered stored address (e.g. venue name as address) and records the old address', async () => {
+      const { db, inserts, venues } = fakeDb([
+        { id: uuid(1), name: 'Museo del Agua', address: 'Museo del Agua y de la Historia Sanitaria', neighborhood: 'Balvanera' },
+      ])
+      const geocode = geocoded('Ciudad Autónoma de Buenos Aires', 'Balvanera', 'Riobamba', '750')
+      const result = await run(db, request({
+        venue_id: uuid(1),
+        name: 'Museo del Agua',
+        address: 'Riobamba 750, 1°piso',
+        neighborhood: 'Balvanera',
+      }), geocode)
+      expect(result).toMatchObject({
+        outcome: 'existing',
+        match: 'venue_id',
+        venue: { id: uuid(1), address: 'Riobamba 750, 1°piso', neighborhood: 'Balvanera' },
+        corrected: { address: { from: 'Museo del Agua y de la Historia Sanitaria', to: 'Riobamba 750, 1°piso' } },
+      })
+      expect(venues[0].address).toBe('Riobamba 750, 1°piso')
+      expect(JSON.parse(inserts[0].row.notes as string).replaced_address).toEqual({
+        from: 'Museo del Agua y de la Historia Sanitaria',
+        to: 'Riobamba 750, 1°piso',
+      })
+    })
+    it('replaces an intersection address and corrects barrio when geocoder confirms official barrio', async () => {
+      const { db, inserts, venues } = fakeDb([
+        { id: uuid(1), name: 'Plaza de Mayo', address: 'Av. Hipólito Yrigoyen y Bolívar', neighborhood: 'San Nicolás' },
+      ])
+      const geocode = geocoded('Ciudad Autónoma de Buenos Aires', 'Monserrat', 'Avenida Hipólito Yrigoyen', '500')
+      const result = await run(db, request({
+        venue_id: uuid(1),
+        name: 'Plaza de Mayo',
+        address: 'Av. Hipólito Yrigoyen 500, CABA',
+        neighborhood: 'Monserrat',
+      }), geocode)
+      expect(result).toMatchObject({
+        outcome: 'existing',
+        match: 'venue_id',
+        venue: { id: uuid(1), address: 'Av. Hipólito Yrigoyen 500, CABA', neighborhood: 'Monserrat' },
+        corrected: {
+          address: { from: 'Av. Hipólito Yrigoyen y Bolívar', to: 'Av. Hipólito Yrigoyen 500, CABA' },
+          neighborhood: { from: 'San Nicolás', to: 'Monserrat' },
+        },
+      })
+      expect(venues[0].neighborhood).toBe('Monserrat')
+      expect(inserts).toHaveLength(1)
+    })
+    it('refuses venue_id when target missing, has a different numbered address, has a same-named numbered duplicate, or geocoder disagrees', async () => {
+      expect(await run(fakeDb([]).db, request({ venue_id: uuid(9) })))
+        .toMatchObject({ outcome: 'rejected', reasons: ['Selected venue_id does not exist'] })
+
+      const moved = fakeDb([{ id: uuid(1), name: 'Sala Sintética', address: 'Otra 99', neighborhood: 'Almagro' }])
+      expect(await run(moved.db, request({ venue_id: uuid(1) })))
+        .toMatchObject({ outcome: 'ambiguous', candidates: [{ id: uuid(1), why: 'target venue has a different numbered address' }] })
+
+      const dup = fakeDb([
+        { id: uuid(1), name: 'Sala Sintética', address: null, neighborhood: null },
+        { id: uuid(2), name: 'SALA SINTETICA', address: 'Av. Ficticia 1234', neighborhood: 'Almagro' },
+      ])
+      expect(await run(dup.db, request({ venue_id: uuid(1) })))
+        .toMatchObject({ outcome: 'ambiguous', candidates: [{ id: uuid(2), why: 'same name and address' }] })
+
+      const wrongBarrio = fakeDb([{ id: uuid(1), name: 'Sala Sintética', address: 'Av. Ficticia 1234', neighborhood: 'Boedo' }])
+      expect(await run(wrongBarrio.db, request({ venue_id: uuid(1), neighborhood: 'Almagro' }),
+        geocoded('Ciudad Autónoma de Buenos Aires', 'Boedo')))
+        .toMatchObject({ outcome: 'ambiguous', reasons: [expect.stringMatching(/Nominatim.*Boedo.*Almagro/)] })
+      expect([...moved.inserts, ...dup.inserts, ...wrongBarrio.inserts]).toHaveLength(0)
+    })
   })
   it.each(['Av. Sarmiento 2715', 'Sarmiento Av. 2715'])('does not flag %s and plain Sarmiento as the same catalog address', async address => {
     const { db } = fakeDb([{ id: 'v1', name: 'Centro Cultural Ficticio', address: 'Sarmiento 2715', neighborhood: 'Balvanera' }])
@@ -525,14 +649,16 @@ describe('held venue backlog', () => {
       row('published', { venue_id: 'v1', venue_name: 'Otra' }), row('ready', { venue_id: 'v2', venue_name: 'Lista' }),
       row('olivos', { venue_name: 'Bar Olivos', issues: ['Verified outside supported CABA geography: Olivos'] }),
       row('conflict', { venue_name: 'Bar Olivos' }),
+      row('skipped', { venue_name: 'Bar Ambiguo', issues: ['Low-yield ambiguous venue (skipped): addressless legacy alias on 1-off venue'] }),
     ], [
       plan('a', 'held', ['Venue must be resolved before publishing']), plan('b', 'held', ['Venue must be resolved before publishing']),
       plan('published', 'create', [], { event_id: 'e' }), plan('ready', 'create', []),
       plan('olivos', 'held', ['Venue must be resolved before publishing', 'Verified outside supported CABA geography: Olivos']),
       plan('conflict', 'held', ['Venue must be resolved before publishing', 'Conflicting times in flyer']),
+      plan('skipped', 'held', ['Venue must be resolved before publishing', 'Low-yield ambiguous venue (skipped): addressless legacy alias on 1-off venue']),
     ], '2026-11-14')
     expect(groups.map(group => [group.venue_name, group.venue_only, group.candidates.map(item => item.id)])).toEqual([
-      ['Sala Sintética', 2, ['b', 'a']], ['Bar Olivos', 0, ['olivos', 'conflict']],
+      ['Sala Sintética', 2, ['b', 'a']], ['Bar Olivos', 0, ['olivos', 'conflict']], ['Bar Ambiguo', 0, ['skipped']],
     ])
   })
 })
