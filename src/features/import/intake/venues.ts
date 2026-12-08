@@ -350,8 +350,8 @@ export type HeldGroup = {
   candidates: Array<{ id: string; revision: number; name: string; date: string; time: string | null; reasons: string[]; venue_only: boolean }>
 }
 const VENUE_REASON = /venue|lugar|sede|location|ubicaci/i
-// Venue reasons a new venue cannot fix. The runbook asks operators to start such issues with "Outside the city".
-const UNFIXABLE = /outside (the city|supported caba|caba)|fuera de (caba|la ciudad)|multi-venue|several venues|no location|missing evidence/i
+// Venue reasons a new venue cannot fix. The runbook asks operators to start such issues with "Outside the city" or "Low-yield ambiguous venue (skipped)".
+const UNFIXABLE = /outside (the city|supported caba|caba)|fuera de (caba|la ciudad)|multi-venue|several venues|no location|missing evidence|low-yield ambiguous venue|ambiguous venue skipped/i
 
 /**
  * Future candidates never published, grouped by the physical venue they name, so one venue is resolved once.

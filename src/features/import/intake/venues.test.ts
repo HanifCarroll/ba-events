@@ -649,14 +649,16 @@ describe('held venue backlog', () => {
       row('published', { venue_id: 'v1', venue_name: 'Otra' }), row('ready', { venue_id: 'v2', venue_name: 'Lista' }),
       row('olivos', { venue_name: 'Bar Olivos', issues: ['Verified outside supported CABA geography: Olivos'] }),
       row('conflict', { venue_name: 'Bar Olivos' }),
+      row('skipped', { venue_name: 'Bar Ambiguo', issues: ['Low-yield ambiguous venue (skipped): addressless legacy alias on 1-off venue'] }),
     ], [
       plan('a', 'held', ['Venue must be resolved before publishing']), plan('b', 'held', ['Venue must be resolved before publishing']),
       plan('published', 'create', [], { event_id: 'e' }), plan('ready', 'create', []),
       plan('olivos', 'held', ['Venue must be resolved before publishing', 'Verified outside supported CABA geography: Olivos']),
       plan('conflict', 'held', ['Venue must be resolved before publishing', 'Conflicting times in flyer']),
+      plan('skipped', 'held', ['Venue must be resolved before publishing', 'Low-yield ambiguous venue (skipped): addressless legacy alias on 1-off venue']),
     ], '2026-11-14')
     expect(groups.map(group => [group.venue_name, group.venue_only, group.candidates.map(item => item.id)])).toEqual([
-      ['Sala Sintética', 2, ['b', 'a']], ['Bar Olivos', 0, ['olivos', 'conflict']],
+      ['Sala Sintética', 2, ['b', 'a']], ['Bar Olivos', 0, ['olivos', 'conflict']], ['Bar Ambiguo', 0, ['skipped']],
     ])
   })
 })
