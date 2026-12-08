@@ -1,3 +1,5 @@
+import { normalizeEvidenceSpelling } from '#shared/lib/utils/normalize-text.ts'
+
 // A bare dotted token with a possible month is ambiguous; an introducer or unit makes it a clock.
 const clock = /(?:(?<introduced>(?<![\p{L}\d])a las? )|(?<delimiter>(?<=\p{L})[ \t\u00a0\u202f]*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])(?:(?<separator>[:.])(?<minute>[0-5]\d))?(?:[ \t\u00a0\u202f]*(?<suffix>[ap]\.?[ \t\u00a0\u202f]*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>[ \t\u00a0\u202f]*hrs\b))?(?![\p{L}\d]|[.:]\d)/giu
 
@@ -22,19 +24,22 @@ const nonClockPrefix = new RegExp(String.raw`(?:${currency}|\b(?:precios?|costos
 const currencySuffix = new RegExp(String.raw`^(?:\( *)?(?:en )?(?:${currency})`, 'u')
 const durationSuffix = /^\.? *de duracion\b/u
 
-function clockLexemes(source: string) {
+const captionDecoration = /[\p{Extended_Pictographic}\uFE0F\u200D \t]*$/u
+
+function clockLexemes(source: string, caption: boolean) {
   return [...source.matchAll(clock)].flatMap(({ 0: token, index, groups }) => {
     if (!groups) return []
     const { introduced, delimiter, hour, separator, minute, suffix, listHrs } = groups
     const start = index + (introduced ?? delimiter ?? '').length
-    // Only a confirmed list can use `hrs` as a marker or include it in the token span.
+    // Only a confirmed list or caption range can use `hrs` as a marker.
     const listEvidenceEnd = index + token.length
     const end = listEvidenceEnd - (listHrs?.length ?? 0)
     const before = source.slice(Math.max(0, start - 80), start)
     // Context labels are local to the number and cannot extend onto another line.
     const linePrefix = before.split(/[\r\n]/u).at(-1) ?? ''
-    const prefix = normalizeEvidenceText(linePrefix)
-    const opener = /(?<![\p{L}\p{N}_])(?:de|desde)(?: (las?))?$/u.exec(normalizeEvidenceText(before))
+    const stripDecoration = (text: string) => caption ? text.replace(captionDecoration, '') : text
+    const prefix = normalizeEvidenceText(stripDecoration(linePrefix))
+    const opener = /(?<![\p{L}\p{N}_])(?:de|desde)(?: (las?))?$/u.exec(normalizeEvidenceText(stripDecoration(before)))
     const after = source.slice(end)
     const afterListMarker = listHrs ? after.slice(listHrs.length) : after
     const tail = normalizeEvidenceText(after.slice(0, 80).split(/[\r\n]/u, 1)[0])
@@ -57,11 +62,14 @@ function clockLexemes(source: string) {
     const bareHour = !separator && !suffix
     const minutes = explicitMinutes(separator, minute)
     const datedPrefix = bareHour && opener && datedRangePrefix.exec(linePrefix)
+    const validEnd = hours < 24 || !minute || minute === '00'
+    const captionMidnight = caption && hours === 24 && validEnd && !meridiem && (hourUnit || separator === ':')
     return [{ start, end, bareAfterColon, nonClock, meridiem, hasDayPrefix, opensRange: !!opener, opensWithArticle: !!opener?.[1], listOnly, listEvidenceEnd,
       time: `${String(localHour).padStart(2, '0')}:${minute ?? '00'}`,
-      standalone: validStart && Boolean(suffix || introduced || minutes || bareAfterColon),
+      standalone: captionMidnight || validStart && Boolean(suffix || introduced || minutes || bareAfterColon),
       sharedStart: validStart && bareHour && !dateFragmentOrRating && !slashPrefix,
-      sharedEnd: !meridiem && (hourUnit || separator === ':') && (hours < 24 || !minute || minute === '00'),
+      sharedEnd: !meridiem && (hourUnit || separator === ':') && validEnd,
+      sharedHrs: !!listHrs && !listDuration && validEnd,
       listHour: validStart && bareHour && !dateFragmentOrRating && !hasDayPrefix && !opener,
       listAnchor: validStart && !meridiem && !/^\/\d/.test(afterListMarker) && !listDuration && (hourUnit || minutes || !!listHrs),
       possibleSlashMonth: slashPrefix && hours >= 1 && hours <= 12,
@@ -71,8 +79,8 @@ function clockLexemes(source: string) {
   })
 }
 
-export function* clockTokens(source: string) {
-  const tokens = clockLexemes(source)
+export function* clockTokens(source: string, caption = false) {
+  const tokens = clockLexemes(source, caption)
   const gaps = tokens.slice(1).map((right, index) => source.slice(tokens[index].end, right.start).trim().toLowerCase())
   const ranges = tokens.map((left, index) => {
     const right = tokens[index + 1]
@@ -84,10 +92,13 @@ export function* clockTokens(source: string) {
     const dashJoin = gap === '-' || gap === '–'
     if (!wordJoin && !dashJoin) return
     const bareStart = left.sharedStart && (wordJoin || !left.hasDayPrefix)
-    const rightClock = right.standalone || right.sharedEnd || articleJoin && right.sharedStart
+    // A caption's explicit opener lets a spaced `hrs` establish the range, not a standalone clock.
+    const captionHrs = caption && wordJoin && left.opensRange && right.sharedHrs && !right.sharedEnd
+    const rightClock = right.standalone || right.sharedEnd || captionHrs || articleJoin && right.sharedStart
     const openedWordRange = wordJoin && left.opensRange && rightClock
     if (left.nonClock || right.nonClock) return 'non-clock'
     if (gap === 'a' && bareStart && left.datedStart !== undefined && right.bareRangeEnd) return 'dated-clock'
+    if (captionHrs && (bareStart || left.standalone)) return 'caption-hrs'
     if (left.standalone && rightClock || bareStart && (right.sharedEnd || openedWordRange && left.opensWithArticle && !right.meridiem)) return 'clock'
     if (openedWordRange || bareStart && right.standalone && right.meridiem) return 'closing-only'
   })
@@ -105,22 +116,28 @@ export function* clockTokens(source: string) {
   for (const [index, { start, end, time, standalone, bareAfterColon, nonClock, listOnly, datedStart, listEvidenceEnd }] of tokens.entries()) {
     const previousRange = ranges[index - 1], range = ranges[index], listEnd = listEnds[index]
     if (nonClock || previousRange === 'non-clock' || range === 'non-clock' || listOnly && listEnd === undefined) continue
-    const borrowsEnd = range === 'dated-clock' || !standalone && range === 'clock'
-    if (!standalone && !borrowsEnd && listEnd === undefined && previousRange !== 'dated-clock') continue
+    const borrowsEnd = range === 'dated-clock' || !standalone && (range === 'clock' || range === 'caption-hrs')
+    const closesRange = !!previousRange
+    if (!standalone && !borrowsEnd && listEnd === undefined && previousRange !== 'dated-clock' && previousRange !== 'caption-hrs') continue
     const evidenceStart = range === 'dated-clock' ? datedStart ?? start : start
-    const clockEnd = listEnd === index ? listEvidenceEnd : end
-    const evidenceEnd = borrowsEnd ? tokens[index + 1].end : !standalone && listEnd !== undefined ? tokens[listEnd].listEvidenceEnd : clockEnd
-    const closesRange = previousRange === 'clock' || previousRange === 'dated-clock' || previousRange === 'closing-only'
+    const clockEnd = listEnd === index || previousRange === 'caption-hrs' ? listEvidenceEnd : end
+    const evidenceEnd = borrowsEnd ? (range === 'caption-hrs' ? tokens[index + 1].listEvidenceEnd : tokens[index + 1].end)
+      : !standalone && listEnd !== undefined ? tokens[listEnd].listEvidenceEnd : clockEnd
     yield { start, end: clockEnd, time, evidenceStart, evidenceEnd, bareAfterColon, closesRange }
   }
 }
 
 /** Match clocks in the source first so a quote cannot cut the minutes, unit or meridiem. */
-export function citesClock(excerpt: string, time: string, source = excerpt, count = 1): boolean {
+export function citesClock(excerpt: string, time: string, source = excerpt, count = 1, caption = false): boolean {
   if (!excerpt) return false
-  const matching = [...clockTokens(source)].filter(token => token.time === time && !token.closesRange)
-  for (let start = source.indexOf(excerpt); start !== -1; start = source.indexOf(excerpt, start + 1)) {
-    if (matching.filter(token => token.evidenceStart >= start && token.evidenceEnd <= start + excerpt.length).length >= count) return true
+  const text = caption ? normalizeEvidenceSpelling(source) : source
+  const quote = !caption ? excerpt : excerpt === source ? text : normalizeEvidenceSpelling(excerpt)
+  const value = caption ? normalizeEvidenceSpelling(time) : time
+  const matching = [...clockTokens(text, caption)].filter(token => token.time === value && !token.closesRange)
+  // Find the exact quote before mapping its position into the normalized text.
+  for (let index = source.indexOf(excerpt); index !== -1; index = source.indexOf(excerpt, index + 1)) {
+    const start = text === source ? index : normalizeEvidenceSpelling(source.slice(0, index)).length
+    if (text.startsWith(quote, start) && matching.filter(token => token.evidenceStart >= start && token.evidenceEnd <= start + quote.length).length >= count) return true
   }
   return false
 }

@@ -1,6 +1,7 @@
 import { TICKET_SELLERS } from './ticket-sellers.ts'
+import { normalizeEvidenceSpelling } from './utils/normalize-text.ts'
 
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+const fold = (text: string) => normalizeEvidenceSpelling(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 const sellerKey = (text: string) => fold(text).replace(/[^\p{L}\p{N}]/gu, '')
 // The first domain label also covers display names such as Alternativa Teatral and Tu Entrada.
 const sellerNames = new Set(TICKET_SELLERS.flatMap(domain => [sellerKey(domain), sellerKey(domain.split('.')[0])]))

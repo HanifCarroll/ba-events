@@ -182,8 +182,9 @@ export function isWholeCaptionExcerpt(caption: string, excerpt: string): boolean
 export const SAME_CLOCK_REASON = 'Equal doors and start times need two separate clocks in the doors excerpt'
 
 export function citesIntakeClock(excerpt: string, time: string, caption: string | undefined, wholeLines: boolean, count = 1): boolean {
-  if (caption !== undefined && wholeLines) return citesClock(captionLines(excerpt).join('\n'), time, captionLines(caption).join('\n'), count)
-  return citesClock(excerpt, time, caption, count)
+  if (caption === undefined) return citesClock(excerpt, time, undefined, count)
+  if (wholeLines) return citesClock(captionLines(excerpt).join('\n'), time, captionLines(caption).join('\n'), count, true)
+  return citesClock(excerpt, time, caption, count, true)
 }
 
 export const SAME_CLOCK_RETAINED_REASON = 'Equal retained doors and start times need two separate clocks in one excerpt'
@@ -206,17 +207,19 @@ export function validateEvidence(candidate: Candidate, observations: Observation
     if (candidate.intent === 'create' && baDate(start) < baDate(now.toISOString())) reasons.push('Event date is in the past')
     if (new Date(start).getTime() > now.getTime() + 370 * 86400000) reasons.push('Event is outside the supported discovery horizon')
   } catch { reasons.push('Invalid calendar date') }
-  if (candidate.doors_date && !candidate.doors_time) reasons.push('A separate doors date needs a door time')
-  if (candidate.doors_time && candidate.doors_time < '06:00' && !candidate.doors_date) reasons.push('State doors_date for an after-midnight door time')
+  const doorTime = candidate.doors_time
+  if (candidate.doors_date && !doorTime) reasons.push('A separate doors date needs a door time')
+  if (doorTime && doorTime < '06:00' && !candidate.doors_date) reasons.push('State doors_date for an after-midnight door time')
+  let nextDayMidnight = false
   try {
     const doors = candidateDoors(candidate)
     if (doors) {
       const dateDistance = Date.parse(`${baDate(doors)}T00:00Z`) - Date.parse(`${candidate.date}T00:00Z`)
+      nextDayMidnight = doorTime === '00:00' && dateDistance === 86_400_000
       if (Math.abs(dateDistance) > 86_400_000) reasons.push('Door time must be on the event date or an adjacent day')
       if (candidate.time && doors > candidateStart(candidate)) reasons.push('Doors cannot follow the known start time')
     }
   } catch { reasons.push('Invalid doors date') }
-  const doorTime = candidate.doors_time
   if (doorTime && doorTime === candidate.time && !separatelyCitedDoors(candidate.evidence, doorTime, observations)) reasons.push(SAME_CLOCK_REASON)
   if (!candidate.venue_id) reasons.push('Venue must be resolved before publishing')
   if (candidate.price_kind === 'fixed' && (!candidate.price_ars || candidate.price_ars < 0)) reasons.push('Fixed price must be positive')
@@ -242,7 +245,8 @@ export function validateEvidence(candidate: Candidate, observations: Observation
     if (candidate.time && !keptFacts.has('time') && evidence.fields.includes('time')) {
       if (!citesIntakeClock(evidence.excerpt, candidate.time, caption, wholeLines)) reasons.push('Start time must appear in the cited excerpt')
     }
-    if (doorTime && evidence.fields.includes('doors_time') && !citesIntakeClock(evidence.excerpt, doorTime, caption, wholeLines)) {
+    if (doorTime && evidence.fields.includes('doors_time') && !citesIntakeClock(evidence.excerpt, doorTime, caption, wholeLines) &&
+        !(nextDayMidnight && caption !== undefined && citesIntakeClock(evidence.excerpt, '24:00', caption, wholeLines))) {
       reasons.push('Door time must appear in the cited excerpt')
     }
     for (const field of evidence.fields) supported.add(field)

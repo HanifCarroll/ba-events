@@ -63,6 +63,16 @@ describe('Instagram candidate publication rules', () => {
     expect(validateEvidence({ ...input, performers: [{ name: 'LUZ Y SOMBRA' }], evidence: [...candidate().evidence,
       { ...credit, excerpt: 'Nuestra función:\nActúa: Luz y Sómbrá' }] }, [{ ...post, caption }], [], now)).toEqual([])
   })
+  it('matches a performer in a complete caption line printed in mathematical bold', () => {
+    const excerpt = '𝗘𝗦𝗖𝗥𝗜𝗧𝗢𝗥𝗔 𝗜𝗡𝗩𝗜𝗧𝗔𝗗𝗔: 𝗩𝗔𝗟𝗘𝗥𝗜𝗔 𝗝𝗔𝗕𝗘𝗞 ( @𝘃𝗮𝗹𝗲𝗿𝗶𝗮𝗷𝗮𝗯𝗲𝗸 )'
+    const credit = { ...candidate().evidence[0], fields: ['performers'] as const, excerpt }
+    const posts = [{ ...post, caption: `${post.caption}\n${excerpt}` }]
+    const verify = (name: string, quote = excerpt) => validateEvidence({ ...candidate(), performers: [{ name }],
+      evidence: [...candidate().evidence, { ...credit, excerpt: quote }] }, posts, [], now)
+    expect(verify('Valeria Jabek')).toEqual([])
+    expect(verify('𝗩𝗮𝗹𝗲𝗿𝗶𝗮 Jabek')).toEqual([])
+    expect(verify('Valeria Jabek', excerpt.normalize('NFKC'))).toContain('Credit and sale-opening caption evidence must quote complete lines')
+  })
   it('lets the operator interpret an ordinary showtime and quotes a multiline doors label without interpreting it', () => {
     const excerpt = 'Puertas:\n20 hs\nStand up show — sábado 21 hs'
     const posts = [{ ...post, caption: `${post.caption}\n${excerpt}` }]
@@ -113,6 +123,35 @@ describe('Instagram candidate publication rules', () => {
     const input = { ...candidate(), time: '20:00', evidence }
     expect(validateEvidence(input, [post], [flyer], now)).toEqual([])
     expect(validateEvidence({ ...input, time: '21:00' }, [post], [flyer], now)).toEqual(['Start time must appear in the cited excerpt'])
+  })
+  it.each([
+    ['time', 'de 🕙 19 a 22 hrs', '19:00'],
+    ['doors_time', 'abrimos de 18 a 22 hrs', '18:00'],
+    ['time', '𝟭𝟵 𝗵', '19:00'],
+  ] as const)('matches %s in the retained caption: %s', (field, excerpt, time) => {
+    const quote = { ...candidate().evidence[0], fields: ['name', 'date', 'venue', field] as const, excerpt }
+    expect(validateEvidence({ ...candidate(), time: null, [field]: time, evidence: [quote] }, [{ ...post, caption: excerpt }], [], now)).toEqual([])
+  })
+  it('matches the cited clock occurrence, not a different line with equivalent Unicode spelling', () => {
+    const excerpt = '𝟭𝟵 𝗵', caption = `Duración: ${excerpt}.\nShow: 19 h`
+    const quote = { ...candidate().evidence[0], excerpt }
+    expect(validateEvidence({ ...candidate(), time: '19:00', evidence: [quote] }, [{ ...post, caption }], [], now))
+      .toEqual(['Start time must appear in the cited excerpt'])
+  })
+  it.each([['time', 'Start'], ['doors_time', 'Door']] as const)('does not verify %s from a closing hour without a separate clock', (field, label) => {
+    const verify = (excerpt: string) => validateEvidence({ ...candidate(), time: null, [field]: '22:00',
+      evidence: [{ ...candidate().evidence[0], fields: ['name', 'date', 'venue', field], excerpt }] }, [{ ...post, caption: excerpt }], [], now)
+    expect(verify('de 19 a 22')).toEqual([`${label} time must appear in the cited excerpt`])
+    expect(verify('de 🕙 19 a 22 hrs')).toEqual([`${label} time must appear in the cited excerpt`])
+    expect(verify('de 19 a 22. Horario: 22 hs')).toEqual([])
+    expect(verify('de 🕙 19 a 22 hrs. Horario: 22 hs')).toEqual([])
+  })
+  it('requires the full marked range and does not mistake a price or duration for a start', () => {
+    const verify = (caption: string, excerpt = caption) => validateEvidence({ ...candidate(), time: '19:00',
+      evidence: [{ ...candidate().evidence[0], excerpt }] }, [{ ...post, caption }], [], now)
+    for (const [caption, excerpt] of [['de 🕙 19 a 22 hrs', 'de 🕙 19 a 22'], ['Precio de 🕙 19 a 22 hrs'], ['de 🕙 19 a 22 hrs de duración']]) {
+      expect(verify(caption, excerpt)).toEqual(['Start time must appear in the cited excerpt'])
+    }
   })
   it('does not use the range end as doors without an independent citation', () => {
     const range = 'Horario: de 9 a 13 horas'
@@ -167,6 +206,27 @@ describe('Instagram candidate publication rules', () => {
     expect(reasons('Apertura de sala 21 hs | Música a las 21')).toEqual([])
     expect(separatelyCitedDoors([{ ...page, fields: ['time'], excerpt: 'Empieza el lun. 23 de nov 2026 a las 21:00 - 21:00' }],
       '21:00', [], true)).toBe(false)
+  })
+  it('reads Puertas: 24 hs as midnight only at the start of the next calendar day', () => {
+    const excerpt = 'Puertas: 24 hs'
+    const evidence = [{ observation_id: observationId, fields: ['name', 'venue', 'date', 'doors_time'] as const, excerpt, media_id: null }]
+    const input = { ...candidate(), date: '2026-12-19', time: null, doors_time: '00:00', doors_date: '2026-12-20', evidence }
+    const posts = [{ ...post, caption: excerpt }]
+    expect(validateEvidence(input, posts, [], now)).toEqual([])
+    expect(candidateDoors(input)).toBe('2026-12-20T03:00:00.000Z')
+    const yearEnd = 'Boletería: 24:00'
+    expect(validateEvidence({ ...input, date: '2026-12-31', doors_date: '2027-01-01', evidence: [{ ...evidence[0], excerpt: yearEnd }] },
+      [{ ...post, caption: yearEnd }], [], now)).toEqual([])
+    for (const doors_date of [undefined, '2026-12-18', '2026-12-19', '2026-12-21']) {
+      expect(validateEvidence({ ...input, doors_date }, posts, [], now)).toContain('Door time must appear in the cited excerpt')
+    }
+    expect(validateEvidence({ ...input, time: '00:00', doors_time: undefined, doors_date: undefined,
+      evidence: [{ ...evidence[0], fields: ['name', 'venue', 'date', 'time'] }] }, posts, [], now))
+      .toEqual(['Start time must appear in the cited excerpt'])
+    for (const range of ['de 19 a 24 hs', 'de 🕙 19 a 24 hrs']) {
+      expect(validateEvidence({ ...input, evidence: [{ ...evidence[0], excerpt: range }] }, [{ ...post, caption: range }], [], now))
+        .toEqual(['Door time must appear in the cited excerpt'])
+    }
   })
   it('requires an explicit doors date before 06:00 even when only doors are known', () => {
     const excerpt = 'Synthetic Jazz, Puerta 00:30'
