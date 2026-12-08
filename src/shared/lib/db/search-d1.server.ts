@@ -139,8 +139,9 @@ const cosine = (a: ArrayLike<number>, b: ArrayLike<number>) => {
  * Vectorize version of `match_events_with_venues_filtered`: the nearest scheduled events to `embedding`. Vectorize
  * filters on status and the date window (each vector's metadata is `{ status, starts_at }`, with starts_at in epoch
  * milliseconds) and returns the 100 nearest. For today, D1 also selects earlier events still running; the Vectorize
- * index does not have end times. D1 applies the remaining filters, then scores survivors by exact cosine because
- * Vectorize's own scores are approximate and reorder near ties that pgvector didn't.
+ * index does not have end times. D1 applies the remaining filters, uses the returned Vectorize match scores directly
+ * (avoiding a second roundtrip), and only calls `getByIds` to compute exact cosine for surviving `earlier` candidates
+ * or matches missing a query score.
  */
 export async function semanticEventSearchD1(db: D1Database, vectorize: VectorizeIndex, embedding: number[],
   filters: EventFilters, matchCount: number, signal?: AbortSignal): Promise<ChatEventPayload[]> {
@@ -172,12 +173,23 @@ export async function semanticEventSearchD1(db: D1Database, vectorize: Vectorize
     .bind(JSON.stringify(candidateIds), ...where.values).all()
   signal?.throwIfAborted()
   const events = results.map(toPayload)
-  const batches: string[][] = []
-  for (let index = 0; index < events.length; index += VECTORIZE_GET_BATCH) {
-    batches.push(events.slice(index, index + VECTORIZE_GET_BATCH).map(event => event.id))
+  const scores = new Map<string, number>()
+  for (const match of nearest.matches) {
+    if (typeof match.score === 'number' && !scores.has(match.id)) {
+      scores.set(match.id, match.score)
+    }
   }
-  const vectors = (await Promise.all(batches.map(ids => vectorize.getByIds(ids)))).flat()
-  const scores = new Map(vectors.flatMap(vector => vector.values ? [[vector.id, cosine(embedding, vector.values)] as const] : []))
+  const missingScoreIds = events.filter(event => !scores.has(event.id)).map(event => event.id)
+  if (missingScoreIds.length > 0) {
+    const batches: string[][] = []
+    for (let index = 0; index < missingScoreIds.length; index += VECTORIZE_GET_BATCH) {
+      batches.push(missingScoreIds.slice(index, index + VECTORIZE_GET_BATCH))
+    }
+    const vectors = (await Promise.all(batches.map(ids => vectorize.getByIds(ids)))).flat()
+    for (const vector of vectors) {
+      if (vector.values) scores.set(vector.id, cosine(embedding, vector.values))
+    }
+  }
   return events
     .flatMap(event => {
       const similarity = scores.get(event.id)

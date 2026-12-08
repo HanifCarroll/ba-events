@@ -19,7 +19,7 @@ export class ChatResponseWorkflow extends WorkflowEntrypoint<ChatDeliveryEnv, Ch
   createChatTiming({ requestId: name.split(':').at(-1) ?? '', phase: 'workflow', scope: 'workflow' }).mark('workflow_started')
   try {
    const generated = await step.do('generate validated response', generationPolicy, () => call(this.env, name, 'run', 'generate'))
-   if (generated.phase !== 'running') return generated
+   if (generated.phase !== 'running' && generated.phase !== 'persisting') return generated
    return await step.do('commit and publish validated response', commitPolicy, () => call(this.env, name, 'run', 'commit'))
   } catch {
    return await step.do('close exhausted recovery', commitPolicy, () => call(this.env, name, 'workflow-fail'))

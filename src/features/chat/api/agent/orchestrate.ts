@@ -151,7 +151,7 @@ export interface ModelRunConfiguration {
   completeDirections?: true
 }
 export interface AgentRun { text: string; steps: AgentStep[]; responseId: string | null; configuration?: ModelRunConfiguration; completedDirections?: true }
-export interface AgentInput extends ConciergeTraceContext { messages: ModelMessage[]; instructions: string; tools: ToolSet; repeatSearch?: boolean; abortSignal?: AbortSignal; onText?: (text: string) => void }
+export interface AgentInput extends ConciergeTraceContext { messages: ModelMessage[]; instructions: string; tools: ToolSet; repeatSearch?: boolean; disableThinking?: boolean; abortSignal?: AbortSignal; onText?: (text: string) => void }
 export type AgentRunner = (input: AgentInput) => Promise<AgentRun>
 
 export interface ReadExecutors {
@@ -553,7 +553,7 @@ export async function runToolLoop(input: AgentInput, options: { thinking?: ChatT
   input.timing?.mark('provider_ready')
   // DeepSeek rejects forced tool choice with thinking enabled. Keep the whole
   // replay non-thinking so its continuation doesn't need reasoning from the forced step.
-  const configuredThinking = input.repeatSearch ? 'disabled' : options.thinking ?? 'adaptive'
+  const configuredThinking = (input.repeatSearch || input.disableThinking) ? 'disabled' : options.thinking ?? 'adaptive'
   const thinking = configuredThinking === 'disabled'
     ? NO_THINKING
     : options.reasoningEffort === 'low'
@@ -966,12 +966,15 @@ export function orchestrateEffect(input: OrchestrateInput): Effect.Effect<Orches
                 toolResults: [{ toolCallId: toolExecOptions.toolCallId, toolName: 'search_events', output }],
               }
               const hasEvents = (record.raw.events?.length ?? 0) > 0
-              const writerInstructions = `${baseInstructions}\n\nPre-fetched search_events result DATA for this turn (do NOT call any tools):\n${JSON.stringify(output)}\n${hasEvents ? 'Emit only the exact 2 + N marker lines (ACK, REASON_1..REASON_N, NEXT) grounded in this DATA.' : 'No matching events were found; report that concisely and suggest broadening the search.'}`
+              const targetLanguage = input.locale === 'es' ? 'Spanish (natural Rioplatense register)' : 'English'
+              const languageDirective = `REQUIRED OUTPUT LANGUAGE: ${targetLanguage}. Write all output in ${targetLanguage}, regardless of the language of event titles or descriptions in DATA.`
+              const writerInstructions = `${baseInstructions}\n\nPre-fetched search_events result DATA for this turn (do NOT call any tools):\n${JSON.stringify(output)}\n${hasEvents ? 'Emit only the exact 2 + N marker lines (ACK, REASON_1..REASON_N, NEXT) grounded in this DATA.' : 'No matching events were found; report that concisely and suggest broadening the search.'} ${languageDirective}`
               return await runner({
                 messages,
                 instructions: writerInstructions,
                 tools: {},
                 repeatSearch: false,
+                disableThinking: true,
                 requestId: input.requestId,
                 sessionId: input.sessionId,
                 channel: input.channel,
@@ -990,12 +993,15 @@ export function orchestrateEffect(input: OrchestrateInput): Effect.Effect<Orches
                 toolCalls: [{ toolCallId: toolExecOptions.toolCallId, toolName: 'get_event_details', input: record.input }],
                 toolResults: [{ toolCallId: toolExecOptions.toolCallId, toolName: 'get_event_details', output }],
               }
-              const writerInstructions = `${baseInstructions}\n\nPre-fetched get_event_details result DATA for this turn (do NOT call any tools):\n${JSON.stringify(output)}\nWrite a natural, concise answer describing this event using only the facts above (no framing markers).`
+              const targetLanguage = input.locale === 'es' ? 'Spanish (natural Rioplatense register)' : 'English'
+              const languageDirective = `REQUIRED OUTPUT LANGUAGE: ${targetLanguage}. Write all output in ${targetLanguage}, regardless of the language of event titles or descriptions in DATA.`
+              const writerInstructions = `${baseInstructions}\n\nPre-fetched get_event_details result DATA for this turn (do NOT call any tools):\n${JSON.stringify(output)}\nWrite a natural, concise answer describing this event using only the facts above (no framing markers). ${languageDirective}`
               return await runner({
                 messages,
                 instructions: writerInstructions,
                 tools: {},
                 repeatSearch: false,
+                disableThinking: true,
                 requestId: input.requestId,
                 sessionId: input.sessionId,
                 channel: input.channel,

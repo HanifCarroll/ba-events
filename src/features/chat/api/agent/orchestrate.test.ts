@@ -1163,6 +1163,7 @@ describe('scoped lookup_background and origin transit directions', () => {
     let seenExcludeIds: string[] = []
     let writerToolKeys: string[] = ['unexpected']
     let writerInstructions = ''
+    let writerDisableThinking: boolean | undefined
 
     const result = await orchestrate({
       ...base,
@@ -1184,7 +1185,10 @@ describe('scoped lookup_background and origin transit directions', () => {
           seenExcludeIds = [...(context.excludeEventIds ?? [])]
           return {
             success: true,
-            events: [priorEvent('pinned-1', 'MATIAS VAZQUEZ - STUDIO SESSIONS!'), priorEvent('other-1', 'Valentín Caba')],
+            events: [
+              priorEvent('pinned-1', 'MATIAS VAZQUEZ - STUDIO SESSIONS!'),
+              { ...priorEvent('other-1', 'Valentín Caba'), description_es: 'Noche acústica.', description_en: null, description_summary_en: 'Intimate acoustic night.' },
+            ],
             formatted: '{}',
             metadata: { toolInput: input, totalMatches: 4, previouslyShownMatches: 0 },
           }
@@ -1193,6 +1197,7 @@ describe('scoped lookup_background and origin transit directions', () => {
       runAgentFn: async (input) => {
         writerToolKeys = Object.keys(input.tools)
         writerInstructions = input.instructions
+        writerDisableThinking = input.disableThinking
         return {
           text: 'ACK: Here are intimate acoustic nights around Palermo:\nREASON_1: Acoustic session in the same spirit nearby.\nNEXT: Want directions?',
           steps: [],
@@ -1213,7 +1218,9 @@ describe('scoped lookup_background and origin transit directions', () => {
     })
     expect(seenExcludeIds).toEqual(['pinned-1'])
     expect(writerToolKeys).toEqual([])
+    expect(writerDisableThinking).toBe(true)
     expect(writerInstructions).toContain('Pre-fetched search_events result DATA')
+    expect(writerInstructions).toContain('Write all output in English, regardless of the language of event titles or descriptions in DATA.')
     expect(result.canonical.kind).toBe('recommendations')
     expect(result.canonical.events.map((e) => e.id)).toEqual(['other-1'])
     expect(result.canonical.text).toBe('Here are intimate acoustic nights around Palermo:')
@@ -1224,9 +1231,11 @@ describe('scoped lookup_background and origin transit directions', () => {
   it('fast-paths pinned details with pre-fetched event_details and single no-tools writer pass', async () => {
     let writerToolKeys: string[] = ['unexpected']
     let writerInstructions = ''
+    let writerDisableThinking: boolean | undefined
     const result = await orchestrate({
       ...base,
-      originalQuery: 'Tell me about MATIAS VAZQUEZ',
+      locale: 'es',
+      originalQuery: 'Contame sobre MATIAS VAZQUEZ',
       pin: { requested: true, status: 'resolved', eventId: 'pinned-1', venueId: 'venue-1' },
       pinnedAction: 'details',
       readExecutors: {
@@ -1239,8 +1248,9 @@ describe('scoped lookup_background and origin transit directions', () => {
       runAgentFn: async (input) => {
         writerToolKeys = Object.keys(input.tools)
         writerInstructions = input.instructions
+        writerDisableThinking = input.disableThinking
         return {
-          text: 'Matías Vázquez plays an intimate acoustic set at Club Temple.',
+          text: 'Matías Vázquez toca un set acústico íntimo en Club Temple.',
           steps: [],
           responseId: 'writer-resp-2',
         }
@@ -1248,9 +1258,11 @@ describe('scoped lookup_background and origin transit directions', () => {
     })
 
     expect(writerToolKeys).toEqual([])
+    expect(writerDisableThinking).toBe(true)
     expect(writerInstructions).toContain('Pre-fetched get_event_details result DATA')
+    expect(writerInstructions).toContain('Write all output in Spanish (natural Rioplatense register), regardless of the language of event titles or descriptions in DATA.')
     expect(result.canonical.kind).toBe('event_details')
-    expect(result.canonical.text).toBe('Matías Vázquez plays an intimate acoustic set at Club Temple.')
+    expect(result.canonical.text).toBe('Matías Vázquez toca un set acústico íntimo en Club Temple.')
     expect(result.canonical.events.map((e) => e.id)).toEqual(['pinned-1'])
   })
 })

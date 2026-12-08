@@ -12,7 +12,7 @@ const canonical = adaptStoredMessageToCanonical({ id: 'fixed-assistant', content
 const identity = () => ({ turnId: crypto.randomUUID(), attemptId: crypto.randomUUID(), token: 'a'.repeat(64) })
 const wait = async (predicate: () => boolean) => { for (let i = 0; i < 1000 && !predicate(); i++) await new Promise(resolve => setTimeout(resolve, 1)); expect(predicate()).toBe(true) }
 
-function fixture(options: { early?: boolean; delayedWorkflow?: boolean; delayedAdmission?: boolean } = {}) {
+function fixture(options: { early?: boolean | 'immediate'; delayedWorkflow?: boolean; delayedAdmission?: boolean } = {}) {
  const values = new Map<string, unknown>(); let alarm = 0
  const storage = {
   async get<T>(key: string) { return structuredClone(values.get(key)) as T | undefined },
@@ -30,7 +30,7 @@ function fixture(options: { early?: boolean; delayedWorkflow?: boolean; delayedA
  let releaseAdmission: () => void = () => {}
  const control = async (action: string, stage?: 'generate' | 'commit') => object.fetch(await workflowRequest('test-secret', name, action, stage))
  const env: ChatDeliveryEnv = {
-  ...(options.early ? { CHAT_EXPERIMENTAL_EARLY_GENERATION: 'after-admission' as const } : {}),
+  ...(options.early ? { CHAT_EXPERIMENTAL_EARLY_GENERATION: options.early === 'immediate' ? 'immediate' as const : 'after-admission' as const } : {}),
   CHAT_DELIVERY_SECRET: 'test-secret', CHAT_DELIVERY: { idFromName: value => value, get: () => ({ fetch: request => object.fetch(request) }) },
   CHAT_RESPONSE_WORKFLOW: { async create(input) {
    expect(input).toEqual({ id: name.replace(':', '-'), params: { name } })
@@ -41,7 +41,7 @@ function fixture(options: { early?: boolean; delayedWorkflow?: boolean; delayedA
       try { result = await (await control('run', stage)).json() as { phase: string }; break } catch { /* Model a replay of the incomplete workflow step. */ }
      }
      if (!result) { await control('workflow-fail'); return }
-     if (result.phase !== 'running') return
+     if (result.phase !== 'running' && result.phase !== 'persisting') return
     }
    })(); tasks.push(task); return task }
    if (!options.delayedWorkflow) void dispatchWorkflow()
@@ -216,5 +216,73 @@ describe('workflow-backed chat delivery', () => {
   await f.state.storage.put({ metadata: { ...metadata, deadline: Date.now() - 1 } }); expect((await (await f.control('run', 'generate')).json()).phase).toBe('failed')
   const expiresAt = Date.now() - 1; await f.state.storage.put({ metadata: { ...f.values.get('metadata') as Record<string, unknown>, expiresAt } }); await f.object.alarm()
   expect([...f.values.keys()]).toEqual(['metadata']); expect(f.values.get('metadata')).toEqual({ phase: 'expired', expiresAt }); expect((await f.object.fetch(f.request('start'))).status).toBe(410)
+ })
+
+ it('immediate early mode starts generation before workflow admission, commits without waiting for workflow dispatch, and ignores late workflow dispatch', async () => {
+  const f = fixture({ early: 'immediate', delayedWorkflow: true, delayedAdmission: true })
+  const response = await f.object.fetch(f.request('start'))
+  await wait(() => f.executions === 1)
+  expect(f.executions).toBe(1)
+  expect((await f.checkpoint()).status).toBe(204)
+  f.closeGeneration()
+  await wait(() => f.commits === 1)
+  expect(f.commits).toBe(1)
+  f.releaseAdmission()
+  const workflow = f.dispatchWorkflow()
+  await workflow
+  await Promise.all(f.tasks)
+  expect(f.executions).toBe(1)
+  expect(f.commits).toBe(1)
+  const text = await response.text()
+  expect((text.match(/"type":"data-response"/g) ?? []).length).toBe(1)
+ })
+
+ it('immediate early mode recovers an interrupted early commit via workflow step 2 without re-running generation', async () => {
+  const f = fixture({ early: 'immediate', delayedWorkflow: true })
+  f.holdCommit()
+  const response = await f.object.fetch(f.request('start')); await response.body!.cancel()
+  await wait(() => f.executions === 1)
+  expect((await f.checkpoint()).status).toBe(204)
+  f.closeGeneration()
+  await wait(() => f.commits === 1)
+  expect((await f.object.fetch(f.request('commit', { headers: f.commitRequest.headers }))).status).toBe(204)
+  f.commitController.enqueue(frame({ type: 'text-delta', id: 'p', delta: 'partial' }))
+  f.restartCommit()
+  const workflow = f.dispatchWorkflow()
+  await wait(() => f.commits === 2)
+  expect((await f.object.fetch(f.request('commit', { headers: f.commitRequest.headers }))).status).toBe(204)
+  f.commitController.enqueue(frame({ type: 'data-response', data: canonical }))
+  f.commitController.enqueue(frame({ type: 'finish', finishReason: 'stop' }))
+  f.commitController.close()
+  await workflow
+  await Promise.all(f.tasks)
+  expect(f.executions).toBe(1)
+  expect(f.commits).toBe(2)
+  const replay = await (await f.object.fetch(f.request('stream'))).text()
+  expect((replay.match(/"type":"data-response"/g) ?? []).length).toBe(1)
+ })
+
+ it('immediate early mode honors Stop while admission is pending and counts generate failures against recovery budget', async () => {
+  const stopped = fixture({ early: 'immediate', delayedWorkflow: true, delayedAdmission: true })
+  const response = await stopped.object.fetch(stopped.request('start'))
+  await wait(() => stopped.executions === 1)
+  expect((await stopped.object.fetch(stopped.request('stop'))).status).toBe(204)
+  stopped.releaseAdmission()
+  await Promise.all(stopped.tasks)
+  expect(stopped.commits).toBe(0)
+  expect(await response.text()).not.toContain('data-response')
+
+  const failed = fixture({ early: 'immediate', delayedWorkflow: true })
+  let attempts = 0
+  const baseFetch = failed.env.CHAT_EXECUTION.fetch
+  failed.env.CHAT_EXECUTION.fetch = async (req) => {
+   if (req.headers.get(EXECUTION_STAGE_HEADER) === 'generate') { attempts++; throw new Error('Read-only generation unavailable') }
+   return baseFetch(req)
+  }
+  const r2 = await failed.object.fetch(failed.request('start')); await r2.body!.cancel()
+  await wait(() => (failed.values.get('metadata') as { earlyFailurePending?: boolean }).earlyFailurePending === true)
+  failed.reload(); await failed.dispatchWorkflow(); await Promise.all(failed.tasks)
+  expect(attempts).toBe(3)
+  expect((failed.values.get('metadata') as { phase: string }).phase).toBe('failed')
  })
 })

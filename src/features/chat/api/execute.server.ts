@@ -321,7 +321,12 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
     timing.mark('history_ready')
     return { priorHints, lastSearch, historyLoadFailed, recentMessages }
   }
-  const [pinContext, historyContext] = await Promise.all([preparePin(), prepareHistory()])
+  const [pinContext, historyContext] = checkpoint
+    ? [
+        { pin: { requested: false } as PinResolution, pinFacts: null as PinFacts | null },
+        { priorHints: [] as PriorResponseHint[], lastSearch: null as LastSearchContext | null, historyLoadFailed: false, recentMessages: [] as Array<{ role: 'user' | 'assistant'; content: string }> },
+      ]
+    : await Promise.all([preparePin(), prepareHistory()])
   if (historyContext instanceof Response) return historyContext
   const { pin, pinFacts } = pinContext
   const { priorHints, lastSearch, historyLoadFailed, recentMessages } = historyContext
@@ -387,7 +392,8 @@ export const POST = async (event: RequestEvent, dependencies: { rateLimit?: type
         }
 
         if (!userContext.isAuthenticated && stage !== 'commit') {
-          await Effect.runPromise(recordGuestRequestStartedEffect({ requestId, conversationId }))
+          const startedWrite = Effect.runPromise(recordGuestRequestStartedEffect({ requestId, conversationId }))
+          event.platform?.context?.waitUntil(startedWrite)
         }
         timing.mark('guest_lifecycle_ready')
 

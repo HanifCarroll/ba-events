@@ -24,7 +24,7 @@ type Storage = {
 type State = { storage: Storage; waitUntil(promise: Promise<unknown>): void; abort?(reason: string): never }
 export type ChatDeliveryEnv = {
 	/** Local/preview experiment only; absent in production configuration. */
-	CHAT_EXPERIMENTAL_EARLY_GENERATION?: 'after-admission'
+	CHAT_EXPERIMENTAL_EARLY_GENERATION?: 'after-admission' | 'immediate'
 	/** Finite expiring operator-selected cohort; omitted from normal deployment. */
 	CHAT_STARTUP_COMPARISON?: string
 	CHAT_EXECUTION: { fetch(request: Request): Promise<Response> }
@@ -39,6 +39,7 @@ type Metadata = {
 	hasCanonical: boolean
 	workflowId?: string; workflowAdmitted?: boolean; fence?: number; deadline?: number; hasCheckpoint?: boolean
 	earlyGeneration?: true
+	earlyImmediate?: true
 	earlyFailurePending?: true
 }
 type StoredMetadata = Metadata | { phase: 'expired'; expiresAt: number }
@@ -122,7 +123,7 @@ export class ChatDelivery {
 					// A short publication budget remains inside the original two-minute turn claim.
 					metadata.deadline = Math.min(metadata.createdAt + DELIVERY_RUN_TIMEOUT_MS + 20_000, Date.now() + 20_000)
 					await this.state.storage.put({ metadata, checkpoint })
-					await this.state.storage.setAlarm(metadata.deadline)
+					await this.state.storage.setAlarm(metadata.workflowAdmitted ? metadata.deadline : Math.min(Date.now() + 1000, metadata.deadline))
 					return new Response(null, { status: 204 })
 				}
 			}
@@ -170,8 +171,12 @@ export class ChatDelivery {
 				metadata = { owner, tokenHash, payloadHash, turnId: identity.turnId, attemptId: identity.attemptId,
 					phase: 'running', sequence: 0, bytes: 0, hasCanonical: false, createdAt: now, expiresAt: now + DELIVERY_RETENTION_MS,
 					workflowId: name, fence: 0, deadline: now + DELIVERY_RUN_TIMEOUT_MS, hasCheckpoint: false }
-				if (this.env.CHAT_EXPERIMENTAL_EARLY_GENERATION === 'after-admission' ||
-					selectedForEarlyStartup(this.env.CHAT_STARTUP_COMPARISON, identity.attemptId, now)) metadata.earlyGeneration = true
+				const earlyMode = this.env.CHAT_EXPERIMENTAL_EARLY_GENERATION
+				if (earlyMode === 'after-admission' || earlyMode === 'immediate' ||
+					selectedForEarlyStartup(this.env.CHAT_STARTUP_COMPARISON, identity.attemptId, now)) {
+					metadata.earlyGeneration = true
+					if (earlyMode === 'immediate') metadata.earlyImmediate = true
+				}
 				const headers = new Headers()
 				for (const key of ['cookie', 'authorization', DELIVERY_TOKEN_HEADER, DELIVERY_ATTEMPT_HEADER, DELIVERY_OWNER_HEADER, DELIVERY_TURN_HEADER, DELIVERY_CLIENT_IP_HEADER]) { const value = request.headers.get(key); if (value) headers.set(key, value) }
 				headers.set('content-type', 'application/json')
@@ -182,9 +187,23 @@ export class ChatDelivery {
 				await this.state.storage.setAlarm(now + 1000)
 				// The workflow stores only an opaque object reference; credentials stay encrypted and bounded here.
 				this.state.waitUntil(this.ensureWorkflow(metadata))
+				if (metadata.earlyImmediate) this.state.waitUntil(this.runImmediateEarly())
 			}
 			return this.subscribe(metadata, null)
 		})
+	}
+
+	private async runImmediateEarly(): Promise<void> {
+		try {
+			await this.run('generate', 'admission')
+			const shouldCommit = await this.serialize(async () => {
+				const current = await this.state.storage.get<StoredMetadata>('metadata')
+				return !!current && current.phase === 'running' && current.earlyImmediate === true && current.hasCheckpoint === true && !this.activeWork
+			})
+			if (shouldCommit) await this.run('commit', 'admission')
+		} catch {
+			// Failure is recorded (earlyFailurePending on generate) and recovered by the Workflow.
+		}
 	}
 
 	private async ensureWorkflow(metadata: Metadata): Promise<void> {
@@ -244,7 +263,7 @@ export class ChatDelivery {
 			const headers = new Headers(envelope.headers); headers.set(EXECUTION_FENCE_HEADER, String(fence)); headers.set(EXECUTION_STAGE_HEADER, stage)
 			// The promise is returned inside an object so serialization does not await the producer.
 			const active = { stage, fence, workflowJoined: source === 'workflow', work: this.produce(new Request(envelope.url, { method: 'POST', headers }), envelope.body, controller, stage, fence, metadata.createdAt) }
-			if (metadata.earlyGeneration && source === 'admission') active.work = active.work.catch(async cause => {
+			if (metadata.earlyGeneration && source === 'admission' && stage === 'generate') active.work = active.work.catch(async cause => {
 				await this.serialize(async () => {
 					const current = await this.state.storage.get<StoredMetadata>('metadata')
 					if (current && current.phase !== 'expired' && !terminal(current) && current.fence === fence && !current.hasCheckpoint && !active.workflowJoined) {

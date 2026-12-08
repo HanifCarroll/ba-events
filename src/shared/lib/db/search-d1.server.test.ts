@@ -68,7 +68,7 @@ it('leaves out-of-scope and unjudged events out of all discovery results and cov
   })))
   expect(ids(await lexicalEventSearchD1(db, 'agenda', {}, 1))).toEqual([inScope])
   expect(ids(await semanticEventSearchD1(db, index, [1, 0], {}, 3))).toEqual([inScope])
-  expect(getByIds).toHaveBeenCalledWith([inScope])
+  expect(getByIds).not.toHaveBeenCalled()
   expect(ids(await searchEventsWithFiltersD1(db, {}, 1))).toEqual([inScope])
   expect(await countEventsWithFiltersD1(db, {})).toBe(1)
   expect(ids(await getEventsHappeningNowD1(db, new Date('2026-12-01T22:00:00Z')))).toEqual([inScope])
@@ -354,18 +354,39 @@ describe('semanticEventSearchD1', () => {
     expect(ids(await semanticEventSearchD1(db, index, [1, 0, 0], filters, 1))).toEqual([near])
   })
 
-  it('orders by exact cosine similarity, not by Vectorize\'s approximate score, across getByIds batches of 20', async () => {
+  it('uses vectorize.query scores without calling getByIds, and batches getByIds (max 20) only for candidates missing a query score', async () => {
     const vectors: Array<{ id: string; values: number[]; status: string; starts_at: string }> = []
-    for (let n = 0; n < 45; n++) {
+    for (let n = 0; n < 25; n++) {
       const eventId = await event(`Evento ${n}`)
       vectors.push({ id: eventId, values: [1, n / 100, 0], status: 'scheduled', starts_at: '2026-12-01T22:00:00Z' })
     }
-    // Vectorize's scores rank the vectors backwards; the exact order is by n.
-    const { index, getByIds } = fakeVectorize(vectors, id => vectors.findIndex(item => item.id === id) / 10)
+    const { index, getByIds } = fakeVectorize(vectors)
     const rows = await semanticEventSearchD1(db, index, [1, 0, 0], {}, 5)
     expect(rows.map(row => row.name)).toEqual(['Evento 0', 'Evento 1', 'Evento 2', 'Evento 3', 'Evento 4'])
     expect((rows[0] as unknown as { similarity: number }).similarity).toBe(1)
-    expect(getByIds).toHaveBeenCalledTimes(3)
+    expect(getByIds).not.toHaveBeenCalled()
+
+    // Simulate candidates missing numeric scores from query() (like pre-midnight `earlier` events):
+    const earlierVectors: Array<{ id: string; values: number[]; status: string; starts_at: string }> = []
+    for (let n = 0; n < 25; n++) {
+      const eventId = await event(`Earlier ${n}`)
+      earlierVectors.push({ id: eventId, values: [1, n / 100, 0], status: 'scheduled', starts_at: '2026-12-01T22:00:00Z' })
+    }
+    const missingScoreGetByIds = vi.fn(async (batchIds: string[]) => {
+      if (batchIds.length > 20) throw new Error('too many ids in payload; max id count is 20')
+      return earlierVectors.filter(item => batchIds.includes(item.id)).map(({ id, values }) => ({ id, values }))
+    })
+    const partialIndex = {
+      query: vi.fn(async () => ({
+        matches: earlierVectors.map((item, idx) => idx === 0 ? { id: item.id, score: 1 } : { id: item.id }),
+        count: earlierVectors.length,
+      })),
+      getByIds: missingScoreGetByIds,
+    } as unknown as VectorizeIndex
+    const fallbackRows = await semanticEventSearchD1(db, partialIndex, [1, 0, 0], {}, 5)
+    expect(fallbackRows.map(row => row.name)).toEqual(['Earlier 0', 'Earlier 1', 'Earlier 2', 'Earlier 3', 'Earlier 4'])
+    expect(missingScoreGetByIds).toHaveBeenCalledTimes(2)
+    expect(missingScoreGetByIds.mock.calls.flatMap(call => call[0])).not.toContain(earlierVectors[0].id)
   })
 
   it('drops matches at or below the 0.2 threshold and events no longer scheduled in D1', async () => {
