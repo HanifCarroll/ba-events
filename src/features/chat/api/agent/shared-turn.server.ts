@@ -5,7 +5,7 @@ import {
   getSavedMembershipForIds,
   type UserToolContext,
 } from '#features/chat/api/user-tools.server.ts'
-import { detectResponseLanguage, MAX_USER_TEXT } from './context.ts'
+import { MAX_USER_TEXT } from './context.ts'
 import {
   collectEventIds,
   homeHintsFromIds,
@@ -56,7 +56,7 @@ export function normalizeChatTurn(text: string, fallbackLocale: 'en' | 'es') {
   const originalQuery = sanitizeText(text, MAX_USER_TEXT)
   return {
     originalQuery,
-    locale: detectResponseLanguage(originalQuery, fallbackLocale),
+    locale: fallbackLocale,
   }
 }
 

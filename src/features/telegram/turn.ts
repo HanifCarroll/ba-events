@@ -640,8 +640,16 @@ export function processTelegramTurnEffect(
       })
       draftsClosed = true
       const persistSendStarted = performance.now()
+      const replyLocale = agentResult.value.responseLocale ?? locale
+      if (replyLocale !== locale) {
+        yield* service.updateMetadata({
+          channel: EXTERNAL_CHANNEL.telegram,
+          conversationId,
+          metadataPatch: { locale: replyLocale },
+        })
+      }
       const rendered = yield* Effect.tryPromise({
-        try: () => Promise.resolve(service.render(agentResult.value.canonical, locale)),
+        try: () => Promise.resolve(service.render(agentResult.value.canonical, replyLocale)),
         catch: (cause) => turnFailure('Failed to render Telegram message', cause),
       })
       yield* service.insertMessage({

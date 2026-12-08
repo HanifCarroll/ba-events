@@ -102,10 +102,19 @@ describe('shared chat turn', () => {
     expect(orchestrateFn).toHaveBeenCalledWith(expect.objectContaining({ priorDisplayedEvents: [] }))
   })
 
-  it('normalizes text and detects the response language', () => {
+  it('normalizes text and preserves the caller default locale without word-list guessing', () => {
     expect(normalizeChatTurn('  qué\n\u0000 eventos  ', 'en')).toEqual({
       originalQuery: 'qué eventos',
-      locale: 'es',
+      locale: 'en',
+    })
+    expect(
+      normalizeChatTurn(
+        'Tell me about Concierto de Alumnos de Batería - Prof. Ramos Juan Pablo en Niceto Bar',
+        'en'
+      )
+    ).toEqual({
+      originalQuery: 'Tell me about Concierto de Alumnos de Batería - Prof. Ramos Juan Pablo en Niceto Bar',
+      locale: 'en',
     })
   })
 
@@ -150,7 +159,7 @@ describe('shared chat turn', () => {
     expect(orchestrateFn).toHaveBeenCalledWith(
       expect.objectContaining({
         originalQuery: 'más tarde',
-        locale: 'es',
+        locale: 'en',
         lastSearch,
         currentDateInBA: '2026-08-23',
         priorDisplayedEvents: [

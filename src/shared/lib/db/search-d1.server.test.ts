@@ -89,7 +89,7 @@ it('replays today and alternatives against a fixture catalog without repeating c
     await event('Paid show', { starts_at: '2026-11-24T20:00:00Z' })
     await event('Tomorrow only', { starts_at: '2026-11-25T13:00:00Z', is_free: true })
 
-    const turn = (requestId: string, text: string, toolInput: SearchEventsInput, previous: Awaited<ReturnType<typeof runSharedChatTurn>>[] = []) => {
+    const turn = (requestId: string, text: string, toolInput: SearchEventsInput & { replyLocale?: 'en' | 'es' }, previous: Awaited<ReturnType<typeof runSharedChatTurn>>[] = []) => {
       const runAgentFn: AgentRunner = async ({ tools, messages }) => {
         const toolCallId = `${requestId}-search`
         const output = await tools.search_events.execute!(toolInput, { toolCallId, messages, context: undefined })
@@ -119,7 +119,7 @@ it('replays today and alternatives against a fixture catalog without repeating c
     expect(second.reads[0]?.input).not.toHaveProperty('query')
     expect(second.canonical.suggestions.map(s => s.id)).not.toContain('show-alternatives')
 
-    const third = await turn('exhausted', 'muéstrame algunas opciones alternativas', { objective: 'search', timeFilter: 'future' }, [first, second])
+    const third = await turn('exhausted', 'muéstrame algunas opciones alternativas', { objective: 'search', timeFilter: 'future', replyLocale: 'es' }, [first, second])
     expect(third.canonical).toMatchObject({ kind: 'no_results', text: 'No encontré otras opciones que coincidan con tu búsqueda.', events: [], suggestions: [] })
   } finally {
     vi.useRealTimers()
