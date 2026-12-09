@@ -48,7 +48,7 @@
 	};
 </script>
 
-<div class="mt-4 flex items-center gap-3 rounded-lg border border-[#2d2d35] bg-[#1d1d23] px-3.5 py-2.5">
+<div class="mt-4 flex max-w-md items-center gap-3 py-1">
 	<button
 		type="button"
 		disabled={audioError}

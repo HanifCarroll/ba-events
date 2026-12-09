@@ -75,47 +75,76 @@ async function detail(id: string, locale: 'es' | 'en', { overlay = false, now = 
 const barrioPath = '/agenda/barrio/almagro'
 const weekPath = '/agenda/esta-semana'
 
+async function withRelatedUpcoming(run: () => Promise<void>, name = 'Concierto en Almagro') {
+  await fixture.db.prepare(
+    "INSERT INTO events (id, name, source, venue_id, starts_at, status, scope, event_kind, image_url) VALUES ('related-upcoming', ?, 'passline', 'public', ?, 'scheduled', 'in', 'music', 'https://example.test/flyer.jpg')"
+  ).bind(name, soon).run()
+  try {
+    await run()
+  } finally {
+    await fixture.db.prepare("DELETE FROM events WHERE id = 'related-upcoming'").run()
+  }
+}
+
 describe('standalone event detail', () => {
   it.each(timing)('uses the Agenda cutoff and catalog status for $id', async ({ id, ended, now }) => {
     const $ = await detail(id, 'es', { now })
-    const link = $(`a[href="${barrioPath}"]`)
-    expect(link.toArray()).toHaveLength(1)
-    expect(link.text()).toBe('Ver qué hay en Almagro')
-    expect(link.parent().text().includes('Este evento ya terminó.')).toBe(ended)
+    const detailsSection = $('section[aria-labelledby="event-title"]')
+    const endedBannerLink = detailsSection.find(`a[href="${barrioPath}"]`)
     const external = $('button').filter((_, button) => $(button).text().includes('Passline'))
     expect(external.prop('disabled')).toBe(false)
-    const content = $('section[aria-labelledby="event-title"]').text()
-    expect(content.indexOf(link.text()) < content.indexOf(external.text())).toBe(ended)
+    if (ended) {
+      expect(endedBannerLink.toArray()).toHaveLength(1)
+      expect(endedBannerLink.text()).toBe('Ver qué hay en Almagro')
+      expect(endedBannerLink.parent().text()).toContain('Este evento ya terminó.')
+      const content = detailsSection.text()
+      expect(content.indexOf(endedBannerLink.text()) < content.indexOf(external.text())).toBe(true)
+    } else {
+      expect(detailsSection.find('a[href^="/agenda/"]')).toHaveLength(0)
+    }
     expect($('link[rel="canonical"]').attr('href')).toBe(`https://baeventos.com/events/${id}`)
   })
 
   it.each(['hidden', 'unconfirmed', 'unknown'])('uses the city agenda without disclosing a barrio for %s', async id => {
-    const $ = await detail(id, 'es')
-    expect($(`a[href="${weekPath}"]`).text()).toBe('Ver la agenda de esta semana')
-    expect($('a[href^="/agenda/barrio/"]')).toHaveLength(0)
-    const data = await Effect.runPromise(getStandaloneEventDetailDataEffect(id))
-    for (const location of ['Villa Crespo', 'Sala privada', 'Calle Privada 99']) {
-      expect($.html()).not.toContain(location)
-      expect(JSON.stringify(data)).not.toContain(location)
-    }
+    await withRelatedUpcoming(async () => {
+      const $ = await detail(id, 'es')
+      const related = $('[data-section="related-events"]')
+      expect(related.find(`a[href="${weekPath}"]`).text().trim()).toBe('Ver más eventos')
+      expect($('a[href^="/agenda/barrio/"]')).toHaveLength(0)
+      const data = await Effect.runPromise(getStandaloneEventDetailDataEffect(id))
+      for (const location of ['Villa Crespo', 'Sala privada', 'Calle Privada 99']) {
+        expect($.html()).not.toContain(location)
+        expect(JSON.stringify(data)).not.toContain(location)
+      }
+    })
   })
 
   it('uses the city agenda if a public venue has no matching barrio path', async () => {
-    // D1 accepts only official barrios; simulate a missing discovery mapping instead.
-    vi.spyOn(barrioPaths, 'get').mockReturnValue(undefined)
-    const $ = await detail('upcoming', 'es')
-    expect($(`a[href="${weekPath}"]`).text()).toBe('Ver la agenda de esta semana')
-    expect($('a[href^="/agenda/barrio/"]')).toHaveLength(0)
-    expect($.html()).not.toContain('Almagro')
-    expect($.html()).toContain('Sala de Ejemplo')
+    await withRelatedUpcoming(async () => {
+      // D1 accepts only official barrios; simulate a missing discovery mapping instead.
+      vi.spyOn(barrioPaths, 'get').mockReturnValue(undefined)
+      const $ = await detail('upcoming', 'es')
+      expect($(`[data-section="related-events"] a[href="${weekPath}"]`).text().trim()).toBe('Ver más eventos')
+      expect($('a[href^="/agenda/barrio/"]')).toHaveLength(0)
+      expect($.html()).not.toContain('Almagro')
+      expect($.html()).toContain('Sala de Ejemplo')
+    }, 'Concierto nocturno')
   })
 
   it('localizes the barrio, city, and finished copy in English', async () => {
-    const $past = await detail('past', 'en')
-    expect($past(`a[href="${barrioPath}"]`).parent().text()).toContain('This event has ended.')
-    expect($past(`a[href="${barrioPath}"]`).text()).toBe('See what’s on in Almagro')
-    const $city = await detail('hidden', 'en')
-    expect($city(`a[href="${weekPath}"]`).text()).toBe('See this week’s agenda')
+    await withRelatedUpcoming(async () => {
+      const $active = await detail('upcoming', 'en')
+      const activeRelated = $active('[data-section="related-events"]')
+      expect(activeRelated.find(`a[href="${barrioPath}"]`).text().trim()).toBe('View all in Almagro')
+      expect($active('section[aria-labelledby="event-title"] a[href^="/agenda/"]')).toHaveLength(0)
+
+      const $past = await detail('past', 'en')
+      expect($past(`a[href="${barrioPath}"]`).parent().text()).toContain('This event has ended.')
+      expect($past(`a[href="${barrioPath}"]`).text()).toBe('See what’s on in Almagro')
+
+      const $city = await detail('hidden', 'en')
+      expect($city(`[data-section="related-events"] a[href="${weekPath}"]`).text().trim()).toBe('View more events')
+    })
   })
 
   it('does not show either new element in a chat overlay', async () => {
@@ -126,20 +155,20 @@ describe('standalone event detail', () => {
     expect($('body').text()).toContain('Volver al chat')
   })
 
-  it('renders related upcoming event cards on standalone pages without duplicating the barrio agenda link', async () => {
-    await fixture.db.prepare(
-      "INSERT INTO events (id, name, source, venue_id, starts_at, status, scope, event_kind, image_url) VALUES ('related-upcoming', 'Concierto en Almagro', 'passline', 'public', ?, 'scheduled', 'in', 'music', 'https://example.test/flyer.jpg')"
-    ).bind(soon).run()
-    try {
+  it('renders related upcoming event cards and places the barrio CTA in related-events without duplicating it for ended events', async () => {
+    await withRelatedUpcoming(async () => {
+      const $active = await detail('upcoming', 'es')
+      expect($active('section[aria-labelledby="event-title"] a[href^="/agenda/"]')).toHaveLength(0)
+      expect($active(`[data-section="related-events"] a[href="${barrioPath}"]`).text().trim()).toBe('Ver todo en Almagro')
+
       const $past = await detail('past', 'es')
       expect($past('[data-section="related-events"] article')).toHaveLength(1)
       expect($past('[data-section="related-events"] h2').text()).toContain('Almagro')
       expect($past('[data-section="related-events"] a[href="/events/related-upcoming"]').text()).toContain('Concierto en Almagro')
       expect($past('[data-section="related-events"] [data-event-kind="music"]').text()).toBe('Música')
       expect($past(`a[href="${barrioPath}"]`)).toHaveLength(1)
-    } finally {
-      await fixture.db.prepare("DELETE FROM events WHERE id = 'related-upcoming'").run()
-    }
+      expect($past(`[data-section="related-events"] a[href="${barrioPath}"]`)).toHaveLength(0)
+    })
   })
 
   it('renders a localized event_kind badge linked to its topic agenda on standalone pages, and unlinked in chat overlays', async () => {
@@ -212,6 +241,8 @@ describe('standalone event detail', () => {
       const $confirmed = await detail('upcoming', 'es')
       const card = $confirmed('[data-section="event-background"]')
       expect(card).toHaveLength(1)
+      expect(card.hasClass('border')).toBe(false)
+      expect(card.hasClass('bg-[#19191d]')).toBe(false)
       expect(card.text()).toContain('Sobre la película')
       expect(card.text()).toContain('Drama porteño filmado en Almagro.')
       expect(card.text()).toContain('92 min')
