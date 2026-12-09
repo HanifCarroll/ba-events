@@ -1,5 +1,9 @@
 import { error } from '@sveltejs/kit'
+import { readVenueProfile } from '#shared/lib/background/store.server.ts'
+import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
 import { getDiscoveryVenues } from '#shared/lib/db/client.server.ts'
+import { cloudflareSearchBackend } from '#shared/lib/db/search-bindings.server.ts'
+import { toPublicVenueProfile } from '../lib/venue-profile-card.ts'
 import { getSiteUrl } from '#shared/lib/utils/url.ts'
 import { agendaDisplayDay, selectHomeEvents } from '#features/events/lib/home-feed.ts'
 import { buildAgendaPage, cardsFor, setDiscoveryHeaders, type DiscoveryInfo } from './agenda-page.server.ts'
@@ -103,12 +107,30 @@ function publicWeb(value: string | null): URL | null {
   }
 }
 
+async function loadPublicVenueProfile(venueId: string) {
+  try {
+    let db = boundD1()
+    if (!db) {
+      try {
+        db = cloudflareSearchBackend().db
+      } catch {
+        db = null
+      }
+    }
+    if (!db) return null
+    return toPublicVenueProfile(await readVenueProfile(db, venueId))
+  } catch {
+    return null
+  }
+}
+
 export async function loadVenuePage(slug: string, setHeaders: (headers: Record<string, string>) => void, signedIn: boolean) {
   const [snapshot, venues] = await Promise.all([readDiscoveryAgenda(), getDiscoveryVenues()])
   const venue = venuesBySlug(venues).get(slug)
   if (!venue) error(404, 'No encontramos ese lugar.')
   const current = eventsByVenue(currentPlaceEvents(snapshot)).get(venue.id)
   if (!current?.length) error(404, 'No hay eventos próximos en este lugar.')
+  const venueProfile = await loadPublicVenueProfile(venue.id)
   const page = copy['/lugares/{slug}']
   const cards = cardsFor(current, snapshot.asOf)
   const first = cards[0]
@@ -130,7 +152,7 @@ export async function loadVenuePage(slug: string, setHeaders: (headers: Record<s
         intro: page.intro.replace(', en {{barrio}}', '') },
       values: { venue: venue.name, direccion: address || undefined, barrio, hoy: listDate(snapshot.window.start),
         n_proximos: count(cards.length, 'evento'), proxima_fecha: listDate(firstDay), fecha_actualizacion: readDate(snapshot.asOf) },
-      sections: [{ cards: cards.slice(0, 30) }], info,
+      sections: [{ cards: cards.slice(0, 30) }], info, venueProfile,
   })
 }
 

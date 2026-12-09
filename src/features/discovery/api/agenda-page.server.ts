@@ -6,6 +6,7 @@ import { buildEventJsonLd } from '#features/events/lib/event-summary.ts'
 import { readDiscoveryAgenda } from './read-agenda.server.ts'
 import { agendaCopyValues, agendaPages, selectAgendaPage, type DiscoverySnapshot } from '../lib/agenda-pages.ts'
 import { fillCopy, pageCopy, type AgendaCopy, type CopyValues } from '../lib/copy.ts'
+import type { PublicVenueProfile } from '../lib/venue-profile-card.ts'
 import type { AgendaListing } from '#shared/lib/db/event-reads-d1.server.ts'
 
 type Section = { heading?: string; cards: HomeAgendaCardEvent[] }
@@ -26,6 +27,7 @@ export function buildAgendaPage(input: {
   extraDetails?: AgendaListing[]
   sections?: Section[]
   info?: DiscoveryInfo[]
+  venueProfile?: PublicVenueProfile | null
 }) {
   const { path, lang, snapshot, copy, values, current, later, extraDetails = [] } = input
   const cards = cardsFor(current, snapshot.asOf)
@@ -59,6 +61,7 @@ export function buildAgendaPage(input: {
   const intro = cards.length ? copy.intro : laterCards.length ? copy.emptyLater : copy.empty
   return {
     day: snapshot.window.day, lang, path, canonical: getSiteUrl() + path, sections, jsonLd, info: input.info ?? [],
+    venueProfile: input.venueProfile ?? null,
     ...pageCopy(copy, values),
     intro: fillCopy(intro ?? '', values),
     faq: copy.faq.map(({ question, answer }) => ({ question: fillCopy(question, values), answer: fillCopy(answer, values) })),

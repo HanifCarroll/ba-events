@@ -5,6 +5,7 @@
 	import CopyText from './CopyText.svelte'
 	import DiscoveryCta from './DiscoveryCta.svelte'
 	import DiscoveryShell from './DiscoveryShell.svelte'
+	import VenueProfileCard from './VenueProfileCard.svelte'
 
 	let { data }: { data: AgendaPageData } = $props()
 	const jsonLd = $derived(JSON.stringify(data.jsonLd).replaceAll('<', '\\u003c'))
@@ -25,6 +26,9 @@
 				</div>
 			{/each}
 		</dl>
+	{/if}
+	{#if data.venueProfile}
+		<VenueProfileCard profile={data.venueProfile} lang={data.lang} />
 	{/if}
 	{#each data.sections as section, index (index)}
 		{#if section.heading}<h2 class="mx-auto max-w-[90rem] px-4 pb-4 text-xl font-semibold sm:px-8 lg:px-12">{section.heading}</h2>{/if}

@@ -14,6 +14,7 @@
 	} from 'lucide-svelte';
 	import SaveEventButton from '#features/events/components/SaveEventButton.svelte';
 	import EventArtwork from '#features/events/components/EventArtwork.svelte';
+	import EventBackgroundCard from '#features/events/components/EventBackgroundCard.svelte';
 	import { renderMarkdown } from '#features/events/lib/render-markdown.ts';
 	import { Button } from '#shared/ui/button/index.ts';
 	import { Badge } from '#shared/ui/badge/index.ts';
@@ -46,13 +47,14 @@
 		data,
 		isChatOverlay = false
 	}: Omit<PageProps, 'data'> & {
-		data: ReturnType<typeof buildEventDetailData> & Partial<Pick<PageProps['data'], 'agendaFollowUp' | 'relatedAgenda'>>;
+		data: ReturnType<typeof buildEventDetailData> & Partial<Pick<PageProps['data'], 'agendaFollowUp' | 'relatedAgenda' | 'background'>>;
 		isChatOverlay?: boolean;
 	} = $props();
 
 	const event = $derived(data.event);
 	const followUp = $derived(isChatOverlay ? undefined : data.agendaFollowUp);
 	const relatedAgenda = $derived(isChatOverlay ? null : (data.relatedAgenda ?? null));
+	const background = $derived(data.background ?? null);
 	const responseId = $derived(getEventResponseId(page.state, event.id));
 	const locale = getLocale() as 'en' | 'es';
 	const ogLocale = locale === 'es' ? 'es_AR' : 'en_US';
@@ -530,6 +532,12 @@
 						{@render descriptionBody()}
 					</div>
 				{/if}
+
+				{#if background && !followUp?.ended}
+					<div class="mt-7">
+						<EventBackgroundCard {background} eventName={event.name} {locale} />
+					</div>
+				{/if}
 			</section>
 		</div>
 
@@ -537,9 +545,14 @@
 			{@render relatedEvents(relatedAgenda)}
 		{/if}
 
-		{#if hasDescription && followUp?.ended}
-			<div class="mt-10 border-t border-[#3b3b42] pt-8">
-				{@render descriptionBody()}
+		{#if (hasDescription || background) && followUp?.ended}
+			<div class="mt-10 space-y-7 border-t border-[#3b3b42] pt-8">
+				{#if hasDescription}
+					{@render descriptionBody()}
+				{/if}
+				{#if background}
+					<EventBackgroundCard {background} eventName={event.name} {locale} />
+				{/if}
 			</div>
 		{/if}
 
