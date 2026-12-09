@@ -40,7 +40,6 @@ export interface JobsEnv extends IntakeApiEnv {
   VECTORIZE?: Vectorize
   SERPER_API_KEY?: string
   TMDB_API_KEY?: string
-  LASTFM_API_KEY?: string
   GOOGLE_BOOKS_API_KEY?: string
   DEEPSEEK_API_KEY?: string
   AI_API_KEY?: string
@@ -187,7 +186,6 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
           limit: Math.min(limit, 50),
           serperApiKey: this.env.SERPER_API_KEY,
           tmdbApiKey: this.env.TMDB_API_KEY,
-          lastfmApiKey: this.env.LASTFM_API_KEY,
           googleBooksApiKey: this.env.GOOGLE_BOOKS_API_KEY,
         })
       }

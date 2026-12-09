@@ -402,7 +402,6 @@ export async function enrichSingleEventBackground(
     abortSignal: options.abortSignal,
     serperApiKey: options.serperApiKey,
     tmdbApiKey: options.tmdbApiKey,
-    lastfmApiKey: options.lastfmApiKey,
     googleBooksApiKey: options.googleBooksApiKey,
   }
 

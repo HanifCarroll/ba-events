@@ -3,7 +3,6 @@ import type { BackgroundQueryContext } from '../types.ts'
 import { fetchAlternativaTeatralSnippet, fetchAlternativaVenueSnippet } from './alternativa-teatral.ts'
 import { fetchBooksSnippet } from './books.ts'
 import { fetchItunesMusicSnippet } from './itunes-music.ts'
-import { fetchLastfmArtistSnippet } from './lastfm.ts'
 import { fetchSerperResults } from './serper.ts'
 import { fetchTmdbFilmSnippet } from './tmdb.ts'
 import { fetchTrustedEventPageMatch } from './trusted-event-page.ts'
@@ -245,7 +244,7 @@ describe('Alternativa Teatral provider', () => {
   })
 })
 
-describe('Music providers (iTunes Search + Last.fm)', () => {
+describe('Music providers (iTunes Search)', () => {
   it('extracts exact-artist 30s previewUrl and genre from iTunes without self-confirming', async () => {
     const match = await fetchItunesMusicSnippet(
       {
@@ -288,58 +287,6 @@ describe('Music providers (iTunes Search + Last.fm)', () => {
         appleMusicUrl: 'https://music.apple.com/ar/artist/trio-ribera/12345',
       },
     })
-  })
-
-  it('cleans Last.fm bio HTML, confirms AR artists, and fails open when key is unset', async () => {
-    const empty = await fetchLastfmArtistSnippet(
-      {
-        subject: 'Trío Ribera',
-        kind: 'artist',
-        creator: null,
-        locale: 'es',
-        venueName: null,
-        ticketUrl: null,
-        websiteUrl: null,
-      },
-      async () => {
-        throw new Error('Should not fetch without key')
-      },
-      undefined,
-      ''
-    )
-    expect(empty).toBeNull()
-
-    const match = await fetchLastfmArtistSnippet(
-      {
-        subject: 'Trío Ribera',
-        kind: 'artist',
-        creator: null,
-        locale: 'es',
-        venueName: null,
-        ticketUrl: null,
-        websiteUrl: null,
-      },
-      async () =>
-        jsonResponse({
-          artist: {
-            name: 'Trío Ribera',
-            url: 'https://www.last.fm/music/Trio+Ribera',
-            tags: { tag: [{ name: 'jazz' }, { name: 'seen live' }, { name: 'rioplatense' }] },
-            similar: { artist: [{ name: 'Cuarteto Sur' }] },
-            bio: {
-              summary:
-                'Trío instrumental formado en Buenos Aires en 2019 que cruza jazz moderno con ritmos del Río de la Plata. <a href="https://www.last.fm/music/Trio+Ribera">Read more on Last.fm</a>.',
-            },
-          },
-        }),
-      undefined,
-      'synthetic-lastfm-key'
-    )
-
-    expect(match).not.toBeNull()
-    expect(match?.confirmed).toBe(true)
-    expect(match?.snippet.excerpt).not.toContain('Read more on Last.fm')
-    expect(match?.metadata?.genres).toEqual(['jazz', 'rioplatense'])
   })
 })
 

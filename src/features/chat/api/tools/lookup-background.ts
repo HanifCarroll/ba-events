@@ -8,7 +8,7 @@
  *
  * Routes across the shared cultural background retrieval cascade (D1 cache ->
  * Tier 0 ticket/venue pages, TMDB, Cinenacional, Alternativa Teatral,
- * Wikidata + Wikipedia REST, MusicBrainz, iTunes Search, Last.fm, Google Books /
+ * Wikidata + Wikipedia REST, MusicBrainz, iTunes Search, Google Books /
  * Open Library -> Serper Google JSON fallback -> DuckDuckGo fallback) and returns
  * untrusted background excerpts with source domains and match confidence.
  */
@@ -80,7 +80,6 @@ export interface LookupBackgroundToolOptions {
   getCacheDb?: () => D1Database | null
   serperApiKey?: () => string | undefined
   tmdbApiKey?: () => string | undefined
-  lastfmApiKey?: () => string | undefined
   googleBooksApiKey?: () => string | undefined
 }
 
@@ -110,9 +109,6 @@ export const createLookupBackgroundTool = (
   const getTmdbKey = isBareFetchFn
     ? () => undefined
     : (fetchOrOptions.tmdbApiKey ?? (() => process.env.TMDB_API_KEY))
-  const getLastfmKey = isBareFetchFn
-    ? () => undefined
-    : (fetchOrOptions.lastfmApiKey ?? (() => process.env.LASTFM_API_KEY))
   const getGoogleBooksKey = isBareFetchFn
     ? () => undefined
     : (fetchOrOptions.googleBooksApiKey ?? (() => process.env.GOOGLE_BOOKS_API_KEY))
@@ -201,7 +197,6 @@ export const createLookupBackgroundTool = (
         abortSignal: context.abortSignal,
         serperApiKey: getSerperKey(),
         tmdbApiKey: getTmdbKey(),
-        lastfmApiKey: getLastfmKey(),
         googleBooksApiKey: getGoogleBooksKey(),
       })
 

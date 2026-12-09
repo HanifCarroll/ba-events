@@ -13,7 +13,6 @@ export interface CatalogTaskEnv {
   VECTORIZE?: unknown
   SERPER_API_KEY?: string
   TMDB_API_KEY?: string
-  LASTFM_API_KEY?: string
   GOOGLE_BOOKS_API_KEY?: string
   DEEPSEEK_API_KEY?: string
   AI_API_KEY?: string
@@ -73,7 +72,6 @@ export async function runCatalogTask(
           limit: 5,
           serperApiKey: env.SERPER_API_KEY,
           tmdbApiKey: env.TMDB_API_KEY,
-          lastfmApiKey: env.LASTFM_API_KEY,
           googleBooksApiKey: env.GOOGLE_BOOKS_API_KEY,
           abortSignal: AbortSignal.timeout(45_000),
         })

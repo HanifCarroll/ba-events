@@ -2,7 +2,7 @@
  * Apple Music / iTunes Search API lookup for music artists & acts.
  * Free, keyless endpoint returning genres and 30-second AAC preview URLs.
  * Never confirms identity on its own (requires corroboration from
- * MusicBrainz, Wikipedia, Last.fm, or listing context).
+ * MusicBrainz, Wikipedia, band/venue pages, or listing context).
  */
 
 import { USER_AGENT, cleanText, combineSignals, normalizeForMatch, parseSafePublicHttpsUrl } from '../http.ts'

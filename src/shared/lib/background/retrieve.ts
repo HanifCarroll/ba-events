@@ -8,7 +8,6 @@ import { fetchBooksSnippet } from './providers/books.ts'
 import { fetchCinenacionalSnippet } from './providers/cinenacional.ts'
 import { fetchDdgFallbackSnippets } from './providers/ddg-fallback.ts'
 import { fetchItunesMusicSnippet } from './providers/itunes-music.ts'
-import { fetchLastfmArtistSnippet } from './providers/lastfm.ts'
 import { fetchMusicBrainzSnippet } from './providers/musicbrainz.ts'
 import { fetchSerperResults } from './providers/serper.ts'
 import { fetchTmdbFilmSnippet } from './providers/tmdb.ts'
@@ -31,7 +30,6 @@ export interface RetrieveBackgroundOptions {
   abortSignal?: AbortSignal
   serperApiKey?: string
   tmdbApiKey?: string
-  lastfmApiKey?: string
   googleBooksApiKey?: string
   maxSnippets?: number
 }
@@ -153,17 +151,15 @@ export async function retrieveBackground(
       addMatch(altMatch)
       addMatch(wikiMatch)
     } else if (ctx.workType === 'music' || ctx.workType === 'festival') {
-      const [ticketMatch, wikiMatch, mbMatch, itunesMatch, lastfmMatch] = await Promise.all([
+      const [ticketMatch, wikiMatch, mbMatch, itunesMatch] = await Promise.all([
         ticketPagePromise,
         fetchWikidataWikipediaSnippet(ctx, fetchFn, options.abortSignal),
         fetchMusicBrainzSnippet(ctx, fetchFn, options.abortSignal),
         fetchItunesMusicSnippet(ctx, fetchFn, options.abortSignal),
-        fetchLastfmArtistSnippet(ctx, fetchFn, options.abortSignal, options.lastfmApiKey),
       ])
       addMatch(ticketMatch)
       addMatch(wikiMatch)
       addMatch(mbMatch)
-      addMatch(lastfmMatch)
       addMatch(itunesMatch)
     } else if (ctx.workType === 'literature') {
       const [ticketMatch, booksMatch, wikiMatch] = await Promise.all([
@@ -189,15 +185,13 @@ export async function retrieveBackground(
     }
   } else {
     // kind === 'artist'
-    const [wikiMatch, mbMatch, lastfmMatch, itunesMatch] = await Promise.all([
+    const [wikiMatch, mbMatch, itunesMatch] = await Promise.all([
       fetchWikidataWikipediaSnippet(ctx, fetchFn, options.abortSignal),
       fetchMusicBrainzSnippet(ctx, fetchFn, options.abortSignal),
-      fetchLastfmArtistSnippet(ctx, fetchFn, options.abortSignal, options.lastfmApiKey),
       fetchItunesMusicSnippet(ctx, fetchFn, options.abortSignal),
     ])
     addMatch(wikiMatch)
     addMatch(mbMatch)
-    addMatch(lastfmMatch)
     addMatch(itunesMatch)
   }
 
