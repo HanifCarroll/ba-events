@@ -1641,4 +1641,91 @@ describe('scoped lookup_background and origin transit directions', () => {
       await dispose()
     }
   })
+
+  it('assembles event_details with natural background prose and single card when search_events chains to get_event_details without lookup_background', async () => {
+    let lookupCalls = 0
+    const background = {
+      matchConfidence: 'confirmed' as const,
+      untrustedBackgroundOnly: true as const,
+      contextEs: 'Drama argentino dirigido por Sebastián Suárez y Diego Morel sobre Antonio, un joven con síndrome de Down.',
+      contextEn: 'Argentine drama directed by Sebastián Suárez and Diego Morel following Antonio, a young man with Down syndrome.',
+      structuredFacts: {
+        canonicalTitle: 'Hermanados',
+        creator: 'Sebastián Suárez, Diego Morel',
+        year: 2026,
+        durationMinutes: 96,
+        genres: ['drama'],
+        vibeTags: ['intimo'],
+      },
+      sources: [
+        { title: 'Hermanados (2026)', domain: 'cinenacional.com', url: 'https://cinenacional.com/pelicula/hermanados' },
+        { title: 'Hermanados', domain: 'themoviedb.org', url: 'https://www.themoviedb.org/movie/1367749' },
+      ],
+    }
+
+    const res = await orchestrate({
+      ...base,
+      locale: 'es',
+      originalQuery: '¿De qué trata la película Hermanados en el Cine Gaumont?',
+      readExecutors: {
+        search: async () => ({
+          success: true,
+          events: [
+            { ...priorEvent('e-hermanados', 'Hermanados'), background },
+            { ...priorEvent('e-other', 'La cena') },
+          ],
+          formatted: '{}',
+        }),
+        eventDetails: async () => ({
+          success: true,
+          events: [{ ...priorEvent('e-hermanados', 'Hermanados'), background }],
+          formatted: '{}',
+        }),
+        lookupBackground: async () => {
+          lookupCalls++
+          return { success: false, formatted: '{}' }
+        },
+      },
+      runAgentFn: async (input) => {
+        expect(input.instructions).toContain('MUST call get_event_details with purpose="details"')
+        const searchTool = input.tools.search_events as unknown as {
+          execute: (v: unknown, o: unknown) => Promise<{ events?: Array<{ eventRef?: string }> }>
+        }
+        const detailsTool = input.tools.get_event_details as unknown as {
+          execute: (v: unknown, o: unknown) => Promise<{ events?: Array<{ eventRef?: string; background?: unknown }> }>
+        }
+        const searchOut = await searchTool.execute(
+          { objective: 'search', query: 'Hermanados', venueName: 'Cine Gaumont', limit: 3, replyLocale: 'es' },
+          { toolCallId: 's1' }
+        )
+        const eventRef = searchOut.events?.[0]?.eventRef ?? `${base.requestId}:event_0`
+        const detailsOut = await detailsTool.execute(
+          { eventRef, purpose: 'details', replyLocale: 'es' },
+          { toolCallId: 'd1' }
+        )
+        const prose =
+          'Hermanados es un drama argentino dirigido por Sebastián Suárez y Diego Morel sobre Antonio y su rutina en el buffet del club de barrio (cinenacional.com, themoviedb.org).'
+        return {
+          text: prose,
+          steps: [
+            {
+              toolCalls: [{ toolCallId: 's1', toolName: 'search_events', input: { objective: 'search', query: 'Hermanados', replyLocale: 'es' } }],
+              toolResults: [{ toolCallId: 's1', toolName: 'search_events', output: searchOut }],
+            },
+            {
+              toolCalls: [{ toolCallId: 'd1', toolName: 'get_event_details', input: { eventRef, purpose: 'details', replyLocale: 'es' } }],
+              toolResults: [{ toolCallId: 'd1', toolName: 'get_event_details', output: detailsOut }],
+            },
+          ],
+          responseId: null,
+        }
+      },
+    })
+
+    expect(lookupCalls).toBe(0)
+    expect(res.canonical.kind).toBe('event_details')
+    expect(res.canonical.events.map((e) => e.id)).toEqual(['e-hermanados'])
+    expect(res.canonical.text).toContain('Sebastián Suárez y Diego Morel')
+    expect(res.canonical.text).not.toContain('pueden ir bien para este plan')
+  })
 })
