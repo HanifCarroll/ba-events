@@ -81,6 +81,7 @@ export type FetchLike = (input: string | URL | Request, init?: RequestInit) => P
 
 export interface ProviderApiKeys {
   serperApiKey?: string
+  exaApiKey?: string
   tmdbApiKey?: string
   googleBooksApiKey?: string
 }

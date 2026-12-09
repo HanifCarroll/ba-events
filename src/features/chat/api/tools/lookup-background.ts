@@ -79,6 +79,7 @@ export interface LookupBackgroundToolOptions {
   fetchFn?: FetchLike
   getCacheDb?: () => D1Database | null
   serperApiKey?: () => string | undefined
+  exaApiKey?: () => string | undefined
   tmdbApiKey?: () => string | undefined
   googleBooksApiKey?: () => string | undefined
 }
@@ -106,6 +107,9 @@ export const createLookupBackgroundTool = (
   const getSerperKey = isBareFetchFn
     ? () => undefined
     : (fetchOrOptions.serperApiKey ?? (() => process.env.SERPER_API_KEY))
+  const getExaKey = isBareFetchFn
+    ? () => undefined
+    : (fetchOrOptions.exaApiKey ?? (() => process.env.EXA_API_KEY))
   const getTmdbKey = isBareFetchFn
     ? () => undefined
     : (fetchOrOptions.tmdbApiKey ?? (() => process.env.TMDB_API_KEY))
@@ -196,6 +200,7 @@ export const createLookupBackgroundTool = (
         fetchFn,
         abortSignal: context.abortSignal,
         serperApiKey: getSerperKey(),
+        exaApiKey: getExaKey(),
         tmdbApiKey: getTmdbKey(),
         googleBooksApiKey: getGoogleBooksKey(),
       })

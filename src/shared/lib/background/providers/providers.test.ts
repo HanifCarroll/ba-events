@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { BackgroundQueryContext } from '../types.ts'
 import { fetchAlternativaTeatralSnippet, fetchAlternativaVenueSnippet } from './alternativa-teatral.ts'
 import { fetchBooksSnippet } from './books.ts'
+import { EXA_CONTENTS_URL, fetchExaContentsSnippets, isEligibleForExaContents } from './exa-contents.ts'
 import { fetchItunesMusicSnippet } from './itunes-music.ts'
 import { fetchSerperResults, isSerperSnippetCorroborated } from './serper.ts'
 import { fetchTmdbFilmSnippet } from './tmdb.ts'
 import { fetchTrustedEventPageMatch } from './trusted-event-page.ts'
 import { fetchWikidataWikipediaSnippet } from './wikidata-wikipedia.ts'
-import { detectMultiProviderFilmAgreement } from '../retrieve.ts'
+import { detectMultiProviderFilmAgreement, retrieveBackground } from '../retrieve.ts'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -588,5 +589,208 @@ describe('Serper BA domain expansion and preview link capture', () => {
       'synthetic-serper-key'
     )
     expect(serperRes.snippets.map((s) => s.sourceDomain)).toEqual(['cc25.org'])
+  })
+})
+
+describe('Exa Contents provider & retrieveBackground expansion', () => {
+  it('filters eligible public cultural URLs and rejects social, streaming, ticketing, and private URLs', () => {
+    expect(isEligibleForExaContents('https://cc25.org/eventos/ciclo-piano/')).toBe(true)
+    expect(isEligibleForExaContents('https://indiehoy.com/recitales/banda-demo/')).toBe(true)
+    expect(isEligibleForExaContents('https://arteinformado.com/agenda/f/muestra-sur-123')).toBe(true)
+
+    expect(isEligibleForExaContents('https://www.instagram.com/p/abc123/')).toBe(false)
+    expect(isEligibleForExaContents('https://www.facebook.com/events/12345')).toBe(false)
+    expect(isEligibleForExaContents('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(false)
+    expect(isEligibleForExaContents('https://open.spotify.com/artist/123')).toBe(false)
+    expect(isEligibleForExaContents('https://www.passline.com/eventos/demo')).toBe(false)
+    expect(isEligibleForExaContents('https://www.google.com/goto?url=CAES123')).toBe(false)
+    expect(isEligibleForExaContents('http://127.0.0.1/secret')).toBe(false)
+    expect(isEligibleForExaContents('https://169.254.169.254/latest/meta-data/')).toBe(false)
+  })
+
+  it('sends single content type text with x-api-key, caps at 2 URLs, and fails open', async () => {
+    const seenBodies: Array<{ url: string; headers: HeadersInit | undefined; body: unknown }> = []
+    const res = await fetchExaContentsSnippets(
+      [
+        'https://instagram.com/p/skip',
+        'https://cc25.org/eventos/ensamble-sur/',
+        'https://indiehoy.com/recitales/ensamble-sur/',
+        'https://rock.com.ar/artistas/ensamble-sur',
+      ],
+      async (input, init) => {
+        seenBodies.push({
+          url: String(input),
+          headers: init?.headers,
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+        })
+        return jsonResponse({
+          results: [
+            {
+              url: 'https://cc25.org/eventos/ensamble-sur/',
+              title: 'Ensamble Sur en Centro Cultural 25 de Mayo',
+              text: 'Ciclo de música de cámara contemporánea presentado por Ensamble Sur en el Centro Cultural 25 de Mayo con repertorio rioplatense.',
+            },
+          ],
+        })
+      },
+      undefined,
+      'synthetic-exa-key'
+    )
+
+    expect(seenBodies).toHaveLength(1)
+    expect(seenBodies[0]?.url).toBe(EXA_CONTENTS_URL)
+    expect(seenBodies[0]?.headers).toMatchObject({ 'x-api-key': 'synthetic-exa-key' })
+    expect(seenBodies[0]?.body).toEqual({
+      urls: [
+        'https://cc25.org/eventos/ensamble-sur/',
+        'https://indiehoy.com/recitales/ensamble-sur/',
+      ],
+      text: { maxCharacters: 1800 },
+    })
+    expect(res.get('https://cc25.org/eventos/ensamble-sur/')?.text).toContain('Centro Cultural 25 de Mayo')
+
+    const missingKeyRes = await fetchExaContentsSnippets(
+      ['https://cc25.org/eventos/ensamble-sur/'],
+      async () => {
+        throw new Error('Should not fetch without API key')
+      },
+      undefined,
+      ''
+    )
+    expect(missingKeyRes.size).toBe(0)
+
+    const errorRes = await fetchExaContentsSnippets(
+      ['https://cc25.org/eventos/ensamble-sur/'],
+      async () => jsonResponse({ error: 'rate limit' }, 429),
+      undefined,
+      'synthetic-exa-key'
+    )
+    expect(errorRes.size).toBe(0)
+  })
+
+  it('skips Exa when already confirmed, upgrades unconfirmed Serper snippets on corroboration, and keeps unverified otherwise', async () => {
+    let exaCalls = 0
+    const alreadyConfirmed = await retrieveBackground(
+      baseWorkCtx({
+        subject: 'Ensamble Porteño',
+        workType: 'exhibition',
+        venueName: 'Centro Cultural Recoleta',
+      }),
+      {
+        serperApiKey: 'serper-test',
+        exaApiKey: 'exa-test',
+        fetchFn: async (input) => {
+          const url = String(input)
+          if (url.includes('wikidata.org') || url.includes('wikipedia.org')) {
+            return jsonResponse({ search: [], query: { search: [] } })
+          }
+          if (url.includes('google.serper.dev')) {
+            return jsonResponse({
+              organic: [
+                {
+                  title: 'Ensamble Porteño en el Recoleta',
+                  link: 'https://arteinformado.com/guia/f/ensamble-porteno',
+                  snippet: 'Muestra colectiva curada en Centro Cultural Recoleta durante noviembre.',
+                },
+              ],
+            })
+          }
+          if (url === EXA_CONTENTS_URL) {
+            exaCalls++
+            return jsonResponse({ results: [] })
+          }
+          throw new Error(`Unexpected URL: ${url}`)
+        },
+      }
+    )
+    expect(alreadyConfirmed.matchConfidence).toBe('confirmed')
+    expect(exaCalls).toBe(0)
+
+    const upgraded = await retrieveBackground(
+      baseWorkCtx({
+        subject: 'Ensamble Astral',
+        workType: 'exhibition',
+        venueName: 'Fundación Proa',
+      }),
+      {
+        serperApiKey: 'serper-test',
+        exaApiKey: 'exa-test',
+        fetchFn: async (input) => {
+          const url = String(input)
+          if (url.includes('wikidata.org') || url.includes('wikipedia.org')) {
+            return jsonResponse({ search: [], query: { search: [] } })
+          }
+          if (url.includes('google.serper.dev')) {
+            return jsonResponse({
+              organic: [
+                {
+                  title: 'Ensamble Astral — Agenda Cultural',
+                  link: 'https://arteinformado.com/agenda/ensamble-astral',
+                  snippet: 'Instalación sonora y lumínica presentada esta temporada.',
+                },
+              ],
+            })
+          }
+          if (url === EXA_CONTENTS_URL) {
+            return jsonResponse({
+              results: [
+                {
+                  url: 'https://arteinformado.com/agenda/ensamble-astral',
+                  title: 'Ensamble Astral — Agenda Cultural',
+                  text: 'La exposición Ensamble Astral inaugura en Fundación Proa (La Boca) con piezas cinéticas inéditas.',
+                },
+              ],
+            })
+          }
+          throw new Error(`Unexpected URL: ${url}`)
+        },
+      }
+    )
+    expect(upgraded.matchConfidence).toBe('confirmed')
+    expect(upgraded.metadata.matchSignals).toContain('exa_contents_corroborated')
+    expect(upgraded.snippets[0]?.excerpt).toContain('Fundación Proa')
+
+    const unconfirmed = await retrieveBackground(
+      baseWorkCtx({
+        subject: 'Ensamble Astral',
+        workType: 'exhibition',
+        venueName: 'Fundación Proa',
+      }),
+      {
+        serperApiKey: 'serper-test',
+        exaApiKey: 'exa-test',
+        fetchFn: async (input) => {
+          const url = String(input)
+          if (url.includes('wikidata.org') || url.includes('wikipedia.org')) {
+            return jsonResponse({ search: [], query: { search: [] } })
+          }
+          if (url.includes('google.serper.dev')) {
+            return jsonResponse({
+              organic: [
+                {
+                  title: 'Ensamble Astral — Agenda Cultural',
+                  link: 'https://arteinformado.com/agenda/ensamble-astral',
+                  snippet: 'Instalación sonora y lumínica presentada esta temporada.',
+                },
+              ],
+            })
+          }
+          if (url === EXA_CONTENTS_URL) {
+            return jsonResponse({
+              results: [
+                {
+                  url: 'https://arteinformado.com/agenda/ensamble-astral',
+                  title: 'Ensamble Astral — Agenda Cultural',
+                  text: 'Proyecto europeo presentado en Madrid sin relación con Buenos Aires ni otras salas locales.',
+                },
+              ],
+            })
+          }
+          throw new Error(`Unexpected URL: ${url}`)
+        },
+      }
+    )
+    expect(unconfirmed.matchConfidence).toBe('unverified_title')
+    expect(unconfirmed.metadata.matchSignals ?? []).not.toContain('exa_contents_corroborated')
   })
 })

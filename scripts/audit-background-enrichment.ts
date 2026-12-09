@@ -152,6 +152,7 @@ export async function renderDryRunRetrievalReport(
       },
       {
         serperApiKey: process.env.SERPER_API_KEY,
+        exaApiKey: process.env.EXA_API_KEY,
         tmdbApiKey: process.env.TMDB_API_KEY,
         googleBooksApiKey: process.env.GOOGLE_BOOKS_API_KEY,
       }

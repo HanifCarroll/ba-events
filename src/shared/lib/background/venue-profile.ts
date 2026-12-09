@@ -23,6 +23,7 @@ export interface EnrichVenueProfileOptions {
   fetchFn?: FetchLike
   synthesize?: SynthesizeVenueFn
   serperApiKey?: string
+  exaApiKey?: string
   nowMs?: number
   abortSignal?: AbortSignal
 }
@@ -58,6 +59,7 @@ export async function enrichSingleVenueProfile(
         fetchFn: options.fetchFn,
         abortSignal: options.abortSignal,
         serperApiKey: options.serperApiKey,
+        exaApiKey: options.exaApiKey,
       }
     )
 
