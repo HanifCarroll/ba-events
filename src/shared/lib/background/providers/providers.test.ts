@@ -3,9 +3,11 @@ import type { BackgroundQueryContext } from '../types.ts'
 import { fetchAlternativaTeatralSnippet, fetchAlternativaVenueSnippet } from './alternativa-teatral.ts'
 import { fetchBooksSnippet } from './books.ts'
 import { fetchItunesMusicSnippet } from './itunes-music.ts'
-import { fetchSerperResults } from './serper.ts'
+import { fetchSerperResults, isSerperSnippetCorroborated } from './serper.ts'
 import { fetchTmdbFilmSnippet } from './tmdb.ts'
 import { fetchTrustedEventPageMatch } from './trusted-event-page.ts'
+import { fetchWikidataWikipediaSnippet } from './wikidata-wikipedia.ts'
+import { detectMultiProviderFilmAgreement } from '../retrieve.ts'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -381,5 +383,156 @@ describe('Serper BA domain expansion and preview link capture', () => {
     expect(res.previewLinks).toEqual({
       bandcampUrl: 'https://ficcionsonora.bandcamp.com/album/ciudad-abierta',
     })
+  })
+
+  it('rejects partial Wikipedia film homonyms and unrelated footballer profiles for venues', async () => {
+    const mockBichosFetch = async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('wikidata.org')) {
+        return jsonResponse({ search: [] })
+      }
+      if (url.includes('action=query&list=search')) {
+        return jsonResponse({
+          query: {
+            search: [{ title: 'Bichos: Una aventura en miniatura' }],
+          },
+        })
+      }
+      if (url.includes('page/summary/')) {
+        return jsonResponse({
+          type: 'standard',
+          title: 'Bichos: Una aventura en miniatura',
+          extract: 'Bichos es una película animada estadounidense de Pixar estrenada en 1998 sobre una colonia de hormigas.',
+        })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }
+
+    const bichosMatch = await fetchWikidataWikipediaSnippet(
+      baseWorkCtx({ subject: 'Bichos del mar', workType: 'film' }),
+      mockBichosFetch
+    )
+    expect(bichosMatch).toBeNull()
+
+    const mockVenueFetch = async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('wbsearchentities')) {
+        return jsonResponse({
+          search: [{ id: 'Q123', label: 'Biri Biri', description: 'Gambian footballer (1948–2020)' }],
+        })
+      }
+      if (url.includes('action=query&list=search')) {
+        return jsonResponse({
+          query: { search: [{ title: 'Alhaji Momodo Njie' }] },
+        })
+      }
+      if (url.includes('page/summary/')) {
+        return jsonResponse({
+          type: 'standard',
+          title: 'Alhaji Momodo Njie',
+          extract: 'Alhaji Momodo Njie, conocido como Biri Biri, fue un futbolista gambiano destacado en el Sevilla FC.',
+        })
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }
+
+    const venueMatch = await fetchWikidataWikipediaSnippet(
+      {
+        subject: 'Biri Biri',
+        kind: 'venue',
+        creator: null,
+        locale: 'es',
+        venueName: 'Biri Biri',
+        ticketUrl: null,
+        websiteUrl: null,
+      },
+      mockVenueFetch
+    )
+    expect(venueMatch).toBeNull()
+  })
+
+  it('corroborates non-social Serper matches and multi-provider film matches safely', () => {
+    const workCtx = baseWorkCtx({
+      subject: 'Goya, muchas formas de mirar',
+      workType: 'talk',
+      venueName: 'Museo Nacional de Bellas Artes',
+    })
+
+    expect(
+      isSerperSnippetCorroborated(workCtx, {
+        sourceTitle: 'Goya, muchas formas de mirar',
+        sourceDomain: 'amigosdelbellasartes.org.ar',
+        sourceUrl: 'https://amigosdelbellasartes.org.ar/producto/goya-muchas-formas-de-mirar/',
+        excerpt: 'Visita guiada por la colección permanente del Bellas Artes.',
+      })
+    ).toBe(true)
+
+    expect(
+      isSerperSnippetCorroborated(workCtx, {
+        sourceTitle: 'Goya, muchas formas de mirar',
+        sourceDomain: 'instagram.com',
+        sourceUrl: 'https://www.instagram.com/p/demo/',
+        excerpt: 'En el Bellas Artes.',
+      })
+    ).toBe(false)
+
+    expect(
+      isSerperSnippetCorroborated(workCtx, {
+        sourceTitle: 'Goya en Madrid',
+        sourceDomain: 'example.com',
+        sourceUrl: 'https://example.com/goya',
+        excerpt: 'Exposición en otro museo de otra ciudad.',
+      })
+    ).toBe(false)
+
+    expect(
+      detectMultiProviderFilmAgreement('Recen por mí: La historia de Francisco', [
+        {
+          confirmed: false,
+          snippet: {
+            sourceTitle: 'Recen por mí: La historia de Francisco (2025)',
+            sourceDomain: 'cinenacional.com',
+            sourceUrl: 'https://cinenacional.com/pelicula/recen-por-mi-la-historia-de-francisco',
+            excerpt: 'Documental argentino.',
+          },
+          metadata: { canonicalTitle: 'Recen por mí: La historia de Francisco', year: 2025 },
+        },
+        {
+          confirmed: false,
+          snippet: {
+            sourceTitle: 'Recen por mí: la historia de Francisco',
+            sourceDomain: 'themoviedb.org',
+            sourceUrl: 'https://www.themoviedb.org/movie/1510295',
+            excerpt: 'Documental sobre Francisco.',
+          },
+          metadata: { canonicalTitle: 'Recen por mí: la historia de Francisco', year: 2025 },
+        },
+      ])
+    ).toBe(true)
+
+    expect(
+      detectMultiProviderFilmAgreement('La cena', [
+        {
+          confirmed: false,
+          snippet: {
+            sourceTitle: 'La cena (2005)',
+            sourceDomain: 'cinenacional.com',
+            sourceUrl: 'https://cinenacional.com/pelicula/la-cena',
+            excerpt: 'Animación argentina de 2005.',
+          },
+          metadata: { canonicalTitle: 'La cena', year: 2005 },
+        },
+        {
+          confirmed: false,
+          snippet: {
+            sourceTitle: 'La cena',
+            sourceDomain: 'themoviedb.org',
+            sourceUrl: 'https://www.themoviedb.org/movie/1433680',
+            excerpt: 'Comedia dramática española de posguerra.',
+          },
+          metadata: { canonicalTitle: 'La cena', year: 2025 },
+        },
+      ])
+    ).toBe(false)
   })
 })

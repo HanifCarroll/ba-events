@@ -51,7 +51,7 @@ const HARD_REJECT: Record<string, RegExp> = {
   theater: /\b(film\b|pel[ií]cula|song\b|canci[oó]n|album\b|[aá]lbum|municipality|municipio|video game|videojuego)\b/i,
   dance: /\b(film\b|pel[ií]cula|song\b|canci[oó]n|album\b|[aá]lbum|municipality|municipio|video game)\b/i,
   music: /\b(plant|perennial|woody|species|especie|genus|abstract data type|municipality|municipio|river\b)\b/i,
-  venue: /\b(film\b|pel[ií]cula|song\b|canci[oó]n|album\b|[aá]lbum|politician|pol[ií]tico|species|especie)\b/i,
+  venue: /\b(film\b|pel[ií]cula|song\b|canci[oó]n|album\b|[aá]lbum|politician|pol[ií]tico|species|especie|footballer|futbolista|soccer|athlete|deportista|player\b|jugador|actor\b|actriz|singer|cantante|musician|m[uú]sic|writer|escritor|director\b|painter|pintor)\b/i,
 }
 
 function targetCategoryKey(kind: BackgroundKind, workType?: BackgroundWorkType): string {
@@ -95,6 +95,9 @@ function scoreWikidataCandidate(
 
   const signalRe = TYPE_SIGNALS[key]
   const hasTypeSignal = Boolean(signalRe && signalRe.test(desc))
+  if (ctx.kind === 'venue' && !hasTypeSignal) {
+    return { score: -100, matchedCreator, hasTypeSignal }
+  }
   if (hasTypeSignal) score += 45
 
   if (/\b(argentin|buenos aires|porteñ|caba)\b/i.test(desc)) {
@@ -233,7 +236,7 @@ async function searchWikidata(
     const siteTitle = entity.sitelinks?.[site]?.title
     if (!siteTitle) continue
     const snippet = await fetchWikipediaSummaryByTitle(lang, siteTitle, fetchFn, abortSignal)
-    if (snippet) {
+    if (snippet && passesWikidataSummaryValidation(snippet, ctx)) {
       const confirmed =
         best.matchedCreator ||
         matchesCreatorHint(snippet.excerpt, ctx.creator) ||
@@ -303,13 +306,29 @@ function buildDirectWikiQuery(ctx: BackgroundQueryContext, lang: 'es' | 'en'): s
   return `${clean}${creatorPart}`
 }
 
-function passesDirectSummaryValidation(
+const BA_VENUE_EXTRACT_RE =
+  /\b(theater|theatre|teatro|cinema|cine|museum|museo|cultural center|centro cultural|espacio cultural|club|sala|auditorium|auditorio|gallery|galer[ií]a|bar|buenos aires|argentin|palermo|villa crespo|almagro|san telmo|recoleta|chacarita|colegiales|caballito|boedo|abasto|barracas|belgrano|monserrat|retiro|balvanera|puerto madero)\b/i
+
+function passesWikidataSummaryValidation(
   snippet: BackgroundSnippet,
   ctx: BackgroundQueryContext
 ): boolean {
   const key = targetCategoryKey(ctx.kind, ctx.workType)
   const rejectRe = HARD_REJECT[key]
-  if (rejectRe && rejectRe.test(snippet.excerpt.slice(0, 180))) {
+  if (rejectRe && rejectRe.test(snippet.excerpt.slice(0, 220))) {
+    return false
+  }
+  if (ctx.kind === 'venue') {
+    return BA_VENUE_EXTRACT_RE.test(snippet.excerpt)
+  }
+  return true
+}
+
+function passesDirectSummaryValidation(
+  snippet: BackgroundSnippet,
+  ctx: BackgroundQueryContext
+): boolean {
+  if (!passesWikidataSummaryValidation(snippet, ctx)) {
     return false
   }
   if (ctx.creator && matchesCreatorHint(snippet.excerpt, ctx.creator)) {
@@ -319,9 +338,15 @@ function passesDirectSummaryValidation(
   if (tokens.length === 0) return true
   const normTitle = normalizeForMatch(snippet.sourceTitle)
   const normExcerpt = normalizeForMatch(snippet.excerpt)
+  if (tokens.length === 1) {
+    return new RegExp(`\\b${tokens[0]}\\b`).test(normTitle)
+  }
   const titleHits = tokens.filter((t) => normTitle.includes(t)).length
-  const excerptHits = tokens.filter((t) => normExcerpt.includes(t)).length
-  return titleHits >= 1 || excerptHits >= Math.min(2, tokens.length)
+  if (tokens.length === 2) {
+    return titleHits === 2
+  }
+  const allCombinedHits = tokens.filter((t) => normTitle.includes(t) || normExcerpt.includes(t)).length
+  return titleHits >= 2 && allCombinedHits >= Math.min(3, tokens.length)
 }
 
 async function searchWikipediaDirect(

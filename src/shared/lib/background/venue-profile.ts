@@ -90,12 +90,13 @@ export async function enrichSingleVenueProfile(
       options.abortSignal
     )
 
-    if (!synthesized) {
+    if (!synthesized || synthesized.status === 'no_match') {
+      const status = synthesized?.status === 'no_match' ? 'no_match' : 'failed'
       await upsertVenueProfile(
         db,
         {
           venueId: venue.id,
-          status: 'failed',
+          status,
           summaryEs: null,
           summaryEn: null,
           spaceType: null,
@@ -104,7 +105,7 @@ export async function enrichSingleVenueProfile(
         },
         nowMs
       )
-      return { venueId: venue.id, status: 'failed' }
+      return { venueId: venue.id, status }
     }
 
     const sources: BackgroundSourceRef[] = retrieved.snippets.map((s) => ({

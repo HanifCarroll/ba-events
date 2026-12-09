@@ -10,7 +10,9 @@ import {
   combineSignals,
   domainOf,
   isBoilerplateDescription,
+  normalizeForMatch,
   parseSafePublicHttpsUrl,
+  significantTokens,
 } from '../http.ts'
 import type {
   BackgroundQueryContext,
@@ -138,9 +140,55 @@ export function extractMusicPreviewLinksFromUrls(urls: readonly string[]): Provi
   return links
 }
 
+const GENERIC_VENUE_STOP_WORDS = new Set([
+  'teatro', 'cine', 'centro', 'cultural', 'espacio', 'sala', 'club', 'museo', 'casa',
+  'bar', 'galeria', 'auditorio', 'buenos', 'aires', 'nacional', 'ciudad', 'fundacion',
+  'instituto', 'biblioteca', 'municipal', 'complejo', 'estudio', 'anfiteatro', 'salon',
+])
+
+function isSocialDomain(domain: string): boolean {
+  return LOW_SIGNAL_SOCIAL_DOMAINS.some((soc) => domain === soc || domain.endsWith(`.${soc}`))
+}
+
+export function isSerperSnippetCorroborated(
+  ctx: BackgroundQueryContext,
+  snippet: BackgroundSnippet
+): boolean {
+  if (isSocialDomain(snippet.sourceDomain)) return false
+
+  const normSubject = normalizeForMatch(ctx.subject)
+  const normTitle = normalizeForMatch(snippet.sourceTitle)
+  const normCombined = normalizeForMatch(`${snippet.sourceTitle} ${snippet.excerpt} ${snippet.sourceUrl}`)
+  const subjectTokens = significantTokens(ctx.subject)
+
+  let titleMatches = false
+  if (normSubject.length >= 3 && normTitle.includes(normSubject)) {
+    titleMatches = true
+  } else if (subjectTokens.length === 1) {
+    titleMatches = new RegExp(`\\b${subjectTokens[0]}\\b`).test(normTitle)
+  } else if (subjectTokens.length >= 2) {
+    const titleHits = subjectTokens.filter((t) => normTitle.includes(t)).length
+    const combinedHits = subjectTokens.filter((t) => normCombined.includes(t)).length
+    titleMatches = titleHits >= 2 && combinedHits >= Math.min(subjectTokens.length, 3)
+  }
+  if (!titleMatches) return false
+
+  const venueTokens = ctx.venueName
+    ? significantTokens(ctx.venueName).filter((t) => t.length >= 4 && !GENERIC_VENUE_STOP_WORDS.has(t))
+    : []
+  const venueHit = venueTokens.some((t) => normCombined.includes(t))
+
+  const creatorTokens = ctx.creator ? significantTokens(ctx.creator).filter((t) => t.length >= 4) : []
+  const creatorSurname = creatorTokens[creatorTokens.length - 1]
+  const creatorHit = Boolean(creatorSurname && normCombined.includes(creatorSurname))
+
+  return venueHit || creatorHit
+}
+
 export interface SerperResult {
   snippets: BackgroundSnippet[]
   previewLinks: ProviderPreviewLinks
+  confirmedDomains: string[]
 }
 
 export async function fetchSerperResults(
@@ -150,7 +198,7 @@ export async function fetchSerperResults(
   apiKey = process.env.SERPER_API_KEY
 ): Promise<SerperResult> {
   const key = apiKey?.trim()
-  if (!key) return { snippets: [], previewLinks: {} }
+  if (!key) return { snippets: [], previewLinks: {}, confirmedDomains: [] }
 
   try {
     const response = await fetchFn('https://google.serper.dev/search', {
@@ -168,7 +216,7 @@ export async function fetchSerperResults(
       }),
       signal: combineSignals(abortSignal, 3_000),
     })
-    if (!response.ok) return { snippets: [], previewLinks: {} }
+    if (!response.ok) return { snippets: [], previewLinks: {}, confirmedDomains: [] }
     const payload = (await response.json()) as SerperResponse
 
     const candidates: Array<{ snippet: BackgroundSnippet; score: number }> = []
@@ -224,12 +272,17 @@ export async function fetchSerperResults(
       snippets.push(candidate.snippet)
     }
 
+    const confirmedDomains = snippets
+      .filter((snippet) => isSerperSnippetCorroborated(ctx, snippet))
+      .map((snippet) => snippet.sourceDomain)
+
     return {
       snippets,
       previewLinks: extractMusicPreviewLinksFromUrls(organicUrls),
+      confirmedDomains,
     }
   } catch {
     abortSignal?.throwIfAborted()
-    return { snippets: [], previewLinks: {} }
+    return { snippets: [], previewLinks: {}, confirmedDomains: [] }
   }
 }
