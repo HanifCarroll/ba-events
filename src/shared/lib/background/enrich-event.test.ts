@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { CURRENT_EMBEDDING_VERSION } from '#shared/lib/ai/embeddings.ts'
 import { freshD1 } from '../../../../tests/support/d1.ts'
 import { fakeVectorize } from '../../../../tests/support/vectorize.ts'
+import { EXA_CONTENTS_URL } from './providers/exa-contents.ts'
 import { enrichScheduledEventBackgrounds, enrichSingleEventBackground, type EventBackgroundCandidate } from './enrich-event.ts'
 import { ENRICHMENT_VERSION, readEventBackground } from './store.server.ts'
 
@@ -524,5 +525,73 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     expect(staleNow?.enrichmentVersion).toBe(ENRICHMENT_VERSION)
     const untouchedNew = await readEventBackground(db, 'evt-brand-new')
     expect(untouchedNew).toBeNull()
+  })
+
+  it('upgrades an unconfirmed Serper music/exhibition event to confirmed when Exa Contents corroborates the venue', async () => {
+    const { index, vectors } = fakeVectorize()
+    const event = await seedEvent('evt-exa-upgrade', {
+      name: 'Muestra Horizonte Sur',
+      event_kind: 'exhibition',
+      venue_id: 'ven-proa',
+      venue_name: 'Fundación Proa',
+    })
+
+    const outcome = await enrichSingleEventBackground(db, index, event, {
+      serperApiKey: 'serper-test',
+      exaApiKey: 'exa-test',
+      embedText: async () => [0.11, 0.22, 0.33],
+      fetchFn: async (input) => {
+        const url = String(input)
+        if (url.includes('wikidata.org') || url.includes('wikipedia.org')) {
+          return new Response(JSON.stringify({ search: [], query: { search: [] } }), { status: 200 })
+        }
+        if (url.includes('google.serper.dev')) {
+          return new Response(
+            JSON.stringify({
+              organic: [
+                {
+                  title: 'Muestra Horizonte Sur — Reseña',
+                  link: 'https://arteinformado.com/agenda/muestra-horizonte-sur',
+                  snippet: 'Exhibición contemporánea de fotografía argentina.',
+                },
+              ],
+            }),
+            { status: 200 }
+          )
+        }
+        if (url === EXA_CONTENTS_URL) {
+          return new Response(
+            JSON.stringify({
+              results: [
+                {
+                  url: 'https://arteinformado.com/agenda/muestra-horizonte-sur',
+                  title: 'Muestra Horizonte Sur — Reseña',
+                  text: 'Inaugurada en Fundación Proa, Muestra Horizonte Sur reúne fotografías documentales del Atlántico Sur.',
+                },
+              ],
+            }),
+            { status: 200 }
+          )
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+      synthesize: async () => ({
+        usable: true,
+        confirmed: true,
+        context_es: 'Exhibición fotográfica documental sobre el Atlántico Sur presentada en Fundación Proa.',
+        context_en: 'Documentary photography exhibition about the South Atlantic at Fundación Proa.',
+        genres: ['fotografía'],
+        vibeTags: ['documental'],
+      }),
+    })
+
+    expect(outcome.status).toBe('completed')
+    expect(outcome.matchConfidence).toBe('confirmed')
+    expect(outcome.vectorUpdated).toBe(true)
+    expect(vectors.get('evt-exa-upgrade')?.values).toEqual([0.11, 0.22, 0.33])
+
+    const stored = await readEventBackground(db, 'evt-exa-upgrade')
+    expect(stored?.matchSignals).toContain('exa_contents_corroborated')
+    expect(stored?.sources[0]?.domain).toBe('arteinformado.com')
   })
 })

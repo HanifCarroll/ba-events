@@ -39,6 +39,7 @@ export interface JobsEnv extends IntakeApiEnv {
   DB?: D1Database
   VECTORIZE?: Vectorize
   SERPER_API_KEY?: string
+  EXA_API_KEY?: string
   TMDB_API_KEY?: string
   GOOGLE_BOOKS_API_KEY?: string
   DEEPSEEK_API_KEY?: string
@@ -110,6 +111,7 @@ export class EnrichmentCatchupWorkflow extends WorkflowEntrypoint<JobsEnv, unkno
       return enrichVenueProfilesBatch(db, {
         limit: 15,
         serperApiKey: this.env.SERPER_API_KEY,
+        exaApiKey: this.env.EXA_API_KEY,
         abortSignal: AbortSignal.timeout(120_000),
       })
     })
@@ -185,6 +187,7 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
         return enrichScheduledEventBackgrounds(db, vectors, {
           limit: Math.min(limit, 50),
           serperApiKey: this.env.SERPER_API_KEY,
+          exaApiKey: this.env.EXA_API_KEY,
           tmdbApiKey: this.env.TMDB_API_KEY,
           googleBooksApiKey: this.env.GOOGLE_BOOKS_API_KEY,
         })
@@ -195,6 +198,7 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
         return enrichVenueProfilesBatch(db, {
           limit: Math.min(limit, 50),
           serperApiKey: this.env.SERPER_API_KEY,
+          exaApiKey: this.env.EXA_API_KEY,
         })
       }
       return JSON.parse(JSON.stringify(await runCatalogTask(task, this.env)))

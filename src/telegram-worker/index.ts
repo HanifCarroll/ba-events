@@ -46,6 +46,7 @@ type Env = {
   OPENAI_API_KEY: string
   VOYAGE_API_KEY: string
   SERPER_API_KEY?: string
+  EXA_API_KEY?: string
   TMDB_API_KEY?: string
   TELEGRAM_INBOX: DurableObjectNamespaceLike
   DB?: unknown

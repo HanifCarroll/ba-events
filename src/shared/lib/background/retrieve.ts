@@ -3,14 +3,15 @@
  * Used by both ingest-time cultural enrichment and chat's `lookup_background` tool.
  */
 
-import { normalizeForMatch, significantTokens } from './http.ts'
+import { cleanText, normalizeForMatch, parseSafePublicHttpsUrl, significantTokens } from './http.ts'
 import { fetchAlternativaTeatralSnippet, fetchAlternativaVenueSnippet } from './providers/alternativa-teatral.ts'
 import { fetchBooksSnippet } from './providers/books.ts'
 import { fetchCinenacionalSnippet } from './providers/cinenacional.ts'
 import { fetchDdgFallbackSnippets } from './providers/ddg-fallback.ts'
+import { fetchExaContentsSnippets, isEligibleForExaContents } from './providers/exa-contents.ts'
 import { fetchItunesMusicSnippet } from './providers/itunes-music.ts'
 import { fetchMusicBrainzSnippet } from './providers/musicbrainz.ts'
-import { fetchSerperResults } from './providers/serper.ts'
+import { fetchSerperResults, isSerperSnippetCorroborated } from './providers/serper.ts'
 import { fetchTmdbFilmSnippet } from './providers/tmdb.ts'
 import { fetchTrustedEventPageMatch } from './providers/trusted-event-page.ts'
 import { fetchWikidataWikipediaSnippet } from './providers/wikidata-wikipedia.ts'
@@ -80,6 +81,7 @@ export interface RetrieveBackgroundOptions {
   fetchFn?: FetchLike
   abortSignal?: AbortSignal
   serperApiKey?: string
+  exaApiKey?: string
   tmdbApiKey?: string
   googleBooksApiKey?: string
   maxSnippets?: number
@@ -266,6 +268,58 @@ export async function retrieveBackground(
             ? { metadata: { matchSignals: ['serper_listing_corroborated'] } }
             : {}),
         })
+      }
+
+      const exaKey = options.exaApiKey?.trim()
+      if (!hasConfirmedMatch && exaKey) {
+        const expandable = (serper.expandableSnippets ?? serper.snippets)
+          .filter((snippet) => isEligibleForExaContents(snippet.sourceUrl))
+          .slice(0, 2)
+        if (expandable.length > 0) {
+          const expandedMap = await fetchExaContentsSnippets(
+            expandable.map((snippet) => snippet.sourceUrl),
+            fetchFn,
+            options.abortSignal,
+            exaKey
+          )
+          for (const orig of expandable) {
+            const normalizedUrl = parseSafePublicHttpsUrl(orig.sourceUrl)?.toString() ?? orig.sourceUrl
+            const fetched = expandedMap.get(normalizedUrl) ?? expandedMap.get(orig.sourceUrl)
+            if (!fetched) continue
+
+            const expandedSnippet: BackgroundSnippet = {
+              sourceTitle: cleanText(fetched.title || orig.sourceTitle, 120) || orig.sourceTitle,
+              sourceDomain: orig.sourceDomain,
+              sourceUrl: orig.sourceUrl,
+              excerpt: fetched.text,
+            }
+            const corroborated = isSerperSnippetCorroborated(ctx, expandedSnippet)
+            const existingIdx = snippets.findIndex(
+              (existing) => existing.sourceDomain === expandedSnippet.sourceDomain
+            )
+
+            if (corroborated) {
+              hasConfirmedMatch = true
+              mergeMetadata(metadata, { matchSignals: ['exa_contents_corroborated'] }, false)
+              if (existingIdx >= 0) {
+                snippets[existingIdx] = expandedSnippet
+              } else if (snippets.length < maxSnippets) {
+                seenDomains.add(expandedSnippet.sourceDomain)
+                snippets.push(expandedSnippet)
+              } else if (snippets.length > 0) {
+                seenDomains.delete(snippets[snippets.length - 1].sourceDomain)
+                seenDomains.add(expandedSnippet.sourceDomain)
+                snippets[snippets.length - 1] = expandedSnippet
+              }
+            } else if (
+              existingIdx >= 0 &&
+              snippets[existingIdx].excerpt.length < 220 &&
+              expandedSnippet.excerpt.length > snippets[existingIdx].excerpt.length
+            ) {
+              snippets[existingIdx] = expandedSnippet
+            }
+          }
+        }
       }
     }
     if (snippets.length === 0) {

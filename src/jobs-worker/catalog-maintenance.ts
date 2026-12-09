@@ -12,6 +12,7 @@ export interface CatalogTaskEnv {
   DB?: unknown
   VECTORIZE?: unknown
   SERPER_API_KEY?: string
+  EXA_API_KEY?: string
   TMDB_API_KEY?: string
   GOOGLE_BOOKS_API_KEY?: string
   DEEPSEEK_API_KEY?: string
@@ -71,6 +72,7 @@ export async function runCatalogTask(
         background = await enrich(db, vectors, {
           limit: 5,
           serperApiKey: env.SERPER_API_KEY,
+          exaApiKey: env.EXA_API_KEY,
           tmdbApiKey: env.TMDB_API_KEY,
           googleBooksApiKey: env.GOOGLE_BOOKS_API_KEY,
           abortSignal: AbortSignal.timeout(45_000),

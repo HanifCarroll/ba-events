@@ -14,6 +14,7 @@ import {
   parseSafePublicHttpsUrl,
   significantTokens,
 } from '../http.ts'
+import { isEligibleForExaContents } from './exa-contents.ts'
 import type {
   BackgroundQueryContext,
   BackgroundSnippet,
@@ -191,6 +192,7 @@ export function isSerperSnippetCorroborated(
 
 export interface SerperResult {
   snippets: BackgroundSnippet[]
+  expandableSnippets?: BackgroundSnippet[]
   previewLinks: ProviderPreviewLinks
   confirmedDomains: string[]
 }
@@ -283,8 +285,19 @@ export async function fetchSerperResults(
       .filter((snippet) => isSerperSnippetCorroborated(ctx, snippet))
       .map((snippet) => snippet.sourceDomain)
 
+    const expandableSnippets: BackgroundSnippet[] = []
+    const seenExpandableDomains = new Set<string>()
+    for (const candidate of candidates) {
+      if (expandableSnippets.length >= MAX_SERPER_SNIPPETS) break
+      if (seenExpandableDomains.has(candidate.snippet.sourceDomain)) continue
+      if (!isEligibleForExaContents(candidate.snippet.sourceUrl)) continue
+      seenExpandableDomains.add(candidate.snippet.sourceDomain)
+      expandableSnippets.push(candidate.snippet)
+    }
+
     return {
       snippets,
+      expandableSnippets,
       previewLinks: extractMusicPreviewLinksFromUrls(organicUrls),
       confirmedDomains,
     }
