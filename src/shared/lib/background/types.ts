@@ -23,6 +23,51 @@ export const BACKGROUND_WORK_TYPE_VALUES = [
 
 export type BackgroundWorkType = (typeof BACKGROUND_WORK_TYPE_VALUES)[number]
 
+export const BACKGROUND_VIBE_TAGS = [
+  'intimate',
+  'warm',
+  'cozy',
+  'relaxed',
+  'festive',
+  'vibrant',
+  'upbeat',
+  'intense',
+  'danceable',
+  'nightlife',
+  'acoustic',
+  'reflective',
+  'emotional',
+  'nostalgic',
+  'poetic',
+  'playful',
+  'humorous',
+  'absurdist',
+  'dark',
+  'dreamy',
+  'romantic',
+  'political',
+  'satirical',
+  'sensory',
+  'experimental',
+  'avant_garde',
+  'alternative',
+  'independent',
+  'emerging',
+  'classic',
+  'traditional',
+  'historical',
+  'iconic',
+  'bohemian',
+  'neighborhood',
+  'family_friendly',
+  'community',
+  'participatory',
+  'academic',
+  'outdoor',
+] as const
+
+export type BackgroundVibeTag = (typeof BACKGROUND_VIBE_TAGS)[number]
+
 export type MatchConfidence = 'confirmed' | 'unverified_title'
 
 export interface BackgroundSnippet {
@@ -117,6 +162,7 @@ export const eventBackgroundStructuredFactsSchema = z.object({
   originalLanguage: z.string().optional(),
   subtitlesLanguage: z.string().optional(),
   genres: z.array(z.string()).default([]),
+  genresEn: z.array(z.string()).optional(),
   vibeTags: z.array(z.string()).default([]),
   seating: z.enum(['seated', 'standing', 'mixed']).optional(),
   previewLinks: previewLinksSchema.optional(),

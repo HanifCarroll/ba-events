@@ -7,6 +7,8 @@ import { domainOf, normalizeForMatch, parseSafePublicHttpsUrl } from '#shared/li
 import {
   formatLanguageLabel,
   localizeDisplayTag,
+  localizeVibeTag,
+  normalizeVibeTags,
   sanitizeDisplayTag,
   sanitizePublicSources,
   type PublicBackgroundSource,
@@ -35,6 +37,7 @@ export interface PublicEventBackground {
     durationMinutes?: number
     originalLanguage?: string
     genres: string[]
+    genresEn?: string[]
     vibeTags: string[]
   }
   previewLinks: {
@@ -124,6 +127,8 @@ export function toPublicEventBackground(
     'youtu.be',
   ])
 
+  const genresEn = dedupeSanitizedTags(facts.genresEn ?? [], 4)
+
   return {
     eyebrowKind: resolveEventBackgroundEyebrowKind(eventKind),
     contextEs,
@@ -139,7 +144,8 @@ export function toPublicEventBackground(
         ? { originalLanguage: facts.originalLanguage.trim() }
         : {}),
       genres: dedupeSanitizedTags(facts.genres, 4),
-      vibeTags: dedupeSanitizedTags(facts.vibeTags, 4),
+      ...(genresEn.length > 0 ? { genresEn } : {}),
+      vibeTags: normalizeVibeTags(facts.vibeTags, 4),
     },
     previewLinks: {
       ...(audioPreviewUrl ? { audioPreviewUrl } : {}),
@@ -169,7 +175,9 @@ export function formatBackgroundMetadataPills(
   if (typeof bg.facts.durationMinutes === 'number') {
     push(`${bg.facts.durationMinutes} min`)
   }
-  for (const genre of bg.facts.genres.slice(0, 2)) {
+  const displayGenres =
+    locale === 'en' && bg.facts.genresEn?.length ? bg.facts.genresEn : bg.facts.genres
+  for (const genre of displayGenres.slice(0, 2)) {
     push(localizeDisplayTag(genre, locale))
   }
   if (typeof bg.facts.year === 'number') {
@@ -182,7 +190,7 @@ export function formatBackgroundMetadataPills(
     push(formatLanguageLabel(bg.facts.originalLanguage, locale))
   }
   for (const tag of bg.facts.vibeTags) {
-    push(localizeDisplayTag(tag, locale))
+    push(localizeVibeTag(tag, locale))
   }
 
   return pills
