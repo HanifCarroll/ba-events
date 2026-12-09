@@ -5,8 +5,24 @@
  * MusicBrainz, Wikipedia, band/venue pages, or listing context).
  */
 
-import { USER_AGENT, cleanText, combineSignals, normalizeForMatch, parseSafePublicHttpsUrl } from '../http.ts'
+import {
+  USER_AGENT,
+  cleanText,
+  combineSignals,
+  domainOf,
+  normalizeForMatch,
+  parseSafePublicHttpsUrl,
+} from '../http.ts'
 import type { BackgroundQueryContext, FetchLike, ProviderSnippetMatch } from '../types.ts'
+
+function sanitizeAllowedHttpsUrl(raw: string | undefined, allowedDomains: readonly string[]): string | undefined {
+  const parsed = parseSafePublicHttpsUrl(raw)
+  if (!parsed) return undefined
+  const domain = domainOf(parsed)
+  return allowedDomains.some((allowed) => domain === allowed || domain.endsWith(`.${allowed}`))
+    ? parsed.toString()
+    : undefined
+}
 
 interface ItunesTrack {
   artistName?: string
@@ -54,8 +70,9 @@ export async function fetchItunesMusicSnippet(
       tracks.find((t) => parseSafePublicHttpsUrl(t.previewUrl)) ??
       tracks[0]
 
-    const previewUrl = parseSafePublicHttpsUrl(preferred.previewUrl)?.toString()
-    const appleMusicUrl = parseSafePublicHttpsUrl(preferred.artistViewUrl ?? preferred.trackViewUrl)?.toString()
+    const appleAudioDomains = ['mzstatic.com', 'itunes.apple.com', 'apple.com']
+    const previewUrl = sanitizeAllowedHttpsUrl(preferred.previewUrl, appleAudioDomains)
+    const appleMusicUrl = sanitizeAllowedHttpsUrl(preferred.artistViewUrl ?? preferred.trackViewUrl, ['music.apple.com'])
     if (!previewUrl && !appleMusicUrl) return null
 
     const genres = [...new Set(tracks.map((t) => t.primaryGenreName?.trim()).filter((g): g is string => Boolean(g)))].slice(0, 3)

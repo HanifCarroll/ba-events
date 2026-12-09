@@ -89,6 +89,7 @@ export interface EnrichEventBackgroundOutcome {
   matchConfidence: 'confirmed' | 'unverified_title' | null
   fromEntityCache: boolean
   vectorUpdated: boolean
+  exaQuotaOrRateLimited?: boolean
 }
 
 function parsePerformers(raw: string | null): string[] {
@@ -108,6 +109,8 @@ export function buildEventSourceFingerprint(event: {
   name: string
   event_kind: string | null
   venue_id: string | null
+  location_hidden?: number | null
+  location_tba?: number
   ticket_url: string | null
   performers: string | null
   organizer_name: string | null
@@ -117,6 +120,8 @@ export function buildEventSourceFingerprint(event: {
     event.name,
     event.event_kind ?? '',
     event.venue_id ?? '',
+    event.location_hidden === 1 ? 'hidden' : '',
+    event.location_tba === 1 ? 'tba' : '',
     event.ticket_url ?? '',
     event.performers ?? '[]',
     event.organizer_name ?? '',
@@ -393,7 +398,7 @@ export async function enrichSingleEventBackground(
     creator: target.creator,
     locale: 'es',
     venueName,
-    ticketUrl: event.ticket_url,
+    ticketUrl: hideVenue ? null : event.ticket_url,
     websiteUrl: null,
   }
 
@@ -408,6 +413,34 @@ export async function enrichSingleEventBackground(
 
   try {
     const retrieved = await retrieveBackground(queryCtx, retrieveOpts)
+    if (!retrieved.providerConfirmed && retrieved.exaQuotaOrRateLimited) {
+      await upsertEventBackground(
+        db,
+        {
+          eventId: event.id,
+          status: 'failed',
+          matchConfidence: null,
+          matchSignals: [],
+          entityKeys: [],
+          contextEs: null,
+          contextEn: null,
+          structuredFacts: { genres: [], vibeTags: [] },
+          sources: [],
+          searchText: null,
+          sourceFingerprint: fingerprint,
+          error: 'exa_quota_or_rate_limited',
+        },
+        nowMs
+      )
+      return {
+        eventId: event.id,
+        status: 'failed',
+        matchConfidence: null,
+        fromEntityCache: false,
+        vectorUpdated: false,
+        exaQuotaOrRateLimited: true,
+      }
+    }
     if (retrieved.snippets.length === 0) {
       await upsertEventBackground(
         db,
@@ -681,9 +714,13 @@ export async function enrichScheduledEventBackgrounds(
 
   // Process sequentially so multiple occurrences of the same work/artist in one batch
   // populate and immediately reuse `cultural_entities` without racing.
+  let exaDisabled = false
   for (const row of results) {
     if (options.abortSignal?.aborted) break
-    const outcome = await enrichSingleEventBackground(db, vectors, row, options)
+    const outcome = await enrichSingleEventBackground(db, vectors, row, exaDisabled ? { ...options, exaApiKey: undefined } : options)
+    if (outcome.exaQuotaOrRateLimited) {
+      exaDisabled = true
+    }
     if (outcome.status === 'completed') summary.completed++
     else if (outcome.status === 'no_match') summary.noMatch++
     else if (outcome.status === 'skipped') summary.skipped++

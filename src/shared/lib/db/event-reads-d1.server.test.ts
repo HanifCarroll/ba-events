@@ -263,6 +263,11 @@ describe('public event reads on D1', () => {
     expect(detail.meta.jsonLd).not.toHaveProperty('organizer')
     expect(detail.meta.jsonLd.location.name).toBe('Bar Sintético')
     expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))).not.toContain(website)
+    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))).not.toContain('Bar Sintético')
+    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))).not.toContain('Calle Falsa 123')
+    const tba = await event('Lugar por confirmar', { venue_id: bar, location_tba: true })
+    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(tba)))).not.toContain('Bar Sintético')
+    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(tba)))).not.toContain('Calle Falsa 123')
   })
 
   it('reads a previous advertised night whose doors are still ahead and exposes stated detail credits', async () => {

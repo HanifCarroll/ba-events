@@ -48,6 +48,7 @@ type Env = {
   SERPER_API_KEY?: string
   EXA_API_KEY?: string
   TMDB_API_KEY?: string
+  GOOGLE_BOOKS_API_KEY?: string
   TELEGRAM_INBOX: DurableObjectNamespaceLike
   DB?: unknown
   VECTORIZE?: unknown

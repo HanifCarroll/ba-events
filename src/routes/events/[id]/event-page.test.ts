@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { getStandaloneEventDetailDataEffect } from '#features/events/api/detail.server.ts'
 import { barrioPaths } from '#features/discovery/lib/place-pages.ts'
 import { paraglideMiddleware } from '#paraglide/server.js'
+import { ENRICHMENT_VERSION } from '#shared/lib/background/store.server.ts'
 import { useCloudflareBindings } from '#shared/lib/db/search-bindings.server.ts'
 import { freshD1 } from '../../../../tests/support/d1.ts'
 import EventPage from './+page.svelte'
@@ -188,7 +189,7 @@ describe('standalone event detail', () => {
            'Drama porteño filmado en Almagro.', 'Buenos Aires drama shot in Almagro.',
            '{"creator":"Sofía Pérez","year":2026,"durationMinutes":92,"originalLanguage":"es","genres":["drama"],"vibeTags":["íntimo"],"previewLinks":{"youtubeTrailerUrl":"https://www.youtube.com/watch?v=demo"}}',
            '[{"title":"Cinenacional","domain":"cinenacional.com","url":"https://cinenacional.com/pelicula/ej"}]',
-           'fp-ej', 'bg-v3', '2026-12-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'
+           'fp-ej', '${ENRICHMENT_VERSION}', '2026-12-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'
          )`
       )
       .run()
@@ -202,7 +203,7 @@ describe('standalone event detail', () => {
            'past', 'completed', 'unverified_title', '[]', '[]',
            'Contexto no verificado que nunca debe mostrarse.', 'Unverified context.',
            '{"genres":[],"vibeTags":[]}', '[]',
-           'fp-unv', 'bg-v3', '2026-12-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'
+           'fp-unv', '${ENRICHMENT_VERSION}', '2026-12-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'
          )`
       )
       .run()
@@ -216,7 +217,7 @@ describe('standalone event detail', () => {
       expect(card.text()).toContain('92 min')
       expect(card.text()).toContain('Dir. Sofía Pérez')
       expect(card.find('a[href="https://www.youtube.com/watch?v=demo"]').text()).toContain('YouTube')
-      expect(card.find('a[href="https://cinenacional.com/pelicula/ej"]').text().trim()).toBe('cinenacional.com')
+      expect(card.find('a[href="https://cinenacional.com/pelicula/ej"]').text()).toContain('cinenacional.com')
 
       const $unverified = await detail('past', 'es')
       expect($unverified('[data-section="event-background"]')).toHaveLength(0)

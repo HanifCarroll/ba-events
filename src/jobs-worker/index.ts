@@ -108,12 +108,19 @@ export class EnrichmentCatchupWorkflow extends WorkflowEntrypoint<JobsEnv, unkno
       if (isReadOnly(this.env)) return { skipped: 'read_only' }
       const db = boundD1Database(this.env)
       if (!db || !hasLlmKey(this.env)) return { skipped: !db ? 'no D1 binding' : 'no LLM key' }
-      return enrichVenueProfilesBatch(db, {
-        limit: 15,
-        serperApiKey: this.env.SERPER_API_KEY,
-        exaApiKey: this.env.EXA_API_KEY,
-        abortSignal: AbortSignal.timeout(120_000),
-      })
+      try {
+        return await enrichVenueProfilesBatch(db, {
+          limit: 15,
+          serperApiKey: this.env.SERPER_API_KEY,
+          exaApiKey: this.env.EXA_API_KEY,
+          abortSignal: AbortSignal.timeout(120_000),
+        })
+      } catch (error) {
+        if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+          return { timedOut: true }
+        }
+        throw error
+      }
     })
     return { pendingCount, batches: batchNumber, venueProfiles }
   }
@@ -190,6 +197,7 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
           exaApiKey: this.env.EXA_API_KEY,
           tmdbApiKey: this.env.TMDB_API_KEY,
           googleBooksApiKey: this.env.GOOGLE_BOOKS_API_KEY,
+          abortSignal: AbortSignal.timeout(300_000),
         })
       }
       if (task === 'enrich-venue-profiles') {
@@ -199,6 +207,7 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
           limit: Math.min(limit, 50),
           serperApiKey: this.env.SERPER_API_KEY,
           exaApiKey: this.env.EXA_API_KEY,
+          abortSignal: AbortSignal.timeout(300_000),
         })
       }
       return JSON.parse(JSON.stringify(await runCatalogTask(task, this.env)))

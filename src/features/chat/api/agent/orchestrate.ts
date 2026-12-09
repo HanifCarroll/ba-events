@@ -28,7 +28,7 @@ import { getVenueDetailsTool, type GetVenueDetailsInput } from '../tools/get-ven
 import { listSavedEventsTool, type ListSavedEventsInput } from '../tools/list-saved-events.ts'
 import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
 import { normalizeForMatch } from '#shared/lib/background/http.ts'
-import { readEventBackground, readVenueProfile } from '#shared/lib/background/store.server.ts'
+import { readEventBackground, readLatestCompletedVenueProfile } from '#shared/lib/background/store.server.ts'
 import { lookupBackgroundTool, WORK_TYPE_VALUES, type BackgroundLookupData, type LookupBackgroundInput } from '../tools/lookup-background.ts'
 import { handleFor, type PriorDisplayGroup, type VenueFact } from './follow-up.ts'
 import { asksForAlternatives, hasUnsupportedTime, neutralizeUnsupportedTimes } from './answer-constraints.ts'
@@ -54,6 +54,7 @@ const MAX_CONTEXT_INPUT_TOKENS = 16_000
 const MAX_OUTPUT_TOKENS = 8_192
 const AGENT_TIMEOUT = { totalMs: 60_000, stepMs: 20_000 } as const
 const TOOL_TIMEOUT_MS = 7_000
+const LOOKUP_BACKGROUND_TIMEOUT_MS = 12_000
 const POST_SEARCH_TOOLS = ['get_event_details', 'get_directions', 'get_venue_details', 'lookup_background', 'list_saved_events', 'ask_clarification', 'recommendations_mismatch'] as const
 
 class PlannerExecutionError extends Data.TaggedError('PlannerExecutionError')<{
@@ -435,7 +436,7 @@ function buildPinnedSimilarSearchInput(pinFacts: PinFacts | null | undefined): O
 
 function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs: Map<string, RefRecord>, ledger: Map<string, LedgerRecord>, calls: { count: number }, executors: ReadExecutors, normalizeSearch: (input: SearchEventsInput) => SearchEventsInput, onSearchStart?: (detail?: string) => void, onLookupStart?: () => void, onTrustedSearchProgress?: () => void, requestId?: string, onRead?: () => void, abortSignal?: AbortSignal) {
   const search = createSearchLifecycle()
-  const execute = async (options: Pick<ToolExecutionOptions<unknown>, 'toolCallId' | 'abortSignal'>, toolName: string, input: unknown, fn: (context: ToolExecutionContext) => Promise<RawToolOutput>): Promise<PublicToolOutput> => {
+  const execute = async (options: Pick<ToolExecutionOptions<unknown>, 'toolCallId' | 'abortSignal'>, toolName: string, input: unknown, fn: (context: ToolExecutionContext) => Promise<RawToolOutput>, timeoutMs = TOOL_TIMEOUT_MS): Promise<PublicToolOutput> => {
     const { toolCallId } = options
     abortSignal?.throwIfAborted()
     options.abortSignal?.throwIfAborted()
@@ -453,7 +454,7 @@ function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs
       const parentSignal = abortSignal && options.abortSignal
         ? AbortSignal.any([abortSignal, options.abortSignal])
         : abortSignal ?? options.abortSignal
-      raw = await boundedRead((signal) => fn({ ...ctx, abortSignal: signal }), parentSignal, TOOL_TIMEOUT_MS)
+      raw = await boundedRead((signal) => fn({ ...ctx, abortSignal: signal }), parentSignal, timeoutMs)
     } catch (cause) { raw = failed(cause instanceof ReadTimeoutError ? 'tool_timeout' : 'tool_execution_error') }
     abortSignal?.throwIfAborted()
     options.abortSignal?.throwIfAborted()
@@ -554,11 +555,12 @@ function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs
           if (owner.success && event) {
             eventName = event.name
             derivedWorkType = derivedWorkType ?? event.event_kind ?? undefined
-            ticketUrl = event.ticket_url ?? null
             if (event.location_hidden || event.location_tba) {
               venueId = null
+              ticketUrl = null
             } else {
               venueName = event.venue_name ?? null
+              ticketUrl = event.ticket_url ?? null
             }
             if (!derivedCreator && event.performers?.length) {
               derivedCreator = event.performers[0]?.name ?? null
@@ -580,7 +582,7 @@ function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs
       const locale = input.replyLocale ?? readContext.locale
       if (d1) {
         if (input.kind === 'venue' && venueEligible && venueId) {
-          const storedProfile = await readVenueProfile(d1, venueId)
+          const storedProfile = await readLatestCompletedVenueProfile(d1, venueId)
           const excerpt = locale === 'en'
             ? (storedProfile?.summaryEn ?? storedProfile?.summaryEs)
             : (storedProfile?.summaryEs ?? storedProfile?.summaryEn)
@@ -670,7 +672,7 @@ function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs
         websiteUrl,
         locale,
       }, readContext)
-    }) }),
+    }, LOOKUP_BACKGROUND_TIMEOUT_MS) }),
     list_saved_events: tool({ description: listSavedEventsTool.description, inputSchema: z.object({ filter: z.enum(['upcoming', 'past', 'all']).optional() }).strict(), execute: (input, options) => execute(options, 'list_saved_events', input, async (readContext) => (executors.listSaved ?? (async (value, context) => listSavedEventsTool.execute(value, context) as Promise<RawToolOutput>))(input, readContext)) }),
     ask_clarification: tool({ description: 'Ask one concise clarification when event or venue reference is genuinely ambiguous. Do not use for a clear request.', inputSchema: clarificationSchema, execute: (input, options) => execute(options, 'ask_clarification', input, async (readContext) => ({ success: true, formatted: JSON.stringify(input), metadata: { clarification: input } })) }),
     recommendations_mismatch: tool({ description: 'Signal that no inspected prior option has explicit source-description evidence for the user’s key criterion. Use this instead of forcing a pick. Keep reason concise and source-grounded; do not use title, category, venue, or facets as evidence. This always renders no event card.', inputSchema: recommendationsMismatchSchema, execute: (input, options) => execute(options, 'recommendations_mismatch', input, async (readContext) => !isValidRecommendationReason(input.reason) ? failed('invalid_recommendation_reason') : ledger.values().some((read) => read.toolName === 'get_event_details' && read.raw.success && (read.input as { purpose?: unknown }).purpose === 'details') ? ({ success: true, formatted: JSON.stringify(input), metadata: { recommendationsMismatch: input } }) : failed('recommendations_mismatch_requires_inspection')) }),

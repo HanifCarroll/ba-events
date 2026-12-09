@@ -23,12 +23,16 @@ const EXA_MAX_CHARACTERS = 1800
 const EXA_EXCERPT_CHARS = 650
 
 const EXCLUDED_EXA_DOMAINS = [
-  // Social shells (rarely index clean article copy and often hit login walls)
+  // Social & link-in-bio shells (rarely index clean article copy and often hit login walls)
   'instagram.com',
   'facebook.com',
   'tiktok.com',
   'x.com',
   'twitter.com',
+  'threads.net',
+  'threads.com',
+  'linkedin.com',
+  'linktr.ee',
   // Video / streaming shells (prefer metadata links rather than page scrapes)
   'youtube.com',
   'youtu.be',
@@ -71,6 +75,11 @@ export interface ExaContentSnippet {
   text: string
 }
 
+export interface ExaContentsFetchResult {
+  snippets: Map<string, ExaContentSnippet>
+  quotaOrRateLimited: boolean
+}
+
 interface ExaContentsResponse {
   results?: Array<{
     url?: string
@@ -80,17 +89,23 @@ interface ExaContentsResponse {
   }>
 }
 
-export async function fetchExaContentsSnippets(
+function canonicalExaKey(url: URL): string {
+  const path = url.pathname.replace(/\/+$/, '') || '/'
+  return `${domainOf(url)}${path}${url.search}`
+}
+
+export async function fetchExaContentsWithStatus(
   urls: readonly string[],
   fetchFn: FetchLike,
   abortSignal?: AbortSignal,
   apiKey = process.env.EXA_API_KEY
-): Promise<Map<string, ExaContentSnippet>> {
-  const results = new Map<string, ExaContentSnippet>()
+): Promise<ExaContentsFetchResult> {
+  const snippets = new Map<string, ExaContentSnippet>()
   const key = apiKey?.trim()
-  if (!key) return results
+  if (!key) return { snippets, quotaOrRateLimited: false }
 
   const eligibleUrls: string[] = []
+  const canonicalToRequested = new Map<string, string>()
   const seen = new Set<string>()
   for (const raw of urls) {
     if (!isEligibleForExaContents(raw)) continue
@@ -100,10 +115,14 @@ export async function fetchExaContentsSnippets(
     if (seen.has(normalized)) continue
     seen.add(normalized)
     eligibleUrls.push(normalized)
+    const canonical = canonicalExaKey(parsed)
+    if (!canonicalToRequested.has(canonical)) {
+      canonicalToRequested.set(canonical, normalized)
+    }
     if (eligibleUrls.length >= MAX_EXA_URLS_PER_EVENT) break
   }
 
-  if (eligibleUrls.length === 0) return results
+  if (eligibleUrls.length === 0) return { snippets, quotaOrRateLimited: false }
 
   try {
     const response = await fetchFn(EXA_CONTENTS_URL, {
@@ -117,12 +136,17 @@ export async function fetchExaContentsSnippets(
         urls: eligibleUrls,
         text: { maxCharacters: EXA_MAX_CHARACTERS },
       }),
-      signal: combineSignals(abortSignal, 4_500),
+      signal: combineSignals(abortSignal, 4_000),
     })
-    if (!response.ok) return results
+    if (!response.ok) {
+      const quotaOrRateLimited = response.status === 402 || response.status === 429
+      console.warn('[exa-contents] HTTP', response.status)
+      return { snippets, quotaOrRateLimited }
+    }
 
     const payload = (await response.json()) as ExaContentsResponse
-    for (const [idx, item] of (payload.results ?? []).entries()) {
+    const items = payload.results ?? []
+    for (const [idx, item] of items.entries()) {
       const cleaned = cleanText(item.text ?? '', EXA_EXCERPT_CHARS)
       if (cleaned.length < 60 || isBoilerplateDescription(cleaned)) continue
 
@@ -133,16 +157,29 @@ export async function fetchExaContentsSnippets(
 
       const returnedParsed = parseSafePublicHttpsUrl(item.url ?? item.id)
       if (returnedParsed) {
-        results.set(returnedParsed.toString(), entry)
-      }
-      const requestedUrl = eligibleUrls[idx]
-      if (requestedUrl && !results.has(requestedUrl)) {
-        results.set(requestedUrl, entry)
+        snippets.set(returnedParsed.toString(), entry)
+        const matchedRequested = canonicalToRequested.get(canonicalExaKey(returnedParsed))
+        if (matchedRequested) {
+          snippets.set(matchedRequested, entry)
+        }
+      } else if (!item.url && !item.id && items.length === eligibleUrls.length) {
+        const requestedUrl = eligibleUrls[idx]
+        if (requestedUrl) snippets.set(requestedUrl, entry)
       }
     }
+    return { snippets, quotaOrRateLimited: false }
   } catch {
     abortSignal?.throwIfAborted()
+    return { snippets, quotaOrRateLimited: false }
   }
+}
 
-  return results
+export async function fetchExaContentsSnippets(
+  urls: readonly string[],
+  fetchFn: FetchLike,
+  abortSignal?: AbortSignal,
+  apiKey = process.env.EXA_API_KEY
+): Promise<Map<string, ExaContentSnippet>> {
+  const { snippets } = await fetchExaContentsWithStatus(urls, fetchFn, abortSignal, apiKey)
+  return snippets
 }

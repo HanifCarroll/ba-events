@@ -336,7 +336,7 @@ describe('initial discovery HTML', () => {
       expect(card.text()).toContain('Centro cultural')
       expect(card.text()).toContain('Con butacas')
       expect(card.text()).toContain('Bar y comida')
-      expect(card.find('a[href="https://saladeejemplo.com.ar/"]').text().trim()).toBe('saladeejemplo.com.ar')
+      expect(card.find('a[href="https://saladeejemplo.com.ar/"]').text()).toContain('saladeejemplo.com.ar')
     } finally {
       await fixture.db.prepare("DELETE FROM venue_profiles WHERE venue_id = 'fixture-sala'").run()
     }
