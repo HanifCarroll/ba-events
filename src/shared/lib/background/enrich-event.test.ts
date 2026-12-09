@@ -495,5 +495,34 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     expect(vectors.has('evt-recen')).toBe(true)
     const storedAgreed = await readEventBackground(db, 'evt-recen')
     expect(storedAgreed?.matchSignals).toContain('multi_provider_film_agreement')
+    expect(storedAgreed?.structuredFacts.genres).toEqual(['documental'])
+  })
+
+  it('prioritizes stale-version event_background rows ahead of pending NULL rows', async () => {
+    const { index } = fakeVectorize()
+    await seedEvent('evt-stale-v1', { name: 'Obra Vieja' })
+    await seedEvent('evt-brand-new', { name: 'Obra Nueva' })
+
+    await db
+      .prepare(
+        `INSERT INTO event_background (
+           event_id, status, match_confidence, match_signals, entity_keys,
+           structured_facts, sources, source_fingerprint, enrichment_version, enriched_at, updated_at
+         ) VALUES ('evt-stale-v1', 'completed', 'unverified_title', '[]', '[]', '{}', '[]', 'old-fp', 'bg-v1', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
+      )
+      .run()
+
+    const batch = await enrichScheduledEventBackgrounds(db, index, {
+      limit: 1,
+      startsAfter: '2030-01-01T00:00:00.000Z',
+      fetchFn: async () => new Response('{}', { status: 404 }),
+    })
+
+    expect(batch.selected).toBe(1)
+    expect(batch.noMatch).toBe(1)
+    const staleNow = await readEventBackground(db, 'evt-stale-v1')
+    expect(staleNow?.enrichmentVersion).toBe(ENRICHMENT_VERSION)
+    const untouchedNew = await readEventBackground(db, 'evt-brand-new')
+    expect(untouchedNew).toBeNull()
   })
 })

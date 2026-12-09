@@ -150,6 +150,10 @@ function isSocialDomain(domain: string): boolean {
   return LOW_SIGNAL_SOCIAL_DOMAINS.some((soc) => domain === soc || domain.endsWith(`.${soc}`))
 }
 
+function isBlockedSerperDomain(domain: string): boolean {
+  return domain === 'google.com' || domain === 'google.com.ar'
+}
+
 export function isSerperSnippetCorroborated(
   ctx: BackgroundQueryContext,
   snippet: BackgroundSnippet
@@ -228,26 +232,29 @@ export async function fetchSerperResults(
       const kgExcerpt = cleanText(kg.description)
       if (kgUrl && kgExcerpt.length >= 30 && !isBoilerplateDescription(kgExcerpt)) {
         const domain = domainOf(kgUrl)
-        candidates.push({
-          score: rankDomain(domain, kgExcerpt) + 20,
-          snippet: {
-            sourceTitle: cleanText(kg.title ?? ctx.subject, 120),
-            sourceDomain: domain,
-            sourceUrl: kgUrl.toString(),
-            excerpt: kgExcerpt,
-          },
-        })
+        if (!isBlockedSerperDomain(domain)) {
+          candidates.push({
+            score: rankDomain(domain, kgExcerpt) + 20,
+            snippet: {
+              sourceTitle: cleanText(kg.title ?? ctx.subject, 120),
+              sourceDomain: domain,
+              sourceUrl: kgUrl.toString(),
+              excerpt: kgExcerpt,
+            },
+          })
+        }
       }
     }
 
     for (const [idx, item] of (payload.organic ?? []).entries()) {
       const safeUrl = parseSafePublicHttpsUrl(item.link)
       if (!safeUrl) continue
+      const domain = domainOf(safeUrl)
+      if (isBlockedSerperDomain(domain)) continue
       organicUrls.push(safeUrl.toString())
       const title = cleanText(item.title ?? '', 120)
       const excerpt = cleanText(item.snippet ?? '')
       if (!title || excerpt.length < 30 || isBoilerplateDescription(excerpt)) continue
-      const domain = domainOf(safeUrl)
       const domainScore = rankDomain(domain, excerpt)
       if (domainScore < 0) continue
       candidates.push({

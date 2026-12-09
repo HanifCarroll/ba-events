@@ -7,7 +7,7 @@
 import { generateObject, type LanguageModel } from 'ai'
 import { z } from 'zod'
 import { NO_THINKING, textModel } from '#shared/lib/ai/providers.ts'
-import { cleanText, combineSignals } from './http.ts'
+import { cleanText, combineSignals, normalizeForMatch } from './http.ts'
 import type { RetrievedBackgroundResult } from './retrieve.ts'
 import {
   VENUE_SPACE_TYPES,
@@ -133,7 +133,7 @@ RULES:
 2. Set confirmed=true ONLY if the retrieved sources clearly refer to the SAME creative work, band, or artist as the Buenos Aires event listing. Set confirmed=false if there is any plausible homonym/title collision or doubt while still providing useful context for a candidate work.
 3. When usable=true, write context_es (natural Rioplatense Spanish) and context_en (English) as 1-2 fresh, concise, spoiler-free sentences describing the premise, artistic style, or background. NEVER copy sentences verbatim from snippets.
 4. NEVER mention event dates, clock times, ticket prices, or street addresses in context_es/context_en.
-5. Only extract genres, vibeTags, originalLanguage, subtitlesLanguage, and seating when explicitly supported by the listing or snippets.`
+5. Only extract genres, vibeTags, originalLanguage, subtitlesLanguage, and seating when explicitly supported by the listing or snippets. Write genres and vibeTags in concise lowercase Spanish without repeating English/Spanish synonyms.`
 }
 
 export async function defaultEventSynthesizer(
@@ -156,6 +156,62 @@ export async function defaultEventSynthesizer(
     abortSignal?.throwIfAborted()
     return null
   }
+}
+
+const BILINGUAL_TAG_GROUPS: ReadonlyArray<readonly string[]> = [
+  ['choral', 'coral'],
+  ['theater', 'theatre', 'teatro'],
+  ['independent theater', 'teatro independiente'],
+  ['documentary', 'documental'],
+  ['comedy', 'comedia'],
+  ['drama'],
+  ['music', 'musica'],
+  ['live music', 'musica en vivo'],
+  ['concert', 'concierto'],
+  ['exhibition', 'exhibitions', 'exposicion', 'exposiciones', 'muestra'],
+  ['literature', 'literatura'],
+  ['poetry', 'poesia'],
+  ['dance', 'danza'],
+  ['independent', 'independiente'],
+  ['intimate', 'intimo'],
+  ['acoustic', 'acustico'],
+  ['contemporary', 'contemporaneo', 'contemporary art', 'arte contemporaneo'],
+  ['historic', 'historico'],
+  ['literary', 'literario'],
+  ['workshops', 'talleres'],
+  ['educational', 'educativo'],
+  ['academic', 'academico'],
+  ['public', 'publico'],
+  ['experimental'],
+  ['community', 'comunitario'],
+  ['bohemian', 'bohemio'],
+  ['urban', 'urbano'],
+  ['musical'],
+]
+
+const TAG_GROUP_ID = new Map<string, string>()
+for (const group of BILINGUAL_TAG_GROUPS) {
+  const groupKey = group[group.length - 1]
+  for (const synonym of group) {
+    TAG_GROUP_ID.set(synonym, groupKey)
+  }
+}
+
+export function normalizeTagList(tags: readonly string[], max: number): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const raw of tags) {
+    const trimmed = raw.trim().toLowerCase()
+    if (!trimmed) continue
+    const folded = normalizeForMatch(trimmed)
+    if (!folded) continue
+    const canonicalKey = TAG_GROUP_ID.get(folded) ?? folded
+    if (seen.has(canonicalKey)) continue
+    seen.add(canonicalKey)
+    result.push(trimmed)
+    if (result.length >= max) break
+  }
+  return result
 }
 
 export function buildBackgroundSearchText(input: {
@@ -201,8 +257,8 @@ export async function synthesizeEventBackground(
   if (confirmed) signals.push('llm_verified')
 
   const meta = input.retrieved.metadata
-  const genres = [...new Set([...(meta.genres ?? []), ...ai.genres])].slice(0, 6)
-  const vibeTags = [...new Set([...(meta.vibeTags ?? []), ...ai.vibeTags])].slice(0, 6)
+  const genres = normalizeTagList([...(meta.genres ?? []), ...ai.genres], 6)
+  const vibeTags = normalizeTagList([...(meta.vibeTags ?? []), ...ai.vibeTags], 6)
 
   const structuredFacts: EventBackgroundStructuredFacts = {
     ...(meta.canonicalTitle ? { canonicalTitle: meta.canonicalTitle } : {}),
@@ -247,7 +303,7 @@ RULES:
 1. Set usable=false, summary_es=null, summary_en=null, space_type=null if the retrieved sources do NOT genuinely describe this Buenos Aires cultural venue (e.g., an unrelated athlete, person, or foreign place with a similar name).
 2. When usable=true, write summary_es (natural Rioplatense Spanish) and summary_en (English) as 1-2 concise sentences describing what kind of cultural space it is, its typical programming, and its atmosphere. Use fresh original wording (never copy verbatim).
 3. Classify space_type using the allowed enum when usable=true.
-4. Only fill seating, hasBarOrFood, indoorOutdoor, accessibilityNotes, and vibeTags when explicitly supported by the sources.`
+4. Only fill seating, hasBarOrFood, indoorOutdoor, accessibilityNotes, and vibeTags when explicitly supported by the sources. Write vibeTags in concise lowercase Spanish without repeating English/Spanish synonyms.`
 }
 
 export async function defaultVenueSynthesizer(
@@ -297,7 +353,7 @@ export async function synthesizeVenueProfile(
       ...(typeof ai.hasBarOrFood === 'boolean' ? { hasBarOrFood: ai.hasBarOrFood } : {}),
       ...(ai.indoorOutdoor ? { indoorOutdoor: ai.indoorOutdoor } : {}),
       ...(ai.accessibilityNotes ? { accessibilityNotes: cleanText(ai.accessibilityNotes, 160) } : {}),
-      vibeTags: [...new Set(ai.vibeTags)].slice(0, 5),
+      vibeTags: normalizeTagList(ai.vibeTags, 5),
     },
   }
 }
