@@ -20,7 +20,7 @@ import { purgeGuestLifecycleRetention } from './guest-lifecycle-retention.ts'
 import { boundD1Database } from '#shared/lib/db/d1.server.ts'
 import { SOURCES } from './source-health.ts'
 import { dispatchCron } from './schedule.ts'
-import { runCatalogTask } from './catalog-maintenance.ts'
+import { hasLlmKey, runCatalogTask } from './catalog-maintenance.ts'
 import { isReadOnly } from '#shared/lib/db/read-only.ts'
 import { importSource, readSourceCatalog } from './sources.ts'
 import { enrichScheduledEventBackgrounds } from '#shared/lib/background/enrich-event.ts'
@@ -44,6 +44,7 @@ export interface JobsEnv extends IntakeApiEnv {
   GOOGLE_BOOKS_API_KEY?: string
   DEEPSEEK_API_KEY?: string
   AI_API_KEY?: string
+  ANTHROPIC_API_KEY?: string
   /** '1' during the D1 cutover window: crons start nothing (read-only.ts). */
   DB_READ_ONLY?: string
 }
@@ -104,12 +105,13 @@ export class EnrichmentCatchupWorkflow extends WorkflowEntrypoint<JobsEnv, unkno
       batchNumber = Math.min(batchNumber, maxBatches)
     }
     const venueProfiles = await step.do('enrich venue profiles', policy('30 minutes'), async () => {
+      if (isReadOnly(this.env)) return { skipped: 'read_only' }
       const db = boundD1Database(this.env)
-      const hasKey = Boolean((this.env.DEEPSEEK_API_KEY ?? this.env.AI_API_KEY ?? process.env.DEEPSEEK_API_KEY ?? process.env.AI_API_KEY)?.trim())
-      if (!db || !hasKey) return { skipped: !db ? 'no D1 binding' : 'no LLM key' }
+      if (!db || !hasLlmKey(this.env)) return { skipped: !db ? 'no D1 binding' : 'no LLM key' }
       return enrichVenueProfilesBatch(db, {
         limit: 15,
         serperApiKey: this.env.SERPER_API_KEY,
+        abortSignal: AbortSignal.timeout(120_000),
       })
     })
     return { pendingCount, batches: batchNumber, venueProfiles }

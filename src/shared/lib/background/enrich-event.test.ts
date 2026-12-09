@@ -245,4 +245,152 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     expect(fetchFn).not.toHaveBeenCalled()
     expect((await readEventBackground(db, 'evt-fair'))?.status).toBe('skipped')
   })
+
+  it('isolates venue-scoped entity cache across different venues for generic titles without creator', async () => {
+    const { index } = fakeVectorize()
+    const eVenueA = await seedEvent('evt-a', {
+      name: 'La Casa',
+      venue_id: 'v-a',
+      venue_name: 'Teatro Almagro',
+      venue_neighborhood: 'Almagro',
+    })
+    const eVenueB = await seedEvent('evt-b', {
+      name: 'La Casa',
+      venue_id: 'v-b',
+      venue_name: 'Centro Palermo',
+      venue_neighborhood: 'Palermo',
+    })
+
+    const fetchFn = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('alternativateatral.com/buscar.asp')) {
+        return htmlResponse('<a href="/obra1-la-casa">La Casa</a>')
+      }
+      if (url.endsWith('/obra1-la-casa')) {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>La Casa - Alternativa Teatral</title>
+              <meta property="og:description" content="Obra experimental estrenada en Teatro Almagro sobre tres generaciones.">
+            </head>
+            <body><div>Sala: Teatro Almagro</div></body>
+          </html>
+        `)
+      }
+      return new Response('{}', { status: 404 })
+    })
+
+    const resA = await enrichSingleEventBackground(db, index, eVenueA, {
+      fetchFn,
+      synthesize: async () => ({
+        confirmed: true,
+        context_es: 'Obra experimental en Teatro Almagro.',
+        context_en: 'Experimental play at Teatro Almagro.',
+        genres: ['drama'],
+        vibeTags: [],
+      }),
+      embedText: async () => [0.2],
+    })
+    expect(resA.matchConfidence).toBe('confirmed')
+    expect(fetchFn).toHaveBeenCalled()
+
+    fetchFn.mockClear()
+    const resB = await enrichSingleEventBackground(db, index, eVenueB, {
+      fetchFn,
+      synthesize: async () => ({
+        confirmed: false,
+        context_es: 'Posible coincidencia con otra obra.',
+        context_en: 'Possible match with another play.',
+        genres: [],
+        vibeTags: [],
+      }),
+      embedText: async () => [0.2],
+    })
+    expect(resB.fromEntityCache).toBe(false)
+    expect(resB.matchConfidence).toBe('unverified_title')
+    expect(fetchFn).toHaveBeenCalled()
+  })
+
+  it('respects 24h failed-retry cooldown, handles no_match/unchanged, and aborts search_document update if event cancels mid-flight', async () => {
+    const { index, vectors } = fakeVectorize()
+    const evtFailed = await seedEvent('evt-failed', { name: 'Obra Fallida' })
+    const evtNoMatch = await seedEvent('evt-nomatch', { name: 'Obra Sin Match' })
+    const evtCanceled = await seedEvent('evt-cancel', { name: 'La Pilarcita' })
+
+    const t0 = Date.UTC(2030, 0, 10, 12, 0, 0)
+    const emptyFetch = async () => new Response('{}', { status: 404 })
+
+    const noMatchOutcome = await enrichSingleEventBackground(db, index, evtNoMatch, {
+      nowMs: t0,
+      fetchFn: emptyFetch,
+    })
+    expect(noMatchOutcome.status).toBe('no_match')
+    const unchangedOutcome = await enrichSingleEventBackground(db, index, evtNoMatch, {
+      nowMs: t0 + 1_000,
+      fetchFn: emptyFetch,
+    })
+    expect(unchangedOutcome.status).toBe('unchanged')
+
+    // Mark evt-failed as failed at t0
+    await db
+      .prepare(
+        `INSERT INTO event_background (
+           event_id, status, match_confidence, match_signals, entity_keys,
+           structured_facts, sources, source_fingerprint, enrichment_version, error, enriched_at, updated_at
+         ) VALUES ('evt-failed', 'failed', NULL, '[]', '[]', '{}', '[]', 'fp', 'bg-v1', 'err', ?, ?)`
+      )
+      .bind(new Date(t0).toISOString(), new Date(t0).toISOString())
+      .run()
+
+    // Concurrent cancellation during synthesis/embedding blocks search_document update
+    const cancelRes = await enrichSingleEventBackground(db, index, evtCanceled, {
+      nowMs: t0,
+      fetchFn: async (input) => {
+        const url = String(input)
+        if (url.includes('alternativateatral.com/buscar.asp')) {
+          return htmlResponse('<a href="/obra36093-la-pilarcita">La Pilarcita</a>')
+        }
+        if (url.endsWith('/obra36093-la-pilarcita')) {
+          return htmlResponse(`
+            <html>
+              <head><title>La Pilarcita - Alternativa Teatral</title>
+              <meta property="og:description" content="Selva y Horacio llegan desde la ciudad a un pueblo correntino."></head>
+              <body><div>Sala: El Camarín de las Musas</div></body>
+            </html>
+          `)
+        }
+        return new Response('{}', { status: 404 })
+      },
+      synthesize: async () => {
+        await db.prepare("UPDATE events SET status = 'canceled' WHERE id = 'evt-cancel'").run()
+        return {
+          confirmed: true,
+          context_es: 'Obra porteña.',
+          context_en: 'Buenos Aires play.',
+          genres: [],
+          vibeTags: [],
+        }
+      },
+      embedText: async () => [0.99],
+    })
+    expect(cancelRes.vectorUpdated).toBe(false)
+    expect(vectors.has('evt-cancel')).toBe(false)
+
+    // Before 24h cooldown expires, evt-failed is NOT selected
+    const beforeCooldown = await enrichScheduledEventBackgrounds(db, index, {
+      nowMs: t0 + 3_600_000,
+      startsAfter: '2030-01-01T00:00:00.000Z',
+      fetchFn: emptyFetch,
+    })
+    expect(beforeCooldown.selected).toBe(0)
+
+    // After 24h cooldown expires, evt-failed IS retried
+    const afterCooldown = await enrichScheduledEventBackgrounds(db, index, {
+      nowMs: t0 + 25 * 3_600_000,
+      startsAfter: '2030-01-01T00:00:00.000Z',
+      fetchFn: emptyFetch,
+    })
+    expect(afterCooldown.selected).toBe(1)
+    expect(evtFailed.id).toBe('evt-failed')
+  })
 })

@@ -87,6 +87,47 @@ describe('Tier 0 trusted-event-page provider', () => {
 
     expect(match).toBeNull()
   })
+
+  it('blocks unsafe SSRF redirects and off-allowlist ticket redirects', async () => {
+    const redirectToLoopback = await fetchTrustedEventPageMatch(
+      'https://venue.example/info',
+      'Venue',
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: 'https://127.0.0.1/secret' },
+        }),
+      undefined,
+      { allowAnyDomain: true }
+    )
+    expect(redirectToLoopback).toBeNull()
+
+    const redirectToHttpInternal = await fetchTrustedEventPageMatch(
+      'https://venue.example/info',
+      'Venue',
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: 'http://metadata.internal/latest' },
+        }),
+      undefined,
+      { allowAnyDomain: true }
+    )
+    expect(redirectToHttpInternal).toBeNull()
+
+    const redirectOffAllowlist = await fetchTrustedEventPageMatch(
+      'https://www.passline.com/eventos/demo',
+      'Demo',
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: 'https://untrusted-site.example/phish' },
+        }),
+      undefined,
+      { allowAnyDomain: false }
+    )
+    expect(redirectOffAllowlist).toBeNull()
+  })
 })
 
 describe('TMDB film provider', () => {
@@ -196,6 +237,11 @@ describe('Alternativa Teatral provider', () => {
       sourceDomain: 'alternativateatral.com',
       sourceTitle: 'Teatro del Pasillo',
     })
+
+    const genericOnly = await fetchAlternativaVenueSnippet('Teatro Nuevo', async () =>
+      htmlResponse('<a href="/espacio99-teatro-viejo">Teatro Viejo</a>')
+    )
+    expect(genericOnly).toBeNull()
   })
 })
 

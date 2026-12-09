@@ -79,6 +79,13 @@ export interface BackgroundQueryContext {
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
+export interface ProviderApiKeys {
+  serperApiKey?: string
+  tmdbApiKey?: string
+  lastfmApiKey?: string
+  googleBooksApiKey?: string
+}
+
 export interface ProviderSnippetMatch {
   snippet: BackgroundSnippet
   confirmed: boolean

@@ -102,7 +102,7 @@ export async function fetchAlternativaTeatralSnippet(
           creatorTokens.filter((t) => t.length >= 4).some((t) => normBody.includes(t))
 
         const durationField = extractLabeledField(plainBody, ['Duraci[oó]n'])
-        const runtimeMinutes = extractDurationMinutes(durationField ?? plainBody)
+        const runtimeMinutes = extractDurationMinutes(durationField)
         const creatorField = extractLabeledField(plainBody, ['Dramaturgia', 'Autor[ií]a', 'Direcci[oó]n'])
         const genresField = extractLabeledField(plainBody, ['Clasificaciones', 'G[eé]nero'])
         const genres = genresField
@@ -145,12 +145,16 @@ export async function fetchAlternativaTeatralSnippet(
   }
 }
 
+const VENUE_STOP_WORDS = new Set([
+  'teatro', 'sala', 'centro', 'cultural', 'espacio', 'club', 'casa', 'bar', 'museo', 'galeria', 'cine',
+])
+
 export async function fetchAlternativaVenueSnippet(
   venueName: string,
   fetchFn: FetchLike,
   abortSignal?: AbortSignal
 ): Promise<ProviderSnippetMatch | null> {
-  const tokens = significantTokens(venueName)
+  const tokens = significantTokens(venueName).filter((token) => !VENUE_STOP_WORDS.has(token))
   if (tokens.length === 0) return null
 
   const searchUrl = `https://www.alternativateatral.com/buscar.asp?objetivo=teatros&texto=${encodeURIComponent(venueName.trim())}`

@@ -5,7 +5,7 @@ import { getEventWithVenue } from '#shared/lib/db/client.server.ts'
 import { withReadSignal } from '#shared/lib/db/read-signal.ts'
 import { boundD1Database } from '#shared/lib/db/d1.server.ts'
 import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
-import { readConfirmedEventBackgrounds } from '#shared/lib/background/store.server.ts'
+import { readConfirmedEventBackgrounds, toEventBackgroundContext } from '#shared/lib/background/store.server.ts'
 import { d1UserStore } from '#features/auth/api/user-store.server.ts'
 import type { ChatEventPayload, EventWithVenue, SavedMembershipResult } from '#shared/lib/types.ts'
 import { ensureChatEventPayload } from './tools/utils.ts'
@@ -144,14 +144,9 @@ export function getEventDetailsForUserEffect(eventId: string, abortSignal?: Abor
       const bgMap = db ? await readConfirmedEventBackgrounds(db, [event.id]) : null
       const bg = bgMap?.get(event.id)
       const payload = ensureChatEventPayload(event)
-      if (bg && bg.matchConfidence === 'confirmed') {
-        payload.background = {
-          matchConfidence: bg.matchConfidence,
-          contextEs: bg.contextEs,
-          contextEn: bg.contextEn,
-          structuredFacts: bg.structuredFacts,
-          sources: bg.sources,
-        }
+      const background = bg ? toEventBackgroundContext(bg) : null
+      if (background) {
+        payload.background = background
       }
       return payload
     }, 'Failed to read event details'),

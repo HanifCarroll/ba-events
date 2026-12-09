@@ -6,8 +6,8 @@
  *   bun scripts/audit-background-enrichment.ts --dry-run [--staging] [--limit=50]
  */
 
+import { selectBackgroundTarget } from '../src/shared/lib/background/enrich-event.ts'
 import { retrieveBackground } from '../src/shared/lib/background/retrieve.ts'
-import type { BackgroundWorkType } from '../src/shared/lib/background/types.ts'
 import { readD1, type ReadD1 } from './read-d1.ts'
 
 interface DbSummaryRow {
@@ -33,6 +33,8 @@ interface DryRunCandidate {
   name: string
   event_kind: string | null
   venue_name: string | null
+  location_hidden: number | null
+  location_tba: number
   ticket_url: string | null
   organizer_name: string | null
   performers: string | null
@@ -45,24 +47,29 @@ function parseLimit(argv: readonly string[], fallback = 50): number {
   return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 200) : fallback
 }
 
-export async function renderStoredAuditReport(read: ReadD1, sampleLimit = 50): Promise<string> {
+export async function renderStoredAuditReport(
+  read: ReadD1,
+  sampleLimit = 50,
+  nowIso = new Date().toISOString()
+): Promise<string> {
   const breakdown = await read<DbSummaryRow>(
     `SELECT e.event_kind, coalesce(eb.status, 'pending') AS status, eb.match_confidence, COUNT(*) AS n
      FROM events e
      LEFT JOIN event_background eb ON eb.event_id = e.id
-     WHERE e.status = 'scheduled' AND e.scope = 'in'
+     WHERE e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= ?
      GROUP BY e.event_kind, coalesce(eb.status, 'pending'), eb.match_confidence
-     ORDER BY e.event_kind, n DESC`
+     ORDER BY e.event_kind, n DESC`,
+    [nowIso]
   )
 
   const samples = await read<SampleRow>(
     `SELECT e.id, e.name, e.event_kind, eb.match_confidence, eb.context_es, eb.context_en, eb.structured_facts, eb.sources
      FROM event_background eb
      JOIN events e ON e.id = eb.event_id
-     WHERE eb.status = 'completed'
+     WHERE eb.status = 'completed' AND e.status = 'scheduled' AND e.starts_at >= ?
      ORDER BY (eb.match_confidence = 'confirmed') DESC, eb.enriched_at DESC
      LIMIT ?`,
-    [sampleLimit]
+    [nowIso, sampleLimit]
   )
 
   const venueCounts = await read<{ status: string; n: number }>(
@@ -106,15 +113,20 @@ export async function renderStoredAuditReport(read: ReadD1, sampleLimit = 50): P
   return lines.join('\n')
 }
 
-export async function renderDryRunRetrievalReport(read: ReadD1, limit = 50): Promise<string> {
+export async function renderDryRunRetrievalReport(
+  read: ReadD1,
+  limit = 50,
+  nowIso = new Date().toISOString()
+): Promise<string> {
   const candidates = await read<DryRunCandidate>(
-    `SELECT e.id, e.name, e.event_kind, v.name AS venue_name, e.ticket_url, e.organizer_name, e.performers
+    `SELECT e.id, e.name, e.event_kind, v.name AS venue_name, e.location_hidden, e.location_tba,
+            e.ticket_url, e.organizer_name, e.performers
      FROM events e
      LEFT JOIN venues v ON v.id = e.venue_id
-     WHERE e.status = 'scheduled' AND e.scope = 'in'
+     WHERE e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= ?
      ORDER BY e.starts_at ASC, e.id ASC
      LIMIT ?`,
-    [limit]
+    [nowIso, limit]
   )
 
   const lines: string[] = [
@@ -125,18 +137,16 @@ export async function renderDryRunRetrievalReport(read: ReadD1, limit = 50): Pro
   ]
 
   for (const row of candidates) {
-    const performers = JSON.parse(row.performers || '[]') as Array<{ name?: string }>
-    const workType = (row.event_kind as BackgroundWorkType | null) ?? 'other'
-    const firstPerformer = performers[0]?.name ?? null
-    const isMusicArtist = workType === 'music' && Boolean(firstPerformer)
+    const target = selectBackgroundTarget(row)
+    const hideVenue = row.location_hidden === 1 || row.location_tba === 1
     const retrieved = await retrieveBackground(
       {
-        subject: isMusicArtist ? firstPerformer! : row.name,
-        kind: isMusicArtist ? 'artist' : 'work',
-        workType,
-        creator: isMusicArtist ? null : (firstPerformer ?? row.organizer_name),
+        subject: target.subject,
+        kind: target.kind,
+        workType: target.workType,
+        creator: target.creator,
         locale: 'es',
-        venueName: row.venue_name,
+        venueName: hideVenue ? null : row.venue_name,
         ticketUrl: row.ticket_url,
         websiteUrl: null,
       },
@@ -153,7 +163,7 @@ export async function renderDryRunRetrievalReport(read: ReadD1, limit = 50): Pro
       ? Object.keys(retrieved.metadata.previewLinks).join(', ')
       : '-'
     const conf = retrieved.snippets.length === 0 ? 'none' : retrieved.matchConfidence
-    lines.push(`| ${row.name.replace(/\|/g, '/')} | ${workType} | ${conf} | ${domains} | ${links} |`)
+    lines.push(`| ${row.name.replace(/\|/g, '/')} | ${target.workType} | ${conf} | ${domains} | ${links} |`)
   }
 
   return lines.join('\n')

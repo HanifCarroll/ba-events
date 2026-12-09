@@ -62,9 +62,7 @@ export async function fetchItunesMusicSnippet(
     const artistName = preferred.artistName!.trim()
     const isEs = ctx.locale === 'es'
     const parts = [
-      genres.length > 0
-        ? (isEs ? `${artistName} (${genres.join(', ')})` : `${artistName} (${genres.join(', ')})`)
-        : artistName,
+      genres.length > 0 ? `${artistName} (${genres.join(', ')})` : artistName,
     ]
     if (preferred.trackName) {
       parts.push(isEs ? `Tema de referencia: "${preferred.trackName.trim()}"` : `Sample track: "${preferred.trackName.trim()}"`)

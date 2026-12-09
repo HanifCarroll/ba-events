@@ -233,13 +233,3 @@ export async function fetchSerperResults(
     return { snippets: [], previewLinks: {} }
   }
 }
-
-export async function fetchSerperSnippets(
-  ctx: BackgroundQueryContext,
-  fetchFn: FetchLike,
-  abortSignal?: AbortSignal,
-  apiKey = process.env.SERPER_API_KEY
-): Promise<BackgroundSnippet[]> {
-  const result = await fetchSerperResults(ctx, fetchFn, abortSignal, apiKey)
-  return result.snippets
-}

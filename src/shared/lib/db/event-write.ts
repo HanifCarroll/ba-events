@@ -58,7 +58,7 @@ async function documentFromEffectiveFacts(db: Pick<D1Database, 'prepare'>, id: s
     .bind(row.venue_id).first<{ name: string; neighborhood: string | null }>()
   let backgroundText: string | null = null
   try {
-    const bg = await db.prepare("SELECT search_text FROM event_background WHERE event_id = ? AND match_confidence = 'confirmed'")
+    const bg = await db.prepare("SELECT search_text FROM event_background WHERE event_id = ? AND status = 'completed' AND match_confidence = 'confirmed'")
       .bind(id).first<{ search_text: string | null }>()
     backgroundText = bg?.search_text ?? null
   } catch {

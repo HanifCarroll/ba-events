@@ -45,7 +45,8 @@ CREATE TABLE event_background (
   enrichment_version TEXT NOT NULL,
   error TEXT,
   enriched_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', enriched_at) IS enriched_at),
-  updated_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) IS updated_at)
+  updated_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) IS updated_at),
+  CHECK (search_text IS NULL OR (status = 'completed' AND match_confidence = 'confirmed'))
 ) STRICT;
 
 CREATE INDEX event_background_status_idx ON event_background (status, match_confidence);

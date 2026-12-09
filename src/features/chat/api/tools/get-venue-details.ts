@@ -89,6 +89,7 @@ export const createGetVenueDetailsTool = (readers = { getVenueById, searchVenues
     const profile: VenueProfileContext | null =
       storedProfile && storedProfile.status === 'completed'
         ? {
+            untrustedBackgroundOnly: true,
             summaryEs: storedProfile.summaryEs,
             summaryEn: storedProfile.summaryEn,
             spaceType: storedProfile.spaceType,

@@ -5,6 +5,7 @@
 
 import type { D1Database } from '@cloudflare/workers-types'
 import { isReadOnly } from '#shared/lib/db/read-only.ts'
+import { FAILED_RETRY_COOLDOWN_MS } from './enrich-event.ts'
 import { retrieveBackground } from './retrieve.ts'
 import { VENUE_PROFILE_VERSION, readVenueProfile, upsertVenueProfile } from './store.server.ts'
 import { synthesizeVenueProfile, type SynthesizeVenueFn } from './synthesize.ts'
@@ -35,6 +36,7 @@ export async function enrichSingleVenueProfile(
     return { venueId: venue.id, status: 'unchanged' }
   }
 
+  options.abortSignal?.throwIfAborted()
   const nowMs = options.nowMs ?? Date.now()
   const existing = await readVenueProfile(db, venue.id, nowMs)
   if (existing && existing.status !== 'failed') {
@@ -84,7 +86,8 @@ export async function enrichSingleVenueProfile(
         website: venue.website,
         retrieved,
       },
-      options.synthesize
+      options.synthesize,
+      options.abortSignal
     )
 
     if (!synthesized) {
@@ -126,6 +129,7 @@ export async function enrichSingleVenueProfile(
 
     return { venueId: venue.id, status: 'completed' }
   } catch {
+    options.abortSignal?.throwIfAborted()
     await upsertVenueProfile(
       db,
       {
@@ -158,6 +162,7 @@ export async function enrichVenueProfilesBatch(
   const nowMs = options.nowMs ?? Date.now()
   const nowIso = new Date(nowMs).toISOString()
   const startsAfter = options.startsAfter ?? nowIso
+  const retryBeforeIso = new Date(nowMs - FAILED_RETRY_COOLDOWN_MS).toISOString()
   const limit = Math.max(1, Math.min(options.limit ?? 15, 50))
 
   const { results } = await db
@@ -172,12 +177,21 @@ export async function enrichVenueProfilesBatch(
          AND e.starts_at >= ?
          AND coalesce(e.location_hidden, 0) = 0
          AND e.location_tba = 0
-         AND (vp.venue_id IS NULL OR vp.expires_at <= ? OR vp.enrichment_version != ? OR vp.status = 'failed')
+         AND (
+           vp.venue_id IS NULL
+           OR vp.expires_at <= ?
+           OR vp.enrichment_version != ?
+           OR (vp.status = 'failed' AND vp.updated_at <= ?)
+         )
        GROUP BY v.id
-       ORDER BY (vp.venue_id IS NULL) DESC, upcoming_count DESC, v.name ASC
+       ORDER BY (vp.venue_id IS NULL) DESC,
+                (vp.enrichment_version != ?) DESC,
+                (vp.status = 'failed') ASC,
+                upcoming_count DESC,
+                v.name ASC
        LIMIT ?`
     )
-    .bind(startsAfter, nowIso, VENUE_PROFILE_VERSION, limit)
+    .bind(startsAfter, nowIso, VENUE_PROFILE_VERSION, retryBeforeIso, VENUE_PROFILE_VERSION, limit)
     .all<VenueProfileCandidate & { upcoming_count: number }>()
 
   const summary: BatchVenueProfileResult = {
@@ -190,6 +204,7 @@ export async function enrichVenueProfilesBatch(
 
   const concurrency = 3
   for (let i = 0; i < results.length; i += concurrency) {
+    if (options.abortSignal?.aborted) break
     const chunk = results.slice(i, i + concurrency)
     const outcomes = await Promise.all(
       chunk.map((row) => enrichSingleVenueProfile(db, row, options))

@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { defineTool } from './types.ts'
 import { searchEventsWithFilters, countEventsWithFilters, getFurthestEventDate, hybridEventSearch, getEventsHappeningNow } from '#shared/lib/db/client.server.ts'
 import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
-import { readConfirmedEventBackgrounds } from '#shared/lib/background/store.server.ts'
+import { readConfirmedEventBackgrounds, toEventBackgroundContext } from '#shared/lib/background/store.server.ts'
 import { CATEGORIES, type EventFilters } from '#shared/lib/types.ts'
 import { getNowInBA, ensureChatEventPayloads, formatEventsToolResult } from './utils.ts'
 import {
@@ -493,17 +493,8 @@ The result includes coverage metadata: the window you searched, total matches, a
         : null
       const payloads = ensureChatEventPayloads(results).map((payload) => {
         const bg = bgMap?.get(payload.id)
-        if (!bg || bg.matchConfidence !== 'confirmed') return payload
-        return {
-          ...payload,
-          background: {
-            matchConfidence: bg.matchConfidence,
-            contextEs: bg.contextEs,
-            contextEn: bg.contextEn,
-            structuredFacts: bg.structuredFacts,
-            sources: bg.sources,
-          },
-        }
+        const background = bg ? toEventBackgroundContext(bg) : null
+        return background ? { ...payload, background } : payload
       })
 
       const formatted = formatEventsToolResult(results)

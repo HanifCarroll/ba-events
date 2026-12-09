@@ -1,23 +1,21 @@
 /**
  * Fetch and extract background snippets and structured metadata from trusted
  * cultural event pages, BA ticket platforms, or verified catalog venue websites,
- * rejecting ticket-seller SEO boilerplate.
+ * rejecting ticket-seller SEO boilerplate and unvalidated redirects.
  */
 
 import {
   USER_AGENT,
   cleanText,
-  combineSignals,
-  domainOf,
   extractJsonLdEventMetadata,
   extractMetaContent,
   extractTitle,
+  fetchSafePublicUrl,
   isBoilerplateDescription,
-  parseSafePublicHttpsUrl,
   readBoundedText,
   stripHtml,
 } from '../http.ts'
-import type { BackgroundSnippet, FetchLike, ProviderSnippetMatch } from '../types.ts'
+import type { FetchLike, ProviderSnippetMatch } from '../types.ts'
 
 export const RICH_CULTURAL_DOMAINS = [
   'alternativateatral.com',
@@ -79,29 +77,26 @@ export async function fetchTrustedEventPageMatch(
   abortSignal?: AbortSignal,
   options: { allowAnyDomain?: boolean; timeoutMs?: number } = {}
 ): Promise<ProviderSnippetMatch | null> {
-  const safeUrl = parseSafePublicHttpsUrl(rawUrl)
-  if (!safeUrl) return null
-  const domain = domainOf(safeUrl)
-  const isRich = isRichCulturalDomain(domain)
-  const isTicket = isTicketEventDomain(domain)
-  if (!options.allowAnyDomain && !isRich && !isTicket) {
-    return null
-  }
-
   try {
-    const response = await fetchFn(safeUrl.toString(), {
-      method: 'GET',
-      redirect: 'follow',
+    const fetched = await fetchSafePublicUrl(rawUrl, fetchFn, {
+      allowAnyDomain: options.allowAnyDomain,
+      isAllowedDomain: isAllowedEventPageDomain,
+      timeoutMs: options.timeoutMs ?? 3_000,
+      abortSignal,
       headers: {
         'User-Agent': USER_AGENT,
         Accept: 'text/html,application/xhtml+xml',
       },
-      signal: combineSignals(abortSignal, options.timeoutMs ?? 3_000),
     })
+    if (!fetched) return null
+
+    const { response, finalUrl, domain } = fetched
     if (!response.ok) return null
     const contentType = response.headers.get('content-type') ?? ''
     if (!contentType.includes('text/html') && !contentType.includes('text/plain')) return null
 
+    const isRich = isRichCulturalDomain(domain)
+    const isTicket = isTicketEventDomain(domain)
     const html = await readBoundedText(response)
     const title = extractTitle(html) ?? subject
     const jsonLd = extractJsonLdEventMetadata(html)
@@ -125,7 +120,7 @@ export async function fetchTrustedEventPageMatch(
       snippet: {
         sourceTitle: title,
         sourceDomain: domain,
-        sourceUrl: safeUrl.toString(),
+        sourceUrl: finalUrl.toString(),
         excerpt,
       },
       confirmed: true,
@@ -139,15 +134,4 @@ export async function fetchTrustedEventPageMatch(
     abortSignal?.throwIfAborted()
     return null
   }
-}
-
-export async function fetchTrustedEventPageSnippet(
-  rawUrl: string | null | undefined,
-  subject: string,
-  fetchFn: FetchLike,
-  abortSignal?: AbortSignal,
-  options: { allowAnyDomain?: boolean; timeoutMs?: number } = {}
-): Promise<BackgroundSnippet | null> {
-  const match = await fetchTrustedEventPageMatch(rawUrl, subject, fetchFn, abortSignal, options)
-  return match?.snippet ?? null
 }

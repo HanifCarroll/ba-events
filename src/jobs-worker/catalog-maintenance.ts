@@ -20,7 +20,7 @@ export interface CatalogTaskEnv {
   ANTHROPIC_API_KEY?: string
 }
 
-function hasLlmKey(env: CatalogTaskEnv): boolean {
+export function hasLlmKey(env: CatalogTaskEnv): boolean {
   return Boolean(
     (env.DEEPSEEK_API_KEY ??
       env.AI_API_KEY ??
@@ -70,11 +70,12 @@ export async function runCatalogTask(
       try {
         const enrich = options.enrichBackgrounds ?? enrichScheduledEventBackgrounds
         background = await enrich(db, vectors, {
-          limit: 15,
+          limit: 5,
           serperApiKey: env.SERPER_API_KEY,
           tmdbApiKey: env.TMDB_API_KEY,
           lastfmApiKey: env.LASTFM_API_KEY,
           googleBooksApiKey: env.GOOGLE_BOOKS_API_KEY,
+          abortSignal: AbortSignal.timeout(45_000),
         })
         console.log('[event-background]', background)
       } catch (error) {

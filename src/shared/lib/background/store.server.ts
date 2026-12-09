@@ -37,6 +37,7 @@ export function buildCulturalEntityKey(input: {
   workType?: BackgroundWorkType | null
   canonicalName: string
   creator?: string | null
+  venueScope?: string | null
 }): string {
   const parts = [
     ENRICHMENT_VERSION,
@@ -44,6 +45,7 @@ export function buildCulturalEntityKey(input: {
     input.workType ?? '',
     normalizeForMatch(input.canonicalName),
     normalizeForMatch(input.creator ?? ''),
+    ...(input.venueScope ? [normalizeForMatch(input.venueScope)] : []),
   ]
   return createHash('sha256').update(parts.join('\u0000')).digest('hex')
 }
@@ -231,6 +233,18 @@ export async function readEventBackground(
     return row ? mapEventBackgroundRow(row) : null
   } catch {
     return null
+  }
+}
+
+export function toEventBackgroundContext(bg: StoredEventBackground) {
+  if (bg.matchConfidence !== 'confirmed') return null
+  return {
+    matchConfidence: bg.matchConfidence,
+    untrustedBackgroundOnly: true as const,
+    contextEs: bg.contextEs,
+    contextEn: bg.contextEn,
+    structuredFacts: bg.structuredFacts,
+    sources: bg.sources,
   }
 }
 

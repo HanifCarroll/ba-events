@@ -7,7 +7,7 @@
 import { generateObject, type LanguageModel } from 'ai'
 import { z } from 'zod'
 import { NO_THINKING, textModel } from '#shared/lib/ai/providers.ts'
-import { cleanText } from './http.ts'
+import { cleanText, combineSignals } from './http.ts'
 import type { RetrievedBackgroundResult } from './retrieve.ts'
 import {
   VENUE_SPACE_TYPES,
@@ -73,7 +73,8 @@ export interface EventSynthesisResult {
 }
 
 export type SynthesizeEventFn = (
-  input: EventSynthesisInput
+  input: EventSynthesisInput,
+  abortSignal?: AbortSignal
 ) => Promise<EventSynthesisOutput | null>
 
 export interface VenueSynthesisInput {
@@ -85,7 +86,8 @@ export interface VenueSynthesisInput {
 }
 
 export type SynthesizeVenueFn = (
-  input: VenueSynthesisInput
+  input: VenueSynthesisInput,
+  abortSignal?: AbortSignal
 ) => Promise<VenueProfileSynthesisOutput | null>
 
 function buildEventSynthesisPrompt(input: EventSynthesisInput): string {
@@ -115,19 +117,22 @@ RULES:
 
 export async function defaultEventSynthesizer(
   input: EventSynthesisInput,
+  abortSignal?: AbortSignal,
   model: LanguageModel = textModel
 ): Promise<EventSynthesisOutput | null> {
   try {
+    abortSignal?.throwIfAborted()
     const { object } = await generateObject({
       model,
       schema: eventSynthesisOutputSchema,
       prompt: buildEventSynthesisPrompt(input),
       ...NO_THINKING,
       maxRetries: 1,
-      abortSignal: AbortSignal.timeout(25_000),
+      abortSignal: combineSignals(abortSignal, 25_000),
     })
     return object
   } catch {
+    abortSignal?.throwIfAborted()
     return null
   }
 }
@@ -155,10 +160,11 @@ export function buildBackgroundSearchText(input: {
 
 export async function synthesizeEventBackground(
   input: EventSynthesisInput,
-  synthesizeFn: SynthesizeEventFn = defaultEventSynthesizer
+  synthesizeFn: SynthesizeEventFn = defaultEventSynthesizer,
+  abortSignal?: AbortSignal
 ): Promise<EventSynthesisResult | null> {
   if (input.retrieved.snippets.length === 0) return null
-  const ai = await synthesizeFn(input)
+  const ai = await synthesizeFn(input, abortSignal)
   if (!ai) return null
 
   const signals = [...(input.retrieved.metadata.matchSignals ?? [])]
@@ -217,26 +223,30 @@ RULES:
 
 export async function defaultVenueSynthesizer(
   input: VenueSynthesisInput,
+  abortSignal?: AbortSignal,
   model: LanguageModel = textModel
 ): Promise<VenueProfileSynthesisOutput | null> {
   try {
+    abortSignal?.throwIfAborted()
     const { object } = await generateObject({
       model,
       schema: venueProfileSynthesisSchema,
       prompt: buildVenueSynthesisPrompt(input),
       ...NO_THINKING,
       maxRetries: 1,
-      abortSignal: AbortSignal.timeout(25_000),
+      abortSignal: combineSignals(abortSignal, 25_000),
     })
     return object
   } catch {
+    abortSignal?.throwIfAborted()
     return null
   }
 }
 
 export async function synthesizeVenueProfile(
   input: VenueSynthesisInput,
-  synthesizeFn: SynthesizeVenueFn = defaultVenueSynthesizer
+  synthesizeFn: SynthesizeVenueFn = defaultVenueSynthesizer,
+  abortSignal?: AbortSignal
 ): Promise<{
   summaryEs: string
   summaryEn: string
@@ -244,7 +254,7 @@ export async function synthesizeVenueProfile(
   logistics: VenueLogistics
 } | null> {
   if (input.retrieved.snippets.length === 0) return null
-  const ai = await synthesizeFn(input)
+  const ai = await synthesizeFn(input, abortSignal)
   if (!ai) return null
 
   return {

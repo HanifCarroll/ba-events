@@ -6,14 +6,12 @@ import { eventColumnsWith, type EventColumn } from './event-columns.ts'
 
 const VECTOR_CHUNK = 20
 const HOUR = 3_600_000
-const STALE_DOCUMENT = "status = 'scheduled' AND (embedding_version < ? OR search_document IS NULL)"
 const searchInputs = new Set<EventColumn>(eventColumnsWith('searchDocument', true))
 // The document uses venue text from the view, not the physical foreign key.
 const searchViewInputs = [...eventColumnsWith('searchDocument', true).filter(column => column !== 'venue_id'),
   'venue_name', 'venue_neighborhood'] as const
 const vectorFields = ['id', 'status', 'starts_at', 'search_document', 'embedding_version']
 const VECTOR_FIELDS = vectorFields.join(', ')
-const EMBEDDING_FIELDS = `${VECTOR_FIELDS}, ${searchViewInputs.join(', ')}`
 
 type VectorRow = { id: string; status: string; starts_at: string }
 type DocumentState = { search_document: string | null; embedding_version: number }
@@ -26,7 +24,7 @@ type SearchInputRow = {
 type StaleRow = StoredVector & SearchInputRow
 
 const EMBEDDING_SELECT = `${vectorFields.map(key => `e.${key}`).join(', ')}, ${searchViewInputs.map(key => `e.${key}`).join(', ')}, eb.search_text AS background_search_text`
-const EMBEDDING_FROM = `events_with_venues e LEFT JOIN event_background eb ON eb.event_id = e.id AND eb.match_confidence = 'confirmed'`
+const EMBEDDING_FROM = `events_with_venues e LEFT JOIN event_background eb ON eb.event_id = e.id AND eb.status = 'completed' AND eb.match_confidence = 'confirmed'`
 
 export type VectorPatch = { search_document?: string | null; embedding_version?: number | null; embedding?: number[] | null; status?: string | null; starts_at?: string | null }
 type VectorWrite = { source: 'catalog'; patch: VectorPatch; documentChanged?: boolean }

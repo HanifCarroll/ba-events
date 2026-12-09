@@ -30,7 +30,28 @@ import type {
   BackgroundWorkType,
   EventBackgroundStructuredFacts,
   FetchLike,
+  ProviderApiKeys,
 } from './types.ts'
+
+export const FAILED_RETRY_COOLDOWN_MS = 24 * 60 * 60 * 1000
+
+const EVENT_ONLY_DOMAINS = new Set([
+  'passline.com',
+  'venti.com.ar',
+  'alpogo.com',
+  'eventbrite.com.ar',
+  'eventbrite.com',
+  'entradasba.buenosaires.gob.ar',
+  'tickethoy.com',
+  'plateanet.com',
+  'fanz.com.ar',
+  'ticketek.com.ar',
+  'allaccess.com.ar',
+  'tuentrada.com',
+  'entradauno.com',
+  'centralticket.net',
+  'etickets.com.ar',
+])
 
 export interface EventBackgroundCandidate {
   id: string
@@ -54,14 +75,10 @@ export interface EventBackgroundCandidate {
   embedding_version: number
 }
 
-export interface EnrichEventBackgroundOptions {
+export interface EnrichEventBackgroundOptions extends ProviderApiKeys {
   fetchFn?: FetchLike
   synthesize?: SynthesizeEventFn
-  embedText?: (text: string) => Promise<number[]>
-  serperApiKey?: string
-  tmdbApiKey?: string
-  lastfmApiKey?: string
-  googleBooksApiKey?: string
+  embedText?: (text: string, abortSignal?: AbortSignal) => Promise<number[]>
   nowMs?: number
   abortSignal?: AbortSignal
 }
@@ -108,7 +125,12 @@ export function buildEventSourceFingerprint(event: {
   return createHash('sha256').update(parts.join('\u0000')).digest('hex')
 }
 
-export function selectBackgroundTarget(event: EventBackgroundCandidate): {
+export function selectBackgroundTarget(event: {
+  name: string
+  event_kind: string | null
+  organizer_name: string | null
+  performers: string | null
+}): {
   kind: 'work' | 'artist'
   workType: BackgroundWorkType
   subject: string
@@ -134,16 +156,36 @@ export function selectBackgroundTarget(event: EventBackgroundCandidate): {
   }
 }
 
+function canCacheCanonicalEntity(input: {
+  kind: 'work' | 'artist'
+  creator: string | null
+  matchSignals: readonly string[]
+  sources: readonly BackgroundSourceRef[]
+}): boolean {
+  const hasReusableSource = input.sources.some((s) => !EVENT_ONLY_DOMAINS.has(s.domain))
+  if (!hasReusableSource) return false
+  if (input.kind === 'artist') return true
+  if (input.creator) return true
+  // Venue-scoped work confirmations (e.g. Alternativa Teatral venue match without creator)
+  // are safe only when keyed with venueScope; event-only ticket/official pages are never cached.
+  const onlyEventPageSignal =
+    input.matchSignals.length > 0 &&
+    input.matchSignals.every((sig) => sig === 'ticket_page' || sig === 'official_page' || sig === 'llm_verified')
+  return !onlyEventPageSignal
+}
+
 async function syncConfirmedSearchDocument(
   db: D1Database,
   vectors: Vectorize | null,
   event: EventBackgroundCandidate,
   searchText: string,
-  embedText: (text: string) => Promise<number[]>
+  embedText: (text: string, abortSignal?: AbortSignal) => Promise<number[]>,
+  abortSignal?: AbortSignal
 ): Promise<boolean> {
   if (!vectors) return false
   try {
-    const hideVenue = event.location_hidden === 1 || event.location_tba === 1
+    // Match `events_with_venues` / `event-write.ts` / `vector-sync.ts`: only `location_hidden = 1` strips venue.
+    const hideVenue = event.location_hidden === 1
     const baseInput = sourceForEmbedding({
       name: event.name,
       description_es: event.description_es,
@@ -159,7 +201,7 @@ async function syncConfirmedSearchDocument(
     if (searchDocument === event.search_document && event.embedding_version >= CURRENT_EMBEDDING_VERSION) {
       return false
     }
-    const embedding = await embedText(searchDocument)
+    const embedding = await embedText(searchDocument, abortSignal)
     const write = await writeEvent(db, vectors, {
       writer: 'maintenance',
       id: event.id,
@@ -169,12 +211,23 @@ async function syncConfirmedSearchDocument(
         embedding_version: CURRENT_EMBEDDING_VERSION,
       },
       guard: {
-        sql: 'embedding_version IS ? AND search_document IS ?',
-        values: [event.embedding_version, event.search_document],
+        sql: `status = 'scheduled' AND embedding_version IS ? AND search_document IS ?
+          AND EXISTS (SELECT 1 FROM events_with_venues v WHERE v.id = events.id AND v.name IS ? AND v.venue_name IS ?)`,
+        values: [
+          event.embedding_version,
+          event.search_document,
+          event.name,
+          hideVenue ? null : event.venue_name,
+        ],
       },
     })
+    if (write.vectorFailure) {
+      console.warn('[event-background] Vectorize upsert failed:', event.id, write.vectorFailure.error)
+    }
     return write.vectorUpdated
-  } catch {
+  } catch (error) {
+    abortSignal?.throwIfAborted()
+    console.warn('[event-background] Failed syncing confirmed search document:', event.id, error)
     return false
   }
 }
@@ -195,6 +248,7 @@ export async function enrichSingleEventBackground(
     }
   }
 
+  options.abortSignal?.throwIfAborted()
   const nowMs = options.nowMs ?? Date.now()
   const fingerprint = buildEventSourceFingerprint(event)
   const existing = await readEventBackground(db, event.id)
@@ -241,14 +295,21 @@ export async function enrichSingleEventBackground(
     }
   }
 
+  const hideVenue = event.location_hidden === 1 || event.location_tba === 1
+  const venueName = hideVenue ? null : event.venue_name
+  // Without a creator, scope work entity keys by venue (or skip cache when venue is unknown)
+  // so generic titles never cross-contaminate unrelated venues.
+  const needsVenueScope = target.kind === 'work' && !target.creator
+  const canLookupEntityCache = !needsVenueScope || Boolean(venueName)
   const entityKey = buildCulturalEntityKey({
     entityKind: target.kind,
     workType: target.workType,
     canonicalName: target.subject,
     creator: target.creator,
+    venueScope: needsVenueScope ? venueName : null,
   })
 
-  const cachedEntity = await readCulturalEntity(db, entityKey, nowMs)
+  const cachedEntity = canLookupEntityCache ? await readCulturalEntity(db, entityKey, nowMs) : null
   if (cachedEntity) {
     const structuredFacts: EventBackgroundStructuredFacts = {
       canonicalTitle: cachedEntity.canonicalName,
@@ -311,7 +372,8 @@ export async function enrichSingleEventBackground(
             vectors,
             event,
             searchText,
-            options.embedText ?? generateEmbedding
+            options.embedText ?? generateEmbedding,
+            options.abortSignal
           )
         : false
 
@@ -324,14 +386,13 @@ export async function enrichSingleEventBackground(
     }
   }
 
-  const hideVenue = event.location_hidden === 1 || event.location_tba === 1
   const queryCtx: BackgroundQueryContext = {
     subject: target.subject,
     kind: target.kind,
     workType: target.workType,
     creator: target.creator,
     locale: 'es',
-    venueName: hideVenue ? null : event.venue_name,
+    venueName,
     ticketUrl: event.ticket_url,
     websiteUrl: null,
   }
@@ -379,13 +440,14 @@ export async function enrichSingleEventBackground(
       {
         eventName: event.name,
         workType: target.workType,
-        venueName: hideVenue ? null : event.venue_name,
+        venueName,
         performers,
         organizerName: event.organizer_name,
         descriptionEs: event.description_es,
         retrieved,
       },
-      options.synthesize
+      options.synthesize,
+      options.abortSignal
     )
 
     if (!synthesized) {
@@ -422,32 +484,42 @@ export async function enrichSingleEventBackground(
       url: s.sourceUrl,
     }))
     const searchText = buildBackgroundSearchText(synthesized)
-
-    await upsertCulturalEntity(
-      db,
-      {
-        entityKey,
-        entityKind: target.kind,
-        workType: target.workType,
-        canonicalName: synthesized.structuredFacts.canonicalTitle ?? target.subject,
-        creator: synthesized.structuredFacts.creator ?? target.creator,
-        year: synthesized.structuredFacts.year ?? null,
-        country: synthesized.structuredFacts.country ?? null,
-        originalTitle: synthesized.structuredFacts.originalTitle ?? null,
-        runtimeMinutes: synthesized.structuredFacts.durationMinutes ?? null,
-        originalLanguage: synthesized.structuredFacts.originalLanguage ?? null,
-        genres: synthesized.structuredFacts.genres,
-        summaryEs: synthesized.contextEs,
-        summaryEn: synthesized.contextEn,
-        externalLinks: {
-          ...synthesized.structuredFacts.previewLinks,
-          ...(retrieved.metadata.externalUrl ? { externalUrl: retrieved.metadata.externalUrl } : {}),
-        },
+    const cacheableEntity =
+      canLookupEntityCache &&
+      canCacheCanonicalEntity({
+        kind: target.kind,
+        creator: target.creator,
+        matchSignals: synthesized.matchSignals,
         sources,
-        matchConfidence: synthesized.matchConfidence,
-      },
-      nowMs
-    )
+      })
+
+    if (cacheableEntity) {
+      await upsertCulturalEntity(
+        db,
+        {
+          entityKey,
+          entityKind: target.kind,
+          workType: target.workType,
+          canonicalName: synthesized.structuredFacts.canonicalTitle ?? target.subject,
+          creator: synthesized.structuredFacts.creator ?? target.creator,
+          year: synthesized.structuredFacts.year ?? null,
+          country: synthesized.structuredFacts.country ?? null,
+          originalTitle: synthesized.structuredFacts.originalTitle ?? null,
+          runtimeMinutes: synthesized.structuredFacts.durationMinutes ?? null,
+          originalLanguage: synthesized.structuredFacts.originalLanguage ?? null,
+          genres: synthesized.structuredFacts.genres,
+          summaryEs: synthesized.contextEs,
+          summaryEn: synthesized.contextEn,
+          externalLinks: {
+            ...synthesized.structuredFacts.previewLinks,
+            ...(retrieved.metadata.externalUrl ? { externalUrl: retrieved.metadata.externalUrl } : {}),
+          },
+          sources,
+          matchConfidence: synthesized.matchConfidence,
+        },
+        nowMs
+      )
+    }
 
     await upsertEventBackground(
       db,
@@ -456,7 +528,7 @@ export async function enrichSingleEventBackground(
         status: 'completed',
         matchConfidence: synthesized.matchConfidence,
         matchSignals: synthesized.matchSignals,
-        entityKeys: [entityKey],
+        entityKeys: cacheableEntity ? [entityKey] : [],
         contextEs: synthesized.contextEs,
         contextEn: synthesized.contextEn,
         structuredFacts: synthesized.structuredFacts,
@@ -474,7 +546,8 @@ export async function enrichSingleEventBackground(
             vectors,
             event,
             searchText,
-            options.embedText ?? generateEmbedding
+            options.embedText ?? generateEmbedding,
+            options.abortSignal
           )
         : false
 
@@ -486,6 +559,7 @@ export async function enrichSingleEventBackground(
       vectorUpdated,
     }
   } catch (error) {
+    options.abortSignal?.throwIfAborted()
     const message = error instanceof Error ? error.message : String(error)
     await upsertEventBackground(
       db,
@@ -533,8 +607,10 @@ export async function enrichScheduledEventBackgrounds(
   vectors: Vectorize | null,
   options: EnrichEventBackgroundOptions & { limit?: number; startsAfter?: string } = {}
 ): Promise<BatchEventBackgroundResult> {
+  const nowMs = options.nowMs ?? Date.now()
   const limit = Math.max(1, Math.min(options.limit ?? 15, 50))
-  const startsAfter = options.startsAfter ?? new Date(options.nowMs ?? Date.now()).toISOString()
+  const startsAfter = options.startsAfter ?? new Date(nowMs).toISOString()
+  const retryBeforeIso = new Date(nowMs - FAILED_RETRY_COOLDOWN_MS).toISOString()
 
   const { results } = await db
     .prepare(
@@ -548,11 +624,19 @@ export async function enrichScheduledEventBackgrounds(
        WHERE e.status = 'scheduled'
          AND e.scope = 'in'
          AND e.starts_at >= ?
-         AND (eb.event_id IS NULL OR eb.enrichment_version != ? OR eb.status = 'failed')
-       ORDER BY (eb.event_id IS NULL) DESC, e.starts_at ASC, e.id ASC
+         AND (
+           eb.event_id IS NULL
+           OR eb.enrichment_version != ?
+           OR (eb.status = 'failed' AND eb.updated_at <= ?)
+         )
+       ORDER BY (eb.event_id IS NULL) DESC,
+                (eb.enrichment_version != ?) DESC,
+                (eb.status = 'failed') ASC,
+                e.starts_at ASC,
+                e.id ASC
        LIMIT ?`
     )
-    .bind(startsAfter, ENRICHMENT_VERSION, limit)
+    .bind(startsAfter, ENRICHMENT_VERSION, retryBeforeIso, ENRICHMENT_VERSION, limit)
     .all<EventBackgroundCandidate>()
 
   const summary: BatchEventBackgroundResult = {
@@ -568,24 +652,21 @@ export async function enrichScheduledEventBackgrounds(
     vectorsUpdated: 0,
   }
 
-  const concurrency = 3
-  for (let i = 0; i < results.length; i += concurrency) {
-    const chunk = results.slice(i, i + concurrency)
-    const outcomes = await Promise.all(
-      chunk.map((row) => enrichSingleEventBackground(db, vectors, row, options))
-    )
-    for (const outcome of outcomes) {
-      if (outcome.status === 'completed') summary.completed++
-      else if (outcome.status === 'no_match') summary.noMatch++
-      else if (outcome.status === 'skipped') summary.skipped++
-      else if (outcome.status === 'failed') summary.failed++
-      else if (outcome.status === 'unchanged') summary.unchanged++
+  // Process sequentially so multiple occurrences of the same work/artist in one batch
+  // populate and immediately reuse `cultural_entities` without racing.
+  for (const row of results) {
+    if (options.abortSignal?.aborted) break
+    const outcome = await enrichSingleEventBackground(db, vectors, row, options)
+    if (outcome.status === 'completed') summary.completed++
+    else if (outcome.status === 'no_match') summary.noMatch++
+    else if (outcome.status === 'skipped') summary.skipped++
+    else if (outcome.status === 'failed') summary.failed++
+    else if (outcome.status === 'unchanged') summary.unchanged++
 
-      if (outcome.matchConfidence === 'confirmed') summary.confirmed++
-      else if (outcome.matchConfidence === 'unverified_title') summary.unverified++
-      if (outcome.fromEntityCache) summary.fromEntityCache++
-      if (outcome.vectorUpdated) summary.vectorsUpdated++
-    }
+    if (outcome.matchConfidence === 'confirmed') summary.confirmed++
+    else if (outcome.matchConfidence === 'unverified_title') summary.unverified++
+    if (outcome.fromEntityCache) summary.fromEntityCache++
+    if (outcome.vectorUpdated) summary.vectorsUpdated++
   }
 
   return summary

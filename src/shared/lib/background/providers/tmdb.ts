@@ -195,7 +195,7 @@ export async function fetchTmdbFilmSnippet(
           ...details,
           overview: alt.overview,
           credits: details.credits ?? alt.credits,
-          videos: details.videos ?? alt.videos,
+          videos: details.videos?.results?.length ? details.videos : alt.videos,
         }
       }
     }

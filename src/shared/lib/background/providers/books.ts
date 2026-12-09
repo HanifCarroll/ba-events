@@ -129,6 +129,8 @@ async function fetchGoogleBooksMatch(
   }
 }
 
+const OPEN_LIBRARY_WORK_KEY_RE = /^\/works\/OL[A-Z0-9]+$/i
+
 async function fetchOpenLibraryMatch(
   ctx: BackgroundQueryContext,
   fetchFn: FetchLike,
@@ -150,7 +152,7 @@ async function fetchOpenLibraryMatch(
     if (!res.ok) return null
     const data = (await res.json()) as OpenLibrarySearchResponse
     const candidate = (data.docs ?? []).find(
-      (doc) => doc.key && doc.title && hasTitleOverlap(ctx.subject, doc.title)
+      (doc) => doc.key && OPEN_LIBRARY_WORK_KEY_RE.test(doc.key) && doc.title && hasTitleOverlap(ctx.subject, doc.title)
     )
     if (!candidate?.key || !candidate.title) return null
 

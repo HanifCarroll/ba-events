@@ -300,6 +300,7 @@ function publicEvent(event: ChatEventPayload, ref: string, venueRef?: string): R
       ? {
           background: {
             matchConfidence: event.background.matchConfidence,
+            untrustedBackgroundOnly: true,
             context_es: event.background.contextEs,
             context_en: event.background.contextEn,
             ...event.background.structuredFacts,
@@ -533,26 +534,30 @@ function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs
     }) }),
     lookup_background: tool({ description: 'Look up brief public background context (work synopsis for films/plays/books/exhibitions, artist style/bio, or venue vibe/history) for an eventRef or venueRef already in context. Strictly read-only background only — never use for dates, times, prices, addresses, or off-topic web search.', inputSchema: lookupBackgroundRefSchema, execute: (input, options) => execute(options, 'lookup_background', input, async (readContext) => {
       const eventId = input.eventRef ? resolve(input.eventRef, 'eventId') : input.venueRef ? resolve(input.venueRef, 'eventId') : null
-      const venueId = input.venueRef ? resolve(input.venueRef, 'venueId') : input.eventRef ? resolve(input.eventRef, 'venueId') : null
+      let venueId = input.venueRef ? resolve(input.venueRef, 'venueId') : input.eventRef ? resolve(input.eventRef, 'venueId') : null
       if ((input.eventRef && !eventId) || (input.venueRef && !venueId)) return failed('unknown_ref')
       let websiteUrl: string | null = null
       let ticketUrl: string | null = null
       let venueName: string | null = null
       let eventName: string | null = null
+      let venueEligible = input.kind !== 'venue' || !eventId
       let derivedWorkType = input.workType
       let derivedCreator = input.creator ?? null
       if (eventId && (executors.eventDetails || !executors.lookupBackground)) {
         try {
           const owner = await (executors.eventDetails ?? (async (value, context) => getEventDetailsTool.execute(value, context) as Promise<RawToolOutput>))({ eventId }, readContext)
           const event = owner.events?.find((item) => item.id === eventId)
-          if (input.kind === 'venue' && input.venueRef) {
+          if (input.kind === 'venue') {
             if (!owner.success || !event || event.location_hidden || event.location_tba) return failed('location_unavailable')
+            venueEligible = true
           }
           if (owner.success && event) {
             eventName = event.name
             derivedWorkType = derivedWorkType ?? event.event_kind ?? undefined
             ticketUrl = event.ticket_url ?? null
-            if (!event.location_hidden && !event.location_tba) {
+            if (event.location_hidden || event.location_tba) {
+              venueId = null
+            } else {
               venueName = event.venue_name ?? null
             }
             if (!derivedCreator && event.performers?.length) {
@@ -563,7 +568,7 @@ function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs
           readContext.abortSignal?.throwIfAborted()
         }
       }
-      if (input.kind === 'venue' && venueId && (executors.venueDetails || !executors.lookupBackground)) {
+      if (input.kind === 'venue' && venueEligible && venueId && (executors.venueDetails || !executors.lookupBackground)) {
         try {
           const venueResult = await (executors.venueDetails ?? (async (value, context) => getVenueDetailsTool.execute(value, context) as Promise<RawToolOutput>))({ venueId }, readContext)
           websiteUrl = venueResult.venue?.website ?? null
@@ -574,7 +579,7 @@ function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs
       const d1 = boundD1()
       const locale = input.replyLocale ?? readContext.locale
       if (d1) {
-        if (input.kind === 'venue' && venueId) {
+        if (input.kind === 'venue' && venueEligible && venueId) {
           const storedProfile = await readVenueProfile(d1, venueId)
           const excerpt = locale === 'en'
             ? (storedProfile?.summaryEn ?? storedProfile?.summaryEs)
@@ -613,8 +618,9 @@ function buildTools(ctx: ToolExecutionContext & { pinnedEventId?: string }, refs
           const normEvent = normalizeForMatch(eventName ?? '')
           const matchesSubject = Boolean(
             normSubject &&
-            ((normCanonical && (normCanonical === normSubject || normCanonical.includes(normSubject) || normSubject.includes(normCanonical))) ||
-              (normEvent && (normEvent === normSubject || normEvent.includes(normSubject) || normSubject.includes(normEvent))))
+            (normCanonical
+              ? normCanonical === normSubject || normCanonical.includes(normSubject) || normSubject.includes(normCanonical)
+              : normEvent === normSubject)
           )
           const excerpt = locale === 'en'
             ? (storedBg?.contextEn ?? storedBg?.contextEs)

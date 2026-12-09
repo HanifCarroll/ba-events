@@ -209,6 +209,7 @@ export type PublicEventRecord = Pick<
 
 export interface EventBackgroundContext {
   matchConfidence: 'confirmed' | 'unverified_title'
+  untrustedBackgroundOnly?: true
   contextEs: string | null
   contextEn: string | null
   structuredFacts: {
@@ -234,6 +235,7 @@ export interface EventBackgroundContext {
 }
 
 export interface VenueProfileContext {
+  untrustedBackgroundOnly?: true
   summaryEs: string | null
   summaryEn: string | null
   spaceType: string | null

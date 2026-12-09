@@ -179,8 +179,63 @@ export function extractJsonLdEventMetadata(html: string): JsonLdEventMetadata {
   return out
 }
 
-export function extractJsonLdDescription(html: string): string | null {
-  return extractJsonLdEventMetadata(html).description ?? null
+export async function fetchSafePublicUrl(
+  rawUrl: string | null | undefined,
+  fetchFn: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
+  options: {
+    allowAnyDomain?: boolean
+    isAllowedDomain?: (domain: string) => boolean
+    timeoutMs?: number
+    maxRedirects?: number
+    headers?: Record<string, string>
+    abortSignal?: AbortSignal
+  } = {}
+): Promise<{ response: Response; finalUrl: URL; domain: string } | null> {
+  const initial = parseSafePublicHttpsUrl(rawUrl)
+  if (!initial) return null
+  const isAllowed = (url: URL) =>
+    Boolean(options.allowAnyDomain || !options.isAllowedDomain || options.isAllowedDomain(domainOf(url)))
+  if (!isAllowed(initial)) return null
+
+  const maxRedirects = options.maxRedirects ?? 3
+  let currentUrl = initial
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const response = await fetchFn(currentUrl.toString(), {
+      method: 'GET',
+      redirect: 'manual',
+      headers: options.headers,
+      signal: combineSignals(options.abortSignal, options.timeoutMs ?? 3_000),
+    })
+
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => {})
+      if (hop === maxRedirects) return null
+      const location = response.headers.get('location')
+      if (!location) return null
+      let resolved: URL
+      try {
+        resolved = new URL(location, currentUrl)
+      } catch {
+        return null
+      }
+      const nextSafe = parseSafePublicHttpsUrl(resolved.toString())
+      if (!nextSafe || !isAllowed(nextSafe)) return null
+      currentUrl = nextSafe
+      continue
+    }
+
+    if (response.url) {
+      const responseUrl = parseSafePublicHttpsUrl(response.url)
+      if (!responseUrl || !isAllowed(responseUrl)) {
+        await response.body?.cancel().catch(() => {})
+        return null
+      }
+      currentUrl = responseUrl
+    }
+
+    return { response, finalUrl: currentUrl, domain: domainOf(currentUrl) }
+  }
+  return null
 }
 
 export function isBoilerplateDescription(text: string): boolean {
@@ -221,6 +276,7 @@ export async function readBoundedText(
   } finally {
     await reader.cancel().catch(() => {})
   }
+  result += decoder.decode()
   return result
 }
 
