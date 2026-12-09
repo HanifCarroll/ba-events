@@ -20,9 +20,11 @@ import { purgeGuestLifecycleRetention } from './guest-lifecycle-retention.ts'
 import { boundD1Database } from '#shared/lib/db/d1.server.ts'
 import { SOURCES } from './source-health.ts'
 import { dispatchCron } from './schedule.ts'
-import { runCatalogTask } from './catalog-maintenance.ts'
+import { hasLlmKey, runCatalogTask } from './catalog-maintenance.ts'
 import { isReadOnly } from '#shared/lib/db/read-only.ts'
 import { importSource, readSourceCatalog } from './sources.ts'
+import { enrichScheduledEventBackgrounds } from '#shared/lib/background/enrich-event.ts'
+import { enrichVenueProfilesBatch } from '#shared/lib/background/venue-profile.ts'
 import { officialPageRenderer } from '#features/import/intake/render-official-page.ts'
 import { cloudflareBrowser } from './browser.ts'
 import { handleIntakeRequest, type IntakeApiEnv } from './intake-api.ts'
@@ -36,6 +38,12 @@ export interface JobsEnv extends IntakeApiEnv {
   ENRICHMENT_CATCHUP: WorkflowBinding
   DB?: D1Database
   VECTORIZE?: Vectorize
+  SERPER_API_KEY?: string
+  TMDB_API_KEY?: string
+  GOOGLE_BOOKS_API_KEY?: string
+  DEEPSEEK_API_KEY?: string
+  AI_API_KEY?: string
+  ANTHROPIC_API_KEY?: string
   /** '1' during the D1 cutover window: crons start nothing (read-only.ts). */
   DB_READ_ONLY?: string
 }
@@ -81,19 +89,31 @@ export class DailyScrapeWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
   }
 }
 
-/** 13:00 UTC (10:00 Buenos Aires): retry failed rows once and drain any pending backlog. */
+/** 13:00 UTC (10:00 Buenos Aires): retry failed rows once and drain any pending backlog, then enrich active venue profiles. */
 export class EnrichmentCatchupWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
   async run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
     const pendingCount = await step.do('count backlog', policy('10 minutes'), () => countCatchupBacklog(catalogStoreFor(this.env)))
-    if (pendingCount === 0) return { pendingCount, batches: 0 }
-    const maxBatches = catchupMaxBatches(pendingCount)
-    let batchNumber = 1
-    for (; batchNumber <= maxBatches; batchNumber++) {
-      const batch = await step.do(`catch-up batch ${batchNumber}`, policy('1 hour'), () =>
-        runCatchupBatch(catalogStoreFor(this.env), event.instanceId, batchNumber, maxBatches))
-      if (!batch.chainNext) break
+    let batchNumber = 0
+    if (pendingCount > 0) {
+      const maxBatches = catchupMaxBatches(pendingCount)
+      for (batchNumber = 1; batchNumber <= maxBatches; batchNumber++) {
+        const batch = await step.do(`catch-up batch ${batchNumber}`, policy('1 hour'), () =>
+          runCatchupBatch(catalogStoreFor(this.env), event.instanceId, batchNumber, maxBatches))
+        if (!batch.chainNext) break
+      }
+      batchNumber = Math.min(batchNumber, maxBatches)
     }
-    return { pendingCount, batches: Math.min(batchNumber, maxBatches) }
+    const venueProfiles = await step.do('enrich venue profiles', policy('30 minutes'), async () => {
+      if (isReadOnly(this.env)) return { skipped: 'read_only' }
+      const db = boundD1Database(this.env)
+      if (!db || !hasLlmKey(this.env)) return { skipped: !db ? 'no D1 binding' : 'no LLM key' }
+      return enrichVenueProfilesBatch(db, {
+        limit: 15,
+        serperApiKey: this.env.SERPER_API_KEY,
+        abortSignal: AbortSignal.timeout(120_000),
+      })
+    })
+    return { pendingCount, batches: batchNumber, venueProfiles }
   }
 }
 
@@ -135,7 +155,14 @@ export class SourceCheckWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
 }
 
 const catalogTaskSchema = Schema.Struct({
-  task: Schema.Literals(['mark-past-events', 'reconcile-vectors', 'populate-embeddings', 'reembed-stale']),
+  task: Schema.Literals([
+    'mark-past-events',
+    'reconcile-vectors',
+    'populate-embeddings',
+    'reembed-stale',
+    'enrich-event-backgrounds',
+    'enrich-venue-profiles',
+  ]),
   limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: EMBEDDING_TASK_LIMIT }))),
 })
 
@@ -150,6 +177,25 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
         const vectors = boundVectorize(this.env)
         if (!db || !vectors) throw new Error('Catalog maintenance requires DB and VECTORIZE')
         return runEmbeddingTask(task, db, vectors, limit)
+      }
+      if (task === 'enrich-event-backgrounds') {
+        const db = boundD1Database(this.env)
+        const vectors = boundVectorize(this.env)
+        if (!db) throw new Error('Catalog maintenance requires DB')
+        return enrichScheduledEventBackgrounds(db, vectors, {
+          limit: Math.min(limit, 50),
+          serperApiKey: this.env.SERPER_API_KEY,
+          tmdbApiKey: this.env.TMDB_API_KEY,
+          googleBooksApiKey: this.env.GOOGLE_BOOKS_API_KEY,
+        })
+      }
+      if (task === 'enrich-venue-profiles') {
+        const db = boundD1Database(this.env)
+        if (!db) throw new Error('Catalog maintenance requires DB')
+        return enrichVenueProfilesBatch(db, {
+          limit: Math.min(limit, 50),
+          serperApiKey: this.env.SERPER_API_KEY,
+        })
       }
       return JSON.parse(JSON.stringify(await runCatalogTask(task, this.env)))
     })

@@ -12,7 +12,7 @@ import {
   pickDescriptionSummary,
   pickDisplayDescription,
 } from '#features/events/lib/description-presentation.ts'
-import type { ChatEventPayload, EventWithVenue, Venue } from '#shared/lib/types.ts'
+import type { ChatEventPayload, EventWithVenue, Venue, VenueProfileContext } from '#shared/lib/types.ts'
 
 // ============================================================================
 // DATE/TIME UTILITIES
@@ -130,7 +130,7 @@ export function formatEventDetailsForClaude(event: EventWithVenue) {
 /**
  * Format a venue for Claude's tool result.
  */
-export function formatVenueForClaude(venue: Venue | null): string {
+export function formatVenueForClaude(venue: Venue | null, profile?: VenueProfileContext | null): string {
   if (!venue) {
     return JSON.stringify({ found: false, message: 'Venue not found' })
   }
@@ -143,6 +143,7 @@ export function formatVenueForClaude(venue: Venue | null): string {
       address: venue.address,
       website: venue.website,
       instagram: venue.instagram_handle,
+      ...(profile ? { profile } : {}),
     },
   })
 }

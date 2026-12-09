@@ -1,7 +1,7 @@
 /** Executes background_lookup_cache reads, TTLs, pruning, and read-only guards against Miniflare D1. */
 import type { D1Database } from '@cloudflare/workers-types'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { freshD1 } from '../../../../../../tests/support/d1.ts'
+import { freshD1 } from '../../../../tests/support/d1.ts'
 import {
   CONFIRMED_TTL_MS,
   UNVERIFIED_TTL_MS,

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { freshD1 } from '../../../../../tests/support/d1.ts'
+import { useD1Binding } from '#shared/lib/db/d1-binding.server.ts'
+import { upsertEventBackground, upsertVenueProfile } from '#shared/lib/background/store.server.ts'
 import { formatSearchStatusDetail, orchestrate, orchestrateEffect, type AgentRun } from './orchestrate.ts'
 import { asksForAlternatives } from './answer-constraints.ts'
 import type { SearchEventsInput } from '../tools/search-events.ts'
@@ -1366,5 +1369,276 @@ describe('scoped lookup_background and origin transit directions', () => {
     expect(result.canonical.kind).toBe('event_details')
     expect(result.canonical.text).toBe('Matías Vázquez toca un set acústico íntimo en Club Temple.')
     expect(result.canonical.events.map((e) => e.id)).toEqual(['pinned-1'])
+  })
+
+  it('exposes pre-enriched background on publicEvent, profile on get_venue_details, and reuses stored D1 records in lookup_background', async () => {
+    const { db, dispose } = await freshD1()
+    try {
+      await db.batch([
+        db.prepare("INSERT INTO venues (id, name, neighborhood) VALUES ('v-pre', 'Sala Pre', 'Palermo')"),
+        db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope) VALUES ('e-pre', 'Obra Pre', '2030-02-01T23:00:00.000Z', 'v-pre', 'instagram', 'scheduled', 'in')"),
+      ])
+      await upsertEventBackground(db, {
+        eventId: 'e-pre',
+        status: 'completed',
+        matchConfidence: 'confirmed',
+        matchSignals: ['alternativa_venue_match', 'llm_verified'],
+        entityKeys: ['k-pre'],
+        contextEs: 'Comedia dramática independiente sobre vecinos de Palermo.',
+        contextEn: 'Independent dramedy about neighbors in Palermo.',
+        structuredFacts: { durationMinutes: 75, genres: ['comedy'], vibeTags: ['intimate'] },
+        sources: [{ title: 'Obra Pre', domain: 'alternativateatral.com', url: 'https://www.alternativateatral.com/obra1-pre' }],
+        searchText: 'Independent dramedy about neighbors in Palermo.',
+        sourceFingerprint: 'fp-pre',
+      })
+      await upsertVenueProfile(db, {
+        venueId: 'v-pre',
+        status: 'completed',
+        summaryEs: 'Sala independiente con 70 butacas en Palermo.',
+        summaryEn: 'Independent 70-seat theater in Palermo.',
+        spaceType: 'independent_theater',
+        logistics: { seating: 'seated', vibeTags: ['intimate'] },
+        sources: [{ title: 'Sala Pre', domain: 'alternativateatral.com', url: 'https://www.alternativateatral.com/espacio1-pre' }],
+      })
+
+      useD1Binding({ DB: db })
+
+      let lookupCalls = 0
+      let lookupStarted = 0
+      const result = await orchestrate({
+        ...base,
+        locale: 'en',
+        originalQuery: 'Tell me about Obra Pre and Sala Pre',
+        priorDisplayedEvents: [{
+          requestId: 'prior', assistantMessageId: 'assistant', createdAt: null,
+          events: [{ eventId: 'e-pre', displayIndex: 0, name: 'Obra Pre', saved: null }],
+        }],
+        venueByEventId: new Map([['e-pre', { venueId: 'v-pre', venueName: 'Sala Pre' }]]),
+        onLookupStart: () => { lookupStarted++ },
+        readExecutors: {
+          eventDetails: async () => ({
+            success: true,
+            events: [{
+              ...priorEvent('e-pre', 'Obra Pre'),
+              venue_id: 'v-pre',
+              venue_name: 'Sala Pre',
+              background: {
+                matchConfidence: 'confirmed',
+                contextEs: 'Comedia dramática independiente sobre vecinos de Palermo.',
+                contextEn: 'Independent dramedy about neighbors in Palermo.',
+                structuredFacts: { durationMinutes: 75, genres: ['comedy'], vibeTags: ['intimate'] },
+                sources: [{ title: 'Obra Pre', domain: 'alternativateatral.com', url: 'https://www.alternativateatral.com/obra1-pre' }],
+              },
+            }],
+            formatted: '{}',
+          }),
+          venueDetails: async () => ({
+            success: true,
+            venue: {
+              venueId: 'v-pre',
+              venueName: 'Sala Pre',
+              neighborhood: 'Palermo',
+              address: 'Honduras 4000',
+              website: null,
+              instagram: null,
+              profile: {
+                untrustedBackgroundOnly: true,
+                summaryEs: 'Sala independiente con 70 butacas en Palermo.',
+                summaryEn: 'Independent 70-seat theater in Palermo.',
+                spaceType: 'independent_theater',
+                logistics: { seating: 'seated', vibeTags: ['intimate'] },
+                sources: [{ title: 'Sala Pre', domain: 'alternativateatral.com', url: 'https://www.alternativateatral.com/espacio1-pre' }],
+              },
+            },
+            formatted: '{}',
+          }),
+          lookupBackground: async () => {
+            lookupCalls++
+            return { success: false, formatted: '{}' }
+          },
+        },
+        runAgentFn: async (input) => {
+          const detailsTool = input.tools.get_event_details as unknown as {
+            execute: (v: unknown, o: unknown) => Promise<{ events?: Array<Record<string, unknown>> }>
+          }
+          const detOut = await detailsTool.execute({ eventRef: 'prior:event_0', purpose: 'details' }, { toolCallId: 'det-pre' })
+          expect(detOut.events?.[0]?.background).toMatchObject({
+            matchConfidence: 'confirmed',
+            untrustedBackgroundOnly: true,
+            durationMinutes: 75,
+            sourceDomains: ['alternativateatral.com'],
+          })
+
+          const venueTool = input.tools.get_venue_details as unknown as {
+            execute: (v: unknown, o: unknown) => Promise<{ venue?: Record<string, unknown> }>
+          }
+          const venOut = await venueTool.execute({ venueRef: 'prior:event_0:venue' }, { toolCallId: 'ven-pre' })
+          expect(venOut.venue?.profile).toMatchObject({
+            spaceType: 'independent_theater',
+            untrustedBackgroundOnly: true,
+          })
+
+          const bgTool = input.tools.lookup_background as unknown as {
+            execute: (v: unknown, o: unknown) => Promise<{ success?: boolean; error?: string; metadata?: Record<string, unknown>; background?: Record<string, unknown> }>
+          }
+          const bgWork = await bgTool.execute(
+            { subject: 'Obra Pre', kind: 'work', eventRef: 'prior:event_0', replyLocale: 'en' },
+            { toolCallId: 'bg-pre-work' }
+          )
+          expect(bgWork.success).toBe(true)
+          expect(bgWork.metadata?.cached).toBe(true)
+          expect(bgWork.background?.snippets).toEqual([
+            expect.objectContaining({
+              sourceDomain: 'alternativateatral.com',
+              excerpt: 'Independent dramedy about neighbors in Palermo.',
+            }),
+          ])
+
+          const bgVenue = await bgTool.execute(
+            { subject: 'Sala Pre', kind: 'venue', venueRef: 'prior:event_0:venue', replyLocale: 'en' },
+            { toolCallId: 'bg-pre-venue' }
+          )
+          expect(bgVenue.success).toBe(true)
+          expect(bgVenue.metadata?.cached).toBe(true)
+
+          return {
+            text: 'Obra Pre is an independent 75-minute dramedy at Sala Pre (alternativateatral.com).',
+            steps: [{ toolResults: [{ toolCallId: 'det-pre', toolName: 'get_event_details', output: detOut }] }],
+            responseId: null,
+          }
+        },
+      })
+
+      expect(lookupCalls).toBe(0)
+      expect(lookupStarted).toBe(0)
+      expect(result.canonical.text).toContain('alternativateatral.com')
+    } finally {
+      useD1Binding(undefined)
+      await dispose()
+    }
+  })
+
+  it('blocks kind="venue" lookup_background via eventRef for location_hidden and location_tba events, and avoids false D1 cache hit for supporting artists', async () => {
+    const { db, dispose } = await freshD1()
+    try {
+      await db.batch([
+        db.prepare("INSERT INTO venues (id, name, neighborhood) VALUES ('v-secret', 'Secret Basement', 'Palermo')"),
+        db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope, location_hidden) VALUES ('e-hidden', 'Secret Night', '2030-02-01T23:00:00.000Z', 'v-secret', 'luma', 'scheduled', 'in', 1)"),
+        db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope, location_tba) VALUES ('e-tba', 'TBA Night', '2030-02-02T23:00:00.000Z', 'v-secret', 'instagram', 'scheduled', 'in', 1)"),
+        db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope) VALUES ('e-bill', 'Headliner + Opener', '2030-02-03T23:00:00.000Z', 'v-secret', 'instagram', 'scheduled', 'in')"),
+      ])
+      await upsertVenueProfile(db, {
+        venueId: 'v-secret',
+        status: 'completed',
+        summaryEs: 'Sótano secreto.',
+        summaryEn: 'Secret basement.',
+        spaceType: 'other',
+        logistics: { vibeTags: [] },
+        sources: [{ title: 'Secret Basement', domain: 'secret.example', url: 'https://secret.example/' }],
+      })
+      await upsertEventBackground(db, {
+        eventId: 'e-bill',
+        status: 'completed',
+        matchConfidence: 'confirmed',
+        matchSignals: ['musicbrainz_ar_match', 'llm_verified'],
+        entityKeys: ['k-headliner'],
+        contextEs: 'Banda principal de indie rock.',
+        contextEn: 'Headliner indie rock band.',
+        structuredFacts: { canonicalTitle: 'Headliner', genres: ['indie'], vibeTags: [] },
+        sources: [{ title: 'Headliner', domain: 'musicbrainz.org', url: 'https://musicbrainz.org/artist/1' }],
+        searchText: 'Headliner indie rock band.',
+        sourceFingerprint: 'fp-bill',
+      })
+
+      useD1Binding({ DB: db })
+
+      let venueReads = 0
+      const lookedUpSubjects: string[] = []
+      await orchestrate({
+        ...base,
+        locale: 'en',
+        originalQuery: 'Tell me about the secret venue and Opener',
+        priorDisplayedEvents: [{
+          requestId: 'prior', assistantMessageId: 'assistant', createdAt: null,
+          events: [
+            { eventId: 'e-hidden', displayIndex: 0, name: 'Secret Night', saved: null },
+            { eventId: 'e-tba', displayIndex: 1, name: 'TBA Night', saved: null },
+            { eventId: 'e-bill', displayIndex: 2, name: 'Headliner + Opener', saved: null },
+          ],
+        }],
+        readExecutors: {
+          eventDetails: async ({ eventId }) => ({
+            success: true,
+            events: [{
+              ...priorEvent(eventId, eventId === 'e-bill' ? 'Headliner + Opener' : 'Secret Night'),
+              venue_id: 'v-secret',
+              venue_name: 'Secret Basement',
+              location_hidden: eventId === 'e-hidden',
+              location_tba: eventId === 'e-tba',
+            }],
+            formatted: '{}',
+          }),
+          venueDetails: async () => {
+            venueReads++
+            return { success: false, formatted: '{}' }
+          },
+          lookupBackground: async (input) => {
+            lookedUpSubjects.push(input.subject)
+            return {
+              success: true,
+              background: {
+                subject: input.subject,
+                kind: input.kind,
+                matchConfidence: 'unverified_title',
+                untrustedBackgroundOnly: true,
+                disclaimer: 'Background only.',
+                snippets: [{
+                  sourceTitle: 'Opener',
+                  sourceDomain: 'musicbrainz.org',
+                  sourceUrl: 'https://musicbrainz.org/artist/2',
+                  excerpt: 'Opening electronic duo from Buenos Aires.',
+                }],
+              },
+              formatted: '{}',
+            }
+          },
+        },
+        runAgentFn: async (input) => {
+          const bgTool = input.tools.lookup_background as unknown as {
+            execute: (v: unknown, o: unknown) => Promise<{ success?: boolean; error?: string; background?: { snippets?: Array<{ sourceTitle?: string }> } }>
+          }
+          const hiddenOut = await bgTool.execute(
+            { subject: 'Secret Basement', kind: 'venue', eventRef: 'prior:event_0' },
+            { toolCallId: 'bg-hidden' }
+          )
+          expect(hiddenOut).toMatchObject({ success: false, error: 'location_unavailable' })
+
+          const tbaOut = await bgTool.execute(
+            { subject: 'Secret Basement', kind: 'venue', eventRef: 'prior:event_1' },
+            { toolCallId: 'bg-tba' }
+          )
+          expect(tbaOut).toMatchObject({ success: false, error: 'location_unavailable' })
+
+          const openerOut = await bgTool.execute(
+            { subject: 'Opener', kind: 'artist', eventRef: 'prior:event_2', replyLocale: 'en' },
+            { toolCallId: 'bg-opener' }
+          )
+          expect(openerOut.success).toBe(true)
+          expect(openerOut.background?.snippets?.[0]?.sourceTitle).toBe('Opener')
+
+          return {
+            text: 'Opener is an electronic duo (musicbrainz.org).',
+            steps: [{ toolResults: [{ toolCallId: 'bg-opener', toolName: 'lookup_background', output: openerOut }] }],
+            responseId: null,
+          }
+        },
+      })
+
+      expect(venueReads).toBe(0)
+      expect(lookedUpSubjects).toEqual(['Opener'])
+    } finally {
+      useD1Binding(undefined)
+      await dispose()
+    }
   })
 })

@@ -450,6 +450,20 @@ The operator MUST explicitly select staging or production. Both manual commands 
 - **THEN** it processes it in `(starts_at, id)` order, honors intake authority, and updates the vector only when the prepared document is permitted and still current
 - **AND** a failed Vectorize write after the D1 commit stays queued for retry
 
+### Requirement: Ingest-time cultural background enrichment and reusable venue profiles
+
+Scheduled in-scope upcoming events and active venues MAY receive asynchronous cultural background enrichment in `jobs-worker` (`cultural_entities`, `event_background`, and `venue_profiles`), sharing the domain-aware provider cascade with chat without blocking intake or altering intake-verified event facts.
+
+#### Scenario: Canonical work/artist entities and two-signal confirmation
+- **WHEN** ingest-time enrichment processes an upcoming `in`-scope event
+- **THEN** it reuses fresh `cultural_entities` entries before making outbound provider calls, synthesizes concise original bilingual summaries (`context_es`, `context_en`) with structured facts (duration, language, genres, preview/trailer links), and marks `match_confidence = 'confirmed'` only when both provider matching and synthesis confirm the entity
+- **AND** only `confirmed` event background populates `event_background.search_text` and feeds `events.search_document` and Vectorize embeddings; `unverified_title` matches stay out of search indexing and preserve their qualification in chat
+- **AND** nightly `reconcileCatalog` and publisher-protected `search_document` rebuilds preserve confirmed `event_background.search_text`
+
+#### Scenario: Reusable venue profiles
+- **WHEN** `EnrichmentCatchupWorkflow` or `CatalogTaskWorkflow` (`enrich-venue-profiles`) runs with D1 and an LLM key configured
+- **THEN** it prioritizes active venues by upcoming event count and caches synthesized bilingual `venue_profiles` (space type, logistics, and sources) in D1 for 90 days
+
 ## Verification
 
 ### Implementation anchors

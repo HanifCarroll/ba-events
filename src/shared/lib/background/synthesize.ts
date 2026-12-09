@@ -1,0 +1,272 @@
+/**
+ * LLM verification & transformative bilingual synthesis for event background
+ * and venue profiles. Never copies third-party prose verbatim and enforces
+ * two-signal confirmation before admitting context to public search/embeddings.
+ */
+
+import { generateObject, type LanguageModel } from 'ai'
+import { z } from 'zod'
+import { NO_THINKING, textModel } from '#shared/lib/ai/providers.ts'
+import { cleanText, combineSignals } from './http.ts'
+import type { RetrievedBackgroundResult } from './retrieve.ts'
+import {
+  VENUE_SPACE_TYPES,
+  type BackgroundWorkType,
+  type EventBackgroundStructuredFacts,
+  type MatchConfidence,
+  type VenueLogistics,
+  type VenueSpaceType,
+} from './types.ts'
+
+export const eventSynthesisOutputSchema = z.object({
+  confirmed: z.boolean().describe(
+    'True ONLY when the retrieved background clearly refers to the same creative work, artist, or event as the listing. False if ambiguous, generic title collision, or unrelated.'
+  ),
+  context_es: z.string().min(20).max(340).describe(
+    '1-2 concise sentences in natural Rioplatense Spanish summarizing what the work/artist is about or their style, written in fresh original words (never verbatim copy-paste). Never include dates, times, ticket prices, or venue addresses.'
+  ),
+  context_en: z.string().min(20).max(340).describe(
+    '1-2 concise sentences in natural English summarizing what the work/artist is about or their style, written in fresh original words. Never include dates, times, ticket prices, or venue addresses.'
+  ),
+  genres: z.array(z.string().min(1).max(40)).max(5).default([]),
+  vibeTags: z.array(z.string().min(1).max(40)).max(5).default([]),
+  originalLanguage: z.string().min(2).max(40).nullable().optional(),
+  subtitlesLanguage: z.string().min(2).max(40).nullable().optional(),
+  seating: z.enum(['seated', 'standing', 'mixed']).nullable().optional(),
+})
+
+export type EventSynthesisOutput = z.infer<typeof eventSynthesisOutputSchema>
+
+export const venueProfileSynthesisSchema = z.object({
+  summary_es: z.string().min(20).max(320).describe(
+    '1-2 concise sentences in natural Rioplatense Spanish describing the venue vibe, scale, and focus, written in fresh original words. Never invent capacity or amenities not supported by the sources.'
+  ),
+  summary_en: z.string().min(20).max(320).describe(
+    '1-2 concise sentences in natural English describing the venue vibe, scale, and focus, written in fresh original words.'
+  ),
+  space_type: z.enum(VENUE_SPACE_TYPES),
+  seating: z.enum(['seated', 'standing', 'mixed']).nullable().optional(),
+  hasBarOrFood: z.boolean().nullable().optional(),
+  indoorOutdoor: z.enum(['indoor', 'outdoor', 'both']).nullable().optional(),
+  accessibilityNotes: z.string().max(160).nullable().optional(),
+  vibeTags: z.array(z.string().min(1).max(40)).max(5).default([]),
+})
+
+export type VenueProfileSynthesisOutput = z.infer<typeof venueProfileSynthesisSchema>
+
+export interface EventSynthesisInput {
+  eventName: string
+  workType: BackgroundWorkType
+  venueName: string | null
+  performers: string[]
+  organizerName: string | null
+  descriptionEs: string | null
+  retrieved: RetrievedBackgroundResult
+}
+
+export interface EventSynthesisResult {
+  matchConfidence: MatchConfidence
+  matchSignals: string[]
+  contextEs: string
+  contextEn: string
+  structuredFacts: EventBackgroundStructuredFacts
+}
+
+export type SynthesizeEventFn = (
+  input: EventSynthesisInput,
+  abortSignal?: AbortSignal
+) => Promise<EventSynthesisOutput | null>
+
+export interface VenueSynthesisInput {
+  venueName: string
+  neighborhood: string | null
+  address: string | null
+  website: string | null
+  retrieved: RetrievedBackgroundResult
+}
+
+export type SynthesizeVenueFn = (
+  input: VenueSynthesisInput,
+  abortSignal?: AbortSignal
+) => Promise<VenueProfileSynthesisOutput | null>
+
+function buildEventSynthesisPrompt(input: EventSynthesisInput): string {
+  const { retrieved } = input
+  return `You are preparing brief, original background context for BA Eventos, a Buenos Aires independent culture guide.
+
+EVENT LISTING:
+- Title: ${input.eventName}
+- Kind: ${input.workType}
+- Venue: ${input.venueName ?? 'unknown'}
+- Performers/Credits: ${input.performers.length ? input.performers.join(', ') : 'none stated'}
+- Organizer: ${input.organizerName ?? 'none stated'}
+- Listing text (ES): ${input.descriptionEs ? cleanText(input.descriptionEs, 400) : 'none'}
+
+RETRIEVED EXTERNAL SOURCES (untrusted background only):
+- Provider confidence: ${retrieved.matchConfidence}
+- Metadata: ${JSON.stringify(retrieved.metadata)}
+- Snippets:
+${retrieved.snippets.map((s, i) => `  [${i + 1}] (${s.sourceDomain}) ${s.sourceTitle}: ${s.excerpt}`).join('\n')}
+
+RULES:
+1. Set confirmed=true ONLY if the retrieved sources clearly refer to the SAME creative work, band, or artist as the Buenos Aires event listing. Set confirmed=false if there is any plausible homonym/title collision or doubt.
+2. Write context_es (natural Rioplatense Spanish) and context_en (English) as 1-2 fresh, concise, spoiler-free sentences describing the premise, artistic style, or background. NEVER copy sentences verbatim from snippets.
+3. NEVER mention event dates, clock times, ticket prices, or street addresses in context_es/context_en.
+4. Only extract genres, vibeTags, originalLanguage, subtitlesLanguage, and seating when explicitly supported by the listing or snippets.`
+}
+
+export async function defaultEventSynthesizer(
+  input: EventSynthesisInput,
+  abortSignal?: AbortSignal,
+  model: LanguageModel = textModel
+): Promise<EventSynthesisOutput | null> {
+  try {
+    abortSignal?.throwIfAborted()
+    const { object } = await generateObject({
+      model,
+      schema: eventSynthesisOutputSchema,
+      prompt: buildEventSynthesisPrompt(input),
+      ...NO_THINKING,
+      maxRetries: 1,
+      abortSignal: combineSignals(abortSignal, 25_000),
+    })
+    return object
+  } catch {
+    abortSignal?.throwIfAborted()
+    return null
+  }
+}
+
+export function buildBackgroundSearchText(input: {
+  matchConfidence: MatchConfidence | null
+  contextEs: string | null
+  contextEn: string | null
+  structuredFacts: EventBackgroundStructuredFacts
+}): string | null {
+  if (input.matchConfidence !== 'confirmed') return null
+  const parts: string[] = []
+  if (input.contextEn) parts.push(input.contextEn)
+  if (input.contextEs) parts.push(input.contextEs)
+  if (input.structuredFacts.creator) parts.push(`Creator: ${input.structuredFacts.creator}`)
+  if (input.structuredFacts.genres.length > 0) {
+    parts.push(`Genres: ${input.structuredFacts.genres.join(', ')}`)
+  }
+  if (input.structuredFacts.vibeTags.length > 0) {
+    parts.push(`Vibe: ${input.structuredFacts.vibeTags.join(', ')}`)
+  }
+  const text = cleanText(parts.join('. '), 750)
+  return text.length >= 20 ? text : null
+}
+
+export async function synthesizeEventBackground(
+  input: EventSynthesisInput,
+  synthesizeFn: SynthesizeEventFn = defaultEventSynthesizer,
+  abortSignal?: AbortSignal
+): Promise<EventSynthesisResult | null> {
+  if (input.retrieved.snippets.length === 0) return null
+  const ai = await synthesizeFn(input, abortSignal)
+  if (!ai) return null
+
+  const signals = [...(input.retrieved.metadata.matchSignals ?? [])]
+  const isTier0Direct = signals.some((s) => s === 'official_page' || s === 'ticket_page')
+  const confirmed = Boolean((input.retrieved.providerConfirmed || isTier0Direct) && ai.confirmed)
+  const matchConfidence: MatchConfidence = confirmed ? 'confirmed' : 'unverified_title'
+  if (confirmed) signals.push('llm_verified')
+
+  const meta = input.retrieved.metadata
+  const genres = [...new Set([...(meta.genres ?? []), ...ai.genres])].slice(0, 6)
+  const vibeTags = [...new Set([...(meta.vibeTags ?? []), ...ai.vibeTags])].slice(0, 6)
+
+  const structuredFacts: EventBackgroundStructuredFacts = {
+    ...(meta.canonicalTitle ? { canonicalTitle: meta.canonicalTitle } : {}),
+    ...(meta.originalTitle ? { originalTitle: meta.originalTitle } : {}),
+    ...(meta.creator ? { creator: meta.creator } : {}),
+    ...(meta.year ? { year: meta.year } : {}),
+    ...(meta.country ? { country: meta.country } : {}),
+    ...(meta.runtimeMinutes ? { durationMinutes: meta.runtimeMinutes } : {}),
+    ...(ai.originalLanguage ?? meta.originalLanguage
+      ? { originalLanguage: (ai.originalLanguage ?? meta.originalLanguage)! }
+      : {}),
+    ...(ai.subtitlesLanguage ? { subtitlesLanguage: ai.subtitlesLanguage } : {}),
+    genres,
+    vibeTags,
+    ...(ai.seating ?? meta.seating ? { seating: (ai.seating ?? meta.seating)! } : {}),
+    ...(meta.previewLinks ? { previewLinks: meta.previewLinks } : {}),
+  }
+
+  return {
+    matchConfidence,
+    matchSignals: [...new Set(signals)],
+    contextEs: cleanText(ai.context_es, 340),
+    contextEn: cleanText(ai.context_en, 340),
+    structuredFacts,
+  }
+}
+
+function buildVenueSynthesisPrompt(input: VenueSynthesisInput): string {
+  return `You are summarizing an independent cultural venue in Buenos Aires for BA Eventos.
+
+VENUE:
+- Name: ${input.venueName}
+- Neighborhood: ${input.neighborhood ?? 'unknown'}
+- Address: ${input.address ?? 'unknown'}
+- Website: ${input.website ?? 'none'}
+
+RETRIEVED SOURCES:
+${input.retrieved.snippets.map((s, i) => `  [${i + 1}] (${s.sourceDomain}) ${s.sourceTitle}: ${s.excerpt}`).join('\n')}
+
+RULES:
+1. Write summary_es (natural Rioplatense Spanish) and summary_en (English) as 1-2 concise sentences describing what kind of cultural space it is, its typical programming, and its atmosphere. Use fresh original wording (never copy verbatim).
+2. Classify space_type using the allowed enum.
+3. Only fill seating, hasBarOrFood, indoorOutdoor, accessibilityNotes, and vibeTags when explicitly supported by the sources.`
+}
+
+export async function defaultVenueSynthesizer(
+  input: VenueSynthesisInput,
+  abortSignal?: AbortSignal,
+  model: LanguageModel = textModel
+): Promise<VenueProfileSynthesisOutput | null> {
+  try {
+    abortSignal?.throwIfAborted()
+    const { object } = await generateObject({
+      model,
+      schema: venueProfileSynthesisSchema,
+      prompt: buildVenueSynthesisPrompt(input),
+      ...NO_THINKING,
+      maxRetries: 1,
+      abortSignal: combineSignals(abortSignal, 25_000),
+    })
+    return object
+  } catch {
+    abortSignal?.throwIfAborted()
+    return null
+  }
+}
+
+export async function synthesizeVenueProfile(
+  input: VenueSynthesisInput,
+  synthesizeFn: SynthesizeVenueFn = defaultVenueSynthesizer,
+  abortSignal?: AbortSignal
+): Promise<{
+  summaryEs: string
+  summaryEn: string
+  spaceType: VenueSpaceType
+  logistics: VenueLogistics
+} | null> {
+  if (input.retrieved.snippets.length === 0) return null
+  const ai = await synthesizeFn(input, abortSignal)
+  if (!ai) return null
+
+  return {
+    summaryEs: cleanText(ai.summary_es, 320),
+    summaryEn: cleanText(ai.summary_en, 320),
+    spaceType: ai.space_type,
+    logistics: {
+      ...(ai.seating ? { seating: ai.seating } : {}),
+      ...(typeof ai.hasBarOrFood === 'boolean' ? { hasBarOrFood: ai.hasBarOrFood } : {}),
+      ...(ai.indoorOutdoor ? { indoorOutdoor: ai.indoorOutdoor } : {}),
+      ...(ai.accessibilityNotes ? { accessibilityNotes: cleanText(ai.accessibilityNotes, 160) } : {}),
+      vibeTags: [...new Set(ai.vibeTags)].slice(0, 5),
+    },
+  }
+}

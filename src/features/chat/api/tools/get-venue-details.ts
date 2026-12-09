@@ -8,7 +8,10 @@
 import { z } from 'zod'
 import { defineTool } from './types.ts'
 import { getVenueById, searchVenuesByName } from '#shared/lib/db/client.server.ts'
+import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
+import { readVenueProfile } from '#shared/lib/background/store.server.ts'
 import { placeSlug } from '#features/discovery/lib/place-pages.ts'
+import type { VenueProfileContext } from '#shared/lib/types.ts'
 import { formatVenueForClaude } from './utils.ts'
 
 // ============================================================================
@@ -81,10 +84,23 @@ export const createGetVenueDetailsTool = (readers = { getVenueById, searchVenues
     console.log(`[DEBUG] get_venue_details returned: ${venue?.name ?? 'not found'}`)
 
     const slug = venue?.name ? placeSlug(venue.name) : ''
+    const db = venue && venue.id ? boundD1() : null
+    const storedProfile = db && venue?.id ? await readVenueProfile(db, venue.id) : null
+    const profile: VenueProfileContext | null =
+      storedProfile && storedProfile.status === 'completed'
+        ? {
+            untrustedBackgroundOnly: true,
+            summaryEs: storedProfile.summaryEs,
+            summaryEn: storedProfile.summaryEn,
+            spaceType: storedProfile.spaceType,
+            logistics: storedProfile.logistics,
+            sources: storedProfile.sources,
+          }
+        : null
 
     return {
       success: !!venue,
-      formatted: formatVenueForClaude(venue),
+      formatted: formatVenueForClaude(venue, profile),
       venue: venue
         ? {
             venueId: venue.id ?? null,
@@ -94,6 +110,7 @@ export const createGetVenueDetailsTool = (readers = { getVenueById, searchVenues
             website: venue.website ?? null,
             instagram: venue.instagram_handle ?? null,
             venuePath: slug ? `/lugares/${slug}` : null,
+            ...(profile ? { profile } : {}),
           }
         : null,
       metadata: {

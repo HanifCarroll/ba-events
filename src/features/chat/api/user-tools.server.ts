@@ -4,6 +4,8 @@ import { getSessionUserEffect } from '#features/auth/api/session.server.ts'
 import { getEventWithVenue } from '#shared/lib/db/client.server.ts'
 import { withReadSignal } from '#shared/lib/db/read-signal.ts'
 import { boundD1Database } from '#shared/lib/db/d1.server.ts'
+import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
+import { readConfirmedEventBackgrounds, toEventBackgroundContext } from '#shared/lib/background/store.server.ts'
 import { d1UserStore } from '#features/auth/api/user-store.server.ts'
 import type { ChatEventPayload, EventWithVenue, SavedMembershipResult } from '#shared/lib/types.ts'
 import { ensureChatEventPayload } from './tools/utils.ts'
@@ -134,10 +136,23 @@ export function listSavedEventsForUser(filter: 'all' | 'upcoming' | 'past' = 'al
 /** Effect-native public event-details lookup. */
 export function getEventDetailsForUserEffect(eventId: string, abortSignal?: AbortSignal): Effect.Effect<GetEventDetailsResult, never> {
   const program = Effect.map(
-    promiseEffect((fiberSignal) => getEventWithVenue(eventId, abortSignal ? AbortSignal.any([abortSignal, fiberSignal]) : fiberSignal), 'Failed to read event details'),
+    promiseEffect(async (fiberSignal) => {
+      const signal = abortSignal ? AbortSignal.any([abortSignal, fiberSignal]) : fiberSignal
+      const event = await getEventWithVenue(eventId, signal)
+      if (!event) return null
+      const db = boundD1()
+      const bgMap = db ? await readConfirmedEventBackgrounds(db, [event.id]) : null
+      const bg = bgMap?.get(event.id)
+      const payload = ensureChatEventPayload(event)
+      const background = bg ? toEventBackgroundContext(bg) : null
+      if (background) {
+        payload.background = background
+      }
+      return payload
+    }, 'Failed to read event details'),
     (event) => {
       if (!event) return { success: false as const, error: 'not_found' as const }
-      return { success: true as const, event: ensureChatEventPayload(event) }
+      return { success: true as const, event }
     },
   )
   return Effect.match(program, {

@@ -62,14 +62,25 @@ export async function fetchCinenacionalSnippet(
         significantTokens(ctx.creator).some((token) => token.length >= 4 && normBody.includes(token))
     )
 
+    const cleanTitle = title.replace(/\s+[—–-]\s+cinenacional\.com$/i, '').trim()
+    const yearMatch = /\((\d{4})\)/.exec(cleanTitle)
+    const year = yearMatch ? Number(yearMatch[1]) : undefined
+
     return {
       snippet: {
-        sourceTitle: title.replace(/\s+[—–-]\s+cinenacional\.com$/i, '').trim(),
+        sourceTitle: cleanTitle,
         sourceDomain: 'cinenacional.com',
         sourceUrl: url,
         excerpt: rawDesc,
       },
       confirmed: creatorMatched,
+      metadata: {
+        canonicalTitle: cleanTitle.replace(/\s*\(\d{4}\)\s*$/, '').trim(),
+        ...(year ? { year } : {}),
+        country: 'Argentina',
+        externalUrl: url,
+        ...(creatorMatched ? { matchSignals: ['cinenacional_creator_match'] } : {}),
+      },
     }
   } catch {
     abortSignal?.throwIfAborted()

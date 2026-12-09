@@ -95,7 +95,14 @@ function facetValueList(facets: EventFacets): string[] {
  * and venue/price fall back to empty/absent so the path still works before a
  * venue is settled.
  */
-export function buildSearchDocument(event: Event | EventWithVenue | EmbeddingEventData): string {
+export interface SearchDocumentOptions {
+  backgroundText?: string | null
+}
+
+export function buildSearchDocument(
+  event: Event | EventWithVenue | EmbeddingEventData,
+  options?: SearchDocumentOptions
+): string {
   const parts: string[] = []
 
   // Title and both descriptions (Spanish primary, English for cross-lingual).
@@ -105,6 +112,11 @@ export function buildSearchDocument(event: Event | EventWithVenue | EmbeddingEve
   }
   if (event.description_en) {
     parts.push(event.description_en)
+  }
+
+  // Confirmed cultural background context (supplied out-of-band so event column reads stay unchanged).
+  if (options?.backgroundText?.trim()) {
+    parts.push(options.backgroundText.trim())
   }
 
   // Categories as natural language.
@@ -207,9 +219,10 @@ export async function generateEventEmbedding(
  * drift out of sync.
  */
 export async function embedEventWithDocument(
-  event: Event | EventWithVenue | EmbeddingEventData
+  event: Event | EventWithVenue | EmbeddingEventData,
+  options?: SearchDocumentOptions
 ): Promise<{ embedding: number[]; searchDocument: string }> {
-  const searchDocument = buildSearchDocument(event)
+  const searchDocument = buildSearchDocument(event, options)
   const embedding = await generateEmbedding(searchDocument)
   return { embedding, searchDocument }
 }

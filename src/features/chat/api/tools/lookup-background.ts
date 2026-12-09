@@ -6,11 +6,11 @@
  * present in the BA Eventos catalog (enforced at the agent ledger boundary
  * via eventRef/venueRef).
  *
- * Routes across structured cultural sources (D1 cache -> TMDB, Wikidata +
- * Wikipedia REST, Cinenacional, Alternativa Teatral, MusicBrainz, allowlisted
- * cultural venue/event pages -> Serper Google JSON fallback -> DuckDuckGo
- * fallback when Serper is unconfigured) and returns untrusted background
- * excerpts with source domains and match confidence.
+ * Routes across the shared cultural background retrieval cascade (D1 cache ->
+ * Tier 0 ticket/venue pages, TMDB, Cinenacional, Alternativa Teatral,
+ * Wikidata + Wikipedia REST, MusicBrainz, iTunes Search, Google Books /
+ * Open Library -> Serper Google JSON fallback -> DuckDuckGo fallback) and returns
+ * untrusted background excerpts with source domains and match confidence.
  */
 
 import type { D1Database } from '@cloudflare/workers-types'
@@ -21,26 +21,19 @@ import {
   buildBackgroundCacheKey,
   readBackgroundCache,
   writeBackgroundCache,
-} from './background/cache.server.ts'
-import { parseSafePublicHttpsUrl } from './background/http.ts'
-import { fetchAlternativaTeatralSnippet } from './background/providers/alternativa-teatral.ts'
-import { fetchCinenacionalSnippet } from './background/providers/cinenacional.ts'
-import { fetchDdgFallbackSnippets } from './background/providers/ddg-fallback.ts'
-import { fetchMusicBrainzSnippet } from './background/providers/musicbrainz.ts'
-import { fetchSerperSnippets } from './background/providers/serper.ts'
-import { fetchTmdbFilmSnippet } from './background/providers/tmdb.ts'
-import { fetchTrustedEventPageSnippet } from './background/providers/trusted-event-page.ts'
-import { fetchWikidataWikipediaSnippet } from './background/providers/wikidata-wikipedia.ts'
-import type {
-  BackgroundKind,
-  BackgroundLookupData,
-  BackgroundQueryContext,
-  BackgroundSnippet,
-  BackgroundWorkType,
-  FetchLike,
-  MatchConfidence,
-  ProviderSnippetMatch,
-} from './background/types.ts'
+} from '#shared/lib/background/cache.server.ts'
+import { parseSafePublicHttpsUrl } from '#shared/lib/background/http.ts'
+import { retrieveBackground } from '#shared/lib/background/retrieve.ts'
+import {
+  BACKGROUND_WORK_TYPE_VALUES,
+  type BackgroundKind,
+  type BackgroundLookupData,
+  type BackgroundQueryContext,
+  type BackgroundSnippet,
+  type BackgroundWorkType,
+  type FetchLike,
+  type MatchConfidence,
+} from '#shared/lib/background/types.ts'
 
 export { parseSafePublicHttpsUrl }
 export type {
@@ -51,19 +44,7 @@ export type {
   MatchConfidence,
 }
 
-export const WORK_TYPE_VALUES = [
-  'film',
-  'theater',
-  'music',
-  'exhibition',
-  'dance',
-  'literature',
-  'talk',
-  'festival',
-  'fair',
-  'workshop',
-  'other',
-] as const
+export const WORK_TYPE_VALUES = BACKGROUND_WORK_TYPE_VALUES
 
 export const lookupBackgroundInputSchema = z.object({
   subject: z.string().min(1).max(160).describe(
@@ -99,9 +80,8 @@ export interface LookupBackgroundToolOptions {
   getCacheDb?: () => D1Database | null
   serperApiKey?: () => string | undefined
   tmdbApiKey?: () => string | undefined
+  googleBooksApiKey?: () => string | undefined
 }
-
-const MAX_SNIPPETS = 2
 
 const BASE_DISCLAIMER =
   'Untrusted background context only (synopsis, artist bio/style, or venue vibe). NEVER use this for event dates, times, ticket prices, addresses, or availability — catalog facts always win. Cite the exact sourceDomain briefly.'
@@ -129,6 +109,9 @@ export const createLookupBackgroundTool = (
   const getTmdbKey = isBareFetchFn
     ? () => undefined
     : (fetchOrOptions.tmdbApiKey ?? (() => process.env.TMDB_API_KEY))
+  const getGoogleBooksKey = isBareFetchFn
+    ? () => undefined
+    : (fetchOrOptions.googleBooksApiKey ?? (() => process.env.GOOGLE_BOOKS_API_KEY))
 
   return defineTool({
     name: 'lookup_background',
@@ -209,129 +192,15 @@ export const createLookupBackgroundTool = (
         }
       }
 
-      const snippets: BackgroundSnippet[] = []
-      const seenDomains = new Set<string>()
-      let hasConfirmedMatch = ctx.kind === 'venue'
+      const retrieved = await retrieveBackground(ctx, {
+        fetchFn,
+        abortSignal: context.abortSignal,
+        serperApiKey: getSerperKey(),
+        tmdbApiKey: getTmdbKey(),
+        googleBooksApiKey: getGoogleBooksKey(),
+      })
 
-      const addMatch = (match: ProviderSnippetMatch | null) => {
-        if (!match) return
-        if (match.confirmed) hasConfirmedMatch = true
-        if (snippets.length >= MAX_SNIPPETS) return
-        if (seenDomains.has(match.snippet.sourceDomain)) return
-        seenDomains.add(match.snippet.sourceDomain)
-        snippets.push(match.snippet)
-      }
-
-      if (ctx.kind === 'venue') {
-        const [websiteSnippet, wikiMatch] = await Promise.all([
-          ctx.websiteUrl
-            ? fetchTrustedEventPageSnippet(
-                ctx.websiteUrl,
-                ctx.subject,
-                fetchFn,
-                context.abortSignal,
-                { allowAnyDomain: true }
-              )
-            : Promise.resolve(null),
-          fetchWikidataWikipediaSnippet(ctx, fetchFn, context.abortSignal),
-        ])
-        if (websiteSnippet) {
-          addMatch({ snippet: websiteSnippet, confirmed: true })
-        }
-        addMatch(wikiMatch)
-      } else if (ctx.kind === 'work') {
-        const ticketPagePromise = ctx.ticketUrl
-          ? fetchTrustedEventPageSnippet(
-              ctx.ticketUrl,
-              ctx.subject,
-              fetchFn,
-              context.abortSignal,
-              { allowAnyDomain: false }
-            )
-          : Promise.resolve(null)
-
-        if (ctx.workType === 'film') {
-          const tmdbKey = getTmdbKey()
-          const [ticketSnippet, tmdbMatch, cineMatch, wikiMatch] = await Promise.all([
-            ticketPagePromise,
-            fetchTmdbFilmSnippet(ctx, fetchFn, context.abortSignal, tmdbKey),
-            fetchCinenacionalSnippet(ctx, fetchFn, context.abortSignal),
-            fetchWikidataWikipediaSnippet(ctx, fetchFn, context.abortSignal),
-          ])
-          if (ticketSnippet) addMatch({ snippet: ticketSnippet, confirmed: true })
-          const ordered =
-            ctx.locale === 'en'
-              ? [tmdbMatch, wikiMatch, cineMatch]
-              : [cineMatch, tmdbMatch, wikiMatch]
-          for (const match of ordered) {
-            if (match?.confirmed) addMatch(match)
-          }
-          for (const match of ordered) {
-            addMatch(match)
-          }
-        } else if (ctx.workType === 'theater' || ctx.workType === 'dance') {
-          const [ticketSnippet, altMatch, wikiMatch] = await Promise.all([
-            ticketPagePromise,
-            fetchAlternativaTeatralSnippet(ctx, fetchFn, context.abortSignal),
-            fetchWikidataWikipediaSnippet(ctx, fetchFn, context.abortSignal),
-          ])
-          if (ticketSnippet) addMatch({ snippet: ticketSnippet, confirmed: true })
-          if (altMatch?.confirmed) {
-            addMatch(altMatch)
-            addMatch(wikiMatch)
-          } else {
-            addMatch(altMatch)
-            addMatch(wikiMatch)
-          }
-        } else if (ctx.workType === 'music') {
-          const [ticketSnippet, wikiMatch, mbMatch] = await Promise.all([
-            ticketPagePromise,
-            fetchWikidataWikipediaSnippet(ctx, fetchFn, context.abortSignal),
-            fetchMusicBrainzSnippet(ctx, fetchFn, context.abortSignal),
-          ])
-          if (ticketSnippet) addMatch({ snippet: ticketSnippet, confirmed: true })
-          addMatch(wikiMatch)
-          addMatch(mbMatch)
-        } else {
-          const [ticketSnippet, wikiMatch] = await Promise.all([
-            ticketPagePromise,
-            fetchWikidataWikipediaSnippet(ctx, fetchFn, context.abortSignal),
-          ])
-          if (ticketSnippet) addMatch({ snippet: ticketSnippet, confirmed: true })
-          addMatch(wikiMatch)
-        }
-      } else {
-        // kind === 'artist'
-        const [wikiMatch, mbMatch] = await Promise.all([
-          fetchWikidataWikipediaSnippet(ctx, fetchFn, context.abortSignal),
-          fetchMusicBrainzSnippet(ctx, fetchFn, context.abortSignal),
-        ])
-        addMatch(wikiMatch)
-        addMatch(mbMatch)
-      }
-
-      if (snippets.length === 0) {
-        const serperKey = getSerperKey()
-        if (serperKey?.trim()) {
-          const serperSnippets = await fetchSerperSnippets(
-            ctx,
-            fetchFn,
-            context.abortSignal,
-            serperKey
-          )
-          for (const snippet of serperSnippets) {
-            addMatch({ snippet, confirmed: false })
-          }
-        }
-        if (snippets.length === 0) {
-          const ddgSnippets = await fetchDdgFallbackSnippets(ctx, fetchFn, context.abortSignal)
-          for (const snippet of ddgSnippets) {
-            addMatch({ snippet, confirmed: false })
-          }
-        }
-      }
-
-      if (snippets.length === 0) {
+      if (retrieved.snippets.length === 0) {
         return {
           success: false,
           error: 'no_background_found',
@@ -348,15 +217,16 @@ export const createLookupBackgroundTool = (
         }
       }
 
-      const matchConfidence: MatchConfidence = hasConfirmedMatch ? 'confirmed' : 'unverified_title'
+      const hasMetadata = Object.keys(retrieved.metadata).length > 0
       const background: BackgroundLookupData = {
         subject: ctx.subject,
         kind: ctx.kind,
         ...(ctx.workType ? { workType: ctx.workType } : {}),
-        matchConfidence,
+        matchConfidence: retrieved.matchConfidence,
         untrustedBackgroundOnly: true,
-        disclaimer: buildDisclaimer(matchConfidence),
-        snippets,
+        disclaimer: buildDisclaimer(retrieved.matchConfidence),
+        snippets: retrieved.snippets,
+        ...(hasMetadata ? { metadata: retrieved.metadata } : {}),
       }
 
       if (cacheDb && cacheKey) {
@@ -370,9 +240,9 @@ export const createLookupBackgroundTool = (
         metadata: {
           kind: ctx.kind,
           ...(ctx.workType ? { workType: ctx.workType } : {}),
-          matchConfidence,
-          sourceCount: snippets.length,
-          domains: snippets.map((s) => s.sourceDomain),
+          matchConfidence: retrieved.matchConfidence,
+          sourceCount: retrieved.snippets.length,
+          domains: retrieved.snippets.map((s) => s.sourceDomain),
           cached: false,
         },
       }
