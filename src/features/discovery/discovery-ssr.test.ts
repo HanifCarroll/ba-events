@@ -268,11 +268,13 @@ describe('initial discovery HTML', () => {
     const enAbout = await loadAboutPage('/en/about', () => {}, false)
     expect(enAbout.description).not.toContain('How it works and who runs it.')
     expect(enAbout.blocks.join(' ')).toContain('can get details wrong')
+    expect(enAbout.blocks.join(' ')).toContain('[Hanif Carroll](https://www.hanifcarroll.com/)')
     for (const href of ['/en/things-to-do-today', '/en/this-week', '/en/neighborhoods', '/en/palermo', '/en/recoleta', '/en/san-telmo']) {
       expect(enAbout.blocks.join(' ')).toContain(href)
     }
     const esAbout = await loadAboutPage('/que-es-ba-eventos', () => {}, false)
     expect(esAbout.blocks.join(' ')).toContain('puede equivocarse con algún dato')
+    expect(esAbout.blocks.join(' ')).toContain('[Hanif Carroll](https://www.hanifcarroll.com/es/)')
   })
 
   it('renders Spanish and English neighborhood directories with alphabetical cards, SVG mini-map, nav, and hreflang', async () => {

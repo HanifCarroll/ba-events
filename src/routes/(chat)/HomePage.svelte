@@ -363,11 +363,20 @@
 
 	<footer data-section="footer" class="mx-auto max-w-[90rem] border-t border-[#3b3b42] px-4 py-4 sm:px-8 lg:px-12">
 		<DiscoveryFooter />
-		<a
-			href="/mcp"
-			onclick={() => track('mcp:signpost_clicked', { source: 'homepage' })}
-			class="inline-flex min-h-11 items-center text-sm text-[#d5d5db] underline underline-offset-4 hover:text-white"
-		>{m.mcp_signpost()}</a>
+		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+			<a
+				href="/mcp"
+				onclick={() => track('mcp:signpost_clicked', { source: 'homepage' })}
+				class="inline-flex min-h-11 items-center text-sm text-[#d5d5db] underline underline-offset-4 hover:text-white"
+			>{m.mcp_signpost()}</a>
+			<p class="text-sm text-[#ccccd4]">
+				{#if getLocale() === 'en'}
+					Built by <a href="https://www.hanifcarroll.com/" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Hanif Carroll</a>
+				{:else}
+					Hecho por <a href="https://www.hanifcarroll.com/es/" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Hanif Carroll</a>
+				{/if}
+			</p>
+		</div>
 	</footer>
 
 	<button
