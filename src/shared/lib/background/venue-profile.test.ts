@@ -57,6 +57,7 @@ describe('enrichVenueProfilesBatch', () => {
       seenVenues.push(input.venueName)
       return input.venueName === 'Bebop Club'
         ? {
+            usable: true,
             summary_es: 'Club de jazz íntimo en Palermo con mesas y servicio gastronómico.',
             summary_en: 'Intimate Palermo jazz club with seated tables and food service.',
             space_type: 'jazz_club' as const,
@@ -66,6 +67,7 @@ describe('enrichVenueProfilesBatch', () => {
             vibeTags: ['intimate', 'jazz'],
           }
         : {
+            usable: true,
             summary_es: 'Pequeña sala de teatro independiente en Boedo.',
             summary_en: 'Small independent theater room in Boedo.',
             space_type: 'independent_theater' as const,
@@ -113,5 +115,41 @@ describe('enrichVenueProfilesBatch', () => {
       unchanged: 0,
     })
     expect(seenVenues).toEqual(['Bebop Club', 'Sala Menor'])
+  })
+
+  it('persists no_match when venue synthesizer flags unusable homonym sources', async () => {
+    await db.batch([
+      db.prepare("INSERT INTO venues (id, name, neighborhood, website) VALUES ('v-biri', 'Biri Biri', 'Villa Crespo', 'https://biribiri.example/')"),
+      db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope) VALUES ('e-biri', 'Show Biri', '2030-02-05T23:00:00.000Z', 'v-biri', 'instagram', 'scheduled', 'in')"),
+    ])
+
+    const batch = await enrichVenueProfilesBatch(db, {
+      limit: 5,
+      startsAfter: '2030-01-01T00:00:00.000Z',
+      fetchFn: async (input) =>
+        String(input) === 'https://biribiri.example/'
+          ? htmlResponse('<html><head><title>Biri Biri</title><meta name="description" content="Sitio del espacio cultural Biri Biri en Villa Crespo."></head></html>')
+          : new Response('{}', { status: 404 }),
+      synthesize: async () => ({
+        usable: false,
+        summary_es: null,
+        summary_en: null,
+        space_type: null,
+        vibeTags: [],
+      }),
+    })
+
+    expect(batch).toEqual({
+      selected: 1,
+      completed: 0,
+      noMatch: 1,
+      failed: 0,
+      unchanged: 0,
+    })
+    const row = await db
+      .prepare('SELECT status, summary_es, sources FROM venue_profiles WHERE venue_id = ?')
+      .bind('v-biri')
+      .first<{ status: string; summary_es: string | null; sources: string }>()
+    expect(row).toEqual({ status: 'no_match', summary_es: null, sources: '[]' })
   })
 })

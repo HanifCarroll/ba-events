@@ -3,6 +3,7 @@
  * Used by both ingest-time cultural enrichment and chat's `lookup_background` tool.
  */
 
+import { normalizeForMatch, significantTokens } from './http.ts'
 import { fetchAlternativaTeatralSnippet, fetchAlternativaVenueSnippet } from './providers/alternativa-teatral.ts'
 import { fetchBooksSnippet } from './providers/books.ts'
 import { fetchCinenacionalSnippet } from './providers/cinenacional.ts'
@@ -22,6 +23,56 @@ import type {
   ProviderSnippetMatch,
   ProviderStructuredMetadata,
 } from './types.ts'
+
+const MULTI_PROVIDER_FILM_DOMAINS = new Set([
+  'cinenacional.com',
+  'themoviedb.org',
+  'es.wikipedia.org',
+  'en.wikipedia.org',
+  'wikidata.org',
+])
+
+function filmTitleMatchesSubject(subject: string, candidateTitle: string): boolean {
+  const normSubject = normalizeForMatch(subject)
+  const normCand = normalizeForMatch(candidateTitle)
+  if (!normSubject || !normCand) return false
+  if (normCand === normSubject || normCand.includes(normSubject)) return true
+  const tokens = significantTokens(subject)
+  if (tokens.length < 2) return false
+  return tokens.every((t) => normCand.includes(t))
+}
+
+export function detectMultiProviderFilmAgreement(
+  subject: string,
+  matches: readonly (ProviderSnippetMatch | null)[]
+): boolean {
+  const seenDomains = new Set<string>()
+  const aligned: ProviderSnippetMatch[] = []
+  for (const match of matches) {
+    if (!match) continue
+    const domain = match.snippet.sourceDomain
+    if (!MULTI_PROVIDER_FILM_DOMAINS.has(domain) || seenDomains.has(domain)) continue
+    const title = match.metadata?.canonicalTitle ?? match.snippet.sourceTitle
+    if (!filmTitleMatchesSubject(subject, title)) continue
+    seenDomains.add(domain)
+    aligned.push(match)
+  }
+
+  if (aligned.length < 2) return false
+
+  const years = aligned
+    .map((m) => m.metadata?.year)
+    .filter((y): y is number => typeof y === 'number')
+  if (years.length >= 2 && Math.max(...years) - Math.min(...years) > 2) {
+    return false
+  }
+
+  // Single-word titles require compatible explicit release years from >= 2 providers
+  if (significantTokens(subject).length < 2 && years.length < 2) {
+    return false
+  }
+  return true
+}
 
 export const DEFAULT_MAX_SNIPPETS = 2
 
@@ -135,6 +186,10 @@ export async function retrieveBackground(
       addMatch(ticketMatch)
       const ordered =
         ctx.locale === 'en' ? [tmdbMatch, wikiMatch, cineMatch] : [cineMatch, tmdbMatch, wikiMatch]
+      if (detectMultiProviderFilmAgreement(ctx.subject, ordered)) {
+        hasConfirmedMatch = true
+        mergeMetadata(metadata, { matchSignals: ['multi_provider_film_agreement'] }, false)
+      }
       for (const match of ordered) {
         if (match?.confirmed) addMatch(match)
       }
@@ -203,7 +258,14 @@ export async function retrieveBackground(
         mergeMetadata(metadata, { previewLinks: serper.previewLinks }, false)
       }
       for (const snippet of serper.snippets) {
-        addMatch({ snippet, confirmed: false })
+        const confirmed = serper.confirmedDomains.includes(snippet.sourceDomain)
+        addMatch({
+          snippet,
+          confirmed,
+          ...(confirmed
+            ? { metadata: { matchSignals: ['serper_listing_corroborated'] } }
+            : {}),
+        })
       }
     }
     if (snippets.length === 0) {

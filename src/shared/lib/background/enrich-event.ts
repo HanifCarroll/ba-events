@@ -477,6 +477,33 @@ export async function enrichSingleEventBackground(
       }
     }
 
+    if (synthesized.status === 'no_match') {
+      await upsertEventBackground(
+        db,
+        {
+          eventId: event.id,
+          status: 'no_match',
+          matchConfidence: null,
+          matchSignals: [],
+          entityKeys: [],
+          contextEs: null,
+          contextEn: null,
+          structuredFacts: { genres: [], vibeTags: [] },
+          sources: [],
+          searchText: null,
+          sourceFingerprint: fingerprint,
+        },
+        nowMs
+      )
+      return {
+        eventId: event.id,
+        status: 'no_match',
+        matchConfidence: null,
+        fromEntityCache: false,
+        vectorUpdated: false,
+      }
+    }
+
     const sources: BackgroundSourceRef[] = retrieved.snippets.map((s) => ({
       title: s.sourceTitle,
       domain: s.sourceDomain,

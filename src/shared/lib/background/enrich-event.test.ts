@@ -5,7 +5,7 @@ import { CURRENT_EMBEDDING_VERSION } from '#shared/lib/ai/embeddings.ts'
 import { freshD1 } from '../../../../tests/support/d1.ts'
 import { fakeVectorize } from '../../../../tests/support/vectorize.ts'
 import { enrichScheduledEventBackgrounds, enrichSingleEventBackground, type EventBackgroundCandidate } from './enrich-event.ts'
-import { readEventBackground } from './store.server.ts'
+import { ENRICHMENT_VERSION, readEventBackground } from './store.server.ts'
 
 let db: D1Database
 let dispose: () => Promise<void>
@@ -119,6 +119,7 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     })
 
     const synthesize = vi.fn(async () => ({
+      usable: true,
       confirmed: true,
       context_es: 'Obra porteña de humor y costumbrismo sobre una pareja que viaja a un pueblo correntino.',
       context_en: 'Buenos Aires dark comedy about a couple visiting a small town in Corrientes.',
@@ -198,6 +199,7 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         return new Response('{}', { status: 404 })
       },
       synthesize: async () => ({
+        usable: true,
         confirmed: false,
         context_es: 'Posible coincidencia con otra obra homónima.',
         context_en: 'Possible match with another play of the same name.',
@@ -283,6 +285,7 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     const resA = await enrichSingleEventBackground(db, index, eVenueA, {
       fetchFn,
       synthesize: async () => ({
+        usable: true,
         confirmed: true,
         context_es: 'Obra experimental en Teatro Almagro.',
         context_en: 'Experimental play at Teatro Almagro.',
@@ -298,6 +301,7 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     const resB = await enrichSingleEventBackground(db, index, eVenueB, {
       fetchFn,
       synthesize: async () => ({
+        usable: true,
         confirmed: false,
         context_es: 'Posible coincidencia con otra obra.',
         context_en: 'Possible match with another play.',
@@ -337,9 +341,9 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         `INSERT INTO event_background (
            event_id, status, match_confidence, match_signals, entity_keys,
            structured_facts, sources, source_fingerprint, enrichment_version, error, enriched_at, updated_at
-         ) VALUES ('evt-failed', 'failed', NULL, '[]', '[]', '{}', '[]', 'fp', 'bg-v1', 'err', ?, ?)`
+         ) VALUES ('evt-failed', 'failed', NULL, '[]', '[]', '{}', '[]', 'fp', ?, 'err', ?, ?)`
       )
-      .bind(new Date(t0).toISOString(), new Date(t0).toISOString())
+      .bind(ENRICHMENT_VERSION, new Date(t0).toISOString(), new Date(t0).toISOString())
       .run()
 
     // Concurrent cancellation during synthesis/embedding blocks search_document update
@@ -364,6 +368,7 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
       synthesize: async () => {
         await db.prepare("UPDATE events SET status = 'canceled' WHERE id = 'evt-cancel'").run()
         return {
+          usable: true,
           confirmed: true,
           context_es: 'Obra porteña.',
           context_en: 'Buenos Aires play.',
@@ -392,5 +397,103 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     })
     expect(afterCooldown.selected).toBe(1)
     expect(evtFailed.id).toBe('evt-failed')
+  })
+
+  it('persists no_match when synthesizer sets usable=false, and confirms matching multi-provider film hits', async () => {
+    const { index, vectors } = fakeVectorize()
+    const homonymFilm = await seedEvent('evt-la-cena', {
+      name: 'La cena',
+      event_kind: 'film',
+      venue_id: 'v-gaumont',
+      venue_name: 'Cine Gaumont',
+    })
+    const agreedFilm = await seedEvent('evt-recen', {
+      name: 'Recen por mí: La historia de Francisco',
+      event_kind: 'film',
+      venue_id: 'v-gaumont',
+      venue_name: 'Cine Gaumont',
+    })
+
+    const noMatchRes = await enrichSingleEventBackground(db, index, homonymFilm, {
+      tmdbApiKey: 'synthetic-tmdb',
+      fetchFn: async (input) => {
+        const url = String(input)
+        if (url.includes('cinenacional.com/pelicula/la-cena')) {
+          return htmlResponse(`
+            <html><head><title>La cena (2005) — cinenacional.com</title>
+            <meta name="description" content="Largometraje argentino de animación estrenado en 2005.">
+            </head></html>
+          `)
+        }
+        return new Response('{}', { status: 404 })
+      },
+      synthesize: async () => ({
+        usable: false,
+        confirmed: false,
+        context_es: null,
+        context_en: null,
+        genres: [],
+        vibeTags: [],
+      }),
+    })
+    expect(noMatchRes.status).toBe('no_match')
+    expect(noMatchRes.vectorUpdated).toBe(false)
+    const storedHomonym = await readEventBackground(db, 'evt-la-cena')
+    expect(storedHomonym?.status).toBe('no_match')
+    expect(storedHomonym?.sources).toEqual([])
+
+    const agreedRes = await enrichSingleEventBackground(db, index, agreedFilm, {
+      tmdbApiKey: 'synthetic-tmdb',
+      fetchFn: async (input) => {
+        const url = String(input)
+        if (url.includes('cinenacional.com/pelicula/recen-por-mi-la-historia-de-francisco')) {
+          return htmlResponse(`
+            <html><head><title>Recen por mí: La historia de Francisco (2025) — cinenacional.com</title>
+            <meta name="description" content="Documental argentino dirigido por Facundo Bartucci sobre el Papa Francisco.">
+            </head></html>
+          `)
+        }
+        if (url.includes('/3/search/movie')) {
+          return new Response(
+            JSON.stringify({ results: [{ id: 1510295, title: 'Recen por mí: la historia de Francisco', release_date: '2025-04-01' }] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.includes('/3/movie/1510295')) {
+          return new Response(
+            JSON.stringify({
+              id: 1510295,
+              title: 'Recen por mí: la historia de Francisco',
+              release_date: '2025-04-01',
+              runtime: 110,
+              original_language: 'es',
+              overview: 'Documental argentino sobre el recorrido humano y espiritual del Papa Francisco.',
+              genres: [{ name: 'Documental' }],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        return new Response('{}', { status: 404 })
+      },
+      synthesize: async () => ({
+        usable: true,
+        confirmed: true,
+        context_es: 'Documental argentino sobre el recorrido vital y humanitario del Papa Francisco.',
+        context_en: 'Argentine documentary tracing the life and humanitarian journey of Pope Francis.',
+        genres: ['documentary'],
+        vibeTags: ['documentary'],
+      }),
+      embedText: async () => [0.42, 0.58],
+    })
+    expect(agreedRes).toEqual({
+      eventId: 'evt-recen',
+      status: 'completed',
+      matchConfidence: 'confirmed',
+      fromEntityCache: false,
+      vectorUpdated: true,
+    })
+    expect(vectors.has('evt-recen')).toBe(true)
+    const storedAgreed = await readEventBackground(db, 'evt-recen')
+    expect(storedAgreed?.matchSignals).toContain('multi_provider_film_agreement')
   })
 })
