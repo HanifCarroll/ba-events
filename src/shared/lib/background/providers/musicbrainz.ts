@@ -96,14 +96,24 @@ export async function fetchMusicBrainzSnippet(
 
     const isAr =
       best.country === 'AR' || /argentina|buenos aires/i.test(best.area?.name ?? '')
+    const confirmed = isAr && (topTags.length > 0 || Boolean(best.disambiguation))
+    const sourceUrl = `https://musicbrainz.org/artist/${best.id}`
+
     return {
       snippet: {
         sourceTitle: best.name,
         sourceDomain: 'musicbrainz.org',
-        sourceUrl: `https://musicbrainz.org/artist/${best.id}`,
+        sourceUrl,
         excerpt,
       },
-      confirmed: isAr && (topTags.length > 0 || Boolean(best.disambiguation)),
+      confirmed,
+      metadata: {
+        canonicalTitle: best.name,
+        ...(origin ? { country: origin } : {}),
+        ...(topTags.length > 0 ? { genres: topTags } : {}),
+        externalUrl: sourceUrl,
+        ...(confirmed ? { matchSignals: ['musicbrainz_ar_match'] } : {}),
+      },
     }
   } catch {
     abortSignal?.throwIfAborted()

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { freshD1 } from '../../../../../tests/support/d1.ts'
+import { useD1Binding } from '#shared/lib/db/d1-binding.server.ts'
+import { upsertEventBackground, upsertVenueProfile } from '#shared/lib/background/store.server.ts'
 import { formatSearchStatusDetail, orchestrate, orchestrateEffect, type AgentRun } from './orchestrate.ts'
 import { asksForAlternatives } from './answer-constraints.ts'
 import type { SearchEventsInput } from '../tools/search-events.ts'
@@ -1366,5 +1369,147 @@ describe('scoped lookup_background and origin transit directions', () => {
     expect(result.canonical.kind).toBe('event_details')
     expect(result.canonical.text).toBe('Matías Vázquez toca un set acústico íntimo en Club Temple.')
     expect(result.canonical.events.map((e) => e.id)).toEqual(['pinned-1'])
+  })
+
+  it('exposes pre-enriched background on publicEvent, profile on get_venue_details, and reuses stored D1 records in lookup_background', async () => {
+    const { db, dispose } = await freshD1()
+    try {
+      await db.batch([
+        db.prepare("INSERT INTO venues (id, name, neighborhood) VALUES ('v-pre', 'Sala Pre', 'Palermo')"),
+        db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope) VALUES ('e-pre', 'Obra Pre', '2030-02-01T23:00:00.000Z', 'v-pre', 'instagram', 'scheduled', 'in')"),
+      ])
+      await upsertEventBackground(db, {
+        eventId: 'e-pre',
+        status: 'completed',
+        matchConfidence: 'confirmed',
+        matchSignals: ['alternativa_venue_match', 'llm_verified'],
+        entityKeys: ['k-pre'],
+        contextEs: 'Comedia dramática independiente sobre vecinos de Palermo.',
+        contextEn: 'Independent dramedy about neighbors in Palermo.',
+        structuredFacts: { durationMinutes: 75, genres: ['comedy'], vibeTags: ['intimate'] },
+        sources: [{ title: 'Obra Pre', domain: 'alternativateatral.com', url: 'https://www.alternativateatral.com/obra1-pre' }],
+        searchText: 'Independent dramedy about neighbors in Palermo.',
+        sourceFingerprint: 'fp-pre',
+      })
+      await upsertVenueProfile(db, {
+        venueId: 'v-pre',
+        status: 'completed',
+        summaryEs: 'Sala independiente con 70 butacas en Palermo.',
+        summaryEn: 'Independent 70-seat theater in Palermo.',
+        spaceType: 'independent_theater',
+        logistics: { seating: 'seated', vibeTags: ['intimate'] },
+        sources: [{ title: 'Sala Pre', domain: 'alternativateatral.com', url: 'https://www.alternativateatral.com/espacio1-pre' }],
+      })
+
+      useD1Binding({ DB: db })
+
+      let lookupCalls = 0
+      let lookupStarted = 0
+      const result = await orchestrate({
+        ...base,
+        locale: 'en',
+        originalQuery: 'Tell me about Obra Pre and Sala Pre',
+        priorDisplayedEvents: [{
+          requestId: 'prior', assistantMessageId: 'assistant', createdAt: null,
+          events: [{ eventId: 'e-pre', displayIndex: 0, name: 'Obra Pre', saved: null }],
+        }],
+        venueByEventId: new Map([['e-pre', { venueId: 'v-pre', venueName: 'Sala Pre' }]]),
+        onLookupStart: () => { lookupStarted++ },
+        readExecutors: {
+          eventDetails: async () => ({
+            success: true,
+            events: [{
+              ...priorEvent('e-pre', 'Obra Pre'),
+              venue_id: 'v-pre',
+              venue_name: 'Sala Pre',
+              background: {
+                matchConfidence: 'confirmed',
+                contextEs: 'Comedia dramática independiente sobre vecinos de Palermo.',
+                contextEn: 'Independent dramedy about neighbors in Palermo.',
+                structuredFacts: { durationMinutes: 75, genres: ['comedy'], vibeTags: ['intimate'] },
+                sources: [{ title: 'Obra Pre', domain: 'alternativateatral.com', url: 'https://www.alternativateatral.com/obra1-pre' }],
+              },
+            }],
+            formatted: '{}',
+          }),
+          venueDetails: async () => ({
+            success: true,
+            venue: {
+              venueId: 'v-pre',
+              venueName: 'Sala Pre',
+              neighborhood: 'Palermo',
+              address: 'Honduras 4000',
+              website: null,
+              instagram: null,
+              profile: {
+                summaryEs: 'Sala independiente con 70 butacas en Palermo.',
+                summaryEn: 'Independent 70-seat theater in Palermo.',
+                spaceType: 'independent_theater',
+                logistics: { seating: 'seated', vibeTags: ['intimate'] },
+                sources: [{ title: 'Sala Pre', domain: 'alternativateatral.com', url: 'https://www.alternativateatral.com/espacio1-pre' }],
+              },
+            },
+            formatted: '{}',
+          }),
+          lookupBackground: async () => {
+            lookupCalls++
+            return { success: false, formatted: '{}' }
+          },
+        },
+        runAgentFn: async (input) => {
+          const detailsTool = input.tools.get_event_details as unknown as {
+            execute: (v: unknown, o: unknown) => Promise<{ events?: Array<Record<string, unknown>> }>
+          }
+          const detOut = await detailsTool.execute({ eventRef: 'prior:event_0', purpose: 'details' }, { toolCallId: 'det-pre' })
+          expect(detOut.events?.[0]?.background).toMatchObject({
+            matchConfidence: 'confirmed',
+            durationMinutes: 75,
+            sourceDomains: ['alternativateatral.com'],
+          })
+
+          const venueTool = input.tools.get_venue_details as unknown as {
+            execute: (v: unknown, o: unknown) => Promise<{ venue?: Record<string, unknown> }>
+          }
+          const venOut = await venueTool.execute({ venueRef: 'prior:event_0:venue' }, { toolCallId: 'ven-pre' })
+          expect(venOut.venue?.profile).toMatchObject({ spaceType: 'independent_theater' })
+
+          const bgTool = input.tools.lookup_background as unknown as {
+            execute: (v: unknown, o: unknown) => Promise<{ success?: boolean; metadata?: Record<string, unknown>; background?: Record<string, unknown> }>
+          }
+          const bgWork = await bgTool.execute(
+            { subject: 'Obra Pre', kind: 'work', eventRef: 'prior:event_0', replyLocale: 'en' },
+            { toolCallId: 'bg-pre-work' }
+          )
+          expect(bgWork.success).toBe(true)
+          expect(bgWork.metadata?.cached).toBe(true)
+          expect(bgWork.background?.snippets).toEqual([
+            expect.objectContaining({
+              sourceDomain: 'alternativateatral.com',
+              excerpt: 'Independent dramedy about neighbors in Palermo.',
+            }),
+          ])
+
+          const bgVenue = await bgTool.execute(
+            { subject: 'Sala Pre', kind: 'venue', venueRef: 'prior:event_0:venue', replyLocale: 'en' },
+            { toolCallId: 'bg-pre-venue' }
+          )
+          expect(bgVenue.success).toBe(true)
+          expect(bgVenue.metadata?.cached).toBe(true)
+
+          return {
+            text: 'Obra Pre is an independent 75-minute dramedy at Sala Pre (alternativateatral.com).',
+            steps: [{ toolResults: [{ toolCallId: 'det-pre', toolName: 'get_event_details', output: detOut }] }],
+            responseId: null,
+          }
+        },
+      })
+
+      expect(lookupCalls).toBe(0)
+      expect(lookupStarted).toBe(0)
+      expect(result.canonical.text).toContain('alternativateatral.com')
+    } finally {
+      useD1Binding(undefined)
+      await dispose()
+    }
   })
 })

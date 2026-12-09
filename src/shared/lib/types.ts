@@ -207,11 +207,53 @@ export type PublicEventRecord = Pick<
   | 'venue_address'
 >
 
+export interface EventBackgroundContext {
+  matchConfidence: 'confirmed' | 'unverified_title'
+  contextEs: string | null
+  contextEn: string | null
+  structuredFacts: {
+    canonicalTitle?: string
+    originalTitle?: string
+    creator?: string
+    year?: number
+    country?: string
+    durationMinutes?: number
+    originalLanguage?: string
+    subtitlesLanguage?: string
+    genres: string[]
+    vibeTags: string[]
+    seating?: 'seated' | 'standing' | 'mixed'
+    previewLinks?: {
+      audioPreviewUrl?: string
+      appleMusicUrl?: string
+      bandcampUrl?: string
+      youtubeTrailerUrl?: string
+    }
+  }
+  sources: Array<{ title: string; domain: string; url: string }>
+}
+
+export interface VenueProfileContext {
+  summaryEs: string | null
+  summaryEn: string | null
+  spaceType: string | null
+  logistics: {
+    seating?: 'seated' | 'standing' | 'mixed'
+    hasBarOrFood?: boolean
+    indoorOutdoor?: 'indoor' | 'outdoor' | 'both'
+    accessibilityNotes?: string
+    vibeTags: string[]
+  }
+  sources: Array<{ title: string; domain: string; url: string }>
+}
+
 // Event payload safe to send to chat clients and persist in chat attachments.
 // Embeddings are internal search infrastructure and must not cross this boundary.
 export type ChatEventPayload = Omit<EventWithVenue, 'embedding'> & {
   /** Tri-state saved marker applied by the agent turn (true|false|null). */
   saved?: boolean | null
+  /** Optional confirmed ingest-time cultural background context. */
+  background?: EventBackgroundContext | null
 }
 
 // For inserting new events
@@ -777,6 +819,8 @@ export interface VenueDetailsData {
   instagram: string | null
   /** Internal venue listings path (e.g., `/lugares/niceto-club`). */
   venuePath?: string | null
+  /** Optional ingest-time venue profile. */
+  profile?: VenueProfileContext | null
 }
 
 /**

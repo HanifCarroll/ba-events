@@ -1,0 +1,392 @@
+import { describe, expect, it } from 'vitest'
+import type { BackgroundQueryContext } from '../types.ts'
+import { fetchAlternativaTeatralSnippet, fetchAlternativaVenueSnippet } from './alternativa-teatral.ts'
+import { fetchBooksSnippet } from './books.ts'
+import { fetchItunesMusicSnippet } from './itunes-music.ts'
+import { fetchLastfmArtistSnippet } from './lastfm.ts'
+import { fetchSerperResults } from './serper.ts'
+import { fetchTmdbFilmSnippet } from './tmdb.ts'
+import { fetchTrustedEventPageMatch } from './trusted-event-page.ts'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+function htmlResponse(body: string, status = 200): Response {
+  return new Response(body, {
+    status,
+    headers: { 'content-type': 'text/html; charset=utf-8' },
+  })
+}
+
+const baseWorkCtx = (overrides: Partial<BackgroundQueryContext> = {}): BackgroundQueryContext => ({
+  subject: 'Synthetic Work',
+  kind: 'work',
+  workType: 'theater',
+  creator: null,
+  locale: 'es',
+  venueName: null,
+  ticketUrl: null,
+  websiteUrl: null,
+  ...overrides,
+})
+
+describe('Tier 0 trusted-event-page provider', () => {
+  it('extracts JSON-LD description, durationMinutes, and originalLanguage from BA ticket platforms', async () => {
+    const match = await fetchTrustedEventPageMatch(
+      'https://www.passline.com/eventos/ciclo-sintetico',
+      'Ciclo Sintético',
+      async () =>
+        htmlResponse(`
+          <html>
+            <head>
+              <title>Ciclo Sintético | Passline</title>
+              <script type="application/ld+json">
+                {
+                  "@type": "TheaterEvent",
+                  "description": "Obra íntima de cámara ambientada en un taller de encuadernación porteño.",
+                  "duration": "PT1H15M",
+                  "inLanguage": "es"
+                }
+              </script>
+            </head>
+            <body><nav>Comprá tus entradas ahora</nav></body>
+          </html>
+        `)
+    )
+
+    expect(match).not.toBeNull()
+    expect(match?.confirmed).toBe(true)
+    expect(match?.snippet.sourceDomain).toBe('passline.com')
+    expect(match?.snippet.excerpt).toContain('taller de encuadernación')
+    expect(match?.metadata).toMatchObject({
+      runtimeMinutes: 75,
+      originalLanguage: 'es',
+      matchSignals: ['ticket_page'],
+    })
+  })
+
+  it('rejects ticket-seller SEO boilerplate and never falls back to raw HTML on ticket sellers', async () => {
+    const match = await fetchTrustedEventPageMatch(
+      'https://www.venti.com.ar/evento/demo-123',
+      'Demo Show',
+      async () =>
+        htmlResponse(`
+          <html>
+            <head>
+              <title>Demo Show - Venti</title>
+              <meta name="description" content="Venti es la plataforma de entradas digitales para vivir experiencias inolvidables.">
+            </head>
+            <body><div>Texto suelto de navegación que supera los treinta caracteres fácilmente.</div></body>
+          </html>
+        `)
+    )
+
+    expect(match).toBeNull()
+  })
+})
+
+describe('TMDB film provider', () => {
+  it('extracts runtime, original language, genres, YouTube trailer, and confirms on year match', async () => {
+    const match = await fetchTmdbFilmSnippet(
+      baseWorkCtx({ subject: 'Noche de Lluvia 1998', workType: 'film' }),
+      async (input) => {
+        const url = String(input)
+        if (url.includes('/3/search/movie')) {
+          return jsonResponse({
+            results: [{ id: 501, title: 'Noche de Lluvia', release_date: '1998-05-12', popularity: 12 }],
+          })
+        }
+        if (url.includes('/3/movie/501')) {
+          expect(url).toContain('append_to_response=credits,videos')
+          return jsonResponse({
+            id: 501,
+            title: 'Noche de Lluvia',
+            original_title: 'Pioggia di notte',
+            release_date: '1998-05-12',
+            runtime: 98,
+            original_language: 'it',
+            overview: 'Un historiador nocturno recorre cines barriales buscando una cinta perdida.',
+            genres: [{ name: 'Drama' }, { name: 'Mystery' }],
+            production_countries: [{ iso_3166_1: 'IT', name: 'Italy' }],
+            credits: { crew: [{ job: 'Director', name: 'Clara Rossi' }] },
+            videos: {
+              results: [{ site: 'YouTube', type: 'Trailer', key: 'abc123XYZ9', official: true }],
+            },
+          })
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+      undefined,
+      'synthetic-tmdb-token'
+    )
+
+    expect(match).not.toBeNull()
+    expect(match?.confirmed).toBe(true)
+    expect(match?.metadata).toMatchObject({
+      canonicalTitle: 'Noche de Lluvia',
+      originalTitle: 'Pioggia di notte',
+      creator: 'Clara Rossi',
+      year: 1998,
+      country: 'Italy',
+      runtimeMinutes: 98,
+      originalLanguage: 'it',
+      genres: ['Drama', 'Mystery'],
+      previewLinks: { youtubeTrailerUrl: 'https://www.youtube.com/watch?v=abc123XYZ9' },
+      matchSignals: ['tmdb_year_match'],
+    })
+  })
+})
+
+describe('Alternativa Teatral provider', () => {
+  it('extracts duration and dramaturgia/dirección credits from obra HTML and supports venue lookups', async () => {
+    const mockFetch = async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('objetivo=obras')) {
+        return htmlResponse('<a href="/obra111-el-patio-de-atras">El patio de atrás</a>')
+      }
+      if (url.endsWith('/obra111-el-patio-de-atras')) {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>El patio de atrás - Alternativa Teatral</title>
+              <meta property="og:description" content="Tres hermanos reabren una ferretería familiar durante un corte de luz en Boedo.">
+            </head>
+            <body>
+              <div>Sala: Teatro del Pasillo</div>
+              <div>Dramaturgia: Lucía Méndez. Duración: 75 minutos. Clasificaciones: Comedia dramática</div>
+            </body>
+          </html>
+        `)
+      }
+      if (url.includes('objetivo=teatros')) {
+        return htmlResponse('<a href="/espacio222-teatro-del-pasillo">Teatro del Pasillo</a>')
+      }
+      if (url.endsWith('/espacio222-teatro-del-pasillo')) {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>Teatro del Pasillo - Alternativa Teatral</title>
+              <meta name="description" content="Sala independiente de Boedo dedicada al teatro contemporáneo y ciclos de dramaturgia local.">
+            </head>
+          </html>
+        `)
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }
+
+    const workMatch = await fetchAlternativaTeatralSnippet(
+      baseWorkCtx({ subject: 'El patio de atrás', venueName: 'Teatro del Pasillo' }),
+      mockFetch
+    )
+    expect(workMatch?.confirmed).toBe(true)
+    expect(workMatch?.metadata).toMatchObject({
+      runtimeMinutes: 75,
+      creator: 'Lucía Méndez',
+      genres: ['Comedia dramática'],
+      matchSignals: ['alternativa_venue_match'],
+    })
+
+    const venueMatch = await fetchAlternativaVenueSnippet('Teatro del Pasillo', mockFetch)
+    expect(venueMatch?.confirmed).toBe(true)
+    expect(venueMatch?.snippet).toMatchObject({
+      sourceDomain: 'alternativateatral.com',
+      sourceTitle: 'Teatro del Pasillo',
+    })
+  })
+})
+
+describe('Music providers (iTunes Search + Last.fm)', () => {
+  it('extracts exact-artist 30s previewUrl and genre from iTunes without self-confirming', async () => {
+    const match = await fetchItunesMusicSnippet(
+      {
+        subject: 'Trío Ribera',
+        kind: 'artist',
+        workType: 'music',
+        creator: null,
+        locale: 'es',
+        venueName: null,
+        ticketUrl: null,
+        websiteUrl: null,
+      },
+      async () =>
+        jsonResponse({
+          results: [
+            {
+              artistName: 'Otro Trío Ribera',
+              trackName: 'Falso',
+              primaryGenreName: 'Pop',
+              previewUrl: 'https://audio-ssl.itunes.apple.com/wrong.m4a',
+            },
+            {
+              artistName: 'Trio Ribera',
+              trackName: 'Costanera Sur',
+              primaryGenreName: 'Jazz',
+              previewUrl: 'https://audio-ssl.itunes.apple.com/costanera.m4a',
+              artistViewUrl: 'https://music.apple.com/ar/artist/trio-ribera/12345',
+            },
+          ],
+        })
+    )
+
+    expect(match).not.toBeNull()
+    expect(match?.confirmed).toBe(false)
+    expect(match?.snippet.sourceDomain).toBe('music.apple.com')
+    expect(match?.metadata).toMatchObject({
+      genres: ['Jazz'],
+      previewLinks: {
+        audioPreviewUrl: 'https://audio-ssl.itunes.apple.com/costanera.m4a',
+        appleMusicUrl: 'https://music.apple.com/ar/artist/trio-ribera/12345',
+      },
+    })
+  })
+
+  it('cleans Last.fm bio HTML, confirms AR artists, and fails open when key is unset', async () => {
+    const empty = await fetchLastfmArtistSnippet(
+      {
+        subject: 'Trío Ribera',
+        kind: 'artist',
+        creator: null,
+        locale: 'es',
+        venueName: null,
+        ticketUrl: null,
+        websiteUrl: null,
+      },
+      async () => {
+        throw new Error('Should not fetch without key')
+      },
+      undefined,
+      ''
+    )
+    expect(empty).toBeNull()
+
+    const match = await fetchLastfmArtistSnippet(
+      {
+        subject: 'Trío Ribera',
+        kind: 'artist',
+        creator: null,
+        locale: 'es',
+        venueName: null,
+        ticketUrl: null,
+        websiteUrl: null,
+      },
+      async () =>
+        jsonResponse({
+          artist: {
+            name: 'Trío Ribera',
+            url: 'https://www.last.fm/music/Trio+Ribera',
+            tags: { tag: [{ name: 'jazz' }, { name: 'seen live' }, { name: 'rioplatense' }] },
+            similar: { artist: [{ name: 'Cuarteto Sur' }] },
+            bio: {
+              summary:
+                'Trío instrumental formado en Buenos Aires en 2019 que cruza jazz moderno con ritmos del Río de la Plata. <a href="https://www.last.fm/music/Trio+Ribera">Read more on Last.fm</a>.',
+            },
+          },
+        }),
+      undefined,
+      'synthetic-lastfm-key'
+    )
+
+    expect(match).not.toBeNull()
+    expect(match?.confirmed).toBe(true)
+    expect(match?.snippet.excerpt).not.toContain('Read more on Last.fm')
+    expect(match?.metadata?.genres).toEqual(['jazz', 'rioplatense'])
+  })
+})
+
+describe('Books provider (Open Library + Google Books)', () => {
+  it('confirms matching title and author from Open Library / Google Books', async () => {
+    const match = await fetchBooksSnippet(
+      baseWorkCtx({
+        subject: 'Cartografía del Barrio',
+        workType: 'literature',
+        creator: 'Mariana Paz',
+      }),
+      async (input) => {
+        const url = String(input)
+        if (url.includes('books/v1/volumes')) {
+          return jsonResponse({
+            items: [
+              {
+                volumeInfo: {
+                  title: 'Cartografía del Barrio',
+                  authors: ['Mariana Paz'],
+                  publishedDate: '2024-03-01',
+                  language: 'es',
+                  categories: ['Essays'],
+                  description: 'Ensayos breves sobre arquitectura cotidiana y cafés de esquina en Buenos Aires.',
+                  canonicalVolumeLink: 'https://books.google.com/books?id=demo1',
+                },
+              },
+            ],
+          })
+        }
+        if (url.includes('openlibrary.org')) {
+          return jsonResponse({ docs: [] })
+        }
+        throw new Error(`Unexpected URL: ${url}`)
+      },
+      undefined,
+      'synthetic-books-key'
+    )
+
+    expect(match).not.toBeNull()
+    expect(match?.confirmed).toBe(true)
+    expect(match?.snippet.sourceDomain).toBe('books.google.com')
+    expect(match?.metadata).toMatchObject({
+      creator: 'Mariana Paz',
+      year: 2024,
+      originalLanguage: 'es',
+      genres: ['Essays'],
+    })
+  })
+})
+
+describe('Serper BA domain expansion and preview link capture', () => {
+  it('ranks Arte Informado / Rock.com.ar high and extracts Bandcamp/Apple Music URLs', async () => {
+    const res = await fetchSerperResults(
+      {
+        subject: 'Ficción Sonora',
+        kind: 'artist',
+        workType: 'music',
+        creator: null,
+        locale: 'es',
+        venueName: null,
+        ticketUrl: null,
+        websiteUrl: null,
+      },
+      async () =>
+        jsonResponse({
+          organic: [
+            {
+              title: 'Blog random',
+              link: 'https://example.org/post',
+              snippet: 'Una reseña general sobre conciertos independientes en la ciudad.',
+            },
+            {
+              title: 'Ficción Sonora | Bandcamp',
+              link: 'https://ficcionsonora.bandcamp.com/album/ciudad-abierta',
+              snippet: 'Banda porteña de post-punk y synth wave nacida en Villa Crespo.',
+            },
+            {
+              title: 'Ficción Sonora en Rock.com.ar',
+              link: 'https://rock.com.ar/artistas/ficcion-sonora',
+              snippet: 'Biografía y discografía del proyecto independiente de Buenos Aires.',
+            },
+          ],
+        }),
+      undefined,
+      'synthetic-serper-key'
+    )
+
+    expect(res.snippets).toHaveLength(2)
+    expect(res.snippets[0]?.sourceDomain).toBe('ficcionsonora.bandcamp.com')
+    expect(res.snippets[1]?.sourceDomain).toBe('rock.com.ar')
+    expect(res.previewLinks).toEqual({
+      bandcampUrl: 'https://ficcionsonora.bandcamp.com/album/ciudad-abierta',
+    })
+  })
+})

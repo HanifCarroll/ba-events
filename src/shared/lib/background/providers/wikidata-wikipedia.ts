@@ -109,8 +109,6 @@ function scoreWikidataCandidate(
     score += 10
   }
 
-  // Strict works (film/theater/literature/exhibition) require a type signal or creator match
-  // so bare empty-description entities cannot win over typed ones.
   if (
     ctx.kind === 'work' &&
     ['film', 'theater', 'dance', 'literature', 'exhibition'].includes(key) &&
@@ -120,7 +118,6 @@ function scoreWikidataCandidate(
     score -= 40
   }
 
-  // Artist lookups without any description are weak unless name matches cleanly
   if (ctx.kind === 'artist' && !desc.trim() && normLabel !== normSubject) {
     score -= 20
   }
@@ -241,11 +238,18 @@ async function searchWikidata(
         best.matchedCreator ||
         matchesCreatorHint(snippet.excerpt, ctx.creator) ||
         ctx.kind === 'venue'
-      return { snippet, confirmed }
+      return {
+        snippet,
+        confirmed,
+        metadata: {
+          canonicalTitle: snippet.sourceTitle,
+          externalUrl: snippet.sourceUrl,
+          ...(confirmed ? { matchSignals: ['wikidata_wikipedia_match'] } : {}),
+        },
+      }
     }
   }
 
-  // Fallback to Wikidata's own label + description if no Wikipedia article exists
   const desc =
     entity.descriptions?.[ctx.locale]?.value ??
     entity.descriptions?.es?.value ??
@@ -256,6 +260,7 @@ async function searchWikidata(
     entity.labels?.en?.value ??
     ctx.subject
   if (desc && desc.length >= 20) {
+    const confirmed = best.matchedCreator || ctx.kind === 'venue'
     return {
       snippet: {
         sourceTitle: label,
@@ -263,7 +268,12 @@ async function searchWikidata(
         sourceUrl: `https://www.wikidata.org/wiki/${best.item.id}`,
         excerpt: cleanText(`${label}: ${desc}`),
       },
-      confirmed: best.matchedCreator || ctx.kind === 'venue',
+      confirmed,
+      metadata: {
+        canonicalTitle: label,
+        externalUrl: `https://www.wikidata.org/wiki/${best.item.id}`,
+        ...(confirmed ? { matchSignals: ['wikidata_description_match'] } : {}),
+      },
     }
   }
 
@@ -338,7 +348,15 @@ async function searchWikipediaDirect(
       if (!passesDirectSummaryValidation(snippet, ctx)) continue
       const confirmed =
         ctx.kind === 'venue' || matchesCreatorHint(snippet.excerpt, ctx.creator)
-      return { snippet, confirmed }
+      return {
+        snippet,
+        confirmed,
+        metadata: {
+          canonicalTitle: snippet.sourceTitle,
+          externalUrl: snippet.sourceUrl,
+          ...(confirmed ? { matchSignals: ['wikipedia_direct_match'] } : {}),
+        },
+      }
     }
   }
   return null

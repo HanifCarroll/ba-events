@@ -21,8 +21,12 @@ export type StoredVector = VectorRow & DocumentState
 type SearchInputRow = {
   name: string; description_es: string | null; description_en: string | null; categories: string; facets: string
   price: number | null; is_free: number; venue_name: string | null; venue_neighborhood: string | null
+  background_search_text?: string | null
 }
 type StaleRow = StoredVector & SearchInputRow
+
+const EMBEDDING_SELECT = `${vectorFields.map(key => `e.${key}`).join(', ')}, ${searchViewInputs.map(key => `e.${key}`).join(', ')}, eb.search_text AS background_search_text`
+const EMBEDDING_FROM = `events_with_venues e LEFT JOIN event_background eb ON eb.event_id = e.id AND eb.match_confidence = 'confirmed'`
 
 export type VectorPatch = { search_document?: string | null; embedding_version?: number | null; embedding?: number[] | null; status?: string | null; starts_at?: string | null }
 type VectorWrite = { source: 'catalog'; patch: VectorPatch; documentChanged?: boolean }
@@ -207,17 +211,20 @@ export async function reconcileCatalog(db: D1Database, vectors: Vectorize, optio
   const result = { reembedded: 0, resynced: 0, restored: 0, metadataUpdated: 0, checked: 0, deferred: 0 }
 
   const { writeEvent, INTAKE_UPDATE_WITHOUT_EMBEDDING } = await import('./event-write.ts')
-  // 1. Artwork-only intake updates can retain stale text even at the current version. Compare the document first.
-  const { results: candidates } = await db.prepare(`SELECT ${EMBEDDING_FIELDS} FROM events_with_venues e
-    WHERE (${STALE_DOCUMENT}) OR (e.status = 'scheduled' AND e.embedding_version = ? AND ${INTAKE_UPDATE_WITHOUT_EMBEDDING})
-    ORDER BY starts_at, id`).bind(CURRENT_EMBEDDING_VERSION, CURRENT_EMBEDDING_VERSION).all<StaleRow>()
+  // 1. Artwork-only intake updates or confirmed background enrichment can leave stale text even at the current version. Compare the document first.
+  const { results: candidates } = await db.prepare(`SELECT ${EMBEDDING_SELECT} FROM ${EMBEDDING_FROM}
+    WHERE (e.status = 'scheduled' AND (e.embedding_version < ? OR e.search_document IS NULL))
+      OR (e.status = 'scheduled' AND e.embedding_version = ? AND ${INTAKE_UPDATE_WITHOUT_EMBEDDING})
+      OR (e.status = 'scheduled' AND eb.search_text IS NOT NULL AND (e.search_document IS NULL OR instr(e.search_document, eb.search_text) = 0))
+    ORDER BY e.starts_at, e.id`).bind(CURRENT_EMBEDDING_VERSION, CURRENT_EMBEDDING_VERSION).all<StaleRow>()
   const reembedded = new Set<string>()
   for (const row of candidates) {
     const input = sourceForEmbedding(row)
-    if (row.embedding_version >= CURRENT_EMBEDDING_VERSION && row.search_document === buildSearchDocument(input)) continue
+    const docOptions = row.background_search_text ? { backgroundText: row.background_search_text } : undefined
+    if (row.embedding_version >= CURRENT_EMBEDDING_VERSION && row.search_document === buildSearchDocument(input, docOptions)) continue
     if (budget <= 0) { result.deferred++; continue }
     budget--
-    const { embedding, searchDocument } = await embed(input)
+    const { embedding, searchDocument } = docOptions ? await embed(input, docOptions) : await embed(input)
     const write = await writeEvent(db, vectors, { writer: 'maintenance', id: row.id,
       patch: { embedding, search_document: searchDocument, embedding_version: CURRENT_EMBEDDING_VERSION },
       guard: rebuildGuard(row, true),
@@ -279,7 +286,8 @@ export async function runEmbeddingTask(
       else result.blocked++
       return
     }
-    const { embedding, searchDocument } = await embed(sourceForEmbedding(row))
+    const docOptions = row.background_search_text ? { backgroundText: row.background_search_text } : undefined
+    const { embedding, searchDocument } = docOptions ? await embed(sourceForEmbedding(row), docOptions) : await embed(sourceForEmbedding(row))
     const write = await writeEvent(db, vectors, { writer: 'manual-repair', id: row.id,
       patch: { embedding, search_document: searchDocument, embedding_version: CURRENT_EMBEDDING_VERSION }, guard: rebuildGuard(row, rebuild) })
     if (write.vectorFailure) throw write.vectorFailure.error
@@ -288,8 +296,8 @@ export async function runEmbeddingTask(
   }
 
   if (task === 'reembed-stale') {
-    const { results } = await db.prepare(`SELECT ${EMBEDDING_FIELDS} FROM events_with_venues
-      WHERE ${STALE_DOCUMENT} ORDER BY starts_at, id LIMIT ?`).bind(CURRENT_EMBEDDING_VERSION, limit + 1).all<StaleRow>()
+    const { results } = await db.prepare(`SELECT ${EMBEDDING_SELECT} FROM ${EMBEDDING_FROM}
+      WHERE e.status = 'scheduled' AND (e.embedding_version < ? OR e.search_document IS NULL) ORDER BY e.starts_at, e.id LIMIT ?`).bind(CURRENT_EMBEDDING_VERSION, limit + 1).all<StaleRow>()
     result.more = results.length > limit
     for (const row of results.slice(0, limit)) {
       result.checked++
@@ -301,8 +309,8 @@ export async function runEmbeddingTask(
   // D1 has no vector column. Check actual index membership in small pages, including older events.
   let after = ''
   for (;;) {
-    const { results } = await db.prepare(`SELECT ${EMBEDDING_FIELDS} FROM events_with_venues
-      WHERE id > ? ORDER BY id LIMIT ${VECTOR_CHUNK}`).bind(after).all<StaleRow>()
+    const { results } = await db.prepare(`SELECT ${EMBEDDING_SELECT} FROM ${EMBEDDING_FROM}
+      WHERE e.id > ? ORDER BY e.id LIMIT ${VECTOR_CHUNK}`).bind(after).all<StaleRow>()
     if (!results.length) return result
     const found = new Set((await vectors.getByIds(results.map(row => row.id))).map(vector => vector.id))
     result.checked += results.length

@@ -1,7 +1,8 @@
 /**
  * TMDB (The Movie Database) lookup for film screenings.
  * Resolves Spanish/Argentine release titles into the requested locale
- * and extracts director credits + synopsis for disambiguation.
+ * and extracts director credits, runtime, original language, genres,
+ * YouTube trailer links, and synopsis for disambiguation.
  */
 
 import {
@@ -30,8 +31,15 @@ interface TmdbMovieDetails {
   release_date?: string
   overview?: string
   popularity?: number
+  runtime?: number | null
+  original_language?: string | null
+  genres?: Array<{ name?: string }>
+  production_countries?: Array<{ iso_3166_1?: string; name?: string }>
   credits?: {
     crew?: Array<{ job?: string; name?: string }>
+  }
+  videos?: {
+    results?: Array<{ site?: string; type?: string; key?: string; official?: boolean }>
   }
 }
 
@@ -96,6 +104,22 @@ function matchesCreator(directors: string[], creator: string | null): boolean {
   })
 }
 
+function matchesYearHint(year: number | undefined, ctx: BackgroundQueryContext): boolean {
+  if (!year) return false
+  const hint = `${ctx.subject} ${ctx.creator ?? ''}`
+  return new RegExp(`\\b${year}\\b`).test(hint)
+}
+
+function pickYoutubeTrailerUrl(details: TmdbMovieDetails): string | undefined {
+  const videos = details.videos?.results ?? []
+  const yt = videos.filter((v) => v.site === 'YouTube' && v.key && /^[a-zA-Z0-9_-]{6,20}$/.test(v.key))
+  const preferred =
+    yt.find((v) => v.type === 'Trailer' && v.official) ??
+    yt.find((v) => v.type === 'Trailer') ??
+    yt.find((v) => v.type === 'Teaser')
+  return preferred?.key ? `https://www.youtube.com/watch?v=${preferred.key}` : undefined
+}
+
 export async function fetchTmdbFilmSnippet(
   ctx: BackgroundQueryContext,
   fetchFn: FetchLike,
@@ -138,7 +162,7 @@ export async function fetchTmdbFilmSnippet(
   const detailResults = await Promise.all(
     candidates.map((cand) =>
       fetchTmdbJson<TmdbMovieDetails>(
-        `/movie/${cand.id}?language=${targetLang}&append_to_response=credits`,
+        `/movie/${cand.id}?language=${targetLang}&append_to_response=credits,videos`,
         token,
         fetchFn,
         abortSignal
@@ -146,7 +170,13 @@ export async function fetchTmdbFilmSnippet(
     )
   )
 
-  let best: { details: TmdbMovieDetails; directors: string[]; confirmed: boolean; score: number } | null = null
+  let best: {
+    details: TmdbMovieDetails
+    directors: string[]
+    confirmed: boolean
+    signals: string[]
+    score: number
+  } | null = null
   const normSubject = normalizeForMatch(ctx.subject)
 
   for (const details of detailResults) {
@@ -155,13 +185,18 @@ export async function fetchTmdbFilmSnippet(
     if (!effective.overview || effective.overview.trim().length < 30) {
       const altLang = targetLang === 'es-AR' ? 'en-US' : 'es-AR'
       const alt = await fetchTmdbJson<TmdbMovieDetails>(
-        `/movie/${details.id}?language=${altLang}&append_to_response=credits`,
+        `/movie/${details.id}?language=${altLang}&append_to_response=credits,videos`,
         token,
         fetchFn,
         abortSignal
       )
       if (alt?.overview && alt.overview.trim().length >= 30) {
-        effective = { ...details, overview: alt.overview, credits: details.credits ?? alt.credits }
+        effective = {
+          ...details,
+          overview: alt.overview,
+          credits: details.credits ?? alt.credits,
+          videos: details.videos ?? alt.videos,
+        }
       }
     }
 
@@ -172,7 +207,17 @@ export async function fetchTmdbFilmSnippet(
       .filter((member) => member.job === 'Director' && member.name)
       .map((member) => member.name!.trim())
 
-    const confirmed = matchesCreator(directors, ctx.creator)
+    const yearNum = effective.release_date && /^\d{4}/.test(effective.release_date)
+      ? Number(effective.release_date.slice(0, 4))
+      : undefined
+
+    const creatorMatched = matchesCreator(directors, ctx.creator)
+    const yearMatched = matchesYearHint(yearNum, ctx)
+    const confirmed = creatorMatched || yearMatched
+    const signals: string[] = []
+    if (creatorMatched) signals.push('tmdb_director_match')
+    if (yearMatched) signals.push('tmdb_year_match')
+
     let score = Math.min(effective.popularity ?? 0, 100)
     if (confirmed) score += 1_000
     const normTitle = normalizeForMatch(effective.title ?? '')
@@ -181,28 +226,54 @@ export async function fetchTmdbFilmSnippet(
     else if (hasTitleTokenOverlap(ctx.subject, effective)) score += 30
 
     if (!best || score > best.score) {
-      best = { details: effective, directors, confirmed, score }
+      best = { details: effective, directors, confirmed, signals, score }
     }
   }
 
   if (!best) return null
 
   const title = best.details.title?.trim() || best.details.original_title?.trim() || ctx.subject
-  const year = best.details.release_date?.slice(0, 4)
+  const yearStr = best.details.release_date?.slice(0, 4)
+  const year = yearStr && /^\d{4}$/.test(yearStr) ? Number(yearStr) : undefined
   const dirLabel = best.directors.slice(0, 2).join(', ')
   const metaParts = [
-    year && /^\d{4}$/.test(year) ? year : null,
+    year ? String(year) : null,
     dirLabel ? `dir. ${dirLabel}` : null,
   ].filter(Boolean)
   const prefix = metaParts.length > 0 ? `${title} (${metaParts.join(', ')}): ` : `${title}: `
+
+  const genres = (best.details.genres ?? [])
+    .map((g) => g.name?.trim())
+    .filter((name): name is string => Boolean(name))
+  const country = best.details.production_countries?.[0]?.name?.trim() || undefined
+  const runtimeMinutes =
+    typeof best.details.runtime === 'number' && best.details.runtime >= 15 && best.details.runtime <= 360
+      ? best.details.runtime
+      : undefined
+  const originalLanguage = best.details.original_language?.trim() || undefined
+  const youtubeTrailerUrl = pickYoutubeTrailerUrl(best.details)
+  const sourceUrl = `https://www.themoviedb.org/movie/${best.details.id}`
 
   return {
     snippet: {
       sourceTitle: title,
       sourceDomain: 'themoviedb.org',
-      sourceUrl: `https://www.themoviedb.org/movie/${best.details.id}`,
+      sourceUrl,
       excerpt: cleanText(`${prefix}${best.details.overview}`, MAX_SNIPPET_CHARS),
     },
     confirmed: best.confirmed,
+    metadata: {
+      canonicalTitle: title,
+      ...(best.details.original_title ? { originalTitle: best.details.original_title.trim() } : {}),
+      ...(dirLabel ? { creator: dirLabel } : {}),
+      ...(year ? { year } : {}),
+      ...(country ? { country } : {}),
+      ...(runtimeMinutes ? { runtimeMinutes } : {}),
+      ...(originalLanguage ? { originalLanguage } : {}),
+      ...(genres.length > 0 ? { genres } : {}),
+      ...(youtubeTrailerUrl ? { previewLinks: { youtubeTrailerUrl } } : {}),
+      externalUrl: sourceUrl,
+      ...(best.signals.length > 0 ? { matchSignals: best.signals } : {}),
+    },
   }
 }

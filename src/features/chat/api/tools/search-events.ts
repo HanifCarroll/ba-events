@@ -10,6 +10,8 @@
 import { z } from 'zod'
 import { defineTool } from './types.ts'
 import { searchEventsWithFilters, countEventsWithFilters, getFurthestEventDate, hybridEventSearch, getEventsHappeningNow } from '#shared/lib/db/client.server.ts'
+import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
+import { readConfirmedEventBackgrounds } from '#shared/lib/background/store.server.ts'
 import { CATEGORIES, type EventFilters } from '#shared/lib/types.ts'
 import { getNowInBA, ensureChatEventPayloads, formatEventsToolResult } from './utils.ts'
 import {
@@ -485,13 +487,32 @@ The result includes coverage metadata: the window you searched, total matches, a
         })
       }
 
+      const db = boundD1()
+      const bgMap = db && results.length > 0
+        ? await readConfirmedEventBackgrounds(db, results.map((e) => e.id))
+        : null
+      const payloads = ensureChatEventPayloads(results).map((payload) => {
+        const bg = bgMap?.get(payload.id)
+        if (!bg || bg.matchConfidence !== 'confirmed') return payload
+        return {
+          ...payload,
+          background: {
+            matchConfidence: bg.matchConfidence,
+            contextEs: bg.contextEs,
+            contextEn: bg.contextEn,
+            structuredFacts: bg.structuredFacts,
+            sources: bg.sources,
+          },
+        }
+      })
+
       const formatted = formatEventsToolResult(results)
 
       return {
         success: true,
         searchRetryBoundary: retryBoundary,
         searchAnchor,
-        events: ensureChatEventPayloads(results),
+        events: payloads,
         formatted,
         metadata: {
           resultCount: results.length,

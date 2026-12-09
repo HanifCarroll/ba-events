@@ -52,12 +52,21 @@ function pairs(patch: Patch, allowed: readonly EventColumn[]) {
 type Assignments = ReturnType<typeof pairs>
 
 /** Read the document inputs from the effective row, not from a refused proposal or a stale caller snapshot. */
-async function documentFromEffectiveFacts(db: Pick<D1Database, 'prepare'>, previous: Row, effective: Assignments) {
+async function documentFromEffectiveFacts(db: Pick<D1Database, 'prepare'>, id: string, previous: Row, effective: Assignments) {
   const row = { ...previous, ...Object.fromEntries(effective) }
   const venue = row.venue_id == null ? null : await db.prepare('SELECT name, neighborhood FROM venues WHERE id = ?')
     .bind(row.venue_id).first<{ name: string; neighborhood: string | null }>()
+  let backgroundText: string | null = null
+  try {
+    const bg = await db.prepare("SELECT search_text FROM event_background WHERE event_id = ? AND match_confidence = 'confirmed'")
+      .bind(id).first<{ search_text: string | null }>()
+    backgroundText = bg?.search_text ?? null
+  } catch {
+    backgroundText = null
+  }
   return buildSearchDocument(sourceForEmbedding({ ...row, venue_name: venue?.name ?? null,
-    venue_neighborhood: venue?.neighborhood ?? null } as Parameters<typeof sourceForEmbedding>[0]))
+    venue_neighborhood: venue?.neighborhood ?? null } as Parameters<typeof sourceForEmbedding>[0]),
+  backgroundText ? { backgroundText } : undefined)
 }
 
 /** A mixed write can change unlocked search inputs. Queue only a changed, canonical document. */
@@ -122,7 +131,7 @@ export async function writeEvent(db: D1Database, vectors: Vectorize | null, requ
     const protectsInputs = [...searchInputs].some(key => locked.has(key))
     const proposesDocument = Boolean(embedding?.length) || changes.some(([key]) => derivedFields.has(key))
     const document = (publisherRefusal && changedSearch || protectsInputs && (changedSearch || proposesDocument))
-      ? await documentFromEffectiveFacts(session, previous, effective) : undefined
+      ? await documentFromEffectiveFacts(session, id, previous, effective) : undefined
     const stalePreparation = document !== undefined && proposesDocument &&
       (patch.search_document === undefined ? previous.search_document : patch.search_document) !== document
     const keepDocument = stalePreparation || kept.some(key => facts.has(key))
@@ -240,7 +249,7 @@ export async function commitIntakeEvent(db: D1Database, vectors: Vectorize, requ
   const refusedSearch = kept.some(key => searchInputs.has(key))
   const effective = fields.filter(([key]) => !locked.has(key) && (!refusedSearch || !derived.some(column => column === key)))
   if (refusedSearch && previous && effective.some(([key, value]) => searchInputs.has(key) && previous[key] !== value)) {
-    effective.push(...rebuiltDocument(previous, await documentFromEffectiveFacts(db, previous, effective)))
+    effective.push(...rebuiltDocument(previous, await documentFromEffectiveFacts(db, id, previous, effective)))
   }
   const applied = effective.filter(([key, value]) => !previous || previous[key] !== value).map(([key]) => key)
   const next = Object.fromEntries(effective)

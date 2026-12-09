@@ -1,11 +1,35 @@
 import type { D1Database, Vectorize } from '@cloudflare/workers-types'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { judgeScheduledScope } from '#features/events/scope/catalog.ts'
+import { enrichScheduledEventBackgrounds } from '#shared/lib/background/enrich-event.ts'
 import { BA_TIMEZONE } from '#shared/lib/constants.ts'
 import { boundD1Database } from '#shared/lib/db/d1.server.ts'
 import { expireEvents } from '#shared/lib/db/event-write.ts'
 import { boundVectorize, reconcileCatalog } from '#shared/lib/db/vector-sync.ts'
 import type { CRON_TASKS } from './schedule.ts'
+
+export interface CatalogTaskEnv {
+  DB?: unknown
+  VECTORIZE?: unknown
+  SERPER_API_KEY?: string
+  TMDB_API_KEY?: string
+  LASTFM_API_KEY?: string
+  GOOGLE_BOOKS_API_KEY?: string
+  DEEPSEEK_API_KEY?: string
+  AI_API_KEY?: string
+  ANTHROPIC_API_KEY?: string
+}
+
+function hasLlmKey(env: CatalogTaskEnv): boolean {
+  return Boolean(
+    (env.DEEPSEEK_API_KEY ??
+      env.AI_API_KEY ??
+      env.ANTHROPIC_API_KEY ??
+      process.env.DEEPSEEK_API_KEY ??
+      process.env.AI_API_KEY ??
+      process.env.ANTHROPIC_API_KEY)?.trim()
+  )
+}
 
 const HOUR = 3_600_000
 const DATE_ONLY = '(time_tba = 1 OR coalesce(is_all_day, 0) = 1)'
@@ -27,7 +51,11 @@ export async function markPastEvents(db: D1Database, vectors: Vectorize, now = n
 }
 
 /** Run the hourly expiration or nightly Vectorize reconcile only where D1 is bound. */
-export async function runCatalogTask(task: (typeof CRON_TASKS)[keyof typeof CRON_TASKS], env: { DB?: unknown; VECTORIZE?: unknown }): Promise<unknown> {
+export async function runCatalogTask(
+  task: (typeof CRON_TASKS)[keyof typeof CRON_TASKS],
+  env: CatalogTaskEnv,
+  options: { enrichBackgrounds?: typeof enrichScheduledEventBackgrounds } = {}
+): Promise<unknown> {
   const db = boundD1Database(env)
   if (!db) return { skipped: 'no D1 binding' }
   const vectors = boundVectorize(env)
@@ -37,7 +65,24 @@ export async function runCatalogTask(task: (typeof CRON_TASKS)[keyof typeof CRON
     console.log('[mark-past-events]', past)
     const scope = await judgeScheduledScope(db)
     console.log('[event-scope]', scope)
-    return { ...past, scope }
+    let background: unknown = { skipped: 'no_llm_key' }
+    if (options.enrichBackgrounds || hasLlmKey(env)) {
+      try {
+        const enrich = options.enrichBackgrounds ?? enrichScheduledEventBackgrounds
+        background = await enrich(db, vectors, {
+          limit: 15,
+          serperApiKey: env.SERPER_API_KEY,
+          tmdbApiKey: env.TMDB_API_KEY,
+          lastfmApiKey: env.LASTFM_API_KEY,
+          googleBooksApiKey: env.GOOGLE_BOOKS_API_KEY,
+        })
+        console.log('[event-background]', background)
+      } catch (error) {
+        console.warn('[event-background] bounded enrichment failed:', error)
+        background = { error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    return { ...past, scope, background }
   }
   const result = await reconcileCatalog(db, vectors)
   console.log(`[${task}]`, result)

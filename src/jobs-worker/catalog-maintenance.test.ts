@@ -13,7 +13,7 @@ let db: D1Database
 let dispose: () => Promise<void>
 beforeAll(async () => { ({ db, dispose } = await freshD1()) }, 60_000)
 afterAll(async () => { await dispose() })
-beforeEach(async () => { await db.batch(['vector_sync', 'event_intake_protection', 'intake_plans', 'intake_candidates', 'events', 'venues'].map((table) => db.prepare(`DELETE FROM ${table}`))) })
+beforeEach(async () => { await db.batch(['event_background', 'vector_sync', 'event_intake_protection', 'intake_plans', 'intake_candidates', 'events', 'venues'].map((table) => db.prepare(`DELETE FROM ${table}`))) })
 
 const NOW = new Date('2030-01-10T12:00:00.000Z')
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString()
@@ -160,6 +160,38 @@ describe('reconcileCatalog (nightly reembed-stale and Vectorize check)', () => {
     const embed = vi.fn(async () => ({ embedding: [0.1], searchDocument: 'x' }))
     expect(await reconcileCatalog(db, index, { embed, maxEmbeds: 2, now: NOW })).toMatchObject({ reembedded: 2, deferred: 1 })
     expect(embed).toHaveBeenCalledTimes(2)
+  })
+
+  it('rebuilds scheduled events missing confirmed event_background.search_text and preserves it on reconcile', async () => {
+    const { index, vectors } = fakeVectorize()
+    const starts = '2030-02-01T23:00:00.000Z'
+    await insert('with-bg', { starts_at: starts, search_document: 'with-bg' })
+    await db.prepare(`INSERT INTO event_background (
+      event_id, status, match_confidence, match_signals, entity_keys, context_es, context_en,
+      structured_facts, sources, search_text, source_fingerprint, enrichment_version, enriched_at, updated_at
+    ) VALUES (
+      'with-bg', 'completed', 'confirmed', '["llm_verified"]', '["k1"]',
+      'Comedia porteña.', 'Buenos Aires comedy.',
+      '{"genres":["comedy"],"vibeTags":[]}', '[]',
+      'Buenos Aires comedy. Comedia porteña.', 'fp', 'bg-v1',
+      '2030-01-01T00:00:00.000Z', '2030-01-01T00:00:00.000Z'
+    )`).run()
+
+    const embed = vi.fn(async (_event: object, opts?: { backgroundText?: string | null }) => ({
+      embedding: [0.42],
+      searchDocument: `with-bg. ${opts?.backgroundText ?? ''}`,
+    }))
+
+    const res = await reconcileCatalog(db, index, { embed, now: NOW })
+    expect(res.reembedded).toBe(1)
+    expect(embed.mock.calls[0]?.[1]).toEqual({ backgroundText: 'Buenos Aires comedy. Comedia porteña.' })
+    expect(vectors.get('with-bg')?.values).toEqual([0.42])
+
+    const savedDoc = await db.prepare("SELECT search_document FROM events WHERE id = 'with-bg'").first<string>('search_document')
+    expect(savedDoc).toContain('Buenos Aires comedy')
+
+    // Second pass sees matching document and skips re-embedding
+    expect((await reconcileCatalog(db, index, { embed, now: NOW })).reembedded).toBe(0)
   })
 })
 
