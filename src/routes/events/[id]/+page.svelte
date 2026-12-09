@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import {
 		ArrowLeft,
+		ArrowRight,
 		ArrowUpRight,
 		ExternalLink,
 		MessageCircle,
@@ -265,23 +266,46 @@
 		: agenda.scope === 'nearby' && agenda.barrio
 			? (locale === 'es' ? `Cerca de ${agenda.barrio} esta semana` : `Near ${agenda.barrio} this week`)
 			: (locale === 'es' ? 'Esta semana en Buenos Aires' : 'This week in Buenos Aires')}
+	{@const relatedIsBarrio = Boolean(
+		(agenda.scope === 'barrio' || agenda.scope === 'nearby') &&
+			agenda.barrio &&
+			agenda.href.startsWith('/agenda/barrio/')
+	)}
+	{@const relatedHref = relatedIsBarrio ? agenda.href : '/agenda/esta-semana'}
+	{@const relatedLabel = relatedIsBarrio && agenda.barrio
+		? m.event_view_all_barrio({ barrio: agenda.barrio })
+		: m.event_view_more_events()}
 	<section
 		data-section="related-events"
 		aria-labelledby="related-events-heading"
-		class="mt-12 border-t border-[#3b3b42] pt-8"
+		class="mt-16"
 	>
-		<h2
-			id="related-events-heading"
-			class="mb-6 font-display text-2xl font-semibold tracking-tight text-[#f6f6f7] sm:text-3xl"
-		>
-			{heading}
-		</h2>
+		<div class="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+			<h2
+				id="related-events-heading"
+				class="font-display text-2xl font-semibold tracking-tight text-[#f6f6f7] sm:text-3xl"
+			>
+				{heading}
+			</h2>
+			{#if !followUp?.ended}
+				<a
+					href={relatedHref}
+					hreflang="es"
+					data-sveltekit-reload={locale === 'en' ? '' : undefined}
+					onclick={() => trackEventAgendaClick(event.id, relatedIsBarrio ? 'barrio' : 'city')}
+					class="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#d0ff36] underline-offset-4 transition-colors hover:text-[#bde62f] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					<span>{relatedLabel}</span>
+					<ArrowRight class="size-4 shrink-0" aria-hidden="true" />
+				</a>
+			{/if}
+		</div>
 		<div class="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
 			{#each agenda.cards as item (item.id)}
 				{@const itemBarrio = !item.location_hidden && !item.location_tba && item.venue_neighborhood && barrioPaths.get(item.venue_neighborhood) ? item.venue_neighborhood : null}
 				{@const itemVenue = item.location_hidden ? m.event_location_hidden() : [item.venue_name, itemBarrio].filter(Boolean).join(' · ') || m.concierge_location_tba()}
 				{@const itemPrice = item.payWhatYouCan ? m.home_price_pay_what_you_can() : formatPrice(item.price, item.is_free, item.priceAdvance, locale)}
-				<article class="group flex min-w-0 flex-col border-b border-[#3b3b42] pb-4">
+				<article class="group flex min-w-0 flex-col pb-2">
 					<a
 						href={`/events/${item.id}`}
 						onclick={() => trackAgendaCardClick(item.id, 'event_detail', 'event_detail')}
@@ -400,7 +424,7 @@
 				</h1>
 
 				{#if hasFacts}
-					<dl class="mt-6 grid grid-cols-1 gap-x-8 gap-y-4 border-y border-[#3b3b42] py-5 sm:grid-cols-2">
+					<dl class="mt-6 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
 						{#if hasVenueInfo}
 							<div class="min-w-0">
 								<dt class="text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase">
@@ -521,12 +545,6 @@
 					</Button>
 				</div>
 
-				{#if followUp && !followUp.ended}
-					<div class="mt-3">
-						{@render agendaLink(followUp)}
-					</div>
-				{/if}
-
 				{#if hasDescription && !followUp?.ended}
 					<div class="mt-7">
 						{@render descriptionBody()}
@@ -534,7 +552,7 @@
 				{/if}
 
 				{#if background && !followUp?.ended}
-					<div class="mt-7">
+					<div class={hasDescription ? 'mt-9' : 'mt-7'}>
 						<EventBackgroundCard {background} eventName={event.name} {locale} />
 					</div>
 				{/if}
@@ -546,7 +564,7 @@
 		{/if}
 
 		{#if (hasDescription || background) && followUp?.ended}
-			<div class="mt-10 max-w-4xl space-y-7 border-t border-[#3b3b42] pt-8">
+			<div class="mt-12 max-w-4xl space-y-9">
 				{#if hasDescription}
 					{@render descriptionBody()}
 				{/if}

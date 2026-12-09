@@ -194,6 +194,8 @@
   "event_ended": "Este evento ya terminó.",
   "event_barrio_agenda": "Ver qué hay en {barrio}",
   "event_weekly_agenda": "Ver la agenda de esta semana",
+  "event_view_all_barrio": "Ver todo en {barrio}",
+  "event_view_more_events": "Ver más eventos",
   "event_save": "Guardar",
   "event_saved": "Guardado",
   "event_remove_from_saved": "Quitar de guardados",
