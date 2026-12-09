@@ -8,7 +8,7 @@ import { fetchAlternativaTeatralSnippet, fetchAlternativaVenueSnippet } from './
 import { fetchBooksSnippet } from './providers/books.ts'
 import { fetchCinenacionalSnippet } from './providers/cinenacional.ts'
 import { fetchDdgFallbackSnippets } from './providers/ddg-fallback.ts'
-import { fetchExaContentsSnippets, isEligibleForExaContents } from './providers/exa-contents.ts'
+import { fetchExaContentsWithStatus, isEligibleForExaContents } from './providers/exa-contents.ts'
 import { fetchItunesMusicSnippet } from './providers/itunes-music.ts'
 import { fetchMusicBrainzSnippet } from './providers/musicbrainz.ts'
 import { fetchSerperResults, isSerperSnippetCorroborated } from './providers/serper.ts'
@@ -91,6 +91,7 @@ export interface RetrievedBackgroundResult {
   snippets: BackgroundSnippet[]
   matchConfidence: MatchConfidence
   providerConfirmed: boolean
+  exaQuotaOrRateLimited?: boolean
   metadata: ProviderStructuredMetadata
 }
 
@@ -147,6 +148,7 @@ export async function retrieveBackground(
   const seenDomains = new Set<string>()
   const metadata: ProviderStructuredMetadata = {}
   let hasConfirmedMatch = ctx.kind === 'venue'
+  let exaQuotaOrRateLimited = false
 
   const addMatch = (match: ProviderSnippetMatch | null) => {
     if (!match) return
@@ -276,12 +278,13 @@ export async function retrieveBackground(
           .filter((snippet) => isEligibleForExaContents(snippet.sourceUrl))
           .slice(0, 2)
         if (expandable.length > 0) {
-          const expandedMap = await fetchExaContentsSnippets(
+          const { snippets: expandedMap, quotaOrRateLimited } = await fetchExaContentsWithStatus(
             expandable.map((snippet) => snippet.sourceUrl),
             fetchFn,
             options.abortSignal,
             exaKey
           )
+          if (quotaOrRateLimited) exaQuotaOrRateLimited = true
           for (const orig of expandable) {
             const normalizedUrl = parseSafePublicHttpsUrl(orig.sourceUrl)?.toString() ?? orig.sourceUrl
             const fetched = expandedMap.get(normalizedUrl) ?? expandedMap.get(orig.sourceUrl)
@@ -335,6 +338,7 @@ export async function retrieveBackground(
     snippets,
     matchConfidence,
     providerConfirmed: hasConfirmedMatch,
+    ...(exaQuotaOrRateLimited ? { exaQuotaOrRateLimited: true } : {}),
     metadata,
   }
 }

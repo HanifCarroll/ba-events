@@ -4,7 +4,17 @@
  */
 
 import { domainOf, normalizeForMatch, parseSafePublicHttpsUrl } from '#shared/lib/background/http.ts'
+import {
+  formatLanguageLabel,
+  localizeDisplayTag,
+  sanitizeDisplayTag,
+  sanitizePublicSources,
+  type PublicBackgroundSource,
+} from '#shared/lib/background/tag-labels.ts'
 import type { StoredEventBackground } from '#shared/lib/background/types.ts'
+
+export type { PublicBackgroundSource }
+export { formatLanguageLabel }
 
 export type EventBackgroundEyebrowKind =
   | 'film'
@@ -13,12 +23,6 @@ export type EventBackgroundEyebrowKind =
   | 'exhibition'
   | 'literature'
   | 'other'
-
-export interface PublicBackgroundSource {
-  domain: string
-  title: string
-  url: string
-}
 
 export interface PublicEventBackground {
   eyebrowKind: EventBackgroundEyebrowKind
@@ -42,18 +46,7 @@ export interface PublicEventBackground {
   sources: PublicBackgroundSource[]
 }
 
-const LANGUAGE_LABELS: Record<string, { es: string; en: string }> = {
-  es: { es: 'Español', en: 'Spanish' },
-  en: { es: 'Inglés', en: 'English' },
-  fr: { es: 'Francés', en: 'French' },
-  pt: { es: 'Portugués', en: 'Portuguese' },
-  it: { es: 'Italiano', en: 'Italian' },
-  de: { es: 'Alemán', en: 'German' },
-  ja: { es: 'Japonés', en: 'Japanese' },
-  ko: { es: 'Coreano', en: 'Korean' },
-  zh: { es: 'Chino', en: 'Chinese' },
-  ru: { es: 'Ruso', en: 'Russian' },
-}
+const APPLE_AUDIO_PREVIEW_DOMAINS = ['mzstatic.com', 'itunes.apple.com', 'apple.com'] as const
 
 function matchesDomain(domain: string, allowed: readonly string[]): boolean {
   return allowed.some((entry) => domain === entry || domain.endsWith(`.${entry}`))
@@ -81,7 +74,6 @@ export function resolveEventBackgroundEyebrowKind(
     case 'dance':
       return 'theater'
     case 'music':
-    case 'festival':
       return 'music'
     case 'exhibition':
       return 'exhibition'
@@ -92,16 +84,16 @@ export function resolveEventBackgroundEyebrowKind(
   }
 }
 
-function dedupeLabels(values: readonly string[], limit: number): string[] {
+function dedupeSanitizedTags(values: readonly string[], limit: number): string[] {
   const seen = new Set<string>()
   const out: string[] = []
   for (const raw of values) {
-    const cleaned = raw.trim()
+    const cleaned = sanitizeDisplayTag(raw)
     if (!cleaned) continue
     const key = normalizeForMatch(cleaned)
     if (!key || seen.has(key)) continue
     seen.add(key)
-    out.push(cleaned.charAt(0).toUpperCase() + cleaned.slice(1))
+    out.push(cleaned)
     if (out.length >= limit) break
   }
   return out
@@ -121,23 +113,10 @@ export function toPublicEventBackground(
   }
 
   const facts = row.structuredFacts
-  const seenDomains = new Set<string>()
-  const sources: PublicBackgroundSource[] = []
-  for (const src of row.sources) {
-    const safeUrl = sanitizePublicExternalUrl(src.url)
-    if (!safeUrl) continue
-    const domain = src.domain.trim().toLowerCase()
-    if (!domain || seenDomains.has(domain)) continue
-    seenDomains.add(domain)
-    sources.push({
-      domain,
-      title: src.title.trim() || domain,
-      url: safeUrl,
-    })
-    if (sources.length >= 3) break
-  }
-
-  const audioPreviewUrl = sanitizePublicExternalUrl(facts.previewLinks?.audioPreviewUrl)
+  const audioPreviewUrl = sanitizePublicExternalUrl(
+    facts.previewLinks?.audioPreviewUrl,
+    APPLE_AUDIO_PREVIEW_DOMAINS
+  )
   const appleMusicUrl = sanitizePublicExternalUrl(facts.previewLinks?.appleMusicUrl, ['music.apple.com'])
   const bandcampUrl = sanitizePublicExternalUrl(facts.previewLinks?.bandcampUrl, ['bandcamp.com'])
   const youtubeTrailerUrl = sanitizePublicExternalUrl(facts.previewLinks?.youtubeTrailerUrl, [
@@ -159,8 +138,8 @@ export function toPublicEventBackground(
       ...(facts.originalLanguage?.trim()
         ? { originalLanguage: facts.originalLanguage.trim() }
         : {}),
-      genres: dedupeLabels(facts.genres, 4),
-      vibeTags: dedupeLabels(facts.vibeTags, 4),
+      genres: dedupeSanitizedTags(facts.genres, 4),
+      vibeTags: dedupeSanitizedTags(facts.vibeTags, 4),
     },
     previewLinks: {
       ...(audioPreviewUrl ? { audioPreviewUrl } : {}),
@@ -168,15 +147,8 @@ export function toPublicEventBackground(
       ...(bandcampUrl ? { bandcampUrl } : {}),
       ...(youtubeTrailerUrl ? { youtubeTrailerUrl } : {}),
     },
-    sources,
+    sources: sanitizePublicSources(row.sources, { max: 3 }),
   }
-}
-
-export function formatLanguageLabel(raw: string, locale: 'es' | 'en'): string {
-  const code = raw.trim().toLowerCase()
-  const mapped = LANGUAGE_LABELS[code]
-  if (mapped) return mapped[locale]
-  return raw.trim().charAt(0).toUpperCase() + raw.trim().slice(1)
 }
 
 export function formatBackgroundMetadataPills(
@@ -186,7 +158,8 @@ export function formatBackgroundMetadataPills(
 ): string[] {
   const pills: string[] = []
   const seen = new Set<string>()
-  const push = (label: string) => {
+  const push = (label: string | null) => {
+    if (!label) return
     const key = normalizeForMatch(label)
     if (!key || seen.has(key) || pills.length >= 6) return
     seen.add(key)
@@ -197,7 +170,7 @@ export function formatBackgroundMetadataPills(
     push(`${bg.facts.durationMinutes} min`)
   }
   for (const genre of bg.facts.genres.slice(0, 2)) {
-    push(genre)
+    push(localizeDisplayTag(genre, locale))
   }
   if (typeof bg.facts.year === 'number') {
     push(String(bg.facts.year))
@@ -209,7 +182,7 @@ export function formatBackgroundMetadataPills(
     push(formatLanguageLabel(bg.facts.originalLanguage, locale))
   }
   for (const tag of bg.facts.vibeTags) {
-    push(tag)
+    push(localizeDisplayTag(tag, locale))
   }
 
   return pills

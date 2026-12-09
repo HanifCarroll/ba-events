@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { decodeHtmlEntities, parseSafePublicHttpsUrl } from '../http.ts'
 import type { BackgroundQueryContext } from '../types.ts'
 import { fetchAlternativaTeatralSnippet, fetchAlternativaVenueSnippet } from './alternativa-teatral.ts'
 import { fetchBooksSnippet } from './books.ts'
@@ -792,5 +793,91 @@ describe('Exa Contents provider & retrieveBackground expansion', () => {
     )
     expect(unconfirmed.matchConfidence).toBe('unverified_title')
     expect(unconfirmed.metadata.matchSignals ?? []).not.toContain('exa_contents_corroborated')
+  })
+
+  it('never cross-contaminates URLs when Exa skips the first URL, blocks trailing-dot/localhost SSRF, and hardens corroboration & Alternativa genres', async () => {
+    const partialRes = await fetchExaContentsSnippets(
+      ['https://cc25.org/missing', 'https://indiehoy.com/found'],
+      async () =>
+        jsonResponse({
+          results: [
+            {
+              url: 'https://indiehoy.com/found',
+              title: 'Found Page',
+              text: 'Artículo largo sobre música porteña perteneciente únicamente a Indie Hoy.',
+            },
+          ],
+        }),
+      undefined,
+      'synthetic-exa-key'
+    )
+    expect(partialRes.get('https://cc25.org/missing')).toBeUndefined()
+    expect(partialRes.get('https://indiehoy.com/found')?.title).toBe('Found Page')
+
+    expect(parseSafePublicHttpsUrl('https://localhost./secret')).toBeNull()
+    expect(parseSafePublicHttpsUrl('https://sub.localhost/secret')).toBeNull()
+    expect(parseSafePublicHttpsUrl('https://metadata.google.internal./')).toBeNull()
+
+    expect(decodeHtmlEntities('Hist&oacute;rico de &ntilde;u y &#225;rbol &#xE9;xito')).toBe(
+      'Histórico de ñu y árbol éxito'
+    )
+
+    // Substring match ("luz" inside "Andaluz", "martin" inside "Martínez"), URL-only match, and organizer surname false positive must be rejected
+    expect(
+      isSerperSnippetCorroborated(
+        baseWorkCtx({ subject: 'Luz', venueName: 'Teatro San Martín' }),
+        {
+          sourceTitle: 'Flamenco Andaluz',
+          sourceDomain: 'example.com',
+          sourceUrl: 'https://example.com/flamenco',
+          excerpt: 'Entrevista con Juan Martínez en Madrid.',
+        }
+      )
+    ).toBe(false)
+
+    expect(
+      isSerperSnippetCorroborated(
+        baseWorkCtx({ subject: 'Muestra Urbana', venueName: 'Centro Cultural Palermo' }),
+        {
+          sourceTitle: 'Muestra Urbana en otra ciudad',
+          sourceDomain: 'example.com',
+          sourceUrl: 'https://example.com/palermo',
+          excerpt: 'Recorrido por galerías contemporáneas de Palermo.',
+        }
+      )
+    ).toBe(false)
+
+    expect(
+      isSerperSnippetCorroborated(
+        baseWorkCtx({ subject: 'Concierto Abierto', creator: 'Ministerio de Cultura' }),
+        {
+          sourceTitle: 'Concierto Abierto',
+          sourceDomain: 'agenda.example',
+          sourceUrl: 'https://agenda.example/cultura/concierto',
+          excerpt: 'Ciclo de primavera con entrada libre en Rosario.',
+        }
+      )
+    ).toBe(false)
+
+    const dirtyAlt = await fetchAlternativaTeatralSnippet(
+      baseWorkCtx({ subject: 'Obra Limpia', workType: 'theater', venueName: 'Caras y Caretas' }),
+      async (input) => {
+        const url = String(input)
+        if (url.includes('buscar.asp')) {
+          return htmlResponse('<a href="/obra99-obra-limpia">Obra Limpia</a>')
+        }
+        return htmlResponse(`
+          <html>
+            <head><title>Obra Limpia - Alternativa Teatral</title>
+            <meta property="og:description" content="Comedia dramática presentada en Caras y Caretas.">
+            </head>
+            <body>
+              <div>Clasificaciones: Drama, Adultos 6 hist&oacute;rico de funciones Centro Cultural Caras y Caretas (2022) Web: https://example.com</div>
+            </body>
+          </html>
+        `)
+      }
+    )
+    expect(dirtyAlt?.metadata?.genres).toEqual(['Drama', 'Adultos'])
   })
 })

@@ -1,8 +1,7 @@
 import { error } from '@sveltejs/kit'
-import { readVenueProfile } from '#shared/lib/background/store.server.ts'
-import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
+import { readLatestCompletedVenueProfile } from '#shared/lib/background/store.server.ts'
+import { readPublicD1 } from '#shared/lib/db/d1-binding.server.ts'
 import { getDiscoveryVenues } from '#shared/lib/db/client.server.ts'
-import { cloudflareSearchBackend } from '#shared/lib/db/search-bindings.server.ts'
 import { toPublicVenueProfile } from '../lib/venue-profile-card.ts'
 import { getSiteUrl } from '#shared/lib/utils/url.ts'
 import { agendaDisplayDay, selectHomeEvents } from '#features/events/lib/home-feed.ts'
@@ -109,16 +108,9 @@ function publicWeb(value: string | null): URL | null {
 
 async function loadPublicVenueProfile(venueId: string) {
   try {
-    let db = boundD1()
-    if (!db) {
-      try {
-        db = cloudflareSearchBackend().db
-      } catch {
-        db = null
-      }
-    }
+    const db = readPublicD1()
     if (!db) return null
-    return toPublicVenueProfile(await readVenueProfile(db, venueId))
+    return toPublicVenueProfile(await readLatestCompletedVenueProfile(db, venueId))
   } catch {
     return null
   }

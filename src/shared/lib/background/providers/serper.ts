@@ -145,7 +145,28 @@ const GENERIC_VENUE_STOP_WORDS = new Set([
   'teatro', 'cine', 'centro', 'cultural', 'espacio', 'sala', 'club', 'museo', 'casa',
   'bar', 'galeria', 'auditorio', 'buenos', 'aires', 'nacional', 'ciudad', 'fundacion',
   'instituto', 'biblioteca', 'municipal', 'complejo', 'estudio', 'anfiteatro', 'salon',
+  'san', 'arte', 'cultura', 'nacion',
 ])
+
+const NEIGHBORHOOD_VENUE_TOKENS = new Set([
+  'palermo', 'recoleta', 'almagro', 'flores', 'belgrano', 'boedo', 'chacarita', 'colegiales',
+  'caballito', 'barracas', 'boca', 'retiro', 'nicolas', 'monserrat', 'telmo', 'villa',
+  'crespo', 'urquiza', 'devoto', 'saavedra', 'nunez', 'martinez',
+])
+
+const NON_PERSON_ORGANIZER_TOKENS = new Set([
+  'cultura', 'ciudad', 'nacion', 'ministerio', 'gobierno', 'producciones',
+  'eventos', 'ciclo', 'festival', 'municipalidad', 'fundacion', 'asociacion',
+])
+
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function hasWholeWordTerm(normText: string, term: string): boolean {
+  if (!term) return false
+  return new RegExp(`\\b${escapeRegex(term)}\\b`).test(normText)
+}
 
 function isSocialDomain(domain: string): boolean {
   return LOW_SIGNAL_SOCIAL_DOMAINS.some((soc) => domain === soc || domain.endsWith(`.${soc}`))
@@ -163,29 +184,37 @@ export function isSerperSnippetCorroborated(
 
   const normSubject = normalizeForMatch(ctx.subject)
   const normTitle = normalizeForMatch(snippet.sourceTitle)
-  const normCombined = normalizeForMatch(`${snippet.sourceTitle} ${snippet.excerpt} ${snippet.sourceUrl}`)
+  const normCombined = normalizeForMatch(`${snippet.sourceTitle} ${snippet.excerpt}`)
   const subjectTokens = significantTokens(ctx.subject)
 
   let titleMatches = false
-  if (normSubject.length >= 3 && normTitle.includes(normSubject)) {
+  if (normSubject.length >= 3 && hasWholeWordTerm(normTitle, normSubject)) {
     titleMatches = true
   } else if (subjectTokens.length === 1) {
-    titleMatches = new RegExp(`\\b${subjectTokens[0]}\\b`).test(normTitle)
+    titleMatches = hasWholeWordTerm(normTitle, subjectTokens[0])
   } else if (subjectTokens.length >= 2) {
-    const titleHits = subjectTokens.filter((t) => normTitle.includes(t)).length
-    const combinedHits = subjectTokens.filter((t) => normCombined.includes(t)).length
+    const titleHits = subjectTokens.filter((t) => hasWholeWordTerm(normTitle, t)).length
+    const combinedHits = subjectTokens.filter((t) => hasWholeWordTerm(normCombined, t)).length
     titleMatches = titleHits >= 2 && combinedHits >= Math.min(subjectTokens.length, 3)
   }
   if (!titleMatches) return false
 
+  const normVenue = ctx.venueName ? normalizeForMatch(ctx.venueName) : ''
+  const fullVenueHit = normVenue.length >= 6 && hasWholeWordTerm(normCombined, normVenue)
   const venueTokens = ctx.venueName
-    ? significantTokens(ctx.venueName).filter((t) => t.length >= 4 && !GENERIC_VENUE_STOP_WORDS.has(t))
+    ? significantTokens(ctx.venueName).filter(
+        (t) => t.length >= 4 && !GENERIC_VENUE_STOP_WORDS.has(t) && !NEIGHBORHOOD_VENUE_TOKENS.has(t)
+      )
     : []
-  const venueHit = venueTokens.some((t) => normCombined.includes(t))
+  const venueHit = fullVenueHit || venueTokens.some((t) => hasWholeWordTerm(normCombined, t))
 
   const creatorTokens = ctx.creator ? significantTokens(ctx.creator).filter((t) => t.length >= 4) : []
   const creatorSurname = creatorTokens[creatorTokens.length - 1]
-  const creatorHit = Boolean(creatorSurname && normCombined.includes(creatorSurname))
+  const creatorHit = Boolean(
+    creatorSurname &&
+      !NON_PERSON_ORGANIZER_TOKENS.has(creatorSurname) &&
+      hasWholeWordTerm(normCombined, creatorSurname)
+  )
 
   return venueHit || creatorHit
 }

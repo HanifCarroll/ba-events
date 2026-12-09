@@ -2,8 +2,13 @@
  * Public presenter & sanitizer for reusable venue profiles rendered on `/lugares/[slug]`.
  */
 
-import { normalizeForMatch, parseSafePublicHttpsUrl } from '#shared/lib/background/http.ts'
-import type { PublicBackgroundSource } from '#features/events/lib/event-background-card.ts'
+import { normalizeForMatch } from '#shared/lib/background/http.ts'
+import {
+  localizeDisplayTag,
+  sanitizeDisplayTag,
+  sanitizePublicSources,
+  type PublicBackgroundSource,
+} from '#shared/lib/background/tag-labels.ts'
 import type { StoredVenueProfile, VenueSpaceType } from '#shared/lib/background/types.ts'
 
 export interface PublicVenueProfile {
@@ -18,6 +23,16 @@ export interface PublicVenueProfile {
   }
   sources: PublicBackgroundSource[]
 }
+
+const EXCLUDED_PUBLIC_VENUE_SOURCE_DOMAINS = [
+  'instagram.com',
+  'facebook.com',
+  'tiktok.com',
+  'x.com',
+  'twitter.com',
+  'google.com',
+  'google.com.ar',
+] as const
 
 const SPACE_TYPE_LABELS: Record<VenueSpaceType, { es: string; en: string }> = {
   independent_theater: { es: 'Teatro independiente', en: 'Independent theater' },
@@ -45,21 +60,10 @@ export function toPublicVenueProfile(profile: StoredVenueProfile | null): Public
   const summaryEn = profile.summaryEn?.trim() || null
   if (!summaryEs && !summaryEn) return null
 
-  const seenDomains = new Set<string>()
-  const sources: PublicBackgroundSource[] = []
-  for (const src of profile.sources) {
-    const parsed = parseSafePublicHttpsUrl(src.url)
-    if (!parsed) continue
-    const domain = src.domain.trim().toLowerCase()
-    if (!domain || seenDomains.has(domain)) continue
-    seenDomains.add(domain)
-    sources.push({
-      domain,
-      title: src.title.trim() || domain,
-      url: parsed.toString(),
-    })
-    if (sources.length >= 3) break
-  }
+  const cleanTags = profile.logistics.vibeTags
+    .map((tag) => sanitizeDisplayTag(tag))
+    .filter((tag): tag is string => Boolean(tag))
+    .slice(0, 4)
 
   return {
     summaryEs,
@@ -71,9 +75,12 @@ export function toPublicVenueProfile(profile: StoredVenueProfile | null): Public
         ? { hasBarOrFood: profile.logistics.hasBarOrFood }
         : {}),
       ...(profile.logistics.indoorOutdoor ? { indoorOutdoor: profile.logistics.indoorOutdoor } : {}),
-      vibeTags: profile.logistics.vibeTags.slice(0, 4),
+      vibeTags: cleanTags,
     },
-    sources,
+    sources: sanitizePublicSources(profile.sources, {
+      max: 3,
+      excludedDomains: EXCLUDED_PUBLIC_VENUE_SOURCE_DOMAINS,
+    }),
   }
 }
 
@@ -83,11 +90,12 @@ export function formatVenueProfileChips(
 ): string[] {
   const chips: string[] = []
   const seen = new Set<string>()
-  const push = (label: string) => {
+  const push = (label: string | null) => {
+    if (!label) return
     const key = normalizeForMatch(label)
     if (!key || seen.has(key) || chips.length >= 6) return
     seen.add(key)
-    chips.push(label.charAt(0).toUpperCase() + label.slice(1))
+    chips.push(label)
   }
 
   if (profile.spaceType && profile.spaceType !== 'other') {
@@ -105,7 +113,7 @@ export function formatVenueProfileChips(
     push(locale === 'es' ? 'Interior y aire libre' : 'Indoor & outdoor')
   }
   for (const tag of profile.logistics.vibeTags) {
-    push(tag)
+    push(localizeDisplayTag(tag, locale))
   }
 
   return chips

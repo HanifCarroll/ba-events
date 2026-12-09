@@ -37,24 +37,70 @@ export function parseSafePublicHttpsUrl(raw: string | null | undefined): URL | n
   }
   if (parsed.protocol !== 'https:') return null
   if (parsed.username || parsed.password) return null
-  const host = parsed.hostname.toLowerCase()
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
   if (!host || !host.includes('.')) return null
-  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return null
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.localdomain') ||
+    host.endsWith('.arpa')
+  ) {
+    return null
+  }
   if (host.startsWith('[') || /^[\d.]+$/.test(host)) return null
   return parsed
 }
 
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  quot: '"',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  aacute: 'á',
+  eacute: 'é',
+  iacute: 'í',
+  oacute: 'ó',
+  uacute: 'ú',
+  ntilde: 'ñ',
+  uuml: 'ü',
+  Aacute: 'Á',
+  Eacute: 'É',
+  Iacute: 'Í',
+  Oacute: 'Ó',
+  Uacute: 'Ú',
+  Ntilde: 'Ñ',
+  Uuml: 'Ü',
+  iquest: '¿',
+  iexcl: '¡',
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+  ldquo: '"',
+  rdquo: '"',
+  lsquo: "'",
+  rsquo: "'",
+  ordm: 'º',
+  ordf: 'ª',
+}
+
 export function decodeHtmlEntities(text: string): string {
   return text
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#(\d+);/g, (_, code) => {
+    .replace(/&([a-zA-Z]+);/g, (full, name: string) => {
+      if (Object.hasOwn(NAMED_HTML_ENTITIES, name)) return NAMED_HTML_ENTITIES[name]
+      const lower = name.toLowerCase()
+      return Object.hasOwn(NAMED_HTML_ENTITIES, lower) ? NAMED_HTML_ENTITIES[lower] : full
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (full, hex: string) => {
+      const n = Number.parseInt(hex, 16)
+      return Number.isFinite(n) && n >= 32 && n <= 0x10ffff ? String.fromCodePoint(n) : full
+    })
+    .replace(/&#(\d+);/g, (full, code: string) => {
       const n = Number(code)
-      return Number.isFinite(n) && n >= 32 && n <= 126 ? String.fromCharCode(n) : ' '
+      return Number.isFinite(n) && n >= 32 && n <= 0x10ffff ? String.fromCodePoint(n) : full
     })
 }
 

@@ -24,7 +24,7 @@ import {
   type VenueSpaceType,
 } from './types.ts'
 
-export const ENRICHMENT_VERSION = 'bg-v3'
+export const ENRICHMENT_VERSION = 'bg-v4'
 export const VENUE_PROFILE_VERSION = 'vp-v3'
 
 export const CULTURAL_ENTITY_WORK_TTL_MS = 90 * 24 * 60 * 60 * 1000
@@ -378,6 +378,29 @@ export async function readVenueProfile(
          WHERE venue_id = ? AND expires_at > ? AND enrichment_version = ?`
       )
       .bind(venueId, nowIso, VENUE_PROFILE_VERSION)
+      .first<Record<string, unknown>>()
+    return row ? mapVenueProfileRow(row) : null
+  } catch {
+    return null
+  }
+}
+
+/** Public reads ignore `enrichment_version` so version bumps never blank live venue pages during backfill. */
+export async function readLatestCompletedVenueProfile(
+  db: D1Database,
+  venueId: string,
+  nowMs = Date.now()
+): Promise<StoredVenueProfile | null> {
+  try {
+    const nowIso = new Date(nowMs).toISOString()
+    const row = await db
+      .prepare(
+        `SELECT * FROM venue_profiles
+         WHERE venue_id = ? AND status = 'completed' AND expires_at > ?
+         ORDER BY updated_at DESC
+         LIMIT 1`
+      )
+      .bind(venueId, nowIso)
       .first<Record<string, unknown>>()
     return row ? mapVenueProfileRow(row) : null
   } catch {

@@ -20,16 +20,34 @@ import type { BackgroundQueryContext, FetchLike, ProviderSnippetMatch } from '..
 
 const OBRA_MAX_BYTES = 131_072
 
+const LABELED_FIELD_STOP_RE =
+  /\s*(?:\bhist[oó]rico de funciones\b|\bopiniones del p[uú]blico\b|\bweb\s*:|\btel[eé]fonos?\s*:|\bduraci[oó]n\s*:|\bdramaturgia\s*:|\bdirecci[oó]n\s*:|\bautor[ií]a\s*:|\belenco\s*:|\bsinopsis\s*:|\bficha\b|\(mapa\)|\bcaba\b|https?:\/\/|www\.|\d+\s+hist[oó]rico\b|\d+\s+opiniones\b)/i
+
 function extractLabeledField(plainText: string, labels: readonly string[]): string | undefined {
   for (const label of labels) {
-    const re = new RegExp(`\\b${label}\\s*:\\s*([^.|\\n]{2,120})`, 'i')
+    const re = new RegExp(`\\b${label}\\s*:\\s*([^.|\\n]{2,140})`, 'i')
     const match = re.exec(plainText)
     if (match?.[1]) {
-      const value = cleanText(match[1], 120)
+      const truncated = match[1].split(LABELED_FIELD_STOP_RE)[0] ?? match[1]
+      const value = cleanText(truncated, 120)
       if (value && value.length >= 2) return value
     }
   }
   return undefined
+}
+
+function cleanAlternativaGenres(rawField: string | undefined): string[] {
+  if (!rawField) return []
+  return rawField
+    .split(/[,/·]/)
+    .map((segment) => cleanText(segment, 40))
+    .filter((tag) => {
+      if (tag.length < 2 || tag.length > 32) return false
+      if (tag.split(/\s+/).length > 4) return false
+      if (/[\d():]|https?:|www\.|&[a-z0-9#]+;/i.test(tag)) return false
+      return true
+    })
+    .slice(0, 4)
 }
 
 export async function fetchAlternativaTeatralSnippet(
@@ -105,9 +123,7 @@ export async function fetchAlternativaTeatralSnippet(
         const runtimeMinutes = extractDurationMinutes(durationField)
         const creatorField = extractLabeledField(plainBody, ['Dramaturgia', 'Autor[ií]a', 'Direcci[oó]n'])
         const genresField = extractLabeledField(plainBody, ['Clasificaciones', 'G[eé]nero'])
-        const genres = genresField
-          ? genresField.split(/[,/·]/).map((s) => s.trim()).filter(Boolean).slice(0, 4)
-          : []
+        const genres = cleanAlternativaGenres(genresField)
 
         const matchSignals: string[] = []
         if (venueMatched) matchSignals.push('alternativa_venue_match')

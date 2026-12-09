@@ -594,4 +594,56 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     expect(stored?.matchSignals).toContain('exa_contents_corroborated')
     expect(stored?.sources[0]?.domain).toBe('arteinformado.com')
   })
+
+  it('halts remaining Exa calls in a batch on 402/429 and records retryable failed instead of locking unverified_title', async () => {
+    const { index } = fakeVectorize()
+    await seedEvent('evt-exa-429-a', { name: 'Ciclo Uno', event_kind: 'music', venue_id: 'v-a', venue_name: 'Sala A' })
+    await seedEvent('evt-exa-429-b', { name: 'Ciclo Dos', event_kind: 'music', venue_id: 'v-b', venue_name: 'Sala B' })
+
+    let exaCalls = 0
+    const batch = await enrichScheduledEventBackgrounds(db, index, {
+      startsAfter: '2030-01-01T00:00:00.000Z',
+      serperApiKey: 'serper-test',
+      exaApiKey: 'exa-test',
+      fetchFn: async (input) => {
+        const url = String(input)
+        if (url.includes('wikidata.org') || url.includes('wikipedia.org') || url.includes('musicbrainz.org') || url.includes('itunes.apple.com')) {
+          return new Response(JSON.stringify({ search: [], artists: [], results: [], query: { search: [] } }), { status: 200 })
+        }
+        if (url.includes('google.serper.dev')) {
+          return new Response(
+            JSON.stringify({
+              organic: [
+                {
+                  title: 'Ciclo Cultural',
+                  link: 'https://indiehoy.com/ciclo-test/',
+                  snippet: 'Ciclo de música independiente en escena.',
+                },
+              ],
+            }),
+            { status: 200 }
+          )
+        }
+        if (url === EXA_CONTENTS_URL) {
+          exaCalls++
+          return new Response(JSON.stringify({ error: 'quota exceeded' }), { status: 402 })
+        }
+        return new Response('{}', { status: 404 })
+      },
+      synthesize: async () => ({
+        usable: true,
+        confirmed: false,
+        context_es: 'Ciclo musical independiente.',
+        context_en: 'Independent music series.',
+        genres: [],
+        vibeTags: [],
+      }),
+    })
+
+    expect(exaCalls).toBe(1)
+    expect(batch.failed).toBe(1)
+    const first = await readEventBackground(db, 'evt-exa-429-a')
+    expect(first?.status).toBe('failed')
+    expect(first?.error).toBe('exa_quota_or_rate_limited')
+  })
 })

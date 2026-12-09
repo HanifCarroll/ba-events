@@ -56,9 +56,9 @@
 	const relatedAgenda = $derived(isChatOverlay ? null : (data.relatedAgenda ?? null));
 	const background = $derived(data.background ?? null);
 	const responseId = $derived(getEventResponseId(page.state, event.id));
-	const locale = getLocale() as 'en' | 'es';
-	const ogLocale = locale === 'es' ? 'es_AR' : 'en_US';
-	const ogAlternateLocale = locale === 'es' ? 'en_US' : 'es_AR';
+	const locale = $derived(getLocale() as 'en' | 'es');
+	const ogLocale = $derived(locale === 'es' ? 'es_AR' : 'en_US');
+	const ogAlternateLocale = $derived(locale === 'es' ? 'en_US' : 'es_AR');
 	const eventImageAlt = $derived(
 		locale === 'es' ? `Imagen de ${event.name}` : `Image for ${event.name}`
 	);
@@ -546,7 +546,7 @@
 		{/if}
 
 		{#if (hasDescription || background) && followUp?.ended}
-			<div class="mt-10 space-y-7 border-t border-[#3b3b42] pt-8">
+			<div class="mt-10 max-w-4xl space-y-7 border-t border-[#3b3b42] pt-8">
 				{#if hasDescription}
 					{@render descriptionBody()}
 				{/if}

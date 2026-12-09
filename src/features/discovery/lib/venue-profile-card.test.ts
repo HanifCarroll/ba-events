@@ -54,9 +54,9 @@ describe('venue-profile-card presenter', () => {
       'Live music venue',
       'Standing room',
       'Bar & food',
-      'Música en vivo',
-      'Electrónica',
-      'Nocturno',
+      'Live music',
+      'Electronic',
+      'Nightlife',
     ])
   })
 })

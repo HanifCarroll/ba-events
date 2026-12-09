@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { ENRICHMENT_VERSION } from '#shared/lib/background/store.server.ts'
 import type { StoredEventBackground } from '#shared/lib/background/types.ts'
 import {
   formatBackgroundMetadataPills,
+  formatLanguageLabel,
   toPublicEventBackground,
 } from './event-background-card.ts'
 
@@ -20,22 +22,23 @@ function storedRow(overrides: Partial<StoredEventBackground> = {}): StoredEventB
       year: 2026,
       durationMinutes: 96,
       originalLanguage: 'es',
-      genres: ['drama', 'Drama'],
-      vibeTags: ['íntimo', 'familiar'],
+      genres: ['drama', 'Drama', 'aventura', 'animación'],
+      vibeTags: ['íntimo', 'familiar', 'adultos 6 hist&oacute;rico de funciones centro cultural caras y caretas (2022)'],
       previewLinks: {
         youtubeTrailerUrl: 'https://www.youtube.com/watch?v=demo123',
         bandcampUrl: 'https://evil.example/fake-bandcamp',
+        audioPreviewUrl: 'https://evil.example/untrusted.mp3',
       },
     },
     sources: [
-      { title: 'Cinenacional', domain: 'cinenacional.com', url: 'https://cinenacional.com/pelicula/hermanados' },
+      { title: 'Cinenacional', domain: 'spoofed.org', url: 'https://www.cinenacional.com/pelicula/hermanados' },
       { title: 'TMDB', domain: 'themoviedb.org', url: 'https://www.themoviedb.org/movie/1234' },
       { title: 'Duplicate', domain: 'cinenacional.com', url: 'https://cinenacional.com/otra' },
       { title: 'Private', domain: '127.0.0.1', url: 'http://127.0.0.1/secret' },
     ],
     searchText: 'Drama argentino.',
     sourceFingerprint: 'fp-1',
-    enrichmentVersion: 'bg-v3',
+    enrichmentVersion: ENRICHMENT_VERSION,
     error: null,
     enrichedAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
@@ -55,7 +58,7 @@ describe('event-background-card presenter', () => {
     ).toBeNull()
   })
 
-  it('sanitizes outbound links, deduplicates sources/tags, and formats metadata pills cleanly', () => {
+  it('sanitizes outbound links (including audioPreviewUrl Apple allowlist), derives source domains, and translates chips', () => {
     const publicBg = toPublicEventBackground(storedRow(), 'film')
     expect(publicBg).not.toBeNull()
     expect(publicBg?.eyebrowKind).toBe('film')
@@ -67,15 +70,35 @@ describe('event-background-card presenter', () => {
       'themoviedb.org',
     ])
 
-    const pills = formatBackgroundMetadataPills(publicBg!, 'Hermanados', 'es')
-    expect(pills).toEqual([
+    expect(formatBackgroundMetadataPills(publicBg!, 'Hermanados', 'es')).toEqual([
       '96 min',
       'Drama',
+      'Aventura',
       '2026',
       'Dir. Sebastián Suárez',
       'Español',
-      'Íntimo',
     ])
+
+    expect(formatBackgroundMetadataPills(publicBg!, 'Hermanados', 'en')).toEqual([
+      '96 min',
+      'Drama',
+      'Adventure',
+      '2026',
+      'Dir. Sebastián Suárez',
+      'Spanish',
+    ])
+  })
+
+  it('translates mixed language codes/names, rejects garbage tags, and avoids festival mislabeling', () => {
+    expect(formatLanguageLabel('inglés', 'en')).toBe('English')
+    expect(formatLanguageLabel('es-AR', 'en')).toBe('Spanish')
+    expect(formatLanguageLabel('spa', 'en')).toBe('Spanish')
+    expect(formatLanguageLabel('eng', 'es')).toBe('Inglés')
+    expect(formatLanguageLabel('und', 'en')).toBeNull()
+    expect(formatLanguageLabel('instrumental', 'en')).toBe('Instrumental')
+
+    const festivalBg = toPublicEventBackground(storedRow(), 'festival')
+    expect(festivalBg?.eyebrowKind).toBe('other')
   })
 
   it('omits creator pill when the creator name equals the event title (e.g. solo music act)', () => {
@@ -83,6 +106,7 @@ describe('event-background-card presenter', () => {
       storedRow({
         structuredFacts: {
           creator: 'Felipe Baldomir',
+          originalLanguage: 'inglés',
           genres: ['indie folk'],
           vibeTags: ['acústico', 'live looping'],
           previewLinks: {
@@ -102,7 +126,14 @@ describe('event-background-card presenter', () => {
     })
     expect(formatBackgroundMetadataPills(musicBg!, 'Felipe Baldomir', 'es')).toEqual([
       'Indie folk',
+      'Inglés',
       'Acústico',
+      'Live looping',
+    ])
+    expect(formatBackgroundMetadataPills(musicBg!, 'Felipe Baldomir', 'en')).toEqual([
+      'Indie folk',
+      'English',
+      'Acoustic',
       'Live looping',
     ])
   })

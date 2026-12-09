@@ -6,8 +6,8 @@ import { toPublicEventBackground, type PublicEventBackground } from '#features/e
 import { readDiscoveryAgenda } from '#features/discovery/api/read-agenda.server.ts'
 import { selectRelatedEventCards } from '#features/discovery/lib/place-pages.ts'
 import { readEventBackground } from '#shared/lib/background/store.server.ts'
-import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
-import { cloudflareSearchBackend } from '#shared/lib/db/search-bindings.server.ts'
+import type { StoredEventBackground } from '#shared/lib/background/types.ts'
+import { readPublicD1 } from '#shared/lib/db/d1-binding.server.ts'
 
 function readEventDetail(id: string) {
 	return Effect.match(getEventWithVenueByIdEffect(id), {
@@ -16,50 +16,57 @@ function readEventDetail(id: string) {
 	})
 }
 
-async function loadPublicEventBackground(
-	eventId: string,
-	eventKind: string | null | undefined
-): Promise<PublicEventBackground | null> {
+async function readEventBackgroundFailOpen(id: string): Promise<StoredEventBackground | null> {
 	try {
-		let db = boundD1()
-		if (!db) {
-			try {
-				db = cloudflareSearchBackend().db
-			} catch {
-				db = null
-			}
-		}
-		if (!db) return null
-		const row = await readEventBackground(db, eventId)
-		return toPublicEventBackground(row, eventKind)
+		const db = readPublicD1()
+		return db ? await readEventBackground(db, id) : null
 	} catch {
 		return null
 	}
 }
 
+function presentEventBackground(
+	row: StoredEventBackground | null,
+	event: { event_kind?: string | null; location_hidden?: number | boolean | null; location_tba?: number | boolean | null }
+): PublicEventBackground | null {
+	if (event.location_hidden || event.location_tba) return null
+	return toPublicEventBackground(row, event.event_kind)
+}
+
 export function getEventDetailDataEffect(id: string) {
-	return Effect.flatMap(readEventDetail(id), (event) => {
-		const detail = buildEventDetailData(event)
-		return Effect.promise(async () => ({
-			...detail,
-			background: await loadPublicEventBackground(detail.event.id, detail.event.event_kind),
-		}))
-	})
+	return Effect.flatMap(
+		Effect.all([readEventDetail(id), Effect.promise(() => readEventBackgroundFailOpen(id))], {
+			concurrency: 2,
+		}),
+		([event, bgRow]) => {
+			const detail = buildEventDetailData(event)
+			return Effect.succeed({
+				...detail,
+				background: presentEventBackground(bgRow, event),
+			})
+		}
+	)
 }
 
 export function getStandaloneEventDetailDataEffect(id: string) {
-	return Effect.flatMap(readEventDetail(id), (event) => {
-		const base = buildStandaloneEventDetailData(event)
-		return Effect.promise(async () => {
-			const [relatedAgenda, background] = await Promise.all([
-				readDiscoveryAgenda()
+	return Effect.flatMap(
+		Effect.all([readEventDetail(id), Effect.promise(() => readEventBackgroundFailOpen(id))], {
+			concurrency: 2,
+		}),
+		([event, bgRow]) => {
+			const base = buildStandaloneEventDetailData(event)
+			return Effect.promise(async () => {
+				const relatedAgenda = await readDiscoveryAgenda()
 					.then((snapshot) => selectRelatedEventCards(snapshot, base.event, 4))
-					.catch(() => null),
-				loadPublicEventBackground(base.event.id, base.event.event_kind),
-			])
-			return { ...base, relatedAgenda, background }
-		})
-	})
+					.catch(() => null)
+				return {
+					...base,
+					relatedAgenda,
+					background: presentEventBackground(bgRow, event),
+				}
+			})
+		}
+	)
 }
 
 export function getEventDetailData(id: string) {
