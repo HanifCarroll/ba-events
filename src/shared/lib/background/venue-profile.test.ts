@@ -64,7 +64,7 @@ describe('enrichVenueProfilesBatch', () => {
             seating: 'seated' as const,
             hasBarOrFood: true,
             indoorOutdoor: 'indoor' as const,
-            vibeTags: ['intimate', 'jazz'],
+            vibeTags: ['intimate' as const, 'nightlife' as const],
           }
         : {
             usable: true,
@@ -72,7 +72,7 @@ describe('enrichVenueProfilesBatch', () => {
             summary_en: 'Small independent theater room in Boedo.',
             space_type: 'independent_theater' as const,
             seating: 'seated' as const,
-            vibeTags: ['intimate'],
+            vibeTags: ['intimate' as const],
           }
     })
 
@@ -97,7 +97,7 @@ describe('enrichVenueProfilesBatch', () => {
     const profile = await readVenueProfile(db, 'v-high', t0 + 1_000)
     expect(profile).toMatchObject({
       spaceType: 'jazz_club',
-      logistics: { seating: 'seated', hasBarOrFood: true, indoorOutdoor: 'indoor' },
+      logistics: { seating: 'seated', hasBarOrFood: true, indoorOutdoor: 'indoor', vibeTags: ['intimate', 'nightlife'] },
     })
 
     const secondBatch = await enrichVenueProfilesBatch(db, {
@@ -153,7 +153,7 @@ describe('enrichVenueProfilesBatch', () => {
     expect(row).toEqual({ status: 'no_match', summary_es: null, sources: '[]' })
   })
 
-  it('prioritizes stale-version profiles ahead of un-enriched venues and dedups bilingual vibeTags', async () => {
+  it('prioritizes stale-version profiles ahead of un-enriched venues and stores canonical vibeTags', async () => {
     await db.batch([
       db.prepare("INSERT INTO venues (id, name, neighborhood, website) VALUES ('v-stale', 'Stale Hall', 'Palermo', 'https://stale.example/')"),
       db.prepare("INSERT INTO venues (id, name, neighborhood, website) VALUES ('v-new', 'Fresh Hall', 'Almagro', 'https://fresh.example/')"),
@@ -178,7 +178,7 @@ describe('enrichVenueProfilesBatch', () => {
           summary_es: 'Sala cultural en Palermo con ciclos semanales de música y teatro.',
           summary_en: 'Palermo cultural room with weekly music and theater series.',
           space_type: 'cultural_center' as const,
-          vibeTags: ['choral', 'coral', 'intimate', 'íntimo', 'independiente'],
+          vibeTags: ['intimate' as const, 'intimate' as const, 'independent' as const],
         }
       },
     })
@@ -186,6 +186,6 @@ describe('enrichVenueProfilesBatch', () => {
     expect(batch.selected).toBe(1)
     expect(seen).toEqual(['Stale Hall'])
     const upgraded = await readVenueProfile(db, 'v-stale')
-    expect(upgraded?.logistics.vibeTags).toEqual(['choral', 'intimate', 'independiente'])
+    expect(upgraded?.logistics.vibeTags).toEqual(['intimate', 'independent'])
   })
 })

@@ -4,8 +4,8 @@
 
 import { normalizeForMatch } from '#shared/lib/background/http.ts'
 import {
-  localizeDisplayTag,
-  sanitizeDisplayTag,
+  localizeVibeTag,
+  normalizeVibeTags,
   sanitizePublicSources,
   type PublicBackgroundSource,
 } from '#shared/lib/background/tag-labels.ts'
@@ -60,10 +60,7 @@ export function toPublicVenueProfile(profile: StoredVenueProfile | null): Public
   const summaryEn = profile.summaryEn?.trim() || null
   if (!summaryEs && !summaryEn) return null
 
-  const cleanTags = profile.logistics.vibeTags
-    .map((tag) => sanitizeDisplayTag(tag))
-    .filter((tag): tag is string => Boolean(tag))
-    .slice(0, 4)
+  const cleanTags = normalizeVibeTags(profile.logistics.vibeTags, 4)
 
   return {
     summaryEs,
@@ -113,7 +110,7 @@ export function formatVenueProfileChips(
     push(locale === 'es' ? 'Interior y aire libre' : 'Indoor & outdoor')
   }
   for (const tag of profile.logistics.vibeTags) {
-    push(localizeDisplayTag(tag, locale))
+    push(localizeVibeTag(tag, locale))
   }
 
   return chips

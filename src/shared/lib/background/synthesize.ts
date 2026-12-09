@@ -10,6 +10,13 @@ import { NO_THINKING, textModel } from '#shared/lib/ai/providers.ts'
 import { cleanText, combineSignals, normalizeForMatch } from './http.ts'
 import type { RetrievedBackgroundResult } from './retrieve.ts'
 import {
+  VIBE_TAG_LABELS,
+  normalizeVibeTagKey,
+  normalizeVibeTags,
+  sanitizeDisplayTag,
+} from './tag-labels.ts'
+import {
+  BACKGROUND_VIBE_TAGS,
   VENUE_SPACE_TYPES,
   type BackgroundWorkType,
   type EventBackgroundStructuredFacts,
@@ -31,8 +38,9 @@ export const eventSynthesisOutputSchema = z.object({
   context_en: z.string().max(340).nullable().describe(
     '1-2 concise sentences in natural English summarizing what the work/artist is about or their style, written in fresh original words. Set to null when usable is false. Never include dates, times, ticket prices, or venue addresses.'
   ),
-  genres: z.array(z.string().min(1).max(40)).max(5).default([]),
-  vibeTags: z.array(z.string().min(1).max(40)).max(5).default([]),
+  genres_es: z.array(z.string().min(1).max(40)).max(5).default([]),
+  genres_en: z.array(z.string().min(1).max(40)).max(5).default([]),
+  vibeTags: z.array(z.enum(BACKGROUND_VIBE_TAGS)).max(4).default([]),
   originalLanguage: z.string().min(2).max(40).nullable().optional(),
   subtitlesLanguage: z.string().min(2).max(40).nullable().optional(),
   seating: z.enum(['seated', 'standing', 'mixed']).nullable().optional(),
@@ -55,7 +63,7 @@ export const venueProfileSynthesisSchema = z.object({
   hasBarOrFood: z.boolean().nullable().optional(),
   indoorOutdoor: z.enum(['indoor', 'outdoor', 'both']).nullable().optional(),
   accessibilityNotes: z.string().max(160).nullable().optional(),
-  vibeTags: z.array(z.string().min(1).max(40)).max(5).default([]),
+  vibeTags: z.array(z.enum(BACKGROUND_VIBE_TAGS)).max(4).default([]),
 })
 
 export type VenueProfileSynthesisOutput = z.infer<typeof venueProfileSynthesisSchema>
@@ -133,7 +141,7 @@ RULES:
 2. Set confirmed=true ONLY if the retrieved sources clearly refer to the SAME creative work, band, or artist as the Buenos Aires event listing. Set confirmed=false if there is any plausible homonym/title collision or doubt while still providing useful context for a candidate work.
 3. When usable=true, write context_es (natural Rioplatense Spanish) and context_en (English) as 1-2 fresh, concise, spoiler-free sentences describing the premise, artistic style, or background. NEVER copy sentences verbatim from snippets.
 4. NEVER mention event dates, clock times, ticket prices, or street addresses in context_es/context_en.
-5. Only extract genres, vibeTags, originalLanguage, subtitlesLanguage, and seating when explicitly supported by the listing or snippets. Write genres and vibeTags in concise lowercase Spanish without repeating English/Spanish synonyms.`
+5. Only extract genres_es, genres_en, vibeTags, originalLanguage, subtitlesLanguage, and seating when explicitly supported by the listing or snippets. Write parallel genres_es (concise lowercase Spanish) and genres_en (concise lowercase English), excluding modality labels (such as "presencial"), audience age ratings, or venue names. Pick 0-4 vibeTags strictly from the allowed enum values.`
 }
 
 export async function defaultEventSynthesizer(
@@ -228,8 +236,15 @@ export function buildBackgroundSearchText(input: {
   if (input.structuredFacts.genres.length > 0) {
     parts.push(`Genres: ${input.structuredFacts.genres.join(', ')}`)
   }
+  if (input.structuredFacts.genresEn?.length) {
+    parts.push(`Genres EN: ${input.structuredFacts.genresEn.join(', ')}`)
+  }
   if (input.structuredFacts.vibeTags.length > 0) {
-    parts.push(`Vibe: ${input.structuredFacts.vibeTags.join(', ')}`)
+    const vibeLabels = input.structuredFacts.vibeTags.flatMap((tag) => {
+      const key = normalizeVibeTagKey(tag)
+      return key ? [VIBE_TAG_LABELS[key].en.toLowerCase(), VIBE_TAG_LABELS[key].es.toLowerCase()] : [tag]
+    })
+    parts.push(`Vibe: ${[...new Set(vibeLabels)].join(', ')}`)
   }
   const text = cleanText(parts.join('. '), 750)
   return text.length >= 20 ? text : null
@@ -257,8 +272,11 @@ export async function synthesizeEventBackground(
   if (confirmed) signals.push('llm_verified')
 
   const meta = input.retrieved.metadata
-  const genres = normalizeTagList([...(meta.genres ?? []), ...ai.genres], 6)
-  const vibeTags = normalizeTagList([...(meta.vibeTags ?? []), ...ai.vibeTags], 6)
+  const genres = normalizeTagList([...(meta.genres ?? []), ...ai.genres_es], 6).filter((g) =>
+    Boolean(sanitizeDisplayTag(g))
+  )
+  const genresEn = normalizeTagList(ai.genres_en, 6).filter((g) => Boolean(sanitizeDisplayTag(g)))
+  const vibeTags = normalizeVibeTags([...(meta.vibeTags ?? []), ...ai.vibeTags], 4)
 
   const structuredFacts: EventBackgroundStructuredFacts = {
     ...(meta.canonicalTitle ? { canonicalTitle: meta.canonicalTitle } : {}),
@@ -272,6 +290,7 @@ export async function synthesizeEventBackground(
       : {}),
     ...(ai.subtitlesLanguage ? { subtitlesLanguage: ai.subtitlesLanguage } : {}),
     genres,
+    ...(genresEn.length > 0 ? { genresEn } : {}),
     vibeTags,
     ...(ai.seating ?? meta.seating ? { seating: (ai.seating ?? meta.seating)! } : {}),
     ...(meta.previewLinks ? { previewLinks: meta.previewLinks } : {}),
@@ -303,7 +322,7 @@ RULES:
 1. Set usable=false, summary_es=null, summary_en=null, space_type=null if the retrieved sources do NOT genuinely describe this Buenos Aires cultural venue (e.g., an unrelated athlete, person, or foreign place with a similar name).
 2. When usable=true, write summary_es (natural Rioplatense Spanish) and summary_en (English) as 1-2 concise sentences describing what kind of cultural space it is, its typical programming, and its atmosphere. Use fresh original wording (never copy verbatim).
 3. Classify space_type using the allowed enum when usable=true.
-4. Only fill seating, hasBarOrFood, indoorOutdoor, accessibilityNotes, and vibeTags when explicitly supported by the sources. Write vibeTags in concise lowercase Spanish without repeating English/Spanish synonyms.`
+4. Only fill seating, hasBarOrFood, indoorOutdoor, accessibilityNotes, and vibeTags when explicitly supported by the sources. Pick 0-4 vibeTags strictly from the allowed enum values, and never include neighborhood names or venue categories already captured by space_type.`
 }
 
 export async function defaultVenueSynthesizer(
@@ -353,7 +372,7 @@ export async function synthesizeVenueProfile(
       ...(typeof ai.hasBarOrFood === 'boolean' ? { hasBarOrFood: ai.hasBarOrFood } : {}),
       ...(ai.indoorOutdoor ? { indoorOutdoor: ai.indoorOutdoor } : {}),
       ...(ai.accessibilityNotes ? { accessibilityNotes: cleanText(ai.accessibilityNotes, 160) } : {}),
-      vibeTags: normalizeTagList(ai.vibeTags, 5),
+      vibeTags: normalizeVibeTags(ai.vibeTags, 4),
     },
   }
 }

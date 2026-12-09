@@ -13,7 +13,7 @@ function storedProfile(overrides: Partial<StoredVenueProfile> = {}): StoredVenue
       seating: 'standing',
       hasBarOrFood: true,
       indoorOutdoor: 'indoor',
-      vibeTags: ['música en vivo', 'electrónica', 'nocturno'],
+      vibeTags: ['iconic', 'emblemático', 'palermo', 'nocturno', 'elegante'],
     },
     sources: [
       { title: 'Niceto Club', domain: 'nicetoclub.com', url: 'https://nicetoclub.com/' },
@@ -37,25 +37,24 @@ describe('venue-profile-card presenter', () => {
     ).toBeNull()
   })
 
-  it('localizes space-type/logistics chips and deduplicates source domains', () => {
+  it('localizes space-type/canonical vibes, deduplicates legacy synonyms, and drops unrecognized tags', () => {
     const profile = toPublicVenueProfile(storedProfile())
     expect(profile).not.toBeNull()
     expect(profile?.sources.map((s) => s.domain)).toEqual(['nicetoclub.com', 'es.wikipedia.org'])
+    expect(profile?.logistics.vibeTags).toEqual(['iconic', 'nightlife'])
 
     expect(formatVenueProfileChips(profile!, 'es')).toEqual([
       'Club de música',
       'De pie',
       'Bar y comida',
-      'Música en vivo',
-      'Electrónica',
+      'Emblemático',
       'Nocturno',
     ])
     expect(formatVenueProfileChips(profile!, 'en')).toEqual([
       'Live music venue',
       'Standing room',
       'Bar & food',
-      'Live music',
-      'Electronic',
+      'Iconic',
       'Nightlife',
     ])
   })

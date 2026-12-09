@@ -4,6 +4,7 @@
  */
 
 import { decodeHtmlEntities, domainOf, normalizeForMatch, parseSafePublicHttpsUrl } from './http.ts'
+import { BACKGROUND_VIBE_TAGS, type BackgroundVibeTag } from './types.ts'
 
 export interface PublicBackgroundSource {
   domain: string
@@ -12,7 +13,86 @@ export interface PublicBackgroundSource {
 }
 
 const GARBAGE_TAG_RE =
-  /(?:hist[oó]rico de funciones|opiniones del p[uú]blico|tel[eé]fonos?\s*:|\(mapa\)|https?:\/\/|\bwww\b|&[a-z0-9#]+;)/i
+  /(?:hist[oó]rico de funciones|opiniones del p[uú]blico|tel[eé]fonos?\s*:|\(mapa\)|https?:\/\/|\bwww\b|&[a-z0-9#]+;|[…]$|\.\.\.$)/i
+
+const NOISE_GENRE_KEYS = new Set(['www', 'presencial'])
+
+export const VIBE_TAG_LABELS: Record<BackgroundVibeTag, { es: string; en: string }> = {
+  intimate: { es: 'Íntimo', en: 'Intimate' },
+  warm: { es: 'Cálido', en: 'Warm' },
+  cozy: { es: 'Acogedor', en: 'Cozy' },
+  relaxed: { es: 'Relajado', en: 'Relaxed' },
+  festive: { es: 'Festivo', en: 'Festive' },
+  vibrant: { es: 'Vibrante', en: 'Vibrant' },
+  upbeat: { es: 'Energético', en: 'Upbeat' },
+  intense: { es: 'Intenso', en: 'Intense' },
+  danceable: { es: 'Bailable', en: 'Danceable' },
+  nightlife: { es: 'Nocturno', en: 'Nightlife' },
+  acoustic: { es: 'Acústico', en: 'Acoustic' },
+  reflective: { es: 'Reflexivo', en: 'Reflective' },
+  emotional: { es: 'Emotivo', en: 'Emotional' },
+  nostalgic: { es: 'Nostálgico', en: 'Nostalgic' },
+  poetic: { es: 'Poético', en: 'Poetic' },
+  playful: { es: 'Lúdico', en: 'Playful' },
+  humorous: { es: 'Humorístico', en: 'Humorous' },
+  absurdist: { es: 'Absurdo', en: 'Absurdist' },
+  dark: { es: 'Oscuro', en: 'Dark' },
+  dreamy: { es: 'Onírico', en: 'Dreamy' },
+  romantic: { es: 'Romántico', en: 'Romantic' },
+  political: { es: 'Político', en: 'Political' },
+  satirical: { es: 'Satírico', en: 'Satirical' },
+  sensory: { es: 'Sensorial', en: 'Sensory' },
+  experimental: { es: 'Experimental', en: 'Experimental' },
+  avant_garde: { es: 'Vanguardia', en: 'Avant-garde' },
+  alternative: { es: 'Alternativo', en: 'Alternative' },
+  independent: { es: 'Independiente', en: 'Independent' },
+  emerging: { es: 'Emergente', en: 'Emerging' },
+  classic: { es: 'Clásico', en: 'Classic' },
+  traditional: { es: 'Tradicional', en: 'Traditional' },
+  historical: { es: 'Histórico', en: 'Historical' },
+  iconic: { es: 'Emblemático', en: 'Iconic' },
+  bohemian: { es: 'Bohemio', en: 'Bohemian' },
+  neighborhood: { es: 'Barrial', en: 'Neighborhood' },
+  family_friendly: { es: 'Familiar', en: 'Family-friendly' },
+  community: { es: 'Comunitario', en: 'Community' },
+  participatory: { es: 'Participativo', en: 'Participatory' },
+  academic: { es: 'Académico', en: 'Academic' },
+  outdoor: { es: 'Al aire libre', en: 'Outdoor' },
+}
+
+const VIBE_KEY_SET = new Set<string>(BACKGROUND_VIBE_TAGS)
+
+const LEGACY_VIBE_SYNONYMS: ReadonlyArray<readonly [string, BackgroundVibeTag]> = [
+  ['intimista', 'intimate'],
+  ['tranquilo', 'relaxed'],
+  ['energia positiva', 'upbeat'],
+  ['introspectivo', 'reflective'],
+  ['humor', 'humorous'],
+  ['inquietante', 'dark'],
+  ['vanguardista', 'avant_garde'],
+  ['escena alternativa', 'alternative'],
+  ['clasica', 'classic'],
+  ['barrio', 'neighborhood'],
+  ['de barrio', 'neighborhood'],
+  ['comunidad', 'community'],
+  ['al aire libre', 'outdoor'],
+  ['aire libre', 'outdoor'],
+  ['satira', 'satirical'],
+  ['historia', 'historical'],
+  ['teatro del absurdo', 'absurdist'],
+]
+
+const VIBE_ALIAS_TO_KEY = new Map<string, BackgroundVibeTag>()
+for (const key of BACKGROUND_VIBE_TAGS) {
+  VIBE_ALIAS_TO_KEY.set(key, key)
+  VIBE_ALIAS_TO_KEY.set(normalizeForMatch(key.replace(/_/g, ' ')), key)
+  const labels = VIBE_TAG_LABELS[key]
+  VIBE_ALIAS_TO_KEY.set(normalizeForMatch(labels.es), key)
+  VIBE_ALIAS_TO_KEY.set(normalizeForMatch(labels.en), key)
+}
+for (const [alias, key] of LEGACY_VIBE_SYNONYMS) {
+  VIBE_ALIAS_TO_KEY.set(normalizeForMatch(alias), key)
+}
 
 const TAG_TRANSLATIONS: ReadonlyArray<{
   keys: readonly string[]
@@ -149,8 +229,38 @@ export function sanitizeDisplayTag(raw: string): string | null {
   if (decoded.length < 2 || decoded.length > 34) return null
   if (decoded.split(/\s+/).length > 4) return null
   if (GARBAGE_TAG_RE.test(decoded)) return null
-  if (normalizeForMatch(decoded) === 'www') return null
+  if (NOISE_GENRE_KEYS.has(normalizeForMatch(decoded))) return null
   return decoded
+}
+
+export function normalizeVibeTagKey(raw: string): BackgroundVibeTag | null {
+  const trimmed = decodeHtmlEntities(raw).replace(/\s+/g, ' ').trim()
+  if (!trimmed) return null
+  const lower = trimmed.toLowerCase()
+  if (VIBE_KEY_SET.has(lower)) {
+    return lower as BackgroundVibeTag
+  }
+  const normalized = normalizeForMatch(trimmed)
+  if (!normalized) return null
+  return VIBE_ALIAS_TO_KEY.get(normalized) ?? null
+}
+
+export function normalizeVibeTags(tags: readonly string[], max: number): BackgroundVibeTag[] {
+  const seen = new Set<BackgroundVibeTag>()
+  const out: BackgroundVibeTag[] = []
+  for (const raw of tags) {
+    const key = normalizeVibeTagKey(raw)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(key)
+    if (out.length >= max) break
+  }
+  return out
+}
+
+export function localizeVibeTag(raw: string, locale: 'es' | 'en'): string | null {
+  const key = normalizeVibeTagKey(raw)
+  return key ? VIBE_TAG_LABELS[key][locale] : null
 }
 
 export function localizeDisplayTag(raw: string, locale: 'es' | 'en'): string | null {

@@ -124,8 +124,9 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
       confirmed: true,
       context_es: 'Obra porteña de humor y costumbrismo sobre una pareja que viaja a un pueblo correntino.',
       context_en: 'Buenos Aires dark comedy about a couple visiting a small town in Corrientes.',
-      genres: ['comedy', 'drama'],
-      vibeTags: ['intimate'],
+      genres_es: ['comedia', 'drama'],
+      genres_en: ['comedy', 'drama'],
+      vibeTags: ['intimate' as const],
       originalLanguage: 'es',
     }))
 
@@ -204,7 +205,8 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         confirmed: false,
         context_es: 'Posible coincidencia con otra obra homónima.',
         context_en: 'Possible match with another play of the same name.',
-        genres: [],
+        genres_es: [],
+        genres_en: [],
         vibeTags: [],
       }),
       embedText: async () => [0.5],
@@ -290,7 +292,8 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         confirmed: true,
         context_es: 'Obra experimental en Teatro Almagro.',
         context_en: 'Experimental play at Teatro Almagro.',
-        genres: ['drama'],
+        genres_es: ['drama'],
+        genres_en: ['drama'],
         vibeTags: [],
       }),
       embedText: async () => [0.2],
@@ -306,7 +309,8 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         confirmed: false,
         context_es: 'Posible coincidencia con otra obra.',
         context_en: 'Possible match with another play.',
-        genres: [],
+        genres_es: [],
+        genres_en: [],
         vibeTags: [],
       }),
       embedText: async () => [0.2],
@@ -373,7 +377,8 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
           confirmed: true,
           context_es: 'Obra porteña.',
           context_en: 'Buenos Aires play.',
-          genres: [],
+          genres_es: [],
+          genres_en: [],
           vibeTags: [],
         }
       },
@@ -433,7 +438,8 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         confirmed: false,
         context_es: null,
         context_en: null,
-        genres: [],
+        genres_es: [],
+        genres_en: [],
         vibeTags: [],
       }),
     })
@@ -481,8 +487,9 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         confirmed: true,
         context_es: 'Documental argentino sobre el recorrido vital y humanitario del Papa Francisco.',
         context_en: 'Argentine documentary tracing the life and humanitarian journey of Pope Francis.',
-        genres: ['documentary'],
-        vibeTags: ['documentary'],
+        genres_es: ['documental', 'presencial'],
+        genres_en: ['documentary'],
+        vibeTags: ['historical' as const],
       }),
       embedText: async () => [0.42, 0.58],
     })
@@ -497,6 +504,10 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     const storedAgreed = await readEventBackground(db, 'evt-recen')
     expect(storedAgreed?.matchSignals).toContain('multi_provider_film_agreement')
     expect(storedAgreed?.structuredFacts.genres).toEqual(['documental'])
+    expect(storedAgreed?.structuredFacts.genresEn).toEqual(['documentary'])
+    expect(storedAgreed?.structuredFacts.vibeTags).toEqual(['historical'])
+    expect(storedAgreed?.searchText).toContain('historical')
+    expect(storedAgreed?.searchText).toContain('histórico')
   })
 
   it('prioritizes stale-version event_background rows ahead of pending NULL rows', async () => {
@@ -580,8 +591,9 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         confirmed: true,
         context_es: 'Exhibición fotográfica documental sobre el Atlántico Sur presentada en Fundación Proa.',
         context_en: 'Documentary photography exhibition about the South Atlantic at Fundación Proa.',
-        genres: ['fotografía'],
-        vibeTags: ['documental'],
+        genres_es: ['fotografía'],
+        genres_en: ['photography'],
+        vibeTags: ['historical' as const],
       }),
     })
 
@@ -635,7 +647,8 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
         confirmed: false,
         context_es: 'Ciclo musical independiente.',
         context_en: 'Independent music series.',
-        genres: [],
+        genres_es: [],
+        genres_en: [],
         vibeTags: [],
       }),
     })

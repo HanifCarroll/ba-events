@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ENRICHMENT_VERSION } from '#shared/lib/background/store.server.ts'
+import { localizeVibeTag, normalizeVibeTags } from '#shared/lib/background/tag-labels.ts'
 import type { StoredEventBackground } from '#shared/lib/background/types.ts'
 import {
   formatBackgroundMetadataPills,
@@ -22,8 +23,9 @@ function storedRow(overrides: Partial<StoredEventBackground> = {}): StoredEventB
       year: 2026,
       durationMinutes: 96,
       originalLanguage: 'es',
-      genres: ['drama', 'Drama', 'aventura', 'animación'],
-      vibeTags: ['íntimo', 'familiar', 'adultos 6 hist&oacute;rico de funciones centro cultural caras y caretas (2022)'],
+      genres: ['drama', 'Drama', 'aventura', 'animación', 'presencial', 'adultos teatro empire hipólito…'],
+      genresEn: ['drama', 'adventure', 'animation'],
+      vibeTags: ['íntimo', 'familiar', 'elegante', 'adultos 6 hist&oacute;rico de funciones centro cultural caras y caretas (2022)'],
       previewLinks: {
         youtubeTrailerUrl: 'https://www.youtube.com/watch?v=demo123',
         bandcampUrl: 'https://evil.example/fake-bandcamp',
@@ -58,10 +60,13 @@ describe('event-background-card presenter', () => {
     ).toBeNull()
   })
 
-  it('sanitizes outbound links (including audioPreviewUrl Apple allowlist), derives source domains, and translates chips', () => {
+  it('sanitizes outbound links, strips modality/truncated genres, translates canonical vibes, and omits unmapped free-form vibes', () => {
     const publicBg = toPublicEventBackground(storedRow(), 'film')
     expect(publicBg).not.toBeNull()
     expect(publicBg?.eyebrowKind).toBe('film')
+    expect(publicBg?.facts.genres).toEqual(['drama', 'aventura', 'animación'])
+    expect(publicBg?.facts.genresEn).toEqual(['drama', 'adventure', 'animation'])
+    expect(publicBg?.facts.vibeTags).toEqual(['intimate', 'family_friendly'])
     expect(publicBg?.previewLinks).toEqual({
       youtubeTrailerUrl: 'https://www.youtube.com/watch?v=demo123',
     })
@@ -87,6 +92,14 @@ describe('event-background-card presenter', () => {
       'Dir. Sebastián Suárez',
       'Spanish',
     ])
+
+    expect(normalizeVibeTags(['íntimo', 'emblemático', 'nocturno', 'elegante', 'palermo'], 4)).toEqual([
+      'intimate',
+      'iconic',
+      'nightlife',
+    ])
+    expect(localizeVibeTag('emblemático', 'en')).toBe('Iconic')
+    expect(localizeVibeTag('elegante', 'en')).toBeNull()
   })
 
   it('translates mixed language codes/names, rejects garbage tags, and avoids festival mislabeling', () => {
@@ -101,14 +114,15 @@ describe('event-background-card presenter', () => {
     expect(festivalBg?.eyebrowKind).toBe('other')
   })
 
-  it('omits creator pill when the creator name equals the event title (e.g. solo music act)', () => {
+  it('omits creator pill when the creator name equals the event title and omits unmapped vibes like live looping', () => {
     const musicBg = toPublicEventBackground(
       storedRow({
         structuredFacts: {
           creator: 'Felipe Baldomir',
           originalLanguage: 'inglés',
           genres: ['indie folk'],
-          vibeTags: ['acústico', 'live looping'],
+          genresEn: ['indie folk'],
+          vibeTags: ['acústico', 'nocturno', 'live looping', 'elegante'],
           previewLinks: {
             audioPreviewUrl: 'https://audio-ssl.itunes.apple.com/preview.m4a',
             appleMusicUrl: 'https://music.apple.com/ar/artist/felipe-baldomir/123',
@@ -128,13 +142,13 @@ describe('event-background-card presenter', () => {
       'Indie folk',
       'Inglés',
       'Acústico',
-      'Live looping',
+      'Nocturno',
     ])
     expect(formatBackgroundMetadataPills(musicBg!, 'Felipe Baldomir', 'en')).toEqual([
       'Indie folk',
       'English',
       'Acoustic',
-      'Live looping',
+      'Nightlife',
     ])
   })
 })
