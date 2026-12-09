@@ -10,10 +10,14 @@ export function redactPrivateVenueFields(event: EventWithVenue): EventWithVenue 
 		publicLocation && event.venue_neighborhood
 			? barrioPaths.get(event.venue_neighborhood)
 			: undefined
+	const nextNeighborhood = barrioHref ? event.venue_neighborhood : null
+	if (publicLocation && nextNeighborhood === event.venue_neighborhood) {
+		return event
+	}
 	return {
 		...event,
 		...(!publicLocation ? { venue_id: null, venue_name: null, venue_address: null } : {}),
-		venue_neighborhood: barrioHref ? event.venue_neighborhood : null,
+		venue_neighborhood: nextNeighborhood,
 	}
 }
 
