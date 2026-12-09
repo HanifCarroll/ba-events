@@ -535,4 +535,58 @@ describe('Serper BA domain expansion and preview link capture', () => {
       ])
     ).toBe(false)
   })
+
+  it('requires whole-word venue matches, excludes Provincia/GBA venues on Alternativa, and drops google.com redirect URLs from Serper', async () => {
+    const substringMatch = await fetchAlternativaVenueSnippet(
+      'Cc.Bula',
+      async () => htmlResponse('<a href="/espacio34-teatro-de-la-fabula">TEATRO DE LA FABULA</a>')
+    )
+    expect(substringMatch).toBeNull()
+
+    const gbaThenCaba = await fetchAlternativaVenueSnippet('Casa de la Cultura', async (input) => {
+      const url = String(input)
+      if (url.includes('objetivo=teatros')) {
+        return htmlResponse(`
+          <a href="/espacio2760-casa-municipal-de-la-cultura-de-alte-brown">Casa Municipal de la Cultura de Alte. Brown</a>
+          <a href="/espacio12-casa-de-la-cultura">Casa de la Cultura</a>
+        `)
+      }
+      if (url.endsWith('/espacio12-casa-de-la-cultura')) {
+        return htmlResponse(`
+          <html><head><title>Casa de la Cultura - Alternativa Teatral</title>
+          <meta name="description" content="Espacio histórico sobre Avenida de Mayo en Buenos Aires con programación escénica.">
+          </head></html>
+        `)
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+    expect(gbaThenCaba?.snippet.sourceUrl).toBe('https://www.alternativateatral.com/espacio12-casa-de-la-cultura')
+
+    const serperRes = await fetchSerperResults(
+      baseWorkCtx({ subject: 'Urquiza Coral', workType: 'music' }),
+      async () =>
+        jsonResponse({
+          knowledgeGraph: {
+            title: 'Urquiza Coral',
+            description: 'Agrupación coral nacida en Villa Urquiza hace cuatro décadas.',
+            descriptionLink: 'https://www.google.com.ar/search?q=urquiza+coral',
+          },
+          organic: [
+            {
+              title: 'Urquiza Coral redirect',
+              link: 'https://www.google.com/goto?url=CAES123',
+              snippet: 'Concierto coral de fin de año en Villa Urquiza.',
+            },
+            {
+              title: 'Encuentros Musicales Urquiza Coral',
+              link: 'https://cc25.org/eventos/urquiza-coral/',
+              snippet: 'Concierto coral de fin de año en el Centro Cultural 25 de Mayo.',
+            },
+          ],
+        }),
+      undefined,
+      'synthetic-serper-key'
+    )
+    expect(serperRes.snippets.map((s) => s.sourceDomain)).toEqual(['cc25.org'])
+  })
 })

@@ -185,8 +185,8 @@ export async function enrichVenueProfilesBatch(
            OR (vp.status = 'failed' AND vp.updated_at <= ?)
          )
        GROUP BY v.id
-       ORDER BY (vp.venue_id IS NULL) DESC,
-                (vp.enrichment_version != ?) DESC,
+       ORDER BY (vp.venue_id IS NOT NULL AND vp.enrichment_version != ?) DESC,
+                (vp.venue_id IS NULL) DESC,
                 (vp.status = 'failed') ASC,
                 upcoming_count DESC,
                 v.name ASC

@@ -149,6 +149,19 @@ const VENUE_STOP_WORDS = new Set([
   'teatro', 'sala', 'centro', 'cultural', 'espacio', 'club', 'casa', 'bar', 'museo', 'galeria', 'cine',
 ])
 
+const NON_CABA_PLACE_RE =
+  /\b(alte\.?\s*brown|almirante\s+brown|avellaneda|lan[uú]s|lomas\s+de\s+zamora|quilmes|berazategui|florencio\s+varela|mor[oó]n|ituzaing[oó]|hurlingham|merlo|moreno|san\s+isidro|vicente\s+l[oó]pez|san\s+fernando|tigre|pilar|escobar|tres\s+de\s+febrero|la\s+matanza|ramos\s+mej[ií]a|banfield|temperley|adrogu[eé]|mart[ií]nez|olivos|acassuso|la\s+plata|mar\s+del\s+plata|rosario|c[oó]rdoba|mendoza|tucum[aá]n|salta|santa\s+fe|neuqu[eé]n|bariloche|provincia\s+de\s+buenos\s+aires)\b/i
+
+function venueSlugMatchesTokens(path: string, tokens: readonly string[]): boolean {
+  const slugWords = new Set(
+    normalizeForMatch(path.replace(/^espacio\d+-/, '').replace(/-/g, ' '))
+      .split(' ')
+      .filter(Boolean)
+  )
+  const matched = tokens.filter((token) => slugWords.has(token)).length
+  return tokens.length === 1 ? matched === 1 : matched >= Math.min(tokens.length, 2)
+}
+
 export async function fetchAlternativaVenueSnippet(
   venueName: string,
   fetchFn: FetchLike,
@@ -172,47 +185,52 @@ export async function fetchAlternativaVenueSnippet(
     const searchHtml = await readBoundedText(searchRes)
     const rawMatches = [...searchHtml.matchAll(/espacio\d+-[a-z0-9-]+/gi)].map((m) => m[0])
     const uniquePaths = [...new Set(rawMatches)].filter((path) => {
-      const slugNorm = normalizeForMatch(path.replace(/^espacio\d+-/, '').replace(/-/g, ' '))
-      return tokens.some((token) => slugNorm.includes(token))
+      const slugReadable = path.replace(/^espacio\d+-/, '').replace(/-/g, ' ')
+      if (NON_CABA_PLACE_RE.test(slugReadable)) return false
+      return venueSlugMatchesTokens(path, tokens)
     })
-    const firstPath = uniquePaths[0]
-    if (!firstPath) return null
 
-    const spaceUrl = `https://www.alternativateatral.com/${firstPath}`
-    const spaceRes = await fetchFn(spaceUrl, {
-      method: 'GET',
-      redirect: 'follow',
-      headers: {
-        'User-Agent': USER_AGENT,
-        Accept: 'text/html,application/xhtml+xml',
-      },
-      signal: combineSignals(abortSignal, 2_200),
-    })
-    if (!spaceRes.ok) return null
-    const spaceHtml = await readBoundedText(spaceRes, OBRA_MAX_BYTES)
-    const excerpt =
-      extractMetaContent(spaceHtml, 'og:description') ??
-      extractMetaContent(spaceHtml, 'description') ??
-      cleanText(stripHtml(spaceHtml))
-    if (!excerpt || excerpt.length < 25 || isBoilerplateDescription(excerpt)) return null
+    for (const candidatePath of uniquePaths.slice(0, 3)) {
+      const spaceUrl = `https://www.alternativateatral.com/${candidatePath}`
+      const spaceRes = await fetchFn(spaceUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml',
+        },
+        signal: combineSignals(abortSignal, 2_200),
+      })
+      if (!spaceRes.ok) continue
+      const spaceHtml = await readBoundedText(spaceRes, OBRA_MAX_BYTES)
+      const excerpt =
+        extractMetaContent(spaceHtml, 'og:description') ??
+        extractMetaContent(spaceHtml, 'description') ??
+        cleanText(stripHtml(spaceHtml))
+      if (!excerpt || excerpt.length < 25 || isBoilerplateDescription(excerpt)) continue
 
-    const rawTitle = extractTitle(spaceHtml) ?? venueName
-    const sourceTitle = rawTitle.replace(/\s+[-|]\s+Alternativa Teatral.*$/i, '').trim()
+      const rawTitle = extractTitle(spaceHtml) ?? venueName
+      const sourceTitle = rawTitle.replace(/\s+[-|]\s+Alternativa Teatral.*$/i, '').trim()
+      if (NON_CABA_PLACE_RE.test(`${sourceTitle} ${excerpt} ${stripHtml(spaceHtml.slice(0, 6_000))}`)) {
+        continue
+      }
 
-    return {
-      snippet: {
-        sourceTitle,
-        sourceDomain: 'alternativateatral.com',
-        sourceUrl: spaceUrl,
-        excerpt,
-      },
-      confirmed: true,
-      metadata: {
-        canonicalTitle: sourceTitle,
-        externalUrl: spaceUrl,
-        matchSignals: ['alternativa_teatro_directory'],
-      },
+      return {
+        snippet: {
+          sourceTitle,
+          sourceDomain: 'alternativateatral.com',
+          sourceUrl: spaceUrl,
+          excerpt,
+        },
+        confirmed: true,
+        metadata: {
+          canonicalTitle: sourceTitle,
+          externalUrl: spaceUrl,
+          matchSignals: ['alternativa_teatro_directory'],
+        },
+      }
     }
+    return null
   } catch {
     abortSignal?.throwIfAborted()
     return null

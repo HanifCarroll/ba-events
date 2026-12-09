@@ -655,8 +655,8 @@ export async function enrichScheduledEventBackgrounds(
            OR eb.enrichment_version != ?
            OR (eb.status = 'failed' AND eb.updated_at <= ?)
          )
-       ORDER BY (eb.event_id IS NULL) DESC,
-                (eb.enrichment_version != ?) DESC,
+       ORDER BY (eb.event_id IS NOT NULL AND eb.enrichment_version != ?) DESC,
+                (eb.event_id IS NULL) DESC,
                 (eb.status = 'failed') ASC,
                 e.starts_at ASC,
                 e.id ASC

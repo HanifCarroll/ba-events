@@ -1728,4 +1728,90 @@ describe('scoped lookup_background and origin transit directions', () => {
     expect(res.canonical.text).toContain('Sebastián Suárez y Diego Morel')
     expect(res.canonical.text).not.toContain('pueden ir bien para este plan')
   })
+
+  it('narrows combined artist + venue questions to 1 event card plus the venue card when get_event_details and get_venue_details follow search_events', async () => {
+    const res = await orchestrate({
+      ...base,
+      locale: 'es',
+      originalQuery: '¿Qué música hace Felipe Baldomir y qué onda es Niceto Club?',
+      readExecutors: {
+        search: async () => ({
+          success: true,
+          events: [
+            { ...priorEvent('e-baldomir', 'FELIPE BALDOMIR EN BUENOS AIRES en Niceto Club (+18 años)') },
+            { ...priorEvent('e-luna', 'De luna y tacón') },
+            { ...priorEvent('e-barrozo', 'Felipe Barrozo y Los Mentirosos') },
+          ],
+          formatted: '{}',
+        }),
+        eventDetails: async () => ({
+          success: true,
+          events: [{ ...priorEvent('e-baldomir', 'FELIPE BALDOMIR EN BUENOS AIRES en Niceto Club (+18 años)') }],
+          formatted: '{}',
+        }),
+        venueDetails: async () => ({
+          success: true,
+          venue: {
+            venueId: 'v-niceto',
+            venueName: 'Niceto Club',
+            venueSlug: 'niceto-club',
+            address: 'Niceto Vega 5510',
+            neighborhood: 'Palermo',
+            instagram: null,
+            website: 'https://nicetoclub.com/',
+            upcomingCount: 5,
+            events: [],
+          },
+          formatted: '{}',
+        }),
+      },
+      runAgentFn: async (input) => {
+        const searchTool = input.tools.search_events as unknown as {
+          execute: (v: unknown, o: unknown) => Promise<{ events?: Array<{ eventRef?: string; venueRef?: string }> }>
+        }
+        const detailsTool = input.tools.get_event_details as unknown as {
+          execute: (v: unknown, o: unknown) => Promise<unknown>
+        }
+        const venueTool = input.tools.get_venue_details as unknown as {
+          execute: (v: unknown, o: unknown) => Promise<unknown>
+        }
+
+        const searchOut = await searchTool.execute(
+          { objective: 'search', query: 'Felipe Baldomir', venueName: 'Niceto Club', limit: 3, replyLocale: 'es' },
+          { toolCallId: 's1' }
+        )
+        const eventRef = searchOut.events?.[0]?.eventRef ?? `${base.requestId}:event_0`
+        const detailsOut = await detailsTool.execute(
+          { eventRef, purpose: 'details', replyLocale: 'es' },
+          { toolCallId: 'd1' }
+        )
+        const venueOut = await venueTool.execute(
+          { venueName: 'Niceto Club', replyLocale: 'es' },
+          { toolCallId: 'v1' }
+        )
+        return {
+          text: 'Felipe Baldomir hace indie folk con live looping y Niceto Club es un referente de música en vivo en Palermo.',
+          steps: [
+            {
+              toolCalls: [{ toolCallId: 's1', toolName: 'search_events', input: { objective: 'search', query: 'Felipe Baldomir', replyLocale: 'es' } }],
+              toolResults: [{ toolCallId: 's1', toolName: 'search_events', output: searchOut }],
+            },
+            {
+              toolCalls: [{ toolCallId: 'd1', toolName: 'get_event_details', input: { eventRef, purpose: 'details', replyLocale: 'es' } }],
+              toolResults: [{ toolCallId: 'd1', toolName: 'get_event_details', output: detailsOut }],
+            },
+            {
+              toolCalls: [{ toolCallId: 'v1', toolName: 'get_venue_details', input: { venueName: 'Niceto Club', replyLocale: 'es' } }],
+              toolResults: [{ toolCallId: 'v1', toolName: 'get_venue_details', output: venueOut }],
+            },
+          ],
+          responseId: null,
+        }
+      },
+    })
+
+    expect(res.canonical.events.map((e) => e.id)).toEqual(['e-baldomir'])
+    expect(res.canonical.venue?.venueName).toBe('Niceto Club')
+    expect(res.canonical.text).toContain('Felipe Baldomir hace indie folk')
+  })
 })

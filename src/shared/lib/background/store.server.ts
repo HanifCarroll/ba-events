@@ -24,8 +24,8 @@ import {
   type VenueSpaceType,
 } from './types.ts'
 
-export const ENRICHMENT_VERSION = 'bg-v2'
-export const VENUE_PROFILE_VERSION = 'vp-v2'
+export const ENRICHMENT_VERSION = 'bg-v3'
+export const VENUE_PROFILE_VERSION = 'vp-v3'
 
 export const CULTURAL_ENTITY_WORK_TTL_MS = 90 * 24 * 60 * 60 * 1000
 export const CULTURAL_ENTITY_ARTIST_TTL_MS = 30 * 24 * 60 * 60 * 1000

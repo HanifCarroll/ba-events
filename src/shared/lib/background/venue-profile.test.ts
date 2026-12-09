@@ -152,4 +152,40 @@ describe('enrichVenueProfilesBatch', () => {
       .first<{ status: string; summary_es: string | null; sources: string }>()
     expect(row).toEqual({ status: 'no_match', summary_es: null, sources: '[]' })
   })
+
+  it('prioritizes stale-version profiles ahead of un-enriched venues and dedups bilingual vibeTags', async () => {
+    await db.batch([
+      db.prepare("INSERT INTO venues (id, name, neighborhood, website) VALUES ('v-stale', 'Stale Hall', 'Palermo', 'https://stale.example/')"),
+      db.prepare("INSERT INTO venues (id, name, neighborhood, website) VALUES ('v-new', 'Fresh Hall', 'Almagro', 'https://fresh.example/')"),
+      db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope) VALUES ('e-stale', 'S1', '2030-02-01T23:00:00.000Z', 'v-stale', 'instagram', 'scheduled', 'in')"),
+      db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope) VALUES ('e-n1', 'N1', '2030-02-02T23:00:00.000Z', 'v-new', 'instagram', 'scheduled', 'in')"),
+      db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope) VALUES ('e-n2', 'N2', '2030-02-03T23:00:00.000Z', 'v-new', 'instagram', 'scheduled', 'in')"),
+      db.prepare(`INSERT INTO venue_profiles (venue_id, status, summary_es, summary_en, space_type, logistics, sources, enrichment_version, enriched_at, expires_at, updated_at) VALUES ('v-stale', 'completed', 'Old', 'Old', 'cultural_center', '{"vibeTags":[]}', '[]', 'vp-v1', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`),
+    ])
+
+    const seen: string[] = []
+    const batch = await enrichVenueProfilesBatch(db, {
+      limit: 1,
+      startsAfter: '2030-01-01T00:00:00.000Z',
+      fetchFn: async (input) =>
+        String(input) === 'https://stale.example/'
+          ? htmlResponse('<html><head><title>Stale Hall</title><meta name="description" content="Sala cultural en Palermo con ciclos semanales."></head></html>')
+          : new Response('{}', { status: 404 }),
+      synthesize: async (input) => {
+        seen.push(input.venueName)
+        return {
+          usable: true,
+          summary_es: 'Sala cultural en Palermo con ciclos semanales de música y teatro.',
+          summary_en: 'Palermo cultural room with weekly music and theater series.',
+          space_type: 'cultural_center' as const,
+          vibeTags: ['choral', 'coral', 'intimate', 'íntimo', 'independiente'],
+        }
+      },
+    })
+
+    expect(batch.selected).toBe(1)
+    expect(seen).toEqual(['Stale Hall'])
+    const upgraded = await readVenueProfile(db, 'v-stale')
+    expect(upgraded?.logistics.vibeTags).toEqual(['choral', 'intimate', 'independiente'])
+  })
 })
