@@ -174,4 +174,56 @@ describe('standalone event detail', () => {
     expect($overlay('h1#event-title').hasClass('font-display')).toBe(true)
     expect($overlay('button[aria-label="Preguntar sobre Evento de ejemplo"]')).toHaveLength(0)
   })
+
+  it('renders confirmed event_background on the event page and hides unverified_title rows', async () => {
+    await fixture.db.prepare("UPDATE events SET event_kind = 'film' WHERE id = 'upcoming'").run()
+    await fixture.db
+      .prepare(
+        `INSERT INTO event_background (
+           event_id, status, match_confidence, match_signals, entity_keys,
+           context_es, context_en, structured_facts, sources,
+           source_fingerprint, enrichment_version, enriched_at, updated_at
+         ) VALUES (
+           'upcoming', 'completed', 'confirmed', '["multi_provider_film_agreement"]', '["work:film:ej"]',
+           'Drama porteño filmado en Almagro.', 'Buenos Aires drama shot in Almagro.',
+           '{"creator":"Sofía Pérez","year":2026,"durationMinutes":92,"originalLanguage":"es","genres":["drama"],"vibeTags":["íntimo"],"previewLinks":{"youtubeTrailerUrl":"https://www.youtube.com/watch?v=demo"}}',
+           '[{"title":"Cinenacional","domain":"cinenacional.com","url":"https://cinenacional.com/pelicula/ej"}]',
+           'fp-ej', 'bg-v3', '2026-12-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'
+         )`
+      )
+      .run()
+    await fixture.db
+      .prepare(
+        `INSERT INTO event_background (
+           event_id, status, match_confidence, match_signals, entity_keys,
+           context_es, context_en, structured_facts, sources,
+           source_fingerprint, enrichment_version, enriched_at, updated_at
+         ) VALUES (
+           'past', 'completed', 'unverified_title', '[]', '[]',
+           'Contexto no verificado que nunca debe mostrarse.', 'Unverified context.',
+           '{"genres":[],"vibeTags":[]}', '[]',
+           'fp-unv', 'bg-v3', '2026-12-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'
+         )`
+      )
+      .run()
+
+    try {
+      const $confirmed = await detail('upcoming', 'es')
+      const card = $confirmed('[data-section="event-background"]')
+      expect(card).toHaveLength(1)
+      expect(card.text()).toContain('Sobre la película')
+      expect(card.text()).toContain('Drama porteño filmado en Almagro.')
+      expect(card.text()).toContain('92 min')
+      expect(card.text()).toContain('Dir. Sofía Pérez')
+      expect(card.find('a[href="https://www.youtube.com/watch?v=demo"]').text()).toContain('YouTube')
+      expect(card.find('a[href="https://cinenacional.com/pelicula/ej"]').text().trim()).toBe('cinenacional.com')
+
+      const $unverified = await detail('past', 'es')
+      expect($unverified('[data-section="event-background"]')).toHaveLength(0)
+      expect($unverified('body').text()).not.toContain('Contexto no verificado')
+    } finally {
+      await fixture.db.prepare("DELETE FROM event_background WHERE event_id IN ('upcoming', 'past')").run()
+      await fixture.db.prepare("UPDATE events SET event_kind = NULL WHERE id = 'upcoming'").run()
+    }
+  })
 })

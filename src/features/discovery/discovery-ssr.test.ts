@@ -303,4 +303,42 @@ describe('initial discovery HTML', () => {
     expect($en('[data-section="barrio-minimap"] svg a[data-barrio-slug="palermo"]').attr('href')).toBe('/en/palermo')
     expect($en('[data-section="discovery-cta"] a[href="/chat"]').text()).toContain('Ask the chat')
   })
+
+  it('renders Sobre el lugar on /lugares/[slug] when a completed venue_profiles row exists', async () => {
+    const expiresFuture = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+    await fixture.db
+      .prepare(
+        `INSERT INTO venue_profiles (
+           venue_id, status, summary_es, summary_en, space_type, logistics,
+           sources, enrichment_version, enriched_at, expires_at, updated_at
+         ) VALUES (
+           'fixture-sala', 'completed',
+           'Sala independiente de Almagro dedicada a muestras y ciclos de cámara.',
+           'Independent venue in Almagro hosting exhibitions and chamber series.',
+           'cultural_center',
+           '{"seating":"seated","hasBarOrFood":true,"vibeTags":["íntimo","barrial"]}',
+           '[{"title":"Sala de Ejemplo","domain":"saladeejemplo.com.ar","url":"https://saladeejemplo.com.ar/"}]',
+           'vp-v3', '2026-12-09T00:00:00.000Z', ?, '2026-12-09T00:00:00.000Z'
+         )`
+      )
+      .bind(expiresFuture)
+      .run()
+
+    try {
+      const html = await requestPage('/lugares/sala-de-ejemplo', 'cookie', 'es', async () =>
+        render(AgendaPage, { props: { data: await loadVenuePage('sala-de-ejemplo', () => {}, false) } }),
+      )
+      const $ = load(html)
+      const card = $('[data-section="venue-profile"]')
+      expect(card).toHaveLength(1)
+      expect(card.text()).toContain('Sobre el lugar')
+      expect(card.text()).toContain('Sala independiente de Almagro')
+      expect(card.text()).toContain('Centro cultural')
+      expect(card.text()).toContain('Con butacas')
+      expect(card.text()).toContain('Bar y comida')
+      expect(card.find('a[href="https://saladeejemplo.com.ar/"]').text().trim()).toBe('saladeejemplo.com.ar')
+    } finally {
+      await fixture.db.prepare("DELETE FROM venue_profiles WHERE venue_id = 'fixture-sala'").run()
+    }
+  })
 })
