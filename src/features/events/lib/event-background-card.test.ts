@@ -3,6 +3,8 @@ import { ENRICHMENT_VERSION } from '#shared/lib/background/store.server.ts'
 import { localizeVibeTag, normalizeVibeTags } from '#shared/lib/background/tag-labels.ts'
 import type { StoredEventBackground } from '#shared/lib/background/types.ts'
 import {
+  deduplicateEventBackground,
+  descriptionBackgroundOverlap,
   formatBackgroundMetadataPills,
   formatLanguageLabel,
   toPublicEventBackground,
@@ -150,5 +152,62 @@ describe('event-background-card presenter', () => {
       'Acoustic',
       'Nightlife',
     ])
+  })
+
+  it('suppresses redundant background blocks without media or work facts, and strips redundant prose when trailers or runtime exist', () => {
+    const exhibitionBg = toPublicEventBackground(
+      storedRow({
+        contextEs:
+          'Muestra colectiva de fotografía en blanco y negro que explora el agua como eje visual, desde sus manifestaciones en la naturaleza hasta su huella en la arquitectura. Reúne a siete fotógrafas con curaduría de Dolores Claver.',
+        contextEn:
+          'A collective black-and-white photography show exploring water as a visual thread, from its forms in nature to its presence in architecture.',
+        structuredFacts: {
+          genres: ['fotografía', 'arte contemporáneo'],
+          vibeTags: ['blanco y negro', 'colectiva'],
+        },
+      }),
+      'exhibition'
+    )
+    const listingDescEs =
+      'Inauguración de una exposición fotográfica en blanco y negro sobre el agua, desde sus formas en la naturaleza hasta su presencia en la arquitectura. Artistas: Silvana Gallegos y seis fotógrafas más. Curaduría: Dolores Claver.'
+    expect(descriptionBackgroundOverlap(listingDescEs, exhibitionBg?.contextEs)).toBeGreaterThanOrEqual(0.52)
+    expect(deduplicateEventBackground(exhibitionBg, { es: listingDescEs })).toBeNull()
+
+    const genuineArtistBio = toPublicEventBackground(
+      storedRow({
+        contextEs:
+          'Cantautor uruguayo radicado en Australia que combina indie folk con grabaciones de campo y bucles en vivo desde su debut solista de 2019.',
+        contextEn:
+          'Uruguayan singer-songwriter based in Australia blending indie folk with field recordings and live looping since his 2019 solo debut.',
+        structuredFacts: {
+          genres: ['indie folk'],
+          vibeTags: ['acústico'],
+        },
+      }),
+      'music'
+    )
+    const shortConcertListing =
+      'Vuelve a Buenos Aires para presentar su nuevo espectáculo nocturno con invitados locales y repertorio renovado.'
+    expect(deduplicateEventBackground(genuineArtistBio, { es: shortConcertListing })).toEqual(
+      genuineArtistBio
+    )
+
+    const filmWithTrailer = toPublicEventBackground(
+      storedRow({
+        contextEs:
+          'Documental experimental dirigido por Valentina Carballo donde una hija reconstruye la memoria familiar de su padre, actor de telenovelas de los años noventa.',
+        contextEn:
+          'Experimental documentary directed by Valentina Carballo where a daughter reconstructs the family memory of her father, a nineties telenovela actor.',
+      }),
+      'film'
+    )
+    const matchingFilmListing =
+      'Documental experimental dirigido por Valentina Carballo donde una hija reconstruye la memoria familiar de su padre, actor de telenovelas de los años noventa.'
+    const stripped = deduplicateEventBackground(filmWithTrailer, { es: matchingFilmListing })
+    expect(stripped).not.toBeNull()
+    expect(stripped?.contextEs).toBeNull()
+    expect(stripped?.contextEn).toBeNull()
+    expect(stripped?.previewLinks.youtubeTrailerUrl).toBe('https://www.youtube.com/watch?v=demo123')
+    expect(stripped?.facts.durationMinutes).toBe(96)
   })
 })

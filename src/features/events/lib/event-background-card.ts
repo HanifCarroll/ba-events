@@ -195,3 +195,83 @@ export function formatBackgroundMetadataPills(
 
   return pills
 }
+
+const OVERLAP_STOPWORDS = new Set([
+  'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al', 'en', 'con', 'por',
+  'para', 'que', 'se', 'su', 'sus', 'es', 'son', 'esta', 'este', 'estos', 'estas', 'como', 'mas',
+  'pero', 'entre', 'sobre', 'hasta', 'desde', 'hacia', 'sin', 'tambien', 'muy', 'todo', 'toda',
+  'todos', 'todas', 'donde', 'cuando', 'quien', 'cual', 'fue', 'ser', 'hay', 'tiene', 'tienen',
+  'obra', 'muestra', 'evento', 'espectaculo', 'funcion', 'ciclo', 'edicion', 'anos', 'ano',
+  'buenos', 'aires', 'the', 'a', 'an', 'of', 'in', 'on', 'to', 'for', 'with', 'and', 'or',
+  'from', 'its', 'as', 'at', 'is', 'are', 'by', 'that', 'this', 'their', 'into', 'about',
+  'show', 'event', 'work', 'exhibition',
+])
+
+function contentStemTokens(text: string): string[] {
+  const normalized = normalizeForMatch(text)
+  if (!normalized) return []
+  const unique = new Set<string>()
+  for (const word of normalized.split(/\s+/)) {
+    if (word.length < 4 || OVERLAP_STOPWORDS.has(word)) continue
+    unique.add(word.length >= 6 ? word.slice(0, 6) : word)
+  }
+  return [...unique]
+}
+
+/**
+ * Measure what fraction of the background summary's content stems already appear
+ * in the event's own listing description.
+ */
+export function descriptionBackgroundOverlap(
+  description: string | null | undefined,
+  background: string | null | undefined
+): number {
+  if (!description || !background || description.trim().length < 60) return 0
+  const bgTokens = contentStemTokens(background)
+  if (bgTokens.length < 6) return 0
+  const descSet = new Set(contentStemTokens(description))
+  if (descSet.size === 0) return 0
+  let hits = 0
+  for (const token of bgTokens) {
+    if (descSet.has(token)) hits++
+  }
+  return hits / bgTokens.length
+}
+
+/**
+ * Suppress or strip prose from confirmed background blocks that mostly restate
+ * the event's own listing description. Keeps rich metadata pills and media links
+ * when present, dropping only redundant summary prose.
+ */
+export function deduplicateEventBackground(
+  bg: PublicEventBackground | null,
+  descriptions: { es?: string | null; en?: string | null }
+): PublicEventBackground | null {
+  if (!bg) return null
+
+  const overlap = Math.max(
+    descriptionBackgroundOverlap(descriptions.es, bg.contextEs),
+    descriptionBackgroundOverlap(descriptions.en, bg.contextEn)
+  )
+
+  const hasPreviewMedia = Boolean(
+    bg.previewLinks.audioPreviewUrl ||
+      bg.previewLinks.youtubeTrailerUrl ||
+      bg.previewLinks.bandcampUrl ||
+      bg.previewLinks.appleMusicUrl
+  )
+  const hasWorkFacts =
+    typeof bg.facts.durationMinutes === 'number' || typeof bg.facts.year === 'number'
+
+  if (!hasPreviewMedia && !hasWorkFacts && overlap >= 0.52) {
+    return null
+  }
+  if ((hasPreviewMedia || hasWorkFacts) && overlap >= 0.58) {
+    return {
+      ...bg,
+      contextEs: null,
+      contextEn: null,
+    }
+  }
+  return bg
+}

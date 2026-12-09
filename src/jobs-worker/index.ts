@@ -25,6 +25,7 @@ import { isReadOnly } from '#shared/lib/db/read-only.ts'
 import { importSource, readSourceCatalog } from './sources.ts'
 import { enrichScheduledEventBackgrounds } from '#shared/lib/background/enrich-event.ts'
 import { enrichVenueProfilesBatch } from '#shared/lib/background/venue-profile.ts'
+import { polishEventDescriptionsBatch } from '#features/events/lib/polish-descriptions.server.ts'
 import { officialPageRenderer } from '#features/import/intake/render-official-page.ts'
 import { cloudflareBrowser } from './browser.ts'
 import { handleIntakeRequest, type IntakeApiEnv } from './intake-api.ts'
@@ -171,28 +172,87 @@ const catalogTaskSchema = Schema.Struct({
     'reembed-stale',
     'enrich-event-backgrounds',
     'enrich-venue-profiles',
+    'polish-event-descriptions',
   ]),
-  limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: EMBEDDING_TASK_LIMIT }))),
+  limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2000 }))),
+  afterId: Schema.optional(Schema.String),
+  eventIds: Schema.optional(Schema.Array(Schema.String)),
 })
 
 /** Manual catalog maintenance. Scheduled jobs keep their own entry points. */
 export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
   async run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
-    const { task, limit = EMBEDDING_TASK_LIMIT } = Schema.decodeUnknownSync(catalogTaskSchema)(event.payload ?? {})
+    const { task, limit, afterId, eventIds } = Schema.decodeUnknownSync(catalogTaskSchema)(event.payload ?? {})
+    if (task === 'polish-event-descriptions') {
+      const db = boundD1Database(this.env)
+      if (!db) throw new Error('Catalog maintenance requires DB')
+      if (eventIds && eventIds.length > 0) {
+        return step.do('polish-descriptions-1', { retries: { limit: 0, delay: '1 second', backoff: 'constant' }, timeout: '30 minutes' }, async () => {
+          if (isReadOnly(this.env)) throw new Error('Catalog maintenance is disabled in read-only mode')
+          return polishEventDescriptionsBatch(db, {
+            eventIds,
+            abortSignal: AbortSignal.timeout(300_000),
+          })
+        })
+      }
+
+      const maxTotal = limit ?? 1500
+      let cursor = afterId
+      let batchIndex = 0
+      const totals = {
+        batches: 0,
+        scanned: 0,
+        updated: 0,
+        formatted: 0,
+        translated: 0,
+        skippedLocked: 0,
+        failed: 0,
+        lastId: cursor ?? null,
+        hasMore: false,
+      }
+
+      while (totals.scanned < maxTotal) {
+        batchIndex++
+        const batchLimit = Math.min(80, maxTotal - totals.scanned)
+        const currentCursor = cursor
+        const batch = await step.do(`polish-descriptions-${batchIndex}`, { retries: { limit: 0, delay: '1 second', backoff: 'constant' }, timeout: '30 minutes' }, async () => {
+          if (isReadOnly(this.env)) throw new Error('Catalog maintenance is disabled in read-only mode')
+          return polishEventDescriptionsBatch(db, {
+            limit: batchLimit,
+            afterId: currentCursor,
+            abortSignal: AbortSignal.timeout(300_000),
+          })
+        })
+        totals.batches++
+        totals.scanned += batch.scanned
+        totals.updated += batch.updated
+        totals.formatted += batch.formatted
+        totals.translated += batch.translated
+        totals.skippedLocked += batch.skippedLocked
+        totals.failed += batch.failed
+        totals.lastId = batch.lastId
+        totals.hasMore = batch.hasMore
+        cursor = batch.lastId ?? undefined
+        if (!batch.hasMore || batch.scanned === 0) break
+      }
+      return totals
+    }
+
+    const boundedLimit = Math.min(limit ?? EMBEDDING_TASK_LIMIT, EMBEDDING_TASK_LIMIT)
     return step.do(task, { retries: { limit: 0, delay: '1 second', backoff: 'constant' }, timeout: '30 minutes' }, async () => {
       if (isReadOnly(this.env)) throw new Error('Catalog maintenance is disabled in read-only mode')
       if (task === 'populate-embeddings' || task === 'reembed-stale') {
         const db = boundD1Database(this.env)
         const vectors = boundVectorize(this.env)
         if (!db || !vectors) throw new Error('Catalog maintenance requires DB and VECTORIZE')
-        return runEmbeddingTask(task, db, vectors, limit)
+        return runEmbeddingTask(task, db, vectors, boundedLimit)
       }
       if (task === 'enrich-event-backgrounds') {
         const db = boundD1Database(this.env)
         const vectors = boundVectorize(this.env)
         if (!db) throw new Error('Catalog maintenance requires DB')
         return enrichScheduledEventBackgrounds(db, vectors, {
-          limit: Math.min(limit, 50),
+          limit: Math.min(boundedLimit, 50),
           serperApiKey: this.env.SERPER_API_KEY,
           exaApiKey: this.env.EXA_API_KEY,
           tmdbApiKey: this.env.TMDB_API_KEY,
@@ -204,7 +264,7 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
         const db = boundD1Database(this.env)
         if (!db) throw new Error('Catalog maintenance requires DB')
         return enrichVenueProfilesBatch(db, {
-          limit: Math.min(limit, 50),
+          limit: Math.min(boundedLimit, 50),
           serperApiKey: this.env.SERPER_API_KEY,
           exaApiKey: this.env.EXA_API_KEY,
           abortSignal: AbortSignal.timeout(300_000),

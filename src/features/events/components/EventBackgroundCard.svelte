@@ -46,12 +46,15 @@
 	const hasMediaLinks = $derived(
 		Boolean(links.youtubeTrailerUrl || links.bandcampUrl || links.appleMusicUrl)
 	);
+	const hasContent = $derived(
+		Boolean(summary || pills.length > 0 || hasMediaLinks || links.audioPreviewUrl)
+	);
 	const newTabHint = $derived(
 		locale === 'es' ? ' (se abre en una pestaña nueva)' : ' (opens in a new tab)'
 	);
 </script>
 
-{#if summary}
+{#if hasContent}
 	<section
 		aria-labelledby={headingId}
 		data-section="event-background"
@@ -64,16 +67,18 @@
 			{eyebrow}
 		</h2>
 
-		<p
-			lang={summaryLang}
-			class="mt-2.5 text-sm leading-[1.68] text-[#d5d5db] sm:text-[15px]"
-		>
-			{summary}
-		</p>
+		{#if summary}
+			<p
+				lang={summaryLang}
+				class="mt-2.5 text-sm leading-[1.68] text-[#d5d5db] sm:text-[15px]"
+			>
+				{summary}
+			</p>
+		{/if}
 
 		{#if pills.length > 0}
 			<ul
-				class="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9c9ca8]"
+				class="{summary ? 'mt-3.5' : 'mt-2.5'} flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9c9ca8]"
 				aria-label={locale === 'es' ? 'Detalles' : 'Details'}
 			>
 				{#each pills as pill, idx (pill)}

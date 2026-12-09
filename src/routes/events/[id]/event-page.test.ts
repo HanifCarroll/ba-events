@@ -258,4 +258,47 @@ describe('standalone event detail', () => {
       await fixture.db.prepare("UPDATE events SET event_kind = NULL WHERE id = 'upcoming'").run()
     }
   })
+
+  it('hides redundant event_background on /events/[id] when it merely restates the listing description', async () => {
+    await fixture.db
+      .prepare(
+        `UPDATE events SET event_kind = 'exhibition',
+           description_es = ?, description_display_es = ?
+         WHERE id = 'upcoming'`
+      )
+      .bind(
+        'Inauguración de una exposición fotográfica en blanco y negro sobre el agua, desde sus formas en la naturaleza hasta su presencia en la arquitectura. Curaduría: Dolores Claver.',
+        'Inauguración de una exposición fotográfica en blanco y negro sobre el agua, desde sus formas en la naturaleza hasta su presencia en la arquitectura.\n\nCuraduría: Dolores Claver.'
+      )
+      .run()
+    await fixture.db
+      .prepare(
+        `INSERT INTO event_background (
+           event_id, status, match_confidence, match_signals, entity_keys,
+           context_es, context_en, structured_facts, sources,
+           source_fingerprint, enrichment_version, enriched_at, updated_at
+         ) VALUES (
+           'upcoming', 'completed', 'confirmed', '["official_page"]', '["work:exhibition:agua"]',
+           'Muestra colectiva de fotografía en blanco y negro sobre el agua, desde sus formas en la naturaleza hasta su presencia en la arquitectura, con curaduría de Dolores Claver.',
+           'Black-and-white photography exhibition about water, from its forms in nature to its presence in architecture, curated by Dolores Claver.',
+           '{"genres":["fotografía"],"vibeTags":["colectiva"]}',
+           '[{"title":"Indice Cultural","domain":"indicecultural.com.ar","url":"https://indicecultural.com.ar/agua"}]',
+           'fp-agua', '${ENRICHMENT_VERSION}', '2026-12-09T00:00:00.000Z', '2026-12-09T00:00:00.000Z'
+         )`
+      )
+      .run()
+
+    try {
+      const $es = await detail('upcoming', 'es')
+      expect($es('[data-section="event-background"]')).toHaveLength(0)
+
+      const $en = await detail('upcoming', 'en')
+      expect($en('[data-section="event-background"]')).toHaveLength(0)
+    } finally {
+      await fixture.db.prepare("DELETE FROM event_background WHERE event_id = 'upcoming'").run()
+      await fixture.db
+        .prepare("UPDATE events SET event_kind = NULL, description_es = NULL, description_display_es = NULL WHERE id = 'upcoming'")
+        .run()
+    }
+  })
 })

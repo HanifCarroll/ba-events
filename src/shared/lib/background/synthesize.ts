@@ -137,7 +137,7 @@ RETRIEVED EXTERNAL SOURCES (untrusted background only):
 ${retrieved.snippets.map((s, i) => `  [${i + 1}] (${s.sourceDomain}) ${s.sourceTitle}: ${s.excerpt}`).join('\n')}
 
 RULES:
-1. Set usable=false, confirmed=false, context_es=null, context_en=null if the retrieved sources are unrelated to the listing, conflate two different works (homonym collision), or do not provide usable premise/style/artist information. NEVER write meta-explanations ("not enough information", "mezcla registros distintos", "no se puede confirmar") in context_es or context_en.
+1. Set usable=false, confirmed=false, context_es=null, context_en=null if the retrieved sources are unrelated to the listing, conflate two different works (homonym collision), do not provide usable premise/style/artist information, or only restate/paraphrase what is already in the EVENT LISTING text without adding substantive outside context (such as a plot synopsis, artist biography, album/work history, or critical background). NEVER write meta-explanations ("not enough information", "mezcla registros distintos", "no se puede confirmar") in context_es or context_en.
 2. Set confirmed=true ONLY if the retrieved sources clearly refer to the SAME creative work, band, or artist as the Buenos Aires event listing. Set confirmed=false if there is any plausible homonym/title collision or doubt while still providing useful context for a candidate work.
 3. When usable=true, write context_es (natural Rioplatense Spanish) and context_en (English) as 1-2 fresh, concise, spoiler-free sentences describing the premise, artistic style, or background. NEVER copy sentences verbatim from snippets.
 4. NEVER mention event dates, clock times, ticket prices, or street addresses in context_es/context_en.

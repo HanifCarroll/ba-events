@@ -252,7 +252,10 @@ export const commitPlanEffect = Effect.fn('intake.commit')(function*(store: Inta
     if (search && (!search.embedding || search.embedding.length !== 1536 || !search.embedding.every(Number.isFinite))) {
       return yield* failure('A valid embedding is required before publishing')
     }
-    yield* store.preparePlan(id, { ...plan.payload, ...presentation, ...(search
+    yield* store.preparePlan(id, { ...plan.payload, ...presentation,
+      description_es: plan.payload.description_es ?? presentation.description_display_es ?? null,
+      description_en: plan.payload.description_en ?? presentation.description_display_en ?? null,
+      ...(search
       ? { embedding: search.embedding!, search_document: search.searchDocument, embedding_version: CURRENT_EMBEDDING_VERSION }
       : storedSearch(previous!)) })
   }

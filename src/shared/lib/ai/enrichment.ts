@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { Effect } from 'effect'
 import { textModel, NO_THINKING } from './providers.ts'
 import { HttpError } from '../errors.ts'
+import { preserveExactTextGuard } from '#features/events/lib/description-presentation.ts'
 
 // ============================================================================
 // SCHEMAS
@@ -132,6 +133,24 @@ const TRANSLATION_EN_TO_ES = `Translate this English event description to Spanis
 Maintain the same tone, meaning, style, and paragraph structure.
 Preserve blank lines between paragraphs exactly as in the source.
 Output ONLY the translated text, no explanations or additional commentary.`
+
+const PARAGRAPH_FORMAT_PROMPT_ES = `Divide esta descripción de evento en 2 a 4 párrafos claros separados por UNA línea en blanco.
+
+Reglas estrictas:
+- Primer párrafo: qué es el evento o de qué trata.
+- Párrafo aparte para créditos (Artistas, Curaduría, Dirección, Elenco, etc.) si los hay.
+- Párrafo final para sala, fechas de cierre, inscripción o logística si los hay.
+- CONSERVA absolutamente todas las palabras, letras, signos de puntuación, números y mayúsculas EXACTAMENTE iguales.
+- SOLO inserta líneas en blanco entre párrafos. NO cambies, agregues, traduzcas ni quites ninguna palabra, ni uses viñetas, títulos o markdown.`
+
+const PARAGRAPH_FORMAT_PROMPT_EN = `Split this event description into 2 to 4 clear paragraphs separated by ONE blank line.
+
+Strict rules:
+- First paragraph: what the event is or what it is about.
+- Separate paragraph for credits (Artists, Curatorship, Direction, Cast, etc.) if present.
+- Final paragraph for room, closing dates, registration, or entry logistics if present.
+- PRESERVE every single word, character, spelling, punctuation mark, number, and capitalization EXACTLY verbatim.
+- ONLY insert blank lines between paragraphs. Do NOT change, add, translate, or remove any words, and do not add bullets, headings, or markdown.`
 
 /**
  * Card summary prompts - concise and punchy, no structured details.
@@ -327,6 +346,33 @@ export async function translateText(
     return translated || null
   } catch (error) {
     console.error(`Translation error:`, error)
+    return null
+  }
+}
+
+/**
+ * Insert paragraph breaks into a single-block event description without changing any words.
+ * Returns null if formatting fails or alters any non-whitespace character.
+ */
+export async function formatDescriptionParagraphs(
+  text: string,
+  language: DetectedLanguage
+): Promise<string | null> {
+  const trimmed = text.trim()
+  if (!trimmed) return null
+
+  try {
+    const prompt = language === 'spanish' ? PARAGRAPH_FORMAT_PROMPT_ES : PARAGRAPH_FORMAT_PROMPT_EN
+    const { text: formatted } = await generateText({
+      model: textModel,
+      prompt: `${prompt}\n\n---\n${trimmed}\n---`,
+      ...NO_THINKING,
+    })
+
+    if (!formatted) return null
+    return preserveExactTextGuard(trimmed, formatted)
+  } catch (error) {
+    console.error('Paragraph formatting error:', error)
     return null
   }
 }

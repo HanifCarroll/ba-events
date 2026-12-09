@@ -318,3 +318,65 @@ export async function writePublisherCorrection(query: (sql: string, params: stri
   }) : []
   return { operation, acknowledgement, applied }
 }
+
+const descriptionColumns = [
+  'description_es',
+  'description_en',
+  'description_display_es',
+  'description_display_en',
+  'description_summary_es',
+  'description_summary_en',
+] as const
+
+export type DescriptionPresentationPatch = Partial<Record<(typeof descriptionColumns)[number], string | null>>
+
+/**
+ * Update formatted/translated description columns on an existing event while
+ * honoring `publisher_field_lock`, bypassing intake protection for presentation
+ * polish, and guarding against concurrent description edits.
+ */
+export async function polishEventDescriptionFields(
+  db: D1Database,
+  request: { id: string; patch: DescriptionPresentationPatch; guard: Guard }
+): Promise<{ updated: boolean; skippedLocked: number }> {
+  const { id, patch, guard } = request
+  const entries = pairs(patch, descriptionColumns)
+  if (!entries.length) return { updated: false, skippedLocked: 0 }
+
+  const session = db.withSession('first-primary')
+  const previous = await session
+    .prepare(`SELECT ${descriptionColumns.join(', ')}, ${publisherFields} AS publisher_fields FROM events WHERE id = ? AND (${guard.sql})`)
+    .bind(id, ...guard.values)
+    .first<Row>()
+  if (!previous) return { updated: false, skippedLocked: 0 }
+
+  const locked = publisherSet(previous)
+  let skippedLocked = 0
+  const effective = entries.filter(([key, value]) => {
+    if (value === previous[key]) return false
+    if (locked.has(key)) {
+      skippedLocked++
+      return false
+    }
+    return true
+  })
+  if (!effective.length) return { updated: false, skippedLocked }
+
+  const check = batchAssert(
+    db,
+    staleWrite,
+    `EXISTS (SELECT 1 FROM events WHERE id = ? AND (${guard.sql}) AND ${publisherFields} IS ?)`,
+    id,
+    ...guard.values,
+    previous.publisher_fields
+  )
+  try {
+    await session.batch(withProtectionOverride(db, [check], [update(db, id, effective)]))
+    return { updated: true, skippedLocked }
+  } catch (error) {
+    if (error instanceof Error && error.message.includes(`${staleWrite}: SQLITE_CONSTRAINT`)) {
+      return { updated: false, skippedLocked }
+    }
+    throw error
+  }
+}

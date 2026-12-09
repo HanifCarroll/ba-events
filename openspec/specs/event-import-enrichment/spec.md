@@ -105,8 +105,9 @@ Venue matching SHALL prefer valid existing identities and SHALL leave ambiguous 
 Enrichment SHALL use the registered source strategy, retain available source data on partial failure, and mark unavailable descriptions or terminal failures explicitly. It MUST NOT invent event facts to make a record appear complete.
 
 #### Scenario: Native description exists
-- **WHEN** a source already provides usable Spanish description text
-- **THEN** the translate-only path may create the English presentation without re-scraping for a replacement description
+- **WHEN** a source already provides usable Spanish description text (including Instagram intake)
+- **THEN** the presentation pipeline formats dense single-block descriptions into paragraphs without changing words and translates missing full-language display text (`description_display_en` / `description_display_es`) alongside card summaries, without re-scraping for a replacement description
+- **AND** `CatalogTaskWorkflow` `polish-event-descriptions` can format and translate existing upcoming scheduled rows in bounded cursor batches while honoring `publisher_field_lock`
 
 #### Scenario: Source page provides no concrete activity information
 - **WHEN** a source page contains only identifiers, dates, registration, ticket or boilerplate content

@@ -2,7 +2,11 @@ import { error } from '@sveltejs/kit'
 import { Effect } from 'effect'
 import { getEventWithVenueByIdEffect } from './crud.server.ts'
 import { buildEventDetailData, buildStandaloneEventDetailData } from '#features/events/lib/event-detail-data.ts'
-import { toPublicEventBackground, type PublicEventBackground } from '#features/events/lib/event-background-card.ts'
+import {
+	deduplicateEventBackground,
+	toPublicEventBackground,
+	type PublicEventBackground,
+} from '#features/events/lib/event-background-card.ts'
 import { readDiscoveryAgenda } from '#features/discovery/api/read-agenda.server.ts'
 import { selectRelatedEventCards } from '#features/discovery/lib/place-pages.ts'
 import { readEventBackground } from '#shared/lib/background/store.server.ts'
@@ -27,10 +31,21 @@ async function readEventBackgroundFailOpen(id: string): Promise<StoredEventBackg
 
 function presentEventBackground(
 	row: StoredEventBackground | null,
-	event: { event_kind?: string | null; location_hidden?: number | boolean | null; location_tba?: number | boolean | null }
+	event: {
+		event_kind?: string | null
+		location_hidden?: number | boolean | null
+		location_tba?: number | boolean | null
+		description_display_es?: string | null
+		description_es?: string | null
+		description_display_en?: string | null
+		description_en?: string | null
+	}
 ): PublicEventBackground | null {
 	if (event.location_hidden || event.location_tba) return null
-	return toPublicEventBackground(row, event.event_kind)
+	return deduplicateEventBackground(toPublicEventBackground(row, event.event_kind), {
+		es: event.description_display_es ?? event.description_es,
+		en: event.description_display_en ?? event.description_en,
+	})
 }
 
 export function getEventDetailDataEffect(id: string) {
