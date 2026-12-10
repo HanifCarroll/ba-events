@@ -201,6 +201,8 @@ function createVenueEffect(
     name: venue.name,
     address: venue.address || null,
     neighborhood: venue.neighborhood || null,
+    ...(venue.website ? { website: venue.website } : {}),
+    ...(venue.instagram_handle ? { instagram_handle: venue.instagram_handle } : {}),
     enrichment_status: 'pending',
     address_check_status: addressCheckStatus,
   })).pipe(Effect.mapError((error) => settlementError(error.operation, error.message, error.cause)))
@@ -311,6 +313,8 @@ export function settleVenueEffect(
     const isAddressLike = isAddressLikeVenueName(venueName)
     let resolvedVenueName = venueName
     let addressLookupNeighborhood: Neighborhood | null = null
+    let discoveredInstagram: string | null = null
+    let discoveredWebsite: string | null = null
 
     if (isAddressLike) {
       console.log(`[venue-settlement] Detected address-like venue name: "${venueName}", looking up business...`)
@@ -323,6 +327,8 @@ export function settleVenueEffect(
         Effect.mapError((error) => settlementError('venue-settlement.business-lookup', error.message, error))
       )
 
+      discoveredInstagram = businessLookup.instagramHandle ?? null
+      discoveredWebsite = businessLookup.website ?? null
       const businessName = trimVenueName(businessLookup.name ?? '')
       if (businessName) {
         console.log(`[venue-settlement] Found business "${businessName}" at address "${venueName}"`)
@@ -417,6 +423,8 @@ export function settleVenueEffect(
       )
       neighborhood = lookup.neighborhood
       method = lookup.method
+      discoveredInstagram = discoveredInstagram ?? lookup.instagramHandle ?? null
+      discoveredWebsite = discoveredWebsite ?? lookup.website ?? null
     }
 
   // Determine the address to store
@@ -436,6 +444,8 @@ export function settleVenueEffect(
     name: resolvedVenueName,
     address: addressToStore,
     neighborhood: neighborhood,
+    ...(discoveredWebsite ? { website: discoveredWebsite } : {}),
+    ...(discoveredInstagram ? { instagram_handle: discoveredInstagram } : {}),
     }, addressCheckStatus)
 
   if (isAddressLike && resolvedVenueName !== venueName) {

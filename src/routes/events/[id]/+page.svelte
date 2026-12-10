@@ -28,6 +28,7 @@
 	import { formatPaidPrice, formatPrice } from '#features/events/lib/format-price.ts';
 	import { HOME_ARTWORK_SIZES } from '#features/events/lib/artwork-delivery.ts';
 	import type { buildEventDetailData } from '#features/events/lib/event-detail-data.ts';
+	import { normalizeInstagramHandle } from '#shared/lib/utils/instagram.ts';
 	import { getEventResponseId } from '#features/events/lib/event-detail-navigation.ts';
 	import { getLocale } from '#paraglide/runtime.js';
 	import { pickDisplayDescription } from '#features/events/lib/description-presentation.ts';
@@ -88,6 +89,14 @@
 	);
 	const distinctVenueAddress = $derived(
 		getDistinctVenueAddress(event.venue_name, event.venue_address)
+	);
+	const venueInstagramHandle = $derived(
+		!event.location_hidden && !event.location_tba
+			? normalizeInstagramHandle(event.venue_instagram_handle)
+			: null
+	);
+	const venueInstagramUrl = $derived(
+		venueInstagramHandle ? `https://www.instagram.com/${venueInstagramHandle}/` : null
 	);
 	const priceDisplay = $derived(
 		event.is_free
@@ -441,7 +450,7 @@
 										<span class="block font-medium text-[#f6f6f7]">
 											{event.venue_name || event.venue_neighborhood}
 										</span>
-										{#if distinctVenueAddress || mapUrl}
+										{#if distinctVenueAddress || mapUrl || venueInstagramUrl}
 											<span class="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-[#ccccd4]">
 												{#if distinctVenueAddress}
 													<span>{distinctVenueAddress}</span>
@@ -459,6 +468,26 @@
 														<span>{m.event_maps()}</span>
 														<ArrowUpRight class="size-3.5 shrink-0" aria-hidden="true" />
 													</button>
+												{/if}
+												{#if venueInstagramUrl && venueInstagramHandle}
+													{#if distinctVenueAddress || mapUrl}
+														<span aria-hidden="true" class="text-[#6b6b75]">·</span>
+													{/if}
+													<a
+														href={venueInstagramUrl}
+														target="_blank"
+														rel="noopener noreferrer"
+														aria-label={locale === 'es'
+															? `Instagram de ${event.venue_name || 'el lugar'}: @${venueInstagramHandle}`
+															: `${event.venue_name || 'Venue'} on Instagram: @${venueInstagramHandle}`}
+														class="inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-[#d0ff36] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+													>
+														<span>@{venueInstagramHandle}</span>
+														<ArrowUpRight class="size-3.5 shrink-0" aria-hidden="true" />
+														<span class="sr-only">
+															{locale === 'es' ? ' (se abre en una pestaña nueva)' : ' (opens in a new tab)'}
+														</span>
+													</a>
 												{/if}
 											</span>
 										{/if}

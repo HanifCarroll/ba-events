@@ -25,14 +25,15 @@ const PRICE_NOTE = `(SELECT json_extract(r.payload, '$.price_note') FROM event_s
 /** One event with its venue, or null. `displayableOnly` keeps it to scheduled and past events. */
 export async function eventByIdD1(db: D1Database, id: string, displayableOnly = false) {
   const row = await db.prepare(`SELECT ${EVENT_COLUMNS},
+    v.instagram_handle AS venue_instagram_handle,
     ${PRICE_NOTE} AS priceNote, ${intakePriceAdvance('e')} AS priceAdvance, ${DETAIL_COLUMNS}
     FROM ${FROM_EVENTS} WHERE e.id = ?${displayableOnly ? ` AND ${DISPLAYABLE}` : ''}`)
-    .bind(id).first<{ priceNote: string | null; priceAdvance: number; organizer_name: string | null; organizer_url: string | null;
+    .bind(id).first<{ priceNote: string | null; priceAdvance: number; venue_instagram_handle: string | null; organizer_name: string | null; organizer_url: string | null;
       performers: string | null; offers_valid_from: string | null }>()
   if (!row) return null
   const event = toPayload(row)
-  const { organizer_name, organizer_url, performers, offers_valid_from } = row
-  return { ...event, organizer_name, organizer_url, offers_valid_from,
+  const { venue_instagram_handle, organizer_name, organizer_url, performers, offers_valid_from } = row
+  return { ...event, venue_instagram_handle, organizer_name, organizer_url, offers_valid_from,
     performers: performers ? JSON.parse(performers) as EventCredit[] : null,
     priceAdvance: row.priceAdvance === 1,
     payWhatYouCan: isPayWhatYouCan(event.name, event.description_es, row.priceNote) }

@@ -45,7 +45,7 @@ describe('enrichVenueProfilesBatch', () => {
     const fetchFn = vi.fn(async (input: string | URL | Request) => {
       const url = String(input)
       if (url === 'https://bebopclub.com.ar/') {
-        return htmlResponse('<html><head><title>Bebop Club</title><meta name="description" content="Club de jazz con mesas, gastronomía y programación diaria en Palermo."></head></html>')
+        return htmlResponse('<html><head><title>Bebop Club</title><meta name="description" content="Club de jazz con mesas, gastronomía y programación diaria en Palermo."></head><body><a href="https://www.instagram.com/bebopclub/">Instagram</a></body></html>')
       }
       if (url === 'https://salamenor.example/') {
         return htmlResponse('<html><head><title>Sala Menor</title><meta name="description" content="Espacio cultural íntimo de teatro independiente en el corazón de Boedo."></head></html>')
@@ -99,6 +99,10 @@ describe('enrichVenueProfilesBatch', () => {
       spaceType: 'jazz_club',
       logistics: { seating: 'seated', hasBarOrFood: true, indoorOutdoor: 'indoor', vibeTags: ['intimate', 'nightlife'] },
     })
+    const venueRow = await db
+      .prepare("SELECT instagram_handle FROM venues WHERE id = 'v-high'")
+      .first<{ instagram_handle: string | null }>()
+    expect(venueRow?.instagram_handle).toBe('bebopclub')
 
     const secondBatch = await enrichVenueProfilesBatch(db, {
       limit: 5,

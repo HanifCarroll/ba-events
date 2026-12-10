@@ -183,7 +183,7 @@ export function d1Catalog(db: D1Database, vectors: Vectorize): CatalogStore {
 
     async createVenue(venue) {
       const [columns, values] = encodeRow({ id: crypto.randomUUID(), ...venue },
-        new Set(['id', 'name', 'address', 'neighborhood', 'enrichment_status', 'address_check_status']))
+        new Set(['id', 'name', 'address', 'neighborhood', 'website', 'instagram_handle', 'enrichment_status', 'address_check_status']))
       const row = await db.prepare(`INSERT INTO venues (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')}) RETURNING *`)
         .bind(...values).first()
       if (!row) throw new Error('Failed to create venue')

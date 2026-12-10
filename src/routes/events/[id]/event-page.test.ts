@@ -40,7 +40,7 @@ beforeAll(async () => {
   const { db } = fixture
   await db.batch([
     db.prepare("INSERT INTO venues (id, name, neighborhood, address) VALUES ('public', 'Sala de Ejemplo', 'Almagro', 'Calle Ejemplo 10')"),
-    db.prepare("INSERT INTO venues (id, name, neighborhood, address) VALUES ('private', 'Sala privada', 'Villa Crespo', 'Calle Privada 99')"),
+    db.prepare("INSERT INTO venues (id, name, neighborhood, address, instagram_handle) VALUES ('private', 'Sala privada', 'Villa Crespo', 'Calle Privada 99', 'salaprivada')"),
     ...timing.map(row => db.prepare(`INSERT INTO events (id, name, source, venue_id, starts_at, ends_at, doors_at, is_all_day, time_tba, status, ticket_url)
       VALUES (?, 'Evento de ejemplo', 'passline', 'public', ?, ?, ?, ?, ?, ?, 'https://tickets.example.test/archive')`)
       .bind(row.id, row.start, row.end ?? null, row.doors ?? null, Number(row.allDay ?? false), Number(row.tba ?? false), row.status ?? 'scheduled')),
@@ -112,7 +112,7 @@ describe('standalone event detail', () => {
       expect(related.find(`a[href="${weekPath}"]`).text().trim()).toBe('Ver más eventos')
       expect($('a[href^="/agenda/barrio/"]')).toHaveLength(0)
       const data = await Effect.runPromise(getStandaloneEventDetailDataEffect(id))
-      for (const location of ['Villa Crespo', 'Sala privada', 'Calle Privada 99']) {
+      for (const location of ['Villa Crespo', 'Sala privada', 'Calle Privada 99', 'salaprivada']) {
         expect($.html()).not.toContain(location)
         expect(JSON.stringify(data)).not.toContain(location)
       }
@@ -203,6 +203,22 @@ describe('standalone event detail', () => {
     const $overlay = await detail('upcoming', 'es', { overlay: true })
     expect($overlay('h1#event-title').hasClass('font-display')).toBe(true)
     expect($overlay('button[aria-label="Preguntar sobre Evento de ejemplo"]')).toHaveLength(0)
+  })
+
+  it('displays normalized venue Instagram links on public events and hides them when location is hidden or TBA', async () => {
+    await fixture.db.prepare("UPDATE venues SET instagram_handle = '@SalaDeEjemplo' WHERE id = 'public'").run()
+    try {
+      const $es = await detail('upcoming', 'es')
+      const igLink = $es('a[href="https://www.instagram.com/saladeejemplo/"]')
+      expect(igLink).toHaveLength(1)
+      expect(igLink.text()).toContain('@saladeejemplo')
+
+      const $hidden = await detail('hidden', 'es')
+      expect($hidden('a[href*="instagram.com/salaprivada"]')).toHaveLength(0)
+      expect($hidden.html()).not.toContain('salaprivada')
+    } finally {
+      await fixture.db.prepare("UPDATE venues SET instagram_handle = NULL WHERE id = 'public'").run()
+    }
   })
 
   it('renders confirmed event_background on the event page and hides unverified_title rows', async () => {

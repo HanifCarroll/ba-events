@@ -173,6 +173,7 @@ export interface EventWithVenue extends Event {
   venue_name: string | null
   venue_neighborhood: Neighborhood | null
   venue_address: string | null
+  venue_instagram_handle?: string | null
   payWhatYouCan?: boolean
   priceAdvance?: boolean
 }

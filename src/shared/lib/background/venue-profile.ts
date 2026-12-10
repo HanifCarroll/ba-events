@@ -10,6 +10,11 @@ import { retrieveBackground } from './retrieve.ts'
 import { VENUE_PROFILE_VERSION, readVenueProfile, upsertVenueProfile } from './store.server.ts'
 import { synthesizeVenueProfile, type SynthesizeVenueFn } from './synthesize.ts'
 import type { BackgroundSourceRef, FetchLike } from './types.ts'
+import {
+  discoverVenueInstagramHandle,
+  persistVenueInstagramIfEmpty,
+  type VerifyVenueInstagramFn,
+} from './venue-instagram.ts'
 
 export interface VenueProfileCandidate {
   id: string
@@ -17,11 +22,13 @@ export interface VenueProfileCandidate {
   neighborhood: string | null
   address: string | null
   website: string | null
+  instagram_handle?: string | null
 }
 
 export interface EnrichVenueProfileOptions {
   fetchFn?: FetchLike
   synthesize?: SynthesizeVenueFn
+  verifyInstagram?: VerifyVenueInstagramFn
   serperApiKey?: string
   exaApiKey?: string
   nowMs?: number
@@ -39,6 +46,22 @@ export async function enrichSingleVenueProfile(
 
   options.abortSignal?.throwIfAborted()
   const nowMs = options.nowMs ?? Date.now()
+  if (!venue.instagram_handle?.trim()) {
+    try {
+      const igFound = await discoverVenueInstagramHandle(db, venue, {
+        fetchFn: options.fetchFn,
+        serperApiKey: options.serperApiKey,
+        verifyFn: options.verifyInstagram,
+        abortSignal: options.abortSignal,
+      })
+      if (igFound.handle) {
+        await persistVenueInstagramIfEmpty(db, venue.id, igFound.handle, nowMs)
+      }
+    } catch {
+      options.abortSignal?.throwIfAborted()
+    }
+  }
+
   const existing = await readVenueProfile(db, venue.id, nowMs)
   if (existing && existing.status !== 'failed') {
     return { venueId: venue.id, status: 'unchanged' }
@@ -170,7 +193,7 @@ export async function enrichVenueProfilesBatch(
 
   const { results } = await db
     .prepare(
-      `SELECT v.id, v.name, v.neighborhood, v.address, v.website,
+      `SELECT v.id, v.name, v.neighborhood, v.address, v.website, v.instagram_handle,
               COUNT(e.id) AS upcoming_count
        FROM venues v
        JOIN events e ON e.venue_id = v.id
