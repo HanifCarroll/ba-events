@@ -75,6 +75,37 @@ describe('official-page evidence', () => {
     expect(await verify(evidence(officialUrl, first, ['doors_time']))).toEqual([reason])
   })
 
+  it('accepts the start, not the end, of a compact slash range with an hours unit', async () => {
+    const excerpt = 'INAUGURACIÓN 23 DE NOVIEMBRE 18/20 h'
+    const verify = (line: string, time: string, quote = line) => Effect.runPromise(verifyOfficialPagesEffect(
+      [evidence(officialUrl, quote, ['time'])], { ...facts, time }, readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)))
+    expect(await verify(excerpt, '18:00')).toEqual([])
+    expect(await verify(excerpt.replace(' h', ' hs'), '18:00')).toEqual([])
+    expect(await verify('Inauguración 23/11, 18/20 h', '18:00')).toEqual([])
+    expect(await verify(excerpt, '20:00')).toEqual([`Official page excerpt does not state the time 20:00: ${officialUrl}`])
+    expect(await verify(excerpt, '18:00', 'INAUGURACIÓN 23 DE NOVIEMBRE 18')).toEqual([
+      `Official page excerpt cuts a clock token; quote the complete date and time: ${officialUrl}`,
+    ])
+    expect(await verify('INAUGURACIÓN 23/11', '23:00')).toEqual([`Official page excerpt does not state the time 23:00: ${officialUrl}`])
+  })
+
+  it('requires two printed digits per slash-range hour and tells operators not to pad quotes', async () => {
+    const verify = (hours: string, time: string, quotedHours = hours) => {
+      const line = `Lunes 23 de noviembre ${hours}`
+      return Effect.runPromise(verifyOfficialPagesEffect([evidence(officialUrl, `Lunes 23 de noviembre ${quotedHours}`)],
+        { ...facts, time }, readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)))
+    }
+    expect(await verify('09/12 h', '09:00')).toEqual([])
+    for (const [source, padded, time] of [['9/12 h', '09/12 h', '09:00'], ['06/9 h', '06/09 h', '06:00']]) {
+      expect((await verify(source, time))[0]).toContain('lists multiple dates or start times')
+      expect((await verify(source, time, padded))[0]).toContain("must be an excerpt of the page's visible text")
+    }
+    const runbook = readFileSync(new URL('../../../../docs/instagram-intake.md', import.meta.url), 'utf8')
+    const rangeGuidance = runbook.split('\n').find(line => line.includes('18/20 h'))
+    expect(rangeGuidance).toContain('Both hours must have two digits as printed')
+    expect(rangeGuidance).toContain('Do not pad a source excerpt')
+  })
+
   it('accepts only public HTTPS host names', () => {
     expect(publicPageUrl('https://www.teatro-sintetico.com.ar/obra/x/')).toBe(true)
     for (const url of ['http://teatro.example.org/', 'https://127.0.0.1/', 'https://10.0.0.8/', 'https://[::1]/', 'https://printer.local/',
@@ -224,6 +255,8 @@ describe('official-page evidence', () => {
     ['8 de enero de 2027 a las ', '18 | 21 horas', '2027-01-08', ['18:00', '21:00']],
     ['10 de enero de 2027: ', '17; 19 h', '2027-01-10', ['17:00', '19:00']],
     ['10 de enero de 2027: ', '16/18/20 hs', '2027-01-10', ['16:00', '18:00', '20:00']],
+    ['10 de enero de 2027: ', '16 y 18/20 hs', '2027-01-10', ['16:00', '18:00']],
+    ['10 de enero de 2027: ', '18/20 hs, 22', '2027-01-10', ['18:00', '22:00']],
     ['10 de enero de 2027: ', '19 y 21:30', '2027-01-10', ['19:00', '21:30']],
   ] as const)('holds shared-unit time lists: %s%s', async (dateLabel, clocks, date, times) => {
     const line = dateLabel + clocks
@@ -508,6 +541,64 @@ describe('official-page evidence', () => {
     expect((await verifyShow('La habitación', html))[0]).toContain('Official page does not name')
     expect((await verifyShow(show, html.replace('<h1>Centro de Escena</h1>', '<h1>Otra obra</h1>')))[0]).toContain('H1: "Otra obra"')
     expect((await verifyShow(show, html.replace('property="og:site_name"', 'name="description"')))[0]).toContain('Official page does not name')
+  })
+
+  it('recognizes a decorated brand suffix corroborated by og:site_name, not an arbitrary suffix or a listing heading', async () => {
+    const verify = (brand: string) => Effect.runPromise(verifyOfficialPagesEffect([evidence(officialUrl, officialQuote)], facts,
+      readHtml(`<head><title>${facts.name} - S ★ L A</title><meta property="og:site_name" content="${brand}"></head>
+        <body><h3>${facts.name}</h3><p>${officialQuote}</p></body>`)))
+    expect(await verify('SALA')).toEqual([]) // The star stands in for a letter of the brand.
+    expect(await verify('SLA')).toEqual([]) // The same mark can be a separator.
+    expect((await verify('SOLB'))[0]).toContain('Official page does not name')
+    expect((await verify('Otra Sala'))[0]).toContain('Official page does not name')
+    expect((await verify(''))[0]).toContain('Official page does not name')
+  })
+
+  it('uses only the rendered La Tangente product heading, not a title on a listing page or elsewhere', async () => {
+    const detail = 'https://tickets.latangente.com.ar/musica/forever-sintetico'
+    const at = { ...facts, sites: officialSites({ website: 'https://latangente.com.ar' }) }
+    const verify = (url: string, productName?: string, headings: string[] = []) => Effect.runPromise(verifyOfficialPagesEffect(
+      [evidence(url, officialQuote)], at, readHtml('<body><div id="app"></div></body>'), async () => renderedPageRead(url, {
+        url, title: 'Compra entradas para La Tangente', headings, hasH1: headings.length > 0, visible: `${facts.name}\n${officialQuote}`,
+        ogTitle: null, siteName: null, fanzLinks: [], fanzJson: '', singleDate: '', challenge: false, productName,
+      })))
+    expect(await verify(detail, facts.name)).toEqual([])
+    expect((await verify(detail))[0]).toContain('Official page does not name')
+    expect((await verify(detail, facts.name, ['Otra obra']))[0]).toContain('H1: "Otra obra"')
+    expect((await verify('https://tickets.latangente.com.ar/musica', facts.name))[0]).toContain('Official page does not name')
+    expect((await verify('https://other.latangente.com.ar/musica/forever-sintetico', facts.name))[0]).toContain('Official page does not name')
+  })
+
+  it('authorizes only the exact Fanz host directly linked by the stored venue site', async () => {
+    const venueWebsite = 'https://sala.example.org/'
+    const host = 'sala-sintetica.fanz.com.ar'
+    const event = `https://${host}/event/42-show`
+    const sibling = 'https://otra-sala.fanz.com.ar/event/42-show'
+    const at = { ...facts, venueWebsite, sites: officialSites({ website: venueWebsite }) }
+    const link = `<a href="https://${host}/"><img src="/entradas.png" alt="Entradas"></a>`
+    const verify = async (urls: string[], venueHtml: string, redirect = venueWebsite, ticketRedirect?: string) => {
+      const fetcher = vi.fn(async (url: string) => {
+        if (url === venueWebsite && redirect !== venueWebsite) return new Response(null, { status: 302, headers: { location: redirect } })
+        if (url === redirect) return page(`<p>Sala Sintética</p>${venueHtml}`)
+        if (url === event && ticketRedirect) return new Response(null, { status: 302, headers: { location: ticketRedirect } })
+        return page(SHOWTIMES)
+      })
+      return { reasons: await Effect.runPromise(verifyOfficialPagesEffect(urls.map(url => evidence(url, officialQuote)), at,
+        (url, allowed) => readOfficialPage(url, allowed, fetcher as typeof fetch))), requests: fetcher.mock.calls.map(([url]) => url) }
+    }
+    expect(await verify([event, `${event}-2`], link)).toEqual({ reasons: [], requests: [venueWebsite, event, `${event}-2`] })
+    expect((await verify([event], link, 'https://www.sala.example.org/')).reasons).toEqual([])
+    for (const html of [link.replace('href=', 'data-href='), link.replace(host, `${host}.example.org`), `<div hidden>${link}</div>`]) {
+      const result = await verify([event], html)
+      expect(result.reasons[0]).toContain('Official page must be on the venue')
+      expect(result.requests).toEqual([venueWebsite])
+    }
+    expect((await verify([event], link, 'https://attendee.example.org/')).reasons[0]).toContain('Official page must be on the venue')
+    expect((await verify([sibling], link)).requests).toEqual([venueWebsite])
+    expect((await verify(['https://www.fanz.com.ar/event/42-show'], link.replace(host, 'www.fanz.com.ar'))).requests).toEqual([])
+    const redirected = await verify([event], link, venueWebsite, sibling)
+    expect(redirected.reasons[0]).toContain('redirected to otra-sala.fanz.com.ar')
+    expect(redirected.requests).toEqual([venueWebsite, event])
   })
 
   it('accepts a site suffix on the title or H1 only when corroborated', async () => {
@@ -888,6 +979,38 @@ describe('official-page evidence', () => {
     expect(officialSites({ website: 'https://www.facebook.com/sala' }).has('facebook.com')).toBe(false)
   })
 
+  const fanzStorefront = 'https://sala-sintetica.fanz.com.ar'
+  const fanzEvidenceUrl = `${fanzStorefront}/event/42-show`
+  const siblingFanzEvidenceUrl = 'https://otra-sala.fanz.com.ar/event/42-show'
+
+  it.each([
+    ['a cited caption', { captions: [`Entradas: ${fanzStorefront}/`] }],
+    ['a post-backed ticket', { ticketUrl: fanzEvidenceUrl }],
+    ['the stored venue website', { website: fanzStorefront }],
+    ['a caption and a post-backed ticket together', { captions: [`Entradas: ${fanzStorefront}/`], ticketUrl: fanzEvidenceUrl }],
+  ] as const)('does not grant another Fanz tenant authority from %s', async (_label, source) => {
+    const at = { ...facts, sites: officialSites(source), venueWebsite: 'website' in source ? source.website : null }
+    const read = vi.fn(readHtml(SHOWTIMES))
+    const cite = (url: string) => evidence(url, officialQuote)
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([cite(fanzEvidenceUrl), cite(siblingFanzEvidenceUrl)], at, read))).toEqual([
+      `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${siblingFanzEvidenceUrl}`,
+    ])
+    expect(read.mock.calls.map(([url]) => url)).not.toContain(siblingFanzEvidenceUrl)
+    const fetcher = vi.fn(async () => new Response(null, { status: 302, headers: { location: siblingFanzEvidenceUrl } }))
+    await expect(readOfficialPage(fanzEvidenceUrl, at.sites, fetcher as typeof fetch))
+      .rejects.toThrow('redirected to otra-sala.fanz.com.ar')
+    expect(fetcher).toHaveBeenCalledOnce()
+  })
+
+  it.each(['https://fanz.com.ar/', 'https://www.fanz.com.ar/'])('does not inherit storefront authority from the marketplace %s', async website => {
+    const read = vi.fn(readHtml(SHOWTIMES))
+    const at = { ...facts, sites: officialSites({ website }), venueWebsite: website }
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(siblingFanzEvidenceUrl, officialQuote)], at, read))).toEqual([
+      `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${siblingFanzEvidenceUrl}`,
+    ])
+    expect(read.mock.calls.map(([url]) => url)).toEqual([website])
+  })
+
   it.each(['etickets.com.ar', 'www.etickets.com.ar'])('accepts %s as a known ticket seller', async host => {
     const url = `https://${host}/forever-sintetico/`
     expect(await Effect.runPromise(verifyOfficialPagesEffect([
@@ -1144,6 +1267,25 @@ describe('official-page evidence', () => {
     expect((await verify(line, line, '22:00', 'Otra obra'))[0]).toContain('H1: "Otra obra"')
     clock.mockReturnValue(Date.parse('2026-11-29T01:00:00Z'))
     expect(await verify(line)).toEqual([`Official page could not verify the selected future Fanz performance: ${url}`])
+  })
+
+  it.each([['00:00', '03:00'], ['01:15', '04:15']])('verifies a selected Fanz card ending at %s on its start date', async (end, utcEnd) => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T12:00:00Z'))
+    const line = `Sábado, 28 de Noviembre\n\n20:30 - ${end} hs`
+    const html = camarinPage().replace(`<p>${CAMARIN_EXCERPT}</p>`, '').replace('2026-11-29T01:00:00.000Z', '2026-11-28T23:30:00.000Z')
+      .replace('2026-11-29T02:15:00.000Z', `2026-11-29T${utcEnd}:00.000Z`)
+    const url = CAMARIN_URL
+    const verify = (date: string, time: string, singleDate = line, json = fanzJson(html)) => Effect.runPromise(verifyOfficialPagesEffect(
+      [evidence(url, line)], { ...facts, sites: CAMARIN_SITES, date, time }, readHtml(html), async () => renderedPageRead(url, {
+        url, visible: `${facts.name}\n${line}`, title: facts.name, headings: [facts.name], hasH1: true, ogTitle: null, siteName: null,
+        fanzLinks: ['https://fanz.com.ar'], fanzJson: json, singleDate, challenge: false,
+      })))
+    expect(await verify('2026-11-28', '20:30')).toEqual([])
+    expect((await verify('2026-11-29', '20:30'))[0]).toContain('does not state the selected performance date')
+    expect((await verify('2026-11-28', end))[0]).toContain(`does not state the time ${end}`)
+    expect((await verify('2026-11-28', '20:30', ''))[0]).toContain('must quote the selected future performance')
+    expect((await verify('2026-11-28', '20:30', line, fanzJson(html).replace(`2026-11-29T${utcEnd}`, `2026-11-30T${utcEnd}`)))[0])
+      .toContain('could not verify the selected future Fanz performance')
   })
 
   it('holds instead of using body text when a Fanz route changes', async () => {

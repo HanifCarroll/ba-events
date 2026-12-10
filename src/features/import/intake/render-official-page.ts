@@ -1,5 +1,5 @@
 import type { OpenBrowser, OwnedBrowser } from '../acquisition/run.ts'
-import { FANZ_SINGLE_DATE, publicPageUrl, renderedPageRead, requireOfficialPageUrl, type RenderPage } from './official-page.ts'
+import { FANZ_SINGLE_DATE, TANGENTE_PRODUCT_NAME, publicPageUrl, renderedPageRead, requireOfficialPageUrl, type RenderPage } from './official-page.ts'
 
 const RENDER_MS = 10_000
 const READ_LIMIT = 2_097_153 // One extra character lets the reader distinguish a too-large result from a complete one.
@@ -94,12 +94,14 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
           return readVisible(visible => {
             const cards = [...document.querySelectorAll(${JSON.stringify(FANZ_SINGLE_DATE)})].filter(shown);
             const h1s = [...document.querySelectorAll('h1')];
+            const productNames = [...document.querySelectorAll(${JSON.stringify(TANGENTE_PRODUCT_NAME)})].filter(shown);
             return {
               url: location.href,
               visible,
               title: document.title.trim(),
               headings: h1s.filter(shown).map(el => el.innerText.trim()),
               hasH1: h1s.length > 0,
+              productName: productNames.length === 1 ? productNames[0].innerText.trim() : undefined,
               ogTitle: document.querySelector('meta[property="og:title"]')?.content ?? null,
               siteName: document.querySelector('meta[property="og:site_name"]')?.content ?? null,
               fanzLinks: [...document.querySelectorAll('a[href*="fanz.com.ar"]')].map(el => el.getAttribute('href')),

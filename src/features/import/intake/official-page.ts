@@ -35,12 +35,20 @@ const NEVER = new Set(['instagram.com', 'facebook.com', 'fb.com', 'fb.me', 'x.co
   'youtu.be', 'linktr.ee', 'translate.goog', 'googleusercontent.com', 'archive.org'])
 // shortcut: a small second-level list instead of the Public Suffix List; add a suffix when a venue's site uses another one.
 const SECOND_LEVEL = new Set(['com.ar', 'org.ar', 'net.ar', 'gob.ar', 'gov.ar', 'edu.ar', 'tur.ar', 'int.ar', 'com.br', 'com.uy', 'com.mx', 'com.es', 'co.uk'])
+const hostnameKey = (host: string) => host.toLowerCase().replace(/\.$/, '')
 /** The registrable domain of a host: `www.teatropicadero.com.ar` → `teatropicadero.com.ar`. */
 export function siteOf(host: string): string {
-  const labels = host.toLowerCase().replace(/\.$/, '').split('.')
+  const labels = hostnameKey(host).split('.')
   return labels.slice(SECOND_LEVEL.has(labels.slice(-2).join('.')) ? -3 : -2).join('.')
 }
 const hostOf = (value: string) => { try { return new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).hostname } catch { return null } }
+const FANZ_SITE = 'fanz.com.ar'
+const fanzSubdomain = (host: string) => host.endsWith(`.${FANZ_SITE}`) && host !== `www.${FANZ_SITE}`
+// Fanz tenants share a registrable domain but do not share authority to verify events.
+function officialSiteOf(host: string): string {
+  const site = siteOf(host)
+  return site === FANZ_SITE ? hostnameKey(host) : site
+}
 
 /**
  * The sites whose pages count as official for a candidate: the venue's stored website, the ticket link when a post backs
@@ -51,12 +59,12 @@ export function officialSites(sources: { website?: string | null; ticketUrl?: st
     ...(sources.captions ?? []).flatMap(caption => (caption.match(/\b(?:https?:\/\/|www\.)[^\s<>()"']+/gi) ?? [])
       .map(link => link.replace(/[.,;:!?…]+$/u, '')))]
   const sites = new Set(TICKET_SELLERS)
-  for (const url of urls) { const host = url && hostOf(url); if (host && host.includes('.')) sites.add(siteOf(host)) }
+  for (const url of urls) { const host = url && hostOf(url); if (host && host.includes('.')) sites.add(officialSiteOf(host)) }
   for (const site of NEVER) sites.delete(site)
   return sites
 }
 export const officialPageAllowed = (url: string, sites: ReadonlySet<string>) => {
-  const site = siteOf(new URL(url).hostname)
+  const site = officialSiteOf(new URL(url).hostname)
   return !NEVER.has(site) && sites.has(site)
 }
 export function requireOfficialPageUrl(url: string, sites: ReadonlySet<string>, redirected: boolean) {
@@ -115,7 +123,8 @@ function revealStreamedSegments($: CheerioAPI) {
 type Performance = { text: string; date: string; time: string; title: string }
 type SelectedPerformance = Omit<Performance, 'text'> & { lines: string[]; confirmed: boolean }
 type PageRead = { url?: string; visible: string; title: string | null; h1: string | null; h1WithoutRating?: string[]; h1WithoutSite?: string; titleName?: string; ogTitle?: string;
-  identityNeedsRender?: boolean; selected?: SelectedPerformance | null; calendar?: { host: string; entries: Performance[] } }
+  productName?: string; linkedFanzHosts?: string[]; identityNeedsRender?: boolean;
+  selected?: SelectedPerformance | null; calendar?: { host: string; entries: Performance[] } }
 
 const UNAVAILABLE_PERFORMANCE = /suspens|suspend|cancel|reprogram|posterg|pospue|pospon/
 const calendarHost = (hostname: string) => hostname.replace(/^www\./, '')
@@ -181,10 +190,22 @@ function withoutSiteSuffix(text: string, site: string): string | undefined {
   return site && text.endsWith(suffix) ? text.slice(0, -suffix.length) : undefined
 }
 
+const brandKey = (value: string) => normalizeTitle(value).replace(/^(?:\p{L} )+\p{L}$/u, initials => initials.replaceAll(' ', ''))
+function matchesBrand(suffix: string, brand: string): boolean {
+  if (!brand) return false
+  if (brandKey(suffix) === brand) return true
+  // One mark among initials can stand in for a letter. Require at least three exact letters around it.
+  if (!/^\p{L}(?: \p{L})* \p{S} \p{L}(?: \p{L})*$/u.test(suffix)) return false
+  const styled = [...suffix.replaceAll(' ', '')], plain = [...brand]
+  return styled.length >= 4 && styled.length === plain.length && styled.every((letter, i) =>
+    letter === plain[i] || /\p{S}/u.test(letter) && /\p{L}/u.test(plain[i]))
+}
+
 function identity(url: string, title: string | null, headings: readonly Heading[], siteName?: string | null, hasStyles = false) {
   const documentTitle = normalizePageText(title ?? '')
   const [, left, right] = /^(.*) (?:-|\|) (.+)$/.exec(documentTitle) ?? []
   const site = normalizePageText(siteName ?? '')
+  const brand = brandKey(site)
   const [first, next, ...later] = headings.filter(({ text }) => text.trim())
   const heading = normalizePageText(first?.text ?? '')
   // In `Seller - Event`, the Event heading corroborates the show, not trailing site branding.
@@ -201,7 +222,8 @@ function identity(url: string, title: string | null, headings: readonly Heading[
   const splitSiteHeader = !!titleWithoutHeader && (!next || agreesWithHeader(normalizePageText(next.text)))
   const skip = !!heading && (heading === site || splitSiteHeader || !!next && confirmsHeading(next.text))
   const titleName = (splitSiteHeader ? titleWithoutHeader : titleWithoutSite) ??
-    (site === right ? left : site === left ? right : undefined)
+    (site === right ? left : site === left ? right : undefined) ??
+    (right && matchesBrand(right, brand) ? left : undefined)
   // CSS can hide the apparently corroborating H1 or an intervening heading before it.
   const identityNeedsRender = hasStyles && (skip || later.some(({ text }) => confirmsHeading(text)))
   const chosen = skip ? next : first
@@ -244,11 +266,10 @@ function selectedFanzPerformance(url: URL, requested: URL, fanz: boolean, json: 
     const [{ start, end }] = matches
     const iso = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
       new Date(value).toISOString() === value
-    if (!iso(start) || !iso(end) || end < start || Date.parse(start) <= Date.now()) return null
+    if (!iso(start) || !iso(end) || end < start || Date.parse(start) <= Date.now() || Date.parse(end) - Date.parse(start) >= 86_400_000) return null
     const format = (value: string, pattern: string) => formatInTimeZone(value, 'America/Argentina/Buenos_Aires', pattern, { locale: es })
+    // The rendered range can end the next morning, but its one displayed date is the start date.
     const date = format(start, 'yyyy-MM-dd')
-    // shortcut: only render the observed same-day range; add other formats once verified in the browser.
-    if (date !== format(end, 'yyyy-MM-dd')) return null
     const time = format(start, 'HH:mm')
     const range = `${time} - ${format(end, 'HH:mm')}`
     const picker = `Empieza el ${format(start, "EEE dd 'de' MMM yyyy")} ${range} hs`
@@ -336,6 +357,12 @@ export async function readOfficialPage(url: string, sites: ReadonlySet<string>, 
     if ($) prepareVisibleDom($)
     const headings = $ ? staticHeadings($) : []
     const visible = $ ? $.root().text() : text
+    const linkedFanzHosts = $?.('a[href*=".fanz.com.ar" i]').toArray().flatMap(element => {
+      const href = $(element).attr('href')?.trim()
+      if (!href || !publicPageUrl(href)) return []
+      const host = hostnameKey(new URL(href).hostname)
+      return fanzSubdomain(host) ? [host] : []
+    })
     // An empty page (Incapsula's stub) or a short Cloudflare challenge page. A protection script alone proves nothing:
     // Imperva and Cloudflare inject theirs into real pages too.
     const shown = visible.replace(/\s+/g, ' ').trim().length
@@ -348,21 +375,27 @@ export async function readOfficialPage(url: string, sites: ReadonlySet<string>, 
       { visible, singleDate: cards?.length === 1 ? cards.text() : '', rendered: false })
     const entries = $ && selected === undefined ? calendarPerformances($, final) : undefined
     const calendar = entries === undefined ? undefined : { host: calendarHost(final.hostname), entries }
-    return { url: current, visible, ogTitle, ...identity(current, title, headings, site, hasStyles), ...(selected !== undefined ? { selected } : {}), ...(calendar ? { calendar } : {}) }
+    return { url: current, visible, ogTitle, linkedFanzHosts, ...identity(current, title, headings, site, hasStyles),
+      ...(selected !== undefined ? { selected } : {}), ...(calendar ? { calendar } : {}) }
   }
 }
 export type ReadPage = (url: string, sites: ReadonlySet<string>) => Promise<PageRead>
 export type RenderPage = (url: string, sites: ReadonlySet<string>, excerpts: readonly RegExp[]) => Promise<PageRead & { url: string }>
 export const FANZ_SINGLE_DATE = '[class*="styles_singleDateContainer__"]'
+export const TANGENTE_PRODUCT_NAME = '.event-detail-content > .th-event-details-top > .th-event-content-left > p.th-event-name'
 const fanzLink = (links: readonly (string | undefined)[]) => links.some(link => /^https:\/\/(?:www\.)?fanz\.com\.ar\/?$/i.test(link ?? ''))
 
 export function renderedPageRead(requested: string, snapshot: { url: string; visible: string; title: string; headings: string[];
-  hasH1: boolean; ogTitle: string | null; siteName: string | null; fanzLinks: string[]; fanzJson: string; singleDate: string; challenge: boolean }): PageRead & { url: string } {
+  hasH1: boolean; ogTitle: string | null; siteName: string | null; fanzLinks: string[]; fanzJson: string; singleDate: string; challenge: boolean;
+  productName?: string }): PageRead & { url: string } {
   const { url, visible, title, headings, hasH1, ogTitle, siteName, fanzLinks, fanzJson, singleDate, challenge } = snapshot
   if (challenge || challengeTitle(title) || !visible.trim()) throw new Error(UNREADABLE)
   if (visible.length > MAX_BYTES) throw new Error('page exceeds 2 MB')
   const selected = selectedFanzPerformance(new URL(url), new URL(requested), fanzLink(fanzLinks), fanzJson, { visible, singleDate, rendered: true })
-  return { url, visible, ogTitle: hasH1 ? undefined : ogTitle ?? undefined, ...identity(url, title || null, headings.map(text => ({ text })), siteName),
+  const { hostname, pathname } = new URL(url)
+  const productName = !hasH1 && hostname === 'tickets.latangente.com.ar' && /^\/musica\/[^/]+\/?$/.test(pathname) ? snapshot.productName : undefined
+  return { url, visible, productName, ogTitle: hasH1 ? undefined : ogTitle ?? undefined,
+    ...identity(url, title || null, headings.map(text => ({ text })), siteName),
     ...(selected !== undefined ? { selected } : {}) }
 }
 
@@ -412,9 +445,13 @@ function pageClocks(text: string) {
 /** Read clock tokens without mistaking a range's end for another performance. */
 function pageTiming(text: string) {
   const clocks = pageClocks(text)
-  let multipleTimes = CLOCK_LIST.test(text)
+  let listText = text
+  for (const { start, slashRangeEnd } of clocks) if (slashRangeEnd) {
+    listText = `${listText.slice(0, start - 1)}-${listText.slice(start)}`
+  }
+  let multipleTimes = CLOCK_LIST.test(listText)
   const starts = clocks.filter((clock, index) => {
-    if (index) {
+    if (index && !clock.closesRange) {
       const gap = text.slice(clocks[index - 1].end, clock.start)
       // Parenthetical notes don't turn a list of alternatives into one occurrence.
       multipleTimes ||= ADJACENT_CLOCKS.test(gap.replace(/ *\([^()]*\)/g, ''))
@@ -492,7 +529,7 @@ function matchedTimingReason(lines: readonly string[], quoted: RegExp, date: str
   return null
 }
 
-function pageReason({ url, visible, title, titleName, ogTitle, h1, h1WithoutRating, h1WithoutSite, selected, calendar, identityNeedsRender }: PageRead, quoted: RegExp, excerpt: string,
+function pageReason({ url, visible, title, titleName, ogTitle, productName, h1, h1WithoutRating, h1WithoutSite, selected, calendar, identityNeedsRender }: PageRead, quoted: RegExp, excerpt: string,
   fields: readonly string[], facts: PageFacts): string | null {
   if (calendar) {
     if (fields.some(field => field !== 'date' && field !== 'time')) return 'A calendar performance excerpt can only support date and time'
@@ -539,7 +576,7 @@ function pageReason({ url, visible, title, titleName, ogTitle, h1, h1WithoutRati
   const name = nameText(facts.name)
   const names = h1
     ? [h1, h1WithoutSite, ...(h1WithoutRating ?? []), normalizeTitle(h1).replace(TICKET_H1_PREFIX, '')]
-    : [title, titleName, ogTitle, title && normalizeTitle(title).replace(TICKET_TITLE_PREFIX, ''), title && url && withoutSellerPrefix(title, url)]
+    : [title, titleName, ogTitle, productName, title && normalizeTitle(title).replace(TICKET_TITLE_PREFIX, ''), title && url && withoutSellerPrefix(title, url)]
   if (name && names.some(value => value && nameText(value) === name)) return null
   const headings = [title && `page title: ${JSON.stringify(title.slice(0, 255))}`, h1 && `H1: ${JSON.stringify(h1.slice(0, 255))}`].filter(Boolean).join('; ')
   return `Official page does not name "${facts.name}"${headings ? ` (${headings})` : ''}`
@@ -552,11 +589,21 @@ const excerptPattern = (excerpt: string) => new RegExp(`(?<![\\p{L}\\p{N}])${exc
 export const verifyOfficialPagesEffect = (evidence: readonly Evidence[], facts: PageFacts, readPage: ReadPage = readOfficialPage,
   renderPage?: RenderPage) => Effect.gen(function*() {
   const pages = evidence.filter(isOfficialPage)
+  const sites = new Set(facts.sites)
+  const website = facts.venueWebsite?.includes('://') ? facts.venueWebsite : facts.venueWebsite && `https://${facts.venueWebsite}`
+  if (website && publicPageUrl(website) && pages.some(({ url }) => publicPageUrl(url) &&
+      fanzSubdomain(hostnameKey(new URL(url).hostname)) && !officialPageAllowed(url, sites))) {
+    const venueHost = new URL(website).hostname
+    const source = yield* Effect.promise(() => readResult(readPage(website, new Set([officialSiteOf(venueHost)]))))
+    if ('value' in source && source.value.url && calendarHost(new URL(source.value.url).hostname) === calendarHost(venueHost)) {
+      for (const host of source.value.linkedFanzHosts ?? []) sites.add(host)
+    }
+  }
   const groups = new Map<string, Array<{ index: number; quoted: RegExp; check: (page: PageRead) => string | null }>>()
   const reasons: Array<string | undefined> = Array(pages.length)
   for (const [index, page] of pages.entries()) {
     if (!publicPageUrl(page.url)) { reasons[index] = `Official page must be a public HTTPS address: ${page.url}`; continue }
-    if (!officialPageAllowed(page.url, facts.sites)) {
+    if (!officialPageAllowed(page.url, sites)) {
       reasons[index] = `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${page.url}`
       continue
     }
@@ -571,13 +618,13 @@ export const verifyOfficialPagesEffect = (evidence: readonly Evidence[], facts: 
     groups.set(page.url, group)
   }
   for (const [url, group] of groups) {
-    const initial = yield* Effect.promise(() => readResult(readPage(url, facts.sites)))
+    const initial = yield* Effect.promise(() => readResult(readPage(url, sites)))
     let result = initial
     let failures = 'value' in initial ? group.map(item => item.check(initial.value)) : []
     if (renderPage && ('error' in initial ? initial.error instanceof RenderableReadError
       : failures.some(reason => reason === MISSING_EXCERPT || reason === MISSING_PERFORMANCE || reason === INVALID_FANZ_SELECTION || reason === UNCONFIRMED_HEADING))) {
-      const hydrated = yield* Effect.promise(() => readResult(renderPage(url, facts.sites, group.map(item => item.quoted)).then(rendered => {
-        requireOfficialPageUrl(rendered.url, facts.sites, rendered.url !== url)
+      const hydrated = yield* Effect.promise(() => readResult(renderPage(url, sites, group.map(item => item.quoted)).then(rendered => {
+        requireOfficialPageUrl(rendered.url, sites, rendered.url !== url)
         if (!rendered.visible.trim() || challengeTitle(rendered.title)) throw new Error(UNREADABLE)
         // A redirect or changed page cannot switch a recognized Fanz performance to generic page evidence.
         return 'value' in initial && initial.value.selected !== undefined && rendered.selected === undefined
