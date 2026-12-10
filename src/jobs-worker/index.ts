@@ -24,6 +24,7 @@ import { hasLlmKey, runCatalogTask } from './catalog-maintenance.ts'
 import { isReadOnly } from '#shared/lib/db/read-only.ts'
 import { importSource, readSourceCatalog } from './sources.ts'
 import { enrichScheduledEventBackgrounds } from '#shared/lib/background/enrich-event.ts'
+import { enrichVenueInstagramsBatch } from '#shared/lib/background/venue-instagram.ts'
 import { enrichVenueProfilesBatch } from '#shared/lib/background/venue-profile.ts'
 import { polishEventDescriptionsBatch } from '#features/events/lib/polish-descriptions.server.ts'
 import { officialPageRenderer } from '#features/import/intake/render-official-page.ts'
@@ -172,17 +173,27 @@ const catalogTaskSchema = Schema.Struct({
     'reembed-stale',
     'enrich-event-backgrounds',
     'enrich-venue-profiles',
+    'enrich-venue-instagrams',
     'polish-event-descriptions',
   ]),
   limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2000 }))),
   afterId: Schema.optional(Schema.String),
+  scope: Schema.optional(Schema.Literals(['active', 'in_scope', 'all'])),
+  skipSerper: Schema.optional(Schema.Boolean),
   eventIds: Schema.optional(Schema.Array(Schema.String)),
 })
 
 /** Manual catalog maintenance. Scheduled jobs keep their own entry points. */
 export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
   async run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
-    const { task, limit, afterId, eventIds } = Schema.decodeUnknownSync(catalogTaskSchema)(event.payload ?? {})
+    const {
+      task,
+      limit,
+      afterId,
+      scope,
+      skipSerper,
+      eventIds,
+    } = Schema.decodeUnknownSync(catalogTaskSchema)(event.payload ?? {})
     if (task === 'polish-event-descriptions') {
       const db = boundD1Database(this.env)
       if (!db) throw new Error('Catalog maintenance requires DB')
@@ -267,6 +278,18 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
           limit: Math.min(boundedLimit, 50),
           serperApiKey: this.env.SERPER_API_KEY,
           exaApiKey: this.env.EXA_API_KEY,
+          abortSignal: AbortSignal.timeout(300_000),
+        })
+      }
+      if (task === 'enrich-venue-instagrams') {
+        const db = boundD1Database(this.env)
+        if (!db) throw new Error('Catalog maintenance requires DB')
+        return enrichVenueInstagramsBatch(db, {
+          limit: Math.min(boundedLimit, skipSerper ? 100 : 50),
+          scope,
+          afterId,
+          skipSerper,
+          serperApiKey: this.env.SERPER_API_KEY,
           abortSignal: AbortSignal.timeout(300_000),
         })
       }

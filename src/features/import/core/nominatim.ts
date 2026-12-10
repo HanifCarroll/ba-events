@@ -6,6 +6,7 @@
  */
 import { Effect, Schema } from 'effect'
 import { mapToNeighborhood } from '#shared/lib/utils/neighborhood.ts'
+import { normalizeInstagramHandle } from '#shared/lib/utils/instagram.ts'
 import type { Neighborhood } from '#shared/lib/types.ts'
 
 // ============================================================================
@@ -153,6 +154,8 @@ function extractPartialNominatimData(rawData: unknown): NominatimResult | null {
     extratags = {}
     if (typeof rawExtratags.website === 'string') extratags.website = rawExtratags.website
     if (typeof rawExtratags['contact:website'] === 'string') extratags['contact:website'] = rawExtratags['contact:website']
+    if (typeof rawExtratags.instagram === 'string') extratags.instagram = rawExtratags.instagram
+    if (typeof rawExtratags['contact:instagram'] === 'string') extratags['contact:instagram'] = rawExtratags['contact:instagram']
   }
 
   return {
@@ -161,6 +164,32 @@ function extractPartialNominatimData(rawData: unknown): NominatimResult | null {
     display_name: result.display_name,
     address: address as NominatimAddress,
     extratags,
+  }
+}
+
+function normalizeNominatimWebsite(raw: string | undefined): string | null {
+  if (!raw) return null
+  try {
+    const url = new URL(raw.trim())
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+      ? url.toString()
+      : null
+  } catch {
+    return null
+  }
+}
+
+function extractNominatimContact(result: NominatimResult | null | undefined): {
+  instagramHandle?: string
+  website?: string
+} {
+  const tags = result?.extratags
+  if (!tags) return {}
+  const instagramHandle = normalizeInstagramHandle(tags['contact:instagram'] ?? tags.instagram)
+  const website = normalizeNominatimWebsite(tags['contact:website'] ?? tags.website)
+  return {
+    ...(instagramHandle ? { instagramHandle } : {}),
+    ...(website ? { website } : {}),
   }
 }
 
@@ -303,7 +332,10 @@ export function lookupNeighborhoodTieredEffect(input: {
   neighborhood?: string | null
   coordinates?: { lat: number; lng: number } | null
   address?: string | null
-}): Effect.Effect<{ neighborhood: Neighborhood | null; method: string }, NominatimApiError | NominatimRequestError> {
+}): Effect.Effect<
+  { neighborhood: Neighborhood | null; method: string; instagramHandle?: string | null; website?: string | null },
+  NominatimApiError | NominatimRequestError
+> {
   return Effect.gen(function* () {
     // Tier 1: Direct neighborhood field
     if (input.neighborhood) {
@@ -329,12 +361,13 @@ export function lookupNeighborhoodTieredEffect(input: {
     if (input.address) {
       const result = yield* searchForLookupEffect(`${input.venueName} ${input.address}`)
       if (result) {
+        const contact = extractNominatimContact(result)
         const neighborhood = mapNominatimNeighborhood(
           result.address.neighbourhood,
           result.address.suburb
         )
         if (neighborhood) {
-          return { neighborhood, method: 'address' }
+          return { neighborhood, method: 'address', ...contact }
         }
       }
     }
@@ -342,12 +375,13 @@ export function lookupNeighborhoodTieredEffect(input: {
   // Tier 4: Venue name only search
     const result = yield* searchForLookupEffect(input.venueName)
     if (result) {
+      const contact = extractNominatimContact(result)
       const neighborhood = mapNominatimNeighborhood(
         result.address.neighbourhood,
         result.address.suburb
       )
       if (neighborhood) {
-        return { neighborhood, method: 'name-only' }
+        return { neighborhood, method: 'name-only', ...contact }
       }
     }
 
@@ -360,7 +394,7 @@ export async function lookupNeighborhoodTiered(input: {
   neighborhood?: string | null
   coordinates?: { lat: number; lng: number } | null
   address?: string | null
-}): Promise<{ neighborhood: Neighborhood | null; method: string }> {
+}): Promise<{ neighborhood: Neighborhood | null; method: string; instagramHandle?: string | null; website?: string | null }> {
   return Effect.runPromise(lookupNeighborhoodTieredEffect(input))
 }
 
@@ -406,7 +440,16 @@ export function isAddressLikeVenueName(name: string): boolean {
  */
 export function lookupBusinessAtAddressEffect(
   address: string
-): Effect.Effect<{ name: string | null; neighborhood: Neighborhood | null; fullAddress: string | null }, NominatimApiError | NominatimRequestError> {
+): Effect.Effect<
+  {
+    name: string | null
+    neighborhood: Neighborhood | null
+    fullAddress: string | null
+    instagramHandle?: string | null
+    website?: string | null
+  },
+  NominatimApiError | NominatimRequestError
+> {
   return Effect.gen(function* () {
     // Search Nominatim with the address. Timeouts are best-effort just like
     // the legacy Promise adapter; HTTP/API failures remain typed failures.
@@ -415,6 +458,8 @@ export function lookupBusinessAtAddressEffect(
     if (!result) {
       return { name: null, neighborhood: null, fullAddress: null }
     }
+
+    const contact = extractNominatimContact(result)
 
   // Extract neighborhood
     const neighborhood = mapNominatimNeighborhood(
@@ -449,12 +494,18 @@ export function lookupBusinessAtAddressEffect(
     }
 
     // Found a business name!
-    return { name: firstPart, neighborhood, fullAddress }
+    return { name: firstPart, neighborhood, fullAddress, ...contact }
   })
 }
 
 export async function lookupBusinessAtAddress(
   address: string
-): Promise<{ name: string | null; neighborhood: Neighborhood | null; fullAddress: string | null }> {
+): Promise<{
+  name: string | null
+  neighborhood: Neighborhood | null
+  fullAddress: string | null
+  instagramHandle?: string | null
+  website?: string | null
+}> {
   return Effect.runPromise(lookupBusinessAtAddressEffect(address))
 }

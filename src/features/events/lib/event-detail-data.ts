@@ -16,7 +16,9 @@ export function redactPrivateVenueFields(event: EventWithVenue): EventWithVenue 
 	}
 	return {
 		...event,
-		...(!publicLocation ? { venue_id: null, venue_name: null, venue_address: null } : {}),
+		...(!publicLocation
+			? { venue_id: null, venue_name: null, venue_address: null, venue_instagram_handle: null }
+			: {}),
 		venue_neighborhood: nextNeighborhood,
 	}
 }

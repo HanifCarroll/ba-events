@@ -4,6 +4,7 @@ import { readPublicD1 } from '#shared/lib/db/d1-binding.server.ts'
 import { getDiscoveryVenues } from '#shared/lib/db/client.server.ts'
 import { toPublicVenueProfile } from '../lib/venue-profile-card.ts'
 import { getSiteUrl } from '#shared/lib/utils/url.ts'
+import { normalizeInstagramHandle } from '#shared/lib/utils/instagram.ts'
 import { agendaDisplayDay, selectHomeEvents } from '#features/events/lib/home-feed.ts'
 import { buildAgendaPage, cardsFor, setDiscoveryHeaders, type DiscoveryInfo } from './agenda-page.server.ts'
 import { readDiscoveryAgenda } from './read-agenda.server.ts'
@@ -130,11 +131,11 @@ export async function loadVenuePage(slug: string, setHeaders: (headers: Record<s
   const address = venue.address?.trim()
   const barrio = venue.neighborhood ?? undefined
   const site = publicWeb(venue.website)
-  const handle = venue.instagram_handle?.replace(/^@/, '')
+  const handle = normalizeInstagramHandle(venue.instagram_handle)
   const info: DiscoveryInfo[] = [
     ...(address ? [{ label: 'Dirección', value: address }] : []),
     ...(barrio ? [{ label: 'Barrio', value: barrio, href: barrioPaths.get(barrio) }] : []),
-    ...(handle && /^[\w.]+$/.test(handle) ? [{ label: 'Instagram', value: `@${handle}`, href: `https://www.instagram.com/${handle}/` }] : []),
+    ...(handle ? [{ label: 'Instagram', value: `@${handle}`, href: `https://www.instagram.com/${handle}/` }] : []),
     ...(site ? [{ label: 'Sitio web', value: site.hostname, href: site.href }] : []),
   ]
   setDiscoveryHeaders(setHeaders, signedIn)

@@ -13,6 +13,8 @@ export interface VenueWrite {
   name: string
   address: string | null
   neighborhood: string | null
+  website?: string | null
+  instagram_handle?: string | null
   enrichment_status: 'pending'
   address_check_status: 'pending' | 'flagged' | 'not_flagged'
 }

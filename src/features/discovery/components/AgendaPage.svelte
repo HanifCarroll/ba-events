@@ -22,7 +22,26 @@
 			{#each data.info as item (item.label)}
 				<div class="flex flex-wrap gap-x-2">
 					<dt class="font-semibold">{item.label}:</dt>
-					<dd>{#if item.href}<a class="text-[#d0ff36] underline" href={item.href}>{item.value}</a>{:else}{item.value}{/if}</dd>
+					<dd>
+						{#if item.href}
+							{@const isExternal = item.href.startsWith('http')}
+							<a
+								class="text-[#d0ff36] underline"
+								href={item.href}
+								target={isExternal ? '_blank' : undefined}
+								rel={isExternal ? 'noopener noreferrer' : undefined}
+							>
+								{item.value}
+								{#if isExternal}
+									<span class="sr-only">
+										{data.lang === 'es' ? ' (se abre en una pestaña nueva)' : ' (opens in a new tab)'}
+									</span>
+								{/if}
+							</a>
+						{:else}
+							{item.value}
+						{/if}
+					</dd>
 				</div>
 			{/each}
 		</dl>

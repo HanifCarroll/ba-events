@@ -59,6 +59,21 @@ describe('events and their vectors', () => {
 		expect(vectors.get(id)).toEqual({ id, values: [0.1, 0.2], metadata: { status: 'scheduled', starts_at: Date.parse(input.starts_at) } })
 	})
 
+	it('persists optional website and instagram_handle when createVenue is given them', async () => {
+		const { catalog } = store()
+		const created = await catalog.createVenue({
+			name: 'Club Instagram Sintético',
+			address: 'Calle Norte 200',
+			neighborhood: 'Palermo',
+			website: 'https://clubsintetico.example/',
+			instagram_handle: 'clubsintetico',
+			enrichment_status: 'pending',
+			address_check_status: 'not_flagged',
+		})
+		expect(created.website).toBe('https://clubsintetico.example/')
+		expect(created.instagram_handle).toBe('clubsintetico')
+	})
+
 	it('keeps a hidden event without a venue whatever the import says (PR #48)', async () => {
 		const { catalog } = store()
 		const venue = await catalog.createVenue({ name: 'Sala Sintética', address: 'Calle Norte 100', neighborhood: 'Palermo', enrichment_status: 'pending', address_check_status: 'not_flagged' })
