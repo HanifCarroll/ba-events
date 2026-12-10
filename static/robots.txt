@@ -1,6 +1,7 @@
 # https://www.robotstxt.org/robotstxt.html
 User-agent: *
 Allow: /
+Allow: /api/event-artwork/
 Disallow: /admin/
 Disallow: /saved
 Disallow: /profile

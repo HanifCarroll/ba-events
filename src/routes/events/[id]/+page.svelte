@@ -16,7 +16,7 @@
 	import SaveEventButton from '#features/events/components/SaveEventButton.svelte';
 	import EventArtwork from '#features/events/components/EventArtwork.svelte';
 	import EventBackgroundCard from '#features/events/components/EventBackgroundCard.svelte';
-	import { renderMarkdown } from '#features/events/lib/render-markdown.ts';
+	import { renderMarkdownToHtml } from '#features/events/lib/render-markdown.ts';
 	import { Button } from '#shared/ui/button/index.ts';
 	import { Badge } from '#shared/ui/badge/index.ts';
 	import { chatState } from '#features/chat/state/chat.svelte.ts';
@@ -79,6 +79,7 @@
 
 	const shareUrl = $derived(getEventUrl(event.id));
 	const displayDescription = $derived(pickDisplayDescription(event, locale));
+	const descriptionHtml = $derived(renderMarkdownToHtml(displayDescription));
 	const hasDescription = $derived(Boolean(displayDescription?.trim()));
 	const sourceLabel = $derived(getSourceLabel(event.source));
 	const externalActionKind = $derived(getExternalActionKind(event.source));
@@ -255,9 +256,12 @@
 
 {#snippet descriptionBody()}
 	<div
-		use:renderMarkdown={displayDescription}
+		data-section="event-description"
 		class="prose prose-warm max-w-[64ch] text-base leading-[1.68] text-[#d5d5db] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_ol]:my-4 [&_p]:my-4 [&_strong]:font-semibold [&_strong]:text-[#f6f6f7] [&_ul]:my-4"
-	></div>
+	>
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdownToHtml escapes all raw HTML and restricts URL schemes -->
+		{@html descriptionHtml}
+	</div>
 {/snippet}
 
 {#snippet relatedEvents(agenda: RelatedEventAgenda)}

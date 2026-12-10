@@ -301,4 +301,29 @@ describe('standalone event detail', () => {
         .run()
     }
   })
+  it('renders localized event descriptions in SSR HTML inside [data-section="event-description"]', async () => {
+    await fixture.db
+      .prepare(
+        `UPDATE events SET description_es = ?, description_display_es = ? WHERE id = 'upcoming'`
+      )
+      .bind(
+        'Apertura del taller de Montaje.',
+        'Apertura del taller de **Montaje**.\n\nDirección: Toto Castiñeiras.'
+      )
+      .run()
+
+    try {
+      const $ = await detail('upcoming', 'es')
+      const section = $('[data-section="event-description"]')
+      expect(section).toHaveLength(1)
+      expect(section.find('strong').text()).toBe('Montaje')
+      expect(section.text()).toContain('Apertura del taller de Montaje.')
+      expect(section.text()).toContain('Dirección: Toto Castiñeiras.')
+    } finally {
+      await fixture.db
+        .prepare("UPDATE events SET description_es = NULL, description_display_es = NULL WHERE id = 'upcoming'")
+        .run()
+    }
+  })
+
 })
