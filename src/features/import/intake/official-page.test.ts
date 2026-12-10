@@ -81,6 +81,7 @@ describe('official-page evidence', () => {
       [evidence(officialUrl, quote, ['time'])], { ...facts, time }, readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)))
     expect(await verify(excerpt, '18:00')).toEqual([])
     expect(await verify(excerpt.replace(' h', ' hs'), '18:00')).toEqual([])
+    expect(await verify('Inauguración 23/11, 18/20 h', '18:00')).toEqual([])
     expect(await verify(excerpt, '20:00')).toEqual([`Official page excerpt does not state the time 20:00: ${officialUrl}`])
     expect(await verify(excerpt, '18:00', 'INAUGURACIÓN 23 DE NOVIEMBRE 18')).toEqual([
       `Official page excerpt cuts a clock token; quote the complete date and time: ${officialUrl}`,
@@ -237,6 +238,8 @@ describe('official-page evidence', () => {
     ['8 de enero de 2027 a las ', '18 | 21 horas', '2027-01-08', ['18:00', '21:00']],
     ['10 de enero de 2027: ', '17; 19 h', '2027-01-10', ['17:00', '19:00']],
     ['10 de enero de 2027: ', '16/18/20 hs', '2027-01-10', ['16:00', '18:00', '20:00']],
+    ['10 de enero de 2027: ', '16 y 18/20 hs', '2027-01-10', ['16:00', '18:00']],
+    ['10 de enero de 2027: ', '18/20 hs, 22', '2027-01-10', ['18:00', '22:00']],
     ['10 de enero de 2027: ', '19 y 21:30', '2027-01-10', ['19:00', '21:30']],
   ] as const)('holds shared-unit time lists: %s%s', async (dateLabel, clocks, date, times) => {
     const line = dateLabel + clocks
@@ -527,7 +530,9 @@ describe('official-page evidence', () => {
     const verify = (brand: string) => Effect.runPromise(verifyOfficialPagesEffect([evidence(officialUrl, officialQuote)], facts,
       readHtml(`<head><title>${facts.name} - S ★ L A</title><meta property="og:site_name" content="${brand}"></head>
         <body><h3>${facts.name}</h3><p>${officialQuote}</p></body>`)))
-    expect(await verify('SLA')).toEqual([])
+    expect(await verify('SALA')).toEqual([]) // The star stands in for a letter of the brand.
+    expect(await verify('SLA')).toEqual([]) // The same mark can be a separator.
+    expect((await verify('SOLB'))[0]).toContain('Official page does not name')
     expect((await verify('Otra Sala'))[0]).toContain('Official page does not name')
     expect((await verify(''))[0]).toContain('Official page does not name')
   })
@@ -573,6 +578,7 @@ describe('official-page evidence', () => {
     }
     expect((await verify([event], link, 'https://attendee.example.org/')).reasons[0]).toContain('Official page must be on the venue')
     expect((await verify([sibling], link)).requests).toEqual([venueWebsite])
+    expect((await verify(['https://www.fanz.com.ar/event/42-show'], link.replace(host, 'www.fanz.com.ar'))).requests).toEqual([])
     const redirected = await verify([event], link, venueWebsite, sibling)
     expect(redirected.reasons[0]).toContain('redirected to otra-sala.fanz.com.ar')
     expect(redirected.requests).toEqual([venueWebsite, event])

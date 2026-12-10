@@ -87,6 +87,8 @@ function clockLexemes(source: string, caption: boolean) {
 export function* clockTokens(source: string, caption = false) {
   const tokens = clockLexemes(source, caption)
   const gaps = tokens.slice(1).map((right, index) => source.slice(tokens[index].end, right.start).trim().toLowerCase())
+  const listNeighbor = (gap: string | undefined, token?: (typeof tokens)[number]) =>
+    token && /^(?:[,;|&+]|y|o|e|u)$/u.test(gap ?? '') && (token.standalone || token.listHour && !token.possibleSlashMonth)
   const ranges = tokens.map((left, index) => {
     const right = tokens[index + 1]
     if (!right) return
@@ -94,7 +96,8 @@ export function* clockTokens(source: string, caption = false) {
     // Two ascending whole hours with a shared h/hs are a range only when the slash is compact.
     if (gap === '/' && left.end === left.start + 2 && right.start === left.end + 1 && left.sharedStart &&
         gaps[index - 1] !== '/' && gaps[index + 1] !== '/' && left.time < right.time &&
-        /^\d{2}[ \t\u00a0\u202f]*hs?$/iu.test(source.slice(right.start, right.end))) {
+        /^\d{2}[ \t\u00a0\u202f]*hs?$/iu.test(source.slice(right.start, right.end)) &&
+        !listNeighbor(gaps[index - 1], tokens[index - 1]) && !listNeighbor(gaps[index + 1], tokens[index + 2])) {
       return left.nonClock || right.nonClock ? 'non-clock' : 'slash-clock'
     }
     if (left.listOnly || right.listOnly) return

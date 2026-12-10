@@ -55,7 +55,7 @@ export function officialSites(sources: { website?: string | null; ticketUrl?: st
   for (const site of NEVER) sites.delete(site)
   return sites
 }
-const fanzSubdomain = (host: string) => host.endsWith('.fanz.com.ar')
+const fanzSubdomain = (host: string) => host.endsWith('.fanz.com.ar') && host !== 'www.fanz.com.ar'
 export const officialPageAllowed = (url: string, sites: ReadonlySet<string>) => {
   const { hostname } = new URL(url)
   const site = siteOf(hostname)
@@ -184,8 +184,16 @@ function withoutSiteSuffix(text: string, site: string): string | undefined {
   return site && text.endsWith(suffix) ? text.slice(0, -suffix.length) : undefined
 }
 
-// Decorated initials (S ★ L A) can be the same brand as its plain metadata (SLA), not just any title suffix.
 const brandKey = (value: string) => normalizeTitle(value).replace(/^(?:\p{L} )+\p{L}$/u, initials => initials.replaceAll(' ', ''))
+function matchesBrand(suffix: string, brand: string): boolean {
+  if (!brand) return false
+  if (brandKey(suffix) === brand) return true
+  // One mark among initials can stand in for a letter. Require at least three exact letters around it.
+  if (!/^\p{L}(?: \p{L})* \p{S} \p{L}(?: \p{L})*$/u.test(suffix)) return false
+  const styled = [...suffix.replaceAll(' ', '')], plain = [...brand]
+  return styled.length >= 4 && styled.length === plain.length && styled.every((letter, i) =>
+    letter === plain[i] || /\p{S}/u.test(letter) && /\p{L}/u.test(plain[i]))
+}
 
 function identity(url: string, title: string | null, headings: readonly Heading[], siteName?: string | null, hasStyles = false) {
   const documentTitle = normalizePageText(title ?? '')
@@ -209,7 +217,7 @@ function identity(url: string, title: string | null, headings: readonly Heading[
   const skip = !!heading && (heading === site || splitSiteHeader || !!next && confirmsHeading(next.text))
   const titleName = (splitSiteHeader ? titleWithoutHeader : titleWithoutSite) ??
     (site === right ? left : site === left ? right : undefined) ??
-    (brand && right && brand === brandKey(right) ? left : undefined)
+    (right && matchesBrand(right, brand) ? left : undefined)
   // CSS can hide the apparently corroborating H1 or an intervening heading before it.
   const identityNeedsRender = hasStyles && (skip || later.some(({ text }) => confirmsHeading(text)))
   const chosen = skip ? next : first

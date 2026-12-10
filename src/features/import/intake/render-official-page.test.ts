@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Browser, BrowserContext, Request, Route } from '@cloudflare/playwright'
+import { load } from 'cheerio/slim'
+import { runInNewContext } from 'node:vm'
 import { officialPageRenderer } from './render-official-page.ts'
 
 it('isolates site cookies between renders and blocks unauthorized requests', async () => {
@@ -63,6 +65,43 @@ it('isolates site cookies between renders and blocks unauthorized requests', asy
     expect(actions).toContainEqual(['Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }])
   }
   expect(closed).toBe(2)
+})
+
+it('extracts only a unique visible product name from the rendered La Tangente detail header', async () => {
+  const url = 'https://tickets.latangente.com.ar/musica/jazz-de-papel'
+  const product = '<p class="th-event-name">Jazz de papel</p>'
+  const detail = (name: string) => `<div class="th-main-content event-detail-content"><div class="th-event-details-top">
+    <div class="th-event-content-left">${name}<div class="th-event-date">Sábado 12 de diciembre 20:30</div></div>
+    </div></div>`
+  const recommendation = '<aside><p class="th-event-name">Otro concierto</p></aside>'
+  const verify = async (html: string) => {
+    const $ = load(`<body>${html}</body>`)
+    // Run the production snapshot script with selector results from the synthetic detail DOM.
+    const document = {
+      title: 'Compra entradas para La Tangente',
+      body: { innerText: $('body').text(), checkVisibility: () => true, closest: () => null },
+      createTreeWalker: () => ({ nextNode: () => null }),
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => $(selector).toArray().map(element => ({
+        innerText: $(element).text(), checkVisibility: () => !$(element).is('[hidden]'),
+      })),
+    }
+    const page = {
+      context: () => ({ route: async () => {}, newCDPSession: async () => ({
+        on: () => {}, send: async () => ({ frameTree: { frame: { id: 'main' } } }),
+      }) }),
+      goto: async () => ({ ok: () => true, request: () => ({ url: () => url, redirectedFrom: () => null }) }),
+      waitForFunction: async () => {},
+      evaluate: (expression: string) => Promise.resolve(runInNewContext(expression, { document, location: { href: url }, NodeFilter: {} })),
+    }
+    const render = officialPageRenderer(async () => ({ browser: { newPage: async () => page } as unknown as Browser,
+      close: async () => {}, openedAt: 0, pagesUsed: 0 }))
+    return (await render(url, new Set(['latangente.com.ar']), [])).productName
+  }
+  expect(await verify(detail(product) + recommendation)).toBe('Jazz de papel')
+  expect(await verify(detail('') + recommendation)).toBeUndefined()
+  expect(await verify(detail(product.replace('<p ', '<p hidden ')) + recommendation)).toBeUndefined()
+  expect(await verify(detail(product + product))).toBeUndefined()
 })
 
 it('reports the upstream refusal rather than rejecting Chromium’s internal error URL as a redirect', async () => {
