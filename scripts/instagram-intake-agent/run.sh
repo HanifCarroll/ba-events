@@ -92,8 +92,8 @@ deliver() { # deliver <item> [delayed]: one attempt; returns 255 when the VPS wa
   kind=$(sed -n 1p "$1"); from=$(sed -n 2p "$1"); cmd=$(sed -n 3p "$1"); body=$(tail -n +4 "$1")
   if [ -n "${2:-}" ] && [ -n "$body" ]; then
     if [ "$kind" = slack ]; then
-      body="⏳ Delayed: this is from the BA Eventos intake run of ${from%% *}, which couldn't reach the VPS to send it.
-$body"
+      body="$body
+⏳ Delayed: from the ${from%% *} intake run (couldn't reach the VPS earlier)."
     else
       # Keep the alert verdict first, including when this is a replay.
       body="$body · Delayed from the ${from%% *} intake run."
@@ -171,33 +171,28 @@ vps_alert() { # vps_alert raise|resolve [text]
 
 fix_alert() { # raise pro/ba-events-intake/fixes with the fix list, or resolve it quietly; never fails the run.
   # A raise on a key that is still open only replies in its thread, so a changed list ("updated") queues triage again
-  # with --auto, which respects triage's rate limits. The fingerprint hashes the sorted, trimmed items, so the same list
-  # stays quiet across days and a change in any digit (a street number, an error code) still counts as a change.
-  local key="$alert_key/fixes" text fp items count heading why rc
+  # with --re-triage (or --auto fallback), which respects triage's rate limits. The fingerprint hashes the sorted, trimmed
+  # items, so the same list stays quiet across days and a change in any digit (a street number, an error code) still counts.
+  local key="$alert_key/fixes" text fp count heading rc
   if [ -z "$(tr -d '[:space:]' <"$fixes" 2>/dev/null)" ]; then
     if [ "${INTAKE_NO_POST:-}" = 1 ]; then echo "no-post: alert resolve $key" >>"$log"; return 0; fi
     send ssh "~/.local/bin/alert resolve $key --quiet" || true
     return 0
   fi
-  items=$(sed -e '/^[[:space:]]*$/d' -e 's/^[[:space:]]*[-*][[:space:]]*//' -e 's/^/• /' "$fixes")
-  count=$(printf '%s\n' "$items" | grep -c '^• ')
-  if [ "$count" -eq 1 ]; then
-    heading="1 fix"
-    why="It's a tool bug or a catalog fact it couldn't change itself, and the events it blocks stay held until it's fixed."
-  else
-    heading="$count fixes"
-    why="They're tool bugs or catalog facts it couldn't change itself, and the events they block stay held until they're fixed."
-  fi
-  text="⚠️ *BA Eventos intake queued $heading for Hermes*. {triage}
-$why
-$items
+  text=$(python3 -I "$checkout/scripts/instagram-intake-agent/format-fixes-alert.py" "$fixes" 2>>"$log") || text=""
+  if [ -z "$text" ]; then
+    count=$(sed -e '/^[[:space:]]*$/d' "$fixes" | wc -l | tr -d ' ')
+    if [ "$count" -eq 1 ]; then heading="1 fix"; else heading="$count fixes"; fi
+    text="⚠️ *BA Eventos intake queued $heading for Hermes*. {triage}
+Tool bugs or catalog facts it couldn't change itself; affected events stay held until fixed.
 Fixes file: $fixes on the Pro"
+  fi
   fp=$(python3 -I -c '
 import hashlib, sys
 items = sorted({l.strip() for l in open(sys.argv[1]) if l.strip()})
 print(hashlib.sha256("\n".join(items).encode()).hexdigest()[:16])' "$fixes") || fp=""
   if [ "${INTAKE_NO_POST:-}" = 1 ]; then echo "no-post: alert raise $key fingerprint=$fp $text" >>"$log"; return 0; fi
-  send ssh "out=\$(~/.local/bin/alert raise $key --title 'BA Eventos intake fixes' --text-file /dev/stdin --workdir /home/hanif/projects/ba-events${fp:+ --fingerprint $fp}) && echo \"\$out\" && case \"\$out\" in *'\"action\": \"updated\"'*) ~/.local/bin/alert triage $key --auto ;; esac" "$text"
+  send ssh "out=\$(~/.local/bin/alert raise $key --title 'BA Eventos intake fixes' --manual --re-triage --text-file /dev/stdin --workdir /home/hanif/projects/ba-events${fp:+ --fingerprint $fp}) && echo \"\$out\"" "$text"
   rc=$?
   case "$rc" in 1|3) echo "fix alert failed" >>"$log" ;; esac
   return 0

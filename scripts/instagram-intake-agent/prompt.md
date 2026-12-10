@@ -79,7 +79,11 @@ Do no image work and change nothing in the catalog. Read today's notes from the 
      - Collection reservation forecast returns a refusal before a budget resets.
    - Use the [runbook's reservation forecast](../../docs/instagram-intake.md#reservation-forecast). Report the budget, its current spend and cap, and the first run date that would be refused. Do not infer a refusal from a percentage of spend.
    - Failed phases already have a separate Hermes alert. Dead, uncovered, and errored accounts that need follow-up go in `$INTAKE_FIXES`. Zero yield, ordinary counts, pending or deferred posts, artwork gaps, failed phases, and fixes for Hermes stay out of the report, even when an allowed trigger applies.
-   - When a trigger holds, write only the lines for the triggers that apply, at most 4 lines, using Slack bold and bullets, with no links. Start with `⚠️ *Instagram intake, <Mon D>:*` and the first trigger. A decision reads `Needs you: <the decision>`, naming the events and the question. A `distinct_from` venue needs its name and the reason so Hanif can check for a duplicate.
+   - When a trigger holds, write only the lines for the triggers that apply, using Slack bold and bullets, with no links. Line 1 starts with `⚠️ *Instagram intake, <Mon D>:*` followed by an explicit verdict: `Needs you: <the decision>` when Hanif must decide; otherwise `No action needed.` (for a budget forecast alone) or `Spot-check if anything looks off.` (when `distinct_from` venues were added).
+   - Keep the message concise and mobile-scannable (at most 5 bullets total):
+     - A `Needs you:` decision names the events and the specific question.
+     - For `distinct_from` venues: when 1–4 venues were created, put one short bullet per venue (`• *Name* ≠ Other (reason)`). When 5 or more were created, list same-address or close-call distinctions concisely and summarize clearly different-address ones in a single count line (e.g., `• 10 other venues had clearly different addresses.`) rather than packing many venues into dense paragraphs.
+     - For a reservation forecast refusal, state the budget, current spend vs. cap, and first refused date in one short line.
 
    For example:
 
