@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { candidateError, decodeCandidate } from './schema.ts'
-import { candidateDoors, candidateStart, canonicalTicket, citesTicketDestination, decideMatch, ticketDestinationChanged,
+import { candidateDoors, candidateStart, canonicalTicket, citesTicketDestination, decideMatch, hasOfficialTicketEvidence, ticketDestinationChanged,
   separatelyCitedDoors, validateEvidence, type Observation, type Media, type CatalogMatch } from './planning.ts'
 import { allowedInstagramMedia, fetchInstagramImage, mediaUrls } from './collection.ts'
 
@@ -113,6 +114,43 @@ describe('Instagram candidate publication rules', () => {
     const base = { ...candidate().evidence[0], fields: ['name', 'date', 'venue'] as const, excerpt: caption }
     expect(validateEvidence({ ...candidate(), time: null, doors_time: '21:00',
       evidence: [base, { ...flyerClock, fields: ['doors_time'] }] }, posts, [flyer], now)).toEqual([])
+  })
+  it('uses spaced hours and minutes only with a complete hour unit', () => {
+    const flyer: Media = { id: eventId, observation_id: observationId, object_key: 'synthetic.jpg', sha256: 'a'.repeat(64), content_type: 'image/jpeg' }
+    const verify = (caption: string, time: string, excerpt = caption, media_id: string | null = null) =>
+      validateEvidence({ ...candidate(), time, evidence: [{ ...candidate().evidence[0], excerpt, media_id }] },
+        [{ ...post, caption }], [flyer], now)
+    const missing = ['Start time must appear in the cited excerpt']
+    expect(verify('20 30 hs', '20:30')).toEqual([])
+    expect(verify(post.caption, '20:30', '20 30hs', flyer.id)).toEqual([])
+    expect(verify('20 30 h', '20:30')).toEqual([])
+    expect(verify('20 30hrs', '20:30')).toEqual([])
+    expect(verify('Sábado 12 20 30 hs', '20:30')).toEqual([])
+    for (const dated of ['Sábado 12 20 hs', '12/12 20 hs', '2026-12-12 20 hs']) {
+      expect(verify(dated, '20:00')).toEqual([])
+      expect(verify(dated, '12:20')).toEqual(missing)
+    }
+    expect(verify('20 30 hs', '20:00')).toEqual(missing)
+    expect(verify('20 30 hs', '20:30', '20 30')).toEqual(missing)
+    expect(verify('20 30', '20:30')).toEqual(missing)
+    expect(verify('$20 300', '20:30')).toEqual(missing)
+    expect(verify('Precio: $20 30 hs', '20:30')).toEqual(missing)
+  })
+  it('uses a whole hour after desde las or a partir de las for either clock', () => {
+    for (const [field, label] of [['time', 'Start'], ['doors_time', 'Door']] as const) {
+      const verify = (caption: string, time: string, excerpt = caption) => validateEvidence({ ...candidate(),
+        time: null, [field]: time, evidence: [{ ...candidate().evidence[0], fields: ['name', 'date', 'venue', field], excerpt }],
+      }, [{ ...post, caption }], [], now)
+      const missing = [`${label} time must appear in the cited excerpt`]
+      for (const excerpt of ['desde las 16', 'DESDE LAS 16', 'a partir de las 16']) expect(verify(excerpt, '16:00')).toEqual([])
+      expect(verify('desde las 16', '16:30')).toEqual(missing)
+      expect(verify('desde 16', '16:00')).toEqual(missing)
+      expect(verify('desde las 16 30', '16:00')).toEqual(missing)
+      expect(verify('desde las 16 / 12', '16:00')).toEqual(missing)
+      expect(verify('desde las 16', '16:00', '16')).toEqual(missing)
+      expect(verify('desde las 16:30', '16:00', 'desde las 16')).toEqual(missing)
+      expect(verify('desde las 16 a las 21', '21:00')).toEqual(missing)
+    }
   })
   it('accepts only the stated start from the flyer’s shared-unit range', () => {
     const flyer: Media = { id: eventId, observation_id: observationId, object_key: 'synthetic.jpg', sha256: 'a'.repeat(64), content_type: 'image/jpeg' }
@@ -280,6 +318,7 @@ describe('Instagram candidate publication rules', () => {
       .toContain('Credit and sale-opening caption evidence must quote complete lines')
   })
   it.each([['organizer', 'Pássline'], ['organizer', 'Alternativa Teatral'], ['performers', 'Tu Entrada'],
+    ['organizer', 'Entradas BA'], ['organizer', 'entradasba.buenosaires.gob.ar'],
     ['performers', 'passline.com'], ['performers', 'Synthetic Venue']] as const)(
     'rejects an exact ticket-seller or venue name for %s: %s', (role, name) => {
       const excerpt = `Créditos: ${name}`
@@ -316,6 +355,33 @@ describe('Instagram candidate publication rules', () => {
     expect(decideMatch(candidate(), [existing], [], []).target?.id).toBe(eventId)
     expect(decideMatch(candidate(), [{ ...existing, starts_at: '2026-11-22T00:00:00Z' }], [], []).action).toBe('create')
   })
+  it('holds same-day, same-venue titles only for an exact name or meaningful overlap', () => {
+    const compare = (name: string, catalogName: string) => decideMatch({ ...candidate(), name },
+      [{ ...existing, name: catalogName, starts_at: '2026-11-21T01:00:00Z' }], [], []).action
+    expect(compare('Una historia de Tokio', 'La verdadera historia de Ricardo III')).toBe('create')
+    expect(compare('Ricardo III', 'La verdadera historia de Ricardo III')).toBe('held')
+    expect(compare('Eco', 'Éco')).toBe('held')
+    expect(compare('El Eco', 'Eco')).toBe('held')
+    expect(compare('The Blue Hour', 'The Final Hour')).toBe('create')
+    expect(compare('Una luz oscura', 'Luz luz luz')).toBe('create')
+  })
+  it('holds a longer Catalog title when it contains the candidate’s sole meaningful title word', () => {
+    const input = { ...candidate(), name: 'El Lucero' }
+    const other = { ...existing, name: 'Lucero en vivo', starts_at: '2026-11-21T01:00:00Z' }
+    expect(decideMatch(input, [other], [], []).action).toBe('held')
+    expect(decideMatch(input, [{ ...other, name: 'El Faro en vivo' }], [], []).action).toBe('create')
+    expect(decideMatch(input, [other], [], []).target).toBeNull()
+  })
+  it('points the daily review prompt to the runbook’s contrasting Catalog duplicate examples', () => {
+    const promptUrl = new URL('../../../../scripts/instagram-intake-agent/prompt.md', import.meta.url)
+    const review = readFileSync(promptUrl, 'utf8').split('## Phase: review')[1]?.split('## Phase: venues')[0]
+    const link = /\]\((\.\.\/\.\.\/docs\/instagram-intake\.md)#catalog-duplicate-checks\)/u.exec(review ?? '')
+    expect(link?.[1]).toBe('../../docs/instagram-intake.md')
+    const runbook = readFileSync(new URL(link![1], promptUrl), 'utf8')
+    const guidance = runbook.split('### Catalog duplicate checks\n')[1]?.split('\n## ')[0]
+    expect(guidance).toMatch(/Una historia de Tokio[^\n]+La verdadera historia de Ricardo III[^\n]+does not warrant a hold/u)
+    expect(guidance).toMatch(/Ricardo III[^\n]+La verdadera historia de Ricardo III[^\n]+hold for review/u)
+  })
   it('preserves event identity across a reschedule', () => {
     const rescheduled = { ...candidate(), intent: 'update' as const, target_event_id: eventId, date: '2026-12-01' }
     expect(decideMatch(rescheduled, [existing], [eventId], [])).toEqual({ action: 'update', target: existing, reasons: [] })
@@ -343,8 +409,23 @@ describe('Instagram candidate publication rules', () => {
     expect(citesTicketDestination('www.tickets.example/show', 'https://tickets.example/show')).toBe(true)
     expect(citesTicketDestination('passline.com/evento/x', 'https://www.passline.com/evento/x')).toBe(true)
     expect(citesTicketDestination('eventbrite.com.ar/evento/x', 'https://eventbrite.com.ar/evento/x')).toBe(true)
+    expect(citesTicketDestination('entradasba.buenosaires.gob.ar/evento/x', 'https://entradasba.buenosaires.gob.ar/evento/x')).toBe(true)
+    expect(citesTicketDestination('buenosaires.gob.ar/evento/x', 'https://buenosaires.gob.ar/evento/x')).toBe(false)
     expect(citesTicketDestination('passline.com/evento/x', 'https://passline.com/evento/x', 'hi@passline.com/evento/x')).toBe(false)
     expect(citesTicketDestination('tickets.example/show', 'https://tickets.example/show')).toBe(false)
+  })
+  it('keeps the Entradas BA hostname exact across post and official-page ticket evidence', () => {
+    const url = 'https://entradasba.buenosaires.gob.ar/evento/sintetico'
+    const www = 'https://www.entradasba.buenosaires.gob.ar/evento/sintetico'
+    expect(citesTicketDestination(url, www)).toBe(false)
+    expect(citesTicketDestination(www, url)).toBe(false)
+    expect(citesTicketDestination('entradasba.buenosaires.gob.ar/evento/sintetico', url)).toBe(true)
+    const page = { kind: 'official_page' as const, url, fields: ['ticket'] as const, excerpt: 'Entradas para la función' }
+    expect(hasOfficialTicketEvidence([page], url)).toBe(true)
+    expect(hasOfficialTicketEvidence([page], www)).toBe(false)
+    expect(hasOfficialTicketEvidence([{ ...page, url: www }], url)).toBe(false)
+    expect(ticketDestinationChanged(url, www)).toBe(true)
+    expect(ticketDestinationChanged(www, `${www}/?utm_source=ig`)).toBe(false)
   })
   it('uses the same destination for a ticket rewrite and a complete quoted URL token', () => {
     const url = 'https://tickets.example/replacement?session=late'

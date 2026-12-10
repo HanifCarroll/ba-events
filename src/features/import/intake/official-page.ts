@@ -6,7 +6,7 @@ import { Effect } from 'effect'
 import { clockTokens, normalizeEvidenceText, SPANISH_WEEKDAYS as WEEKDAYS } from './clock-evidence.ts'
 import { normalizeTitle } from './planning.ts'
 import { isOfficialPage, validPublicUrl, type Evidence } from './schema.ts'
-import { TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
+import { isEntradasBaDomain, TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
 export { TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
 
 const MAX_BYTES = 2_097_152
@@ -44,10 +44,10 @@ export function siteOf(host: string): string {
 const hostOf = (value: string) => { try { return new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).hostname } catch { return null } }
 const FANZ_SITE = 'fanz.com.ar'
 const fanzSubdomain = (host: string) => host.endsWith(`.${FANZ_SITE}`) && host !== `www.${FANZ_SITE}`
-// Fanz tenants share a registrable domain but do not share authority to verify events.
+// Fanz tenants and the city ticket site do not grant authority to their parent or sibling hosts.
 function officialSiteOf(host: string): string {
-  const site = siteOf(host)
-  return site === FANZ_SITE ? hostnameKey(host) : site
+  const key = hostnameKey(host), site = siteOf(key)
+  return site === FANZ_SITE || isEntradasBaDomain(key) ? key : site
 }
 
 /**
@@ -80,8 +80,12 @@ export const normalizePageText = normalizeEvidenceText
 const nameText = (value: string) => normalizeTitle(value).split(' ').filter(word => word !== 'y').join(' ')
 const TICKET_H1_PREFIX = /^(?:compra tus |tus )?entradas para /
 const TICKET_TITLE_PREFIX = /^comprar entradas para /
+const TITLE_WEEKDAY = `(?:${WEEKDAYS})\\.?`
+const TITLE_DATE = String.raw`(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])(?:/\d{2}(?:\d{2})?)?`
+const DATE_TITLE_PREFIX = new RegExp(String.raw`^(?:${TITLE_WEEKDAY}(?: ${TITLE_DATE})?|${TITLE_DATE}) *[:|–—-] *`, 'u')
+const withoutDatePrefix = (value: string) => normalizePageText(value).replace(DATE_TITLE_PREFIX, '')
 function withoutSellerPrefix(title: string, url: string): string | undefined {
-  const site = siteOf(new URL(url).hostname)
+  const site = officialSiteOf(new URL(url).hostname)
   if (!TICKET_SELLERS.includes(site)) return
   const [, prefix, show] = /^(.+?)\s*[-–—|:]\s*(.+)$/u.exec(title) ?? []
   if (prefix && normalizePageText(prefix).replaceAll(' ', '') === site.split('.')[0]) return show
@@ -515,16 +519,18 @@ function matchedTimingReason(lines: readonly string[], quoted: RegExp, date: str
     const start = index - offset, stop = start + text.length
     const tokens = pageClocks(context)
     if (tokens.some(clock => clock.start < stop && clock.evidenceEnd > start &&
-      (clock.start < start || clock.evidenceEnd > stop))) return CUT_CLOCK
-    const { times, calendar, multipleTimes } = pageTiming(context)
+      (clock.evidenceStart < start || clock.evidenceEnd > stop))) return CUT_CLOCK
+    const { calendar, multipleTimes } = pageTiming(context)
     if (multipleTimes) return MULTIPLE_OCCURRENCES
     const prefix = context.slice(0, start)
     if (RUN_END_PREFIX.test(prefix)) return RUN_END
     if (RUN_SCHEDULE_PREFIX.test(prefix)) return RUN_SCHEDULE
     const wrongDate = occurrenceDateReason(calendar, date, false)
     if (wrongDate) return wrongDate
-    if (fields.includes('time') && facts.time && !times.includes(facts.time)) return `does not state the time ${facts.time}`
-    if (fields.includes('doors_time') && facts.doorsTime && !times.includes(facts.doorsTime)) return `does not state the doors time ${facts.doorsTime}`
+    const citesTime = (time: string) => tokens.some(clock => !clock.closesRange && clock.time === time &&
+      clock.evidenceStart >= start && clock.evidenceEnd <= stop)
+    if (fields.includes('time') && facts.time && !citesTime(facts.time)) return `does not state the time ${facts.time}`
+    if (fields.includes('doors_time') && facts.doorsTime && !citesTime(facts.doorsTime)) return `does not state the doors time ${facts.doorsTime}`
   }
   return null
 }
@@ -574,10 +580,11 @@ function pageReason({ url, visible, title, titleName, ogTitle, productName, h1, 
   }
   if (identityNeedsRender) return UNCONFIRMED_HEADING
   const name = nameText(facts.name)
-  const names = h1
-    ? [h1, h1WithoutSite, ...(h1WithoutRating ?? []), normalizeTitle(h1).replace(TICKET_H1_PREFIX, '')]
-    : [title, titleName, ogTitle, productName, title && normalizeTitle(title).replace(TICKET_TITLE_PREFIX, ''), title && url && withoutSellerPrefix(title, url)]
-  if (name && names.some(value => value && nameText(value) === name)) return null
+  const primaryNames = h1 ? [h1, h1WithoutSite, ...(h1WithoutRating ?? [])] : [title, titleName]
+  const names = h1 ? [normalizeTitle(h1).replace(TICKET_H1_PREFIX, '')]
+    : [ogTitle, productName, title && normalizeTitle(title).replace(TICKET_TITLE_PREFIX, ''), title && url && withoutSellerPrefix(title, url)]
+  if (name && (primaryNames.some(value => value && (nameText(value) === name || nameText(withoutDatePrefix(value)) === name)) ||
+    names.some(value => value && nameText(value) === name))) return null
   const headings = [title && `page title: ${JSON.stringify(title.slice(0, 255))}`, h1 && `H1: ${JSON.stringify(h1.slice(0, 255))}`].filter(Boolean).join('; ')
   return `Official page does not name "${facts.name}"${headings ? ` (${headings})` : ''}`
 }

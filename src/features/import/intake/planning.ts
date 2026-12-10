@@ -3,7 +3,7 @@ import type { Candidate } from './schema.ts'
 import { isOfficialPage, validPublicUrl } from './schema.ts'
 import { publisherSet } from '#shared/lib/db/publisher-field-authority.ts'
 import { citesCreditName, isExcludedCreditName } from '#shared/lib/event-credit-evidence.ts'
-import { TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
+import { isEntradasBaDomain, TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
 import { citesClock, citesDateAndClock, normalizeEvidenceText } from './clock-evidence.ts'
 
 export type Observation = {
@@ -20,6 +20,8 @@ export type CatalogMatch = {
 export type MatchDecision = { action: 'create' | 'update' | 'link' | 'held'; target: CatalogMatch | null; reasons: string[] }
 
 export const normalizeTitle = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const titleStopWords = new Set('a al con de del el en e la las lo los o para por un una unas unos y an and at by for from in of on or the to with'.split(' '))
+const meaningfulTitleWords = (title: string) => new Set(title.split(' ').filter(word => word && !titleStopWords.has(word)))
 const sellerDomains = TICKET_SELLERS.map(domain => RegExp.escape(domain)).join('|')
 const ticketTokens = new RegExp(String.raw`(?<![\p{L}\p{N}_.@/-])(?:https?://|www\.|(?:${sellerDomains})(?![\p{L}\p{N}-]))[^\s<>"“”]*`, 'giu')
 
@@ -30,7 +32,7 @@ export function canonicalTicket(value: string | null): string | null {
   if (!validPublicUrl(https)) return null
   const url = new URL(https)
   if (!explicitScheme && !/^www\./i.test(value) && !TICKET_SELLERS.includes(url.hostname)) return null
-  url.hostname = url.hostname.replace(/^www\./i, '')
+  if (!isEntradasBaDomain(url.hostname)) url.hostname = url.hostname.replace(/^www\./i, '')
   for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid$|igshid$)/i.test(key)) url.searchParams.delete(key)
   url.searchParams.sort()
   return `${url.origin}${url.pathname.replace(/\/$/, '')}${url.search}`
@@ -301,18 +303,23 @@ export function decideMatch(candidate: Candidate, catalog: CatalogMatch[], linke
     return { action: candidate.intent === 'link' ? 'link' : 'update', target, reasons: [] }
   }
   const ticket = canonicalTicket(candidate.ticket_url)
+  const title = normalizeTitle(candidate.name)
   const sameTime = (event: CatalogMatch) => candidate.time !== null && !event.time_tba && new Date(event.starts_at).getTime() === new Date(candidateStart(candidate)).getTime()
   const exact = catalog.filter(event => baDate(event.starts_at) === candidate.date && (
     ticket && (canonicalTicket(event.ticket_url) === ticket || canonicalTicket(event.link) === ticket) && (candidate.time === null || sameTime(event)) ||
-    event.venue_id === candidate.venue_id && normalizeTitle(event.name) === normalizeTitle(candidate.name) &&
-      sameTime(event)
+    event.venue_id === candidate.venue_id && normalizeTitle(event.name) === title && sameTime(event)
   ))
   if (exact.length === 1) return { action: 'link', target: exact[0], reasons: [] }
   if (exact.length > 1) return { action: 'held', target: null, reasons: ['Multiple exact catalog matches'] }
-  const words = new Set(normalizeTitle(candidate.name).split(' '))
-  const possible = catalog.filter(event => event.venue_id === candidate.venue_id && baDate(event.starts_at) === candidate.date &&
-    !(candidate.distinct_occurrence && candidate.time && !event.time_tba && !sameTime(event)) &&
-    normalizeTitle(event.name).split(' ').filter(word => words.has(word)).length / Math.max(words.size, 1) >= 0.5)
-  return possible.length ? { action: 'held', target: null, reasons: ['Possible catalog duplicate; select a verified target'] }
+  const words = meaningfulTitleWords(title)
+  const possible = catalog.some(event => {
+    if (event.venue_id !== candidate.venue_id || baDate(event.starts_at) !== candidate.date ||
+      candidate.distinct_occurrence && candidate.time && !event.time_tba && !sameTime(event)) return false
+    const otherTitle = normalizeTitle(event.name)
+    if (otherTitle === title) return true
+    const shared = words.intersection(meaningfulTitleWords(otherTitle)).size
+    return words.size === 1 ? shared === 1 : shared >= 2 && shared >= words.size / 2
+  })
+  return possible ? { action: 'held', target: null, reasons: ['Possible catalog duplicate; select a verified target'] }
     : { action: 'create', target: null, reasons: [] }
 }

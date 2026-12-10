@@ -1,10 +1,8 @@
 import { normalizeEvidenceSpelling } from '#shared/lib/utils/normalize-text.ts'
 
-// A bare dotted token with a possible month is ambiguous; an introducer or unit makes it a clock.
-const clock = /(?:(?<introduced>(?<![\p{L}\d])a las? )|(?<delimiter>(?<=\p{L})[ \t\u00a0\u202f]*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])(?:(?<separator>[:.])(?<minute>[0-5]\d))?(?:[ \t\u00a0\u202f]*(?<suffix>[ap]\.?[ \t\u00a0\u202f]*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>[ \t\u00a0\u202f]*hrs\b))?(?![\p{L}\d]|[.:]\d)/giu
-
 export const normalizeEvidenceText = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/gu, ' ').trim()
 
+// A dotted number with a possible month still needs clock context.
 const explicitMinutes = (separator: string | undefined, minute: string | undefined) =>
   separator === ':' || separator === '.' && (minute === '00' || Number(minute) > 12)
 
@@ -18,6 +16,17 @@ const dayPrefix = new RegExp(String.raw`\b(?:(?:el|dia|al|del|${SPANISH_WEEKDAYS
 const completedDatePrefix = new RegExp(String.raw`\b\d{1,2} (?:de )?(?:${monthCues}) *[,:]$`)
 const dayNumber = String.raw`(?:0?[1-9]|[12]\d|3[01])`
 const weekday = SPANISH_WEEKDAYS.replace('mie', 'mi[eé]').replace('sab', 's[aá]b')
+const horizontal = String.raw`[ \t\u00a0\u202f]`
+const clockEnd = String.raw`(?![\p{L}\d]|[.:]\d)`
+// Don't join the last number of a date to the following hour (`Lunes 23 21 hs`, `23/11 21 hs`).
+const afterCalendarCue = String.raw`(?<!(?<!\p{L})(?:el|d[ií]a|al|del|${weekday}|${monthCues})[.,:]?${horizontal}+(?:el${horizontal}+)?\d{1,2})`
+const afterDatePart = String.raw`(?<!\d${horizontal}*[./-]${horizontal}*\d{1,2})`
+const spacedMinutes = String.raw`${afterCalendarCue}${afterDatePart}(?<spaced>${horizontal}+)(?=[0-5]\d${horizontal}*h(?:s|rs)?\b${clockEnd})`
+const clock = new RegExp(String.raw`(?:(?<introduced>(?<![\p{L}\d])(?:a las? |(?<from>desde|a${horizontal}+partir${horizontal}+de)${horizontal}+las${horizontal}+))|` +
+  String.raw`(?<delimiter>(?<=\p{L})${horizontal}*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])` +
+  String.raw`(?:(?<separator>[:.]|${spacedMinutes})(?<minute>[0-5]\d))?` +
+  String.raw`(?:${horizontal}*(?<suffix>[ap]\.?${horizontal}*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>${horizontal}*hrs\b))?${clockEnd}`, 'giu')
+const numberAfterHour = new RegExp(String.raw`^(?:${horizontal}*/${horizontal}*|${horizontal}+)\d`, 'u')
 const datedRangePrefix = new RegExp(String.raw`(?<![\p{L}\d./-])(?:${dayNumber}\s*/\s*(?:0?[1-9]|1[0-2])(?:/\d{2}(?:\d{2})?)?|${dayNumber}\s+(?:de\s+)?(?:${monthCues})|(?:${weekday})\.?\s+(?:el\s+)?${dayNumber})(?:\s*[,;:]\s*|\s+)de\s+$`, 'iu')
 const currency = String.raw`\p{Sc}|\b(?:ars|usd|u\$s|pesos?|dolar(?:es)?)\b`
 const nonClockPrefix = new RegExp(String.raw`(?:${currency}|\b(?:precios?|costos?|tarifas?|duran?|duracion)(?: (?:estimad[ao]|aproximad[ao]|aproximadamente))? *[:=]?(?: (?:de|desde|entre)(?: las?)?)?)$`, 'u')
@@ -32,9 +41,11 @@ const captionDecoration = /[\p{Extended_Pictographic}\uFE0F\u200D \t]*$/u
 function clockLexemes(source: string, caption: boolean) {
   return [...source.matchAll(clock)].flatMap(({ 0: token, index, groups }) => {
     if (!groups) return []
-    const { introduced, delimiter, hour, separator, minute, suffix, listHrs } = groups
+    const { introduced, from, delimiter, hour, separator, minute, spaced } = groups
     const start = index + (introduced ?? delimiter ?? '').length
-    // Only a confirmed list or caption range can use `hrs` as a marker.
+    const suffix = groups.suffix ?? (spaced ? groups.listHrs?.trim() : undefined)
+    // With no spaced minutes, `hrs` on its own only marks a list or caption range.
+    const listHrs = spaced ? undefined : groups.listHrs
     const listEvidenceEnd = index + token.length
     const end = listEvidenceEnd - (listHrs?.length ?? 0)
     const before = source.slice(Math.max(0, start - 80), start)
@@ -64,14 +75,16 @@ function clockLexemes(source: string, caption: boolean) {
     const validStart = hours < 24 && (!meridiem || hours >= 1 && hours <= 12)
     const localHour = meridiem ? hours % 12 + (period === 'p' ? 12 : 0) : hours
     const bareHour = !separator && !suffix
+    const bareFromHour = !!from && bareHour && !listHrs && !numberAfterHour.test(after)
     const minutes = explicitMinutes(separator, minute)
     const datedPrefix = bareHour && opener && datedRangePrefix.exec(linePrefix)
     const validEnd = hours < 24 || !minute || minute === '00'
     const captionMidnight = caption && hours === 24 && /^24(?:[ \t]+hs?|:00)$/iu.test(source.slice(start, listEvidenceEnd)) &&
       !relativeDurationPrefix.test(prefix) && !relativeDurationSuffix.test(tail)
     return [{ start, end, bareAfterColon, nonClock, meridiem, hasDayPrefix, opensRange: !!opener, opensWithArticle: !!opener?.[1], listOnly, listEvidenceEnd,
+      fromStart: bareFromHour ? index : undefined,
       time: `${String(localHour).padStart(2, '0')}:${minute ?? '00'}`,
-      standalone: captionMidnight || validStart && Boolean(suffix || introduced || minutes || bareAfterColon),
+      standalone: captionMidnight || validStart && Boolean(suffix || introduced && !from || bareFromHour || minutes || bareAfterColon),
       sharedStart: validStart && bareHour && !dateFragmentOrRating && !slashPrefix,
       sharedEnd: !meridiem && (hourUnit || separator === ':') && validEnd,
       sharedHrs: !!listHrs && !listDuration && validEnd,
@@ -128,7 +141,7 @@ export function* clockTokens(source: string, caption = false) {
     listEnds[index] = anchor
     listEnds[anchor] = anchor
   }
-  for (const [index, { start, end, time, standalone, bareAfterColon, nonClock, listOnly, datedStart, listEvidenceEnd }] of tokens.entries()) {
+  for (const [index, { start, end, time, standalone, bareAfterColon, nonClock, listOnly, datedStart, fromStart, listEvidenceEnd }] of tokens.entries()) {
     const previousRange = ranges[index - 1], range = ranges[index], listEnd = listEnds[index]
     const slashRangeEnd = previousRange === 'slash-clock'
     if (nonClock || previousRange === 'non-clock' || range === 'non-clock' ||
@@ -136,7 +149,7 @@ export function* clockTokens(source: string, caption = false) {
     const borrowsEnd = range === 'dated-clock' || range === 'slash-clock' || !standalone && (range === 'clock' || range === 'caption-hrs')
     const closesRange = !!previousRange
     if (!standalone && !borrowsEnd && listEnd === undefined && !slashRangeEnd && previousRange !== 'dated-clock' && previousRange !== 'caption-hrs') continue
-    const evidenceStart = range === 'dated-clock' ? datedStart ?? start : start
+    const evidenceStart = (range === 'dated-clock' ? datedStart : fromStart) ?? start
     const clockEnd = listEnd === index || previousRange === 'caption-hrs' ? listEvidenceEnd : end
     const evidenceEnd = borrowsEnd ? (range === 'caption-hrs' ? tokens[index + 1].listEvidenceEnd : tokens[index + 1].end)
       : !standalone && listEnd !== undefined ? tokens[listEnd].listEvidenceEnd : clockEnd
