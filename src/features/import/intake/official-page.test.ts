@@ -32,6 +32,10 @@ describe('official-page evidence', () => {
   it.each([
     ['Lunes 23 de noviembre, de 20 a 24 h', '20:00', '00:00'],
     ['Lunes 23 - 21 hs', '21:00', '23:00'],
+    ['Lunes 23 21 hs', '21:00', '23:21'],
+    ['23/11 21 hs', '21:00', '11:21'],
+    ['Lunes 23 desde las 21', '21:00', '21:30'],
+    ['Lunes 23 21 30hrs', '21:30', '21:00'],
     ['Lunes 23 de noviembre: 18 a 21 hs', '18:00', '21:00'],
     ['Lunes 23 de noviembre, 18–21 hs', '18:00', '21:00'],
     ['Show 21 hs $8000 anticipada', '21:00', '20:00'],
@@ -464,6 +468,39 @@ describe('official-page evidence', () => {
     const url = `https://${host}/obra`
     const read = readHtml(`<title>${title}</title><p>${officialQuote}</p>`)
     expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, officialQuote)], { ...facts, name }, read))).toEqual([])
+  })
+
+  it('ignores a leading weekday or numeric date without accepting partial or different show names', async () => {
+    const name = 'Sí, Otra Vez – Una comedia', label = 'Si, Otra Vez – Una comedia', brand = 'Sala Sintética'
+    for (const prefix of ['Sábado 12/12: ', 'Sáb. 12/12 - ', '12/12 | ', 'Sábado: ']) {
+      const title = `<title>${prefix}${label} - ${brand}</title><meta property="og:site_name" content="${brand}">`
+      const excerpt = `<p>${officialQuote}</p>`
+      expect(await verifyShow(name, title + excerpt)).toEqual([])
+      expect(await verifyShow(name, title + `<h1>${prefix}${label}</h1>` + excerpt)).toEqual([])
+      expect((await verifyShow(name, title + '<h1>Otra obra</h1>' + excerpt))[0]).toContain('Official page does not name')
+      expect((await verifyShow('Otra Vez', title + excerpt))[0]).toContain('Official page does not name')
+    }
+    expect((await verifyShow(name, `<title>Función 12/12: ${label}</title><p>${officialQuote}</p>`))[0]).toContain('Official page does not name')
+    expect((await verifyShow(name, `<title>12/12: ${label} - Otra obra</title><p>${officialQuote}</p>`))[0]).toContain('Official page does not name')
+  })
+
+  it('recognizes Entradas BA and its seller prefix without authorizing the rest of the government domain', async () => {
+    const url = 'https://entradasba.buenosaires.gob.ar/evento/sintetico'
+    const read = readHtml(`<title>Entradas BA | ${facts.name}</title><p>${officialQuote}</p>`)
+    const verify = (address: string) => Effect.runPromise(verifyOfficialPagesEffect([evidence(address, officialQuote)],
+      { ...facts, sites: officialSites({}) }, read))
+    expect(await verify(url)).toEqual([])
+    for (const host of ['buenosaires.gob.ar', 'cultura.buenosaires.gob.ar', 'other.entradasba.buenosaires.gob.ar', 'entradasba.buenosaires.gob.ar.example.org']) {
+      const address = `https://${host}/evento/sintetico`
+      expect(await verify(address)).toEqual([
+        `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${address}`,
+      ])
+    }
+    const sibling = 'https://cultura.buenosaires.gob.ar/evento/sintetico'
+    const redirect: typeof fetch = async () => Response.redirect(sibling)
+    const rejected = await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, officialQuote)],
+      { ...facts, sites: officialSites({ ticketUrl: url }) }, (requested, allowed) => readOfficialPage(requested, allowed, redirect)))
+    expect(rejected[0]).toContain('redirected to cultura.buenosaires.gob.ar')
   })
 
   it('keeps the Fiesta ¡FA! event H1 on the styled Passline page', async () => {

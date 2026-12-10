@@ -38,6 +38,10 @@ describe('caption-first triage guardrails', () => {
     const withTicket = obs({ caption: 'Conseguí tus entradas en passline.com/eventos/noche-especial para la gran fiesta de electrónica con DJ invitados toda la madrugada.' })
     expect(canAutoSkip(withTicket, { decision: 'skip', confidence: 'high', category: 'non_event', reason: 'Promo' })).toBe(false)
     expect(canAutoSkip(withTicket, { decision: 'skip', confidence: 'high', category: 'out_of_scope_party', reason: 'DJ party night' })).toBe(true)
+    for (const host of ['entradasba.buenosaires.gob.ar', 'buenosaires.gob.ar', 'entradasba.buenosaires.gob.ar.example.org']) {
+      const announcement = obs({ caption: `${obs().caption} https://${host}/evento/sintetico` })
+      expect(canAutoSkip(announcement, highRecap), host).toBe(host !== 'entradasba.buenosaires.gob.ar')
+    }
   })
 })
 
