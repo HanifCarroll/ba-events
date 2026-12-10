@@ -89,6 +89,23 @@ describe('official-page evidence', () => {
     expect(await verify('INAUGURACIÓN 23/11', '23:00')).toEqual([`Official page excerpt does not state the time 23:00: ${officialUrl}`])
   })
 
+  it('requires two printed digits per slash-range hour and tells operators not to pad quotes', async () => {
+    const verify = (hours: string, time: string, quotedHours = hours) => {
+      const line = `Lunes 23 de noviembre ${hours}`
+      return Effect.runPromise(verifyOfficialPagesEffect([evidence(officialUrl, `Lunes 23 de noviembre ${quotedHours}`)],
+        { ...facts, time }, readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)))
+    }
+    expect(await verify('09/12 h', '09:00')).toEqual([])
+    for (const [source, padded, time] of [['9/12 h', '09/12 h', '09:00'], ['06/9 h', '06/09 h', '06:00']]) {
+      expect((await verify(source, time))[0]).toContain('lists multiple dates or start times')
+      expect((await verify(source, time, padded))[0]).toContain("must be an excerpt of the page's visible text")
+    }
+    const runbook = readFileSync(new URL('../../../../docs/instagram-intake.md', import.meta.url), 'utf8')
+    const rangeGuidance = runbook.split('\n').find(line => line.includes('18/20 h'))
+    expect(rangeGuidance).toContain('Both hours must have two digits as printed')
+    expect(rangeGuidance).toContain('Do not pad a source excerpt')
+  })
+
   it('accepts only public HTTPS host names', () => {
     expect(publicPageUrl('https://www.teatro-sintetico.com.ar/obra/x/')).toBe(true)
     for (const url of ['http://teatro.example.org/', 'https://127.0.0.1/', 'https://10.0.0.8/', 'https://[::1]/', 'https://printer.local/',
@@ -960,6 +977,38 @@ describe('official-page evidence', () => {
     for (const site of ['teatropicadero.com.ar', 'sala.com.ar', 'organizador.org.ar', 'plateanet.com', 'alternativateatral.com']) expect(allowed.has(site), site).toBe(true)
     for (const site of ['linktr.ee', 'instagram.com', 'example.org']) expect(allowed.has(site), site).toBe(false)
     expect(officialSites({ website: 'https://www.facebook.com/sala' }).has('facebook.com')).toBe(false)
+  })
+
+  const fanzStorefront = 'https://sala-sintetica.fanz.com.ar'
+  const fanzEvidenceUrl = `${fanzStorefront}/event/42-show`
+  const siblingFanzEvidenceUrl = 'https://otra-sala.fanz.com.ar/event/42-show'
+
+  it.each([
+    ['a cited caption', { captions: [`Entradas: ${fanzStorefront}/`] }],
+    ['a post-backed ticket', { ticketUrl: fanzEvidenceUrl }],
+    ['the stored venue website', { website: fanzStorefront }],
+    ['a caption and a post-backed ticket together', { captions: [`Entradas: ${fanzStorefront}/`], ticketUrl: fanzEvidenceUrl }],
+  ] as const)('does not grant another Fanz tenant authority from %s', async (_label, source) => {
+    const at = { ...facts, sites: officialSites(source), venueWebsite: 'website' in source ? source.website : null }
+    const read = vi.fn(readHtml(SHOWTIMES))
+    const cite = (url: string) => evidence(url, officialQuote)
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([cite(fanzEvidenceUrl), cite(siblingFanzEvidenceUrl)], at, read))).toEqual([
+      `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${siblingFanzEvidenceUrl}`,
+    ])
+    expect(read.mock.calls.map(([url]) => url)).not.toContain(siblingFanzEvidenceUrl)
+    const fetcher = vi.fn(async () => new Response(null, { status: 302, headers: { location: siblingFanzEvidenceUrl } }))
+    await expect(readOfficialPage(fanzEvidenceUrl, at.sites, fetcher as typeof fetch))
+      .rejects.toThrow('redirected to otra-sala.fanz.com.ar')
+    expect(fetcher).toHaveBeenCalledOnce()
+  })
+
+  it.each(['https://fanz.com.ar/', 'https://www.fanz.com.ar/'])('does not inherit storefront authority from the marketplace %s', async website => {
+    const read = vi.fn(readHtml(SHOWTIMES))
+    const at = { ...facts, sites: officialSites({ website }), venueWebsite: website }
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(siblingFanzEvidenceUrl, officialQuote)], at, read))).toEqual([
+      `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${siblingFanzEvidenceUrl}`,
+    ])
+    expect(read.mock.calls.map(([url]) => url)).toEqual([website])
   })
 
   it.each(['etickets.com.ar', 'www.etickets.com.ar'])('accepts %s as a known ticket seller', async host => {

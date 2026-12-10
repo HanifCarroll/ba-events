@@ -35,12 +35,20 @@ const NEVER = new Set(['instagram.com', 'facebook.com', 'fb.com', 'fb.me', 'x.co
   'youtu.be', 'linktr.ee', 'translate.goog', 'googleusercontent.com', 'archive.org'])
 // shortcut: a small second-level list instead of the Public Suffix List; add a suffix when a venue's site uses another one.
 const SECOND_LEVEL = new Set(['com.ar', 'org.ar', 'net.ar', 'gob.ar', 'gov.ar', 'edu.ar', 'tur.ar', 'int.ar', 'com.br', 'com.uy', 'com.mx', 'com.es', 'co.uk'])
+const hostnameKey = (host: string) => host.toLowerCase().replace(/\.$/, '')
 /** The registrable domain of a host: `www.teatropicadero.com.ar` → `teatropicadero.com.ar`. */
 export function siteOf(host: string): string {
-  const labels = host.toLowerCase().replace(/\.$/, '').split('.')
+  const labels = hostnameKey(host).split('.')
   return labels.slice(SECOND_LEVEL.has(labels.slice(-2).join('.')) ? -3 : -2).join('.')
 }
 const hostOf = (value: string) => { try { return new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).hostname } catch { return null } }
+const FANZ_SITE = 'fanz.com.ar'
+const fanzSubdomain = (host: string) => host.endsWith(`.${FANZ_SITE}`) && host !== `www.${FANZ_SITE}`
+// Fanz tenants share a registrable domain but do not share authority to verify events.
+function officialSiteOf(host: string): string {
+  const site = siteOf(host)
+  return site === FANZ_SITE ? hostnameKey(host) : site
+}
 
 /**
  * The sites whose pages count as official for a candidate: the venue's stored website, the ticket link when a post backs
@@ -51,15 +59,13 @@ export function officialSites(sources: { website?: string | null; ticketUrl?: st
     ...(sources.captions ?? []).flatMap(caption => (caption.match(/\b(?:https?:\/\/|www\.)[^\s<>()"']+/gi) ?? [])
       .map(link => link.replace(/[.,;:!?…]+$/u, '')))]
   const sites = new Set(TICKET_SELLERS)
-  for (const url of urls) { const host = url && hostOf(url); if (host && host.includes('.')) sites.add(siteOf(host)) }
+  for (const url of urls) { const host = url && hostOf(url); if (host && host.includes('.')) sites.add(officialSiteOf(host)) }
   for (const site of NEVER) sites.delete(site)
   return sites
 }
-const fanzSubdomain = (host: string) => host.endsWith('.fanz.com.ar') && host !== 'www.fanz.com.ar'
 export const officialPageAllowed = (url: string, sites: ReadonlySet<string>) => {
-  const { hostname } = new URL(url)
-  const site = siteOf(hostname)
-  return !NEVER.has(site) && (sites.has(site) || fanzSubdomain(hostname) && sites.has(hostname))
+  const site = officialSiteOf(new URL(url).hostname)
+  return !NEVER.has(site) && sites.has(site)
 }
 export function requireOfficialPageUrl(url: string, sites: ReadonlySet<string>, redirected: boolean) {
   if (!publicPageUrl(url)) throw new Error('not a public HTTPS page')
@@ -354,8 +360,8 @@ export async function readOfficialPage(url: string, sites: ReadonlySet<string>, 
     const linkedFanzHosts = $?.('a[href*=".fanz.com.ar" i]').toArray().flatMap(element => {
       const href = $(element).attr('href')?.trim()
       if (!href || !publicPageUrl(href)) return []
-      const { hostname } = new URL(href)
-      return fanzSubdomain(hostname) ? [hostname] : []
+      const host = hostnameKey(new URL(href).hostname)
+      return fanzSubdomain(host) ? [host] : []
     })
     // An empty page (Incapsula's stub) or a short Cloudflare challenge page. A protection script alone proves nothing:
     // Imperva and Cloudflare inject theirs into real pages too.
@@ -586,9 +592,9 @@ export const verifyOfficialPagesEffect = (evidence: readonly Evidence[], facts: 
   const sites = new Set(facts.sites)
   const website = facts.venueWebsite?.includes('://') ? facts.venueWebsite : facts.venueWebsite && `https://${facts.venueWebsite}`
   if (website && publicPageUrl(website) && pages.some(({ url }) => publicPageUrl(url) &&
-      fanzSubdomain(new URL(url).hostname) && !officialPageAllowed(url, sites))) {
+      fanzSubdomain(hostnameKey(new URL(url).hostname)) && !officialPageAllowed(url, sites))) {
     const venueHost = new URL(website).hostname
-    const source = yield* Effect.promise(() => readResult(readPage(website, new Set([siteOf(venueHost)]))))
+    const source = yield* Effect.promise(() => readResult(readPage(website, new Set([officialSiteOf(venueHost)]))))
     if ('value' in source && source.value.url && calendarHost(new URL(source.value.url).hostname) === calendarHost(venueHost)) {
       for (const host of source.value.linkedFanzHosts ?? []) sites.add(host)
     }
