@@ -503,6 +503,17 @@ describe('official-page evidence', () => {
     expect(rejected[0]).toContain('redirected to cultura.buenosaires.gob.ar')
   })
 
+  it('does not let an independently cited Entradas BA subdomain authorize other city sites', async () => {
+    const url = 'https://www.entradasba.buenosaires.gob.ar/evento/sintetico'
+    const read = readHtml(`<title>${facts.name}</title><p>${officialQuote}</p>`)
+    const at = { ...facts, sites: officialSites({ captions: [`Entradas: ${url}`] }) }
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, officialQuote)], at, read))).toEqual([])
+    const sibling = 'https://cultura.buenosaires.gob.ar/evento/sintetico'
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(sibling, officialQuote)], at, read))).toEqual([
+      `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${sibling}`,
+    ])
+  })
+
   it('keeps the Fiesta ¡FA! event H1 on the styled Passline page', async () => {
     const url = 'https://www.passline.com/eventos/fiesta-fa-581061', name = 'Fiesta ¡FA!', h1 = 'FIESTA ¡FA!', title = `Passline - ${h1}`
     const excerpt = 'Lunes 14 de Diciembre 2026 - 19:00 hrs.'

@@ -6,7 +6,7 @@ import { Effect } from 'effect'
 import { clockTokens, normalizeEvidenceText, SPANISH_WEEKDAYS as WEEKDAYS } from './clock-evidence.ts'
 import { normalizeTitle } from './planning.ts'
 import { isOfficialPage, validPublicUrl, type Evidence } from './schema.ts'
-import { ENTRADAS_BA_HOST, TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
+import { isEntradasBaDomain, TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
 export { TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
 
 const MAX_BYTES = 2_097_152
@@ -47,7 +47,7 @@ const fanzSubdomain = (host: string) => host.endsWith(`.${FANZ_SITE}`) && host !
 // Fanz tenants and the city ticket site do not grant authority to their parent or sibling hosts.
 function officialSiteOf(host: string): string {
   const key = hostnameKey(host), site = siteOf(key)
-  return site === FANZ_SITE || key === ENTRADAS_BA_HOST ? key : site
+  return site === FANZ_SITE || isEntradasBaDomain(key) ? key : site
 }
 
 /**

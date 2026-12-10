@@ -3,7 +3,7 @@ import type { Candidate } from './schema.ts'
 import { isOfficialPage, validPublicUrl } from './schema.ts'
 import { publisherSet } from '#shared/lib/db/publisher-field-authority.ts'
 import { citesCreditName, isExcludedCreditName } from '#shared/lib/event-credit-evidence.ts'
-import { TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
+import { isEntradasBaDomain, TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
 import { citesClock, citesDateAndClock, normalizeEvidenceText } from './clock-evidence.ts'
 
 export type Observation = {
@@ -32,7 +32,7 @@ export function canonicalTicket(value: string | null): string | null {
   if (!validPublicUrl(https)) return null
   const url = new URL(https)
   if (!explicitScheme && !/^www\./i.test(value) && !TICKET_SELLERS.includes(url.hostname)) return null
-  url.hostname = url.hostname.replace(/^www\./i, '')
+  if (!isEntradasBaDomain(url.hostname)) url.hostname = url.hostname.replace(/^www\./i, '')
   for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid$|igshid$)/i.test(key)) url.searchParams.delete(key)
   url.searchParams.sort()
   return `${url.origin}${url.pathname.replace(/\/$/, '')}${url.search}`
@@ -317,9 +317,8 @@ export function decideMatch(candidate: Candidate, catalog: CatalogMatch[], linke
       candidate.distinct_occurrence && candidate.time && !event.time_tba && !sameTime(event)) return false
     const otherTitle = normalizeTitle(event.name)
     if (otherTitle === title) return true
-    const otherWords = meaningfulTitleWords(otherTitle)
-    const shared = words.intersection(otherWords).size
-    return shared === 1 && words.size === 1 && otherWords.size === 1 || shared >= 2 && shared >= words.size / 2
+    const shared = words.intersection(meaningfulTitleWords(otherTitle)).size
+    return words.size === 1 ? shared === 1 : shared >= 2 && shared >= words.size / 2
   })
   return possible ? { action: 'held', target: null, reasons: ['Possible catalog duplicate; select a verified target'] }
     : { action: 'create', target: null, reasons: [] }
