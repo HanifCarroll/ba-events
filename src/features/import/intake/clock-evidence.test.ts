@@ -235,6 +235,16 @@ describe('intake clock tokens', () => {
     expect(citesClock(excerpt, time, source)).toBe(false)
   })
 
+  it('requires the entire compact slash range and never uses its end as a start', () => {
+    const excerpt = 'INAUGURACIÓN 10 DE DICIEMBRE 18/20 h'
+    expect(citesClock(excerpt, '18:00', excerpt, 1, true)).toBe(true)
+    expect(citesClock(excerpt, '20:00', excerpt, 1, true)).toBe(false)
+    expect(citesClock('20 h', '20:00', excerpt, 1, true)).toBe(false)
+    expect(citesClock('18/20', '18:00', excerpt, 1, true)).toBe(false)
+    expect(citesClock('Inauguración 18/12', '18:00', undefined, 1, true)).toBe(false)
+    expect(citesClock('Funciones 16/18/20 hs', '20:00')).toBe(true)
+  })
+
   it('does not use dates as clocks', () => {
     for (const date of ['20.11', '20.11.2026', '20/11', '2026-11-20']) expect(citesClock(date, '20:11')).toBe(false)
   })

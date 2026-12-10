@@ -89,8 +89,15 @@ export function* clockTokens(source: string, caption = false) {
   const gaps = tokens.slice(1).map((right, index) => source.slice(tokens[index].end, right.start).trim().toLowerCase())
   const ranges = tokens.map((left, index) => {
     const right = tokens[index + 1]
-    if (!right || left.listOnly || right.listOnly) return
+    if (!right) return
     const gap = gaps[index]
+    // Two ascending whole hours with a shared h/hs are a range only when the slash is compact.
+    if (gap === '/' && left.end === left.start + 2 && right.start === left.end + 1 && left.sharedStart &&
+        gaps[index - 1] !== '/' && gaps[index + 1] !== '/' && left.time < right.time &&
+        /^\d{2}[ \t\u00a0\u202f]*hs?$/iu.test(source.slice(right.start, right.end))) {
+      return left.nonClock || right.nonClock ? 'non-clock' : 'slash-clock'
+    }
+    if (left.listOnly || right.listOnly) return
     // `a la(s)` and `hasta la(s)` mark a closing clock only in an explicitly opened span.
     const articleJoin = left.opensRange && /^(?:a|hasta)\s+las?$/u.test(gap)
     const wordJoin = gap === 'a' || gap === 'hasta' || articleJoin
@@ -110,7 +117,7 @@ export function* clockTokens(source: string, caption = false) {
   const listEnds: (number | undefined)[] = []
   for (let index = tokens.length - 2; index >= 0; index--) {
     const left = tokens[index], right = tokens[index + 1], gap = gaps[index]
-    if (!/^(?:y|,|\/)$/u.test(gap) || !left.listHour || left.nonClock || right.nonClock) continue
+    if (ranges[index] === 'slash-clock' || !/^(?:y|,|\/)$/u.test(gap) || !left.listHour || left.nonClock || right.nonClock) continue
     // Don't borrow across a range endpoint or turn a date before a comma into a clock list.
     if (ranges[index - 1] || /^(?:a|hasta)$/u.test(gaps[index - 1] ?? '') || left.possibleSlashMonth && gap !== '/') continue
     const anchor = right.listAnchor && !ranges[index + 1] ? index + 1 : listEnds[index + 1]
@@ -120,15 +127,17 @@ export function* clockTokens(source: string, caption = false) {
   }
   for (const [index, { start, end, time, standalone, bareAfterColon, nonClock, listOnly, datedStart, listEvidenceEnd }] of tokens.entries()) {
     const previousRange = ranges[index - 1], range = ranges[index], listEnd = listEnds[index]
-    if (nonClock || previousRange === 'non-clock' || range === 'non-clock' || listOnly && listEnd === undefined) continue
-    const borrowsEnd = range === 'dated-clock' || !standalone && (range === 'clock' || range === 'caption-hrs')
+    const slashRangeEnd = previousRange === 'slash-clock'
+    if (nonClock || previousRange === 'non-clock' || range === 'non-clock' ||
+        listOnly && listEnd === undefined && range !== 'slash-clock' && !slashRangeEnd) continue
+    const borrowsEnd = range === 'dated-clock' || range === 'slash-clock' || !standalone && (range === 'clock' || range === 'caption-hrs')
     const closesRange = !!previousRange
-    if (!standalone && !borrowsEnd && listEnd === undefined && previousRange !== 'dated-clock' && previousRange !== 'caption-hrs') continue
+    if (!standalone && !borrowsEnd && listEnd === undefined && !slashRangeEnd && previousRange !== 'dated-clock' && previousRange !== 'caption-hrs') continue
     const evidenceStart = range === 'dated-clock' ? datedStart ?? start : start
     const clockEnd = listEnd === index || previousRange === 'caption-hrs' ? listEvidenceEnd : end
     const evidenceEnd = borrowsEnd ? (range === 'caption-hrs' ? tokens[index + 1].listEvidenceEnd : tokens[index + 1].end)
       : !standalone && listEnd !== undefined ? tokens[listEnd].listEvidenceEnd : clockEnd
-    yield { start, end: clockEnd, time, evidenceStart, evidenceEnd, bareAfterColon, closesRange }
+    yield { start, end: clockEnd, time, evidenceStart, evidenceEnd, bareAfterColon, closesRange, slashRangeEnd }
   }
 }
 
