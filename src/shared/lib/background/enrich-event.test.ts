@@ -659,4 +659,160 @@ describe('enrichSingleEventBackground & enrichScheduledEventBackgrounds', () => 
     expect(first?.status).toBe('failed')
     expect(first?.error).toBe('exa_quota_or_rate_limited')
   })
+
+  it('invalidates event_background on fingerprint column updates, re-enriches via enrichScheduledEventBackgrounds, and ignores non-fingerprint updates', async () => {
+    const { index } = fakeVectorize()
+    const event = await seedEvent('evt-invalidation-1', {
+      name: 'Ciclo Inicial',
+      event_kind: 'theater',
+      description_es: 'Descripción inicial de la obra.',
+    })
+
+    const fetchFn = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('alternativateatral.com/buscar.asp')) {
+        return url.includes('Actualizado')
+          ? htmlResponse('<a href="/obra1000-ciclo-actualizado">Ciclo Actualizado</a>')
+          : htmlResponse('<a href="/obra999-ciclo-inicial">Ciclo Inicial</a>')
+      }
+      if (url.endsWith('/obra999-ciclo-inicial')) {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>Ciclo Inicial - Alternativa Teatral</title>
+              <meta property="og:description" content="Obra contemporánea independiente en Almagro.">
+            </head>
+            <body><div>Sala: El Camarín de las Musas.</div></body>
+          </html>
+        `)
+      }
+      if (url.endsWith('/obra1000-ciclo-actualizado')) {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>Ciclo Actualizado - Alternativa Teatral</title>
+              <meta property="og:description" content="Nueva temporada actualizada en Almagro.">
+            </head>
+            <body><div>Sala: El Camarín de las Musas.</div></body>
+          </html>
+        `)
+      }
+      return new Response('{}', { status: 404 })
+    })
+
+    let synthVersion = 1
+    const synthesize = vi.fn(async () => ({
+      usable: true,
+      confirmed: true,
+      context_es: `Contexto enriquecido versión ${synthVersion} en Almagro.`,
+      context_en: `Enriched cultural context version ${synthVersion} in Almagro.`,
+      genres_es: ['drama'],
+      genres_en: ['drama'],
+      vibeTags: ['intimate' as const],
+    }))
+    const embedText = vi.fn(async () => [0.21, 0.34, 0.55])
+
+    const initial = await enrichSingleEventBackground(db, index, event, { fetchFn, synthesize, embedText })
+    expect(initial.status).toBe('completed')
+    expect((await readEventBackground(db, event.id))?.invalidatedAt).toBeNull()
+
+    // Non-fingerprint updates (starts_at, min_age, image_url) must NOT invalidate background.
+    await db
+      .prepare("UPDATE events SET starts_at = '2030-02-11T01:00:00.000Z', min_age = 18, image_url = 'https://images.lumacdn.com/new.png' WHERE id = ?")
+      .bind(event.id)
+      .run()
+    expect((await readEventBackground(db, event.id))?.invalidatedAt).toBeNull()
+
+    const noOpBatch = await enrichScheduledEventBackgrounds(db, index, {
+      startsAfter: '2030-01-01T00:00:00.000Z',
+      fetchFn,
+      synthesize,
+      embedText,
+    })
+    expect(noOpBatch.selected).toBe(0)
+
+    // Updating a fingerprint column (performers / organizer_name / ticket_url / location_hidden / location_tba)
+    // sets invalidated_at and re-queues the event in enrichScheduledEventBackgrounds.
+    synthVersion = 2
+    await db
+      .prepare("UPDATE events SET performers = '[{\"name\":\"Ana Pérez\"}]', organizer_name = 'Ciclo Porteño' WHERE id = ?")
+      .bind(event.id)
+      .run()
+    const invalidated = await readEventBackground(db, event.id)
+    expect(invalidated?.invalidatedAt).toEqual(expect.any(String))
+
+    const refreshBatch = await enrichScheduledEventBackgrounds(db, index, {
+      startsAfter: '2030-01-01T00:00:00.000Z',
+      fetchFn,
+      synthesize,
+      embedText,
+    })
+    expect(refreshBatch.selected).toBe(1)
+    expect(refreshBatch.completed).toBe(1)
+
+    const refreshed = await readEventBackground(db, event.id)
+    expect(refreshed?.invalidatedAt).toBeNull()
+    expect(refreshed?.contextEn).toBe('Enriched cultural context version 2 in Almagro.')
+  })
+
+  it('clears invalidated_at with zero provider calls when sourceFingerprint still matches', async () => {
+    const { index } = fakeVectorize()
+    const event = await seedEvent('evt-invalidation-noop', {
+      name: 'Obra Estable',
+      event_kind: 'theater',
+    })
+
+    const fetchFn = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('alternativateatral.com/buscar.asp')) {
+        return htmlResponse('<a href="/obra777-estable">Obra Estable</a>')
+      }
+      if (url.endsWith('/obra777-estable')) {
+        return htmlResponse(`
+          <html>
+            <head>
+              <title>Obra Estable - Alternativa Teatral</title>
+              <meta property="og:description" content="Obra teatral estable en Almagro.">
+            </head>
+            <body><div>Sala: El Camarín de las Musas.</div></body>
+          </html>
+        `)
+      }
+      return new Response('{}', { status: 404 })
+    })
+    const synthesize = vi.fn(async () => ({
+      usable: true,
+      confirmed: true,
+      context_es: 'Obra estable en Almagro.',
+      context_en: 'Stable play in Almagro.',
+      genres_es: ['drama'],
+      genres_en: ['drama'],
+      vibeTags: ['intimate' as const],
+    }))
+    const embedText = vi.fn(async () => [0.5, 0.5, 0.5])
+
+    await enrichSingleEventBackground(db, index, event, { fetchFn, synthesize, embedText })
+    fetchFn.mockClear()
+    synthesize.mockClear()
+    embedText.mockClear()
+
+    // Simulate a reverted edit or trigger firing with unchanged effective fingerprint.
+    await db
+      .prepare("UPDATE event_background SET invalidated_at = '2030-01-02T00:00:00.000Z' WHERE event_id = ?")
+      .bind(event.id)
+      .run()
+
+    const outcome = await enrichSingleEventBackground(db, index, event, { fetchFn, synthesize, embedText })
+    expect(outcome).toEqual({
+      eventId: event.id,
+      status: 'unchanged',
+      matchConfidence: 'confirmed',
+      fromEntityCache: false,
+      vectorUpdated: false,
+    })
+    expect(fetchFn).not.toHaveBeenCalled()
+    expect(synthesize).not.toHaveBeenCalled()
+    expect(embedText).not.toHaveBeenCalled()
+    expect((await readEventBackground(db, event.id))?.invalidatedAt).toBeNull()
+  })
 })

@@ -473,6 +473,17 @@ Scheduled in-scope upcoming events and active venues MAY receive asynchronous cu
 - **AND** only `confirmed` event background populates `event_background.search_text` and feeds `events.search_document` and Vectorize embeddings; `unverified_title` matches stay out of search indexing and preserve their qualification in chat
 - **AND** nightly `reconcileCatalog` and publisher-protected `search_document` rebuilds preserve confirmed `event_background.search_text`
 
+#### Scenario: Meaningful event updates invalidate stored cultural background
+- **WHEN** an `events` row updates any `buildEventSourceFingerprint` input (`name`, `event_kind`, `venue_id`, `location_hidden`, `location_tba`, `ticket_url`, `performers`, `organizer_name`, or `description_es`)
+- **THEN** `events_invalidate_background` sets `event_background.invalidated_at` without touching `events.updated_at` so intake revision checks remain unaffected
+- **AND** `enrichScheduledEventBackgrounds` re-selects invalidated rows, `enrichSingleEventBackground` clears `invalidated_at` with zero outbound provider or LLM calls if `sourceFingerprint` still matches, and completed re-enrichment resets `invalidated_at` to `NULL`
+
+#### Scenario: Imminent-event liveness checks catch late cancellations without false positives
+- **WHEN** hourly `mark-past-events` maintenance or `CatalogTaskWorkflow` (`check-imminent-liveness`) runs
+- **THEN** it checks a bounded batch of upcoming `in`-scope `scheduled` events starting within 48 hours whose `ticket_url` or `link` resolves to a public HTTPS URL outside uncheckable social/chat domains (routing Luma to `api2.luma.com/event/get` and honoring 6-hour normal / 2-hour 404 cooldowns)
+- **AND** explicit structured `canceled` or `postponed` signals (Luma API, Meetup `__NEXT_DATA__`, or unambiguous JSON-LD `EventCancelled`/`EventPostponed`) transition the event status via `writeEvent` while honoring `publisher_field_lock` and `event_intake_protection` and updating Vectorize metadata
+- **AND** canonical `luma_api` and `meetup_page` 404/410 responses cancel only after 2 consecutive `not_found` checks at least 2 hours apart, while `sold_out`, 401/403/429/bot challenges, 5xx/network errors, and 404s on external `ticket_or_event_page` URLs never auto-cancel the event
+
 #### Scenario: Reusable venue profiles
 - **WHEN** `EnrichmentCatchupWorkflow` or `CatalogTaskWorkflow` (`enrich-venue-profiles`) runs with D1 and an LLM key configured
 - **THEN** it prioritizes active venues by upcoming event count and caches synthesized bilingual `venue_profiles` (space type, logistics, and sources) in D1 for 90 days
@@ -482,6 +493,7 @@ Scheduled in-scope upcoming events and active venues MAY receive asynchronous cu
 ### Implementation anchors
 - `src/features/import/adapters/enrichment/registry.ts`
 - `src/features/import/core/event-enrichment.ts`
+- `src/features/import/core/event-liveness.ts`
 - `src/features/import/api/duplicate-detection.ts`
 - `src/features/import/core/venue-settlement.ts`
 - `src/jobs-worker/index.ts`
@@ -501,6 +513,7 @@ Scheduled in-scope upcoming events and active venues MAY receive asynchronous cu
 
 ### Deterministic tests
 - `src/features/import/core/event-enrichment.test.ts`
+- `src/features/import/core/event-liveness.test.ts` (Miniflare D1)
 - `src/features/import/core/venue-identity.test.ts`
 - `src/features/import/core/venue-settlement.test.ts`
 - `src/features/import/core/venue-duplicates.test.ts`

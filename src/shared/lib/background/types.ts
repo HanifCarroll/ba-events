@@ -211,6 +211,7 @@ export interface StoredEventBackground {
   sourceFingerprint: string
   enrichmentVersion: string
   error: string | null
+  invalidatedAt?: string | null
   enrichedAt: string
   updatedAt: string
 }

@@ -14,6 +14,7 @@ import { retrieveBackground, type RetrieveBackgroundOptions } from './retrieve.t
 import {
   ENRICHMENT_VERSION,
   buildCulturalEntityKey,
+  clearEventBackgroundInvalidation,
   readCulturalEntity,
   readEventBackground,
   upsertCulturalEntity,
@@ -263,6 +264,9 @@ export async function enrichSingleEventBackground(
     existing.sourceFingerprint === fingerprint &&
     existing.status !== 'failed'
   ) {
+    if (existing.invalidatedAt) {
+      await clearEventBackgroundInvalidation(db, event.id)
+    }
     return {
       eventId: event.id,
       status: 'unchanged',
@@ -687,10 +691,12 @@ export async function enrichScheduledEventBackgrounds(
          AND (
            eb.event_id IS NULL
            OR eb.enrichment_version != ?
+           OR eb.invalidated_at IS NOT NULL
            OR (eb.status = 'failed' AND eb.updated_at <= ?)
          )
        ORDER BY (eb.event_id IS NOT NULL AND eb.enrichment_version != ?) DESC,
                 (eb.event_id IS NULL) DESC,
+                (eb.invalidated_at IS NOT NULL) DESC,
                 (eb.status = 'failed') ASC,
                 e.starts_at ASC,
                 e.id ASC

@@ -13,7 +13,7 @@ let db: D1Database
 let dispose: () => Promise<void>
 beforeAll(async () => { ({ db, dispose } = await freshD1()) }, 60_000)
 afterAll(async () => { await dispose() })
-beforeEach(async () => { await db.batch(['event_background', 'vector_sync', 'event_intake_protection', 'intake_plans', 'intake_candidates', 'events', 'venues'].map((table) => db.prepare(`DELETE FROM ${table}`))) })
+beforeEach(async () => { await db.batch(['event_liveness_checks', 'event_background', 'vector_sync', 'event_intake_protection', 'intake_plans', 'intake_candidates', 'events', 'venues'].map((table) => db.prepare(`DELETE FROM ${table}`))) })
 
 const NOW = new Date('2030-01-10T12:00:00.000Z')
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString()
@@ -249,6 +249,27 @@ describe('runCatalogTask', () => {
     }) as { background: { error: string }; marked: number }
     expect(failRes.marked).toBe(0)
     expect(failRes.background.error).toContain('Synthetic provider outage')
+    warn.mockRestore()
+  })
+
+  it('runs bounded imminent liveness checks during mark-past-events and isolates errors', async () => {
+    const { index } = fakeVectorize()
+    const env = { DB: db, VECTORIZE: index }
+    const okRes = await runCatalogTask('mark-past-events', env, {
+      checkLiveness: vi.fn(async () => ({
+        selected: 2, checked: 2, ok: 1, canceled: 1, postponed: 0, soldOut: 0, notFound: 0, blocked: 0, errors: 0, statusApplied: 1, statusKept: 0, vectorsUpdated: 1,
+      })),
+    }) as { liveness: { canceled: number; statusApplied: number } }
+    expect(okRes.liveness).toMatchObject({ canceled: 1, statusApplied: 1 })
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failRes = await runCatalogTask('mark-past-events', env, {
+      checkLiveness: vi.fn(async () => {
+        throw new Error('Synthetic liveness timeout')
+      }),
+    }) as { liveness: { error: string }; marked: number }
+    expect(failRes.marked).toBe(0)
+    expect(failRes.liveness.error).toContain('Synthetic liveness timeout')
     warn.mockRestore()
   })
 })
