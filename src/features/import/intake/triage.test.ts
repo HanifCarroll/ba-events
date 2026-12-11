@@ -25,6 +25,12 @@ describe('caption-first triage guardrails', () => {
     expect(preCheckKeepReason(obs())).toBeNull()
   })
 
+  it.each([['alternativa.ar', false], ['www.alternativa.ar', false], ['other.alternativa.ar', true], ['alternativa.ar.example.org', true]] as const)(
+    'checks %s against the exact Alternativa ticket hosts', (host, canSkip) => {
+      const recap = { decision: 'skip' as const, confidence: 'high' as const, category: 'recap_or_past' as const, reason: 'Recap' }
+      expect(canAutoSkip(obs({ caption: `${obs().caption} https://${host}/entradas1-funcion-sintetica` }), recap)).toBe(canSkip)
+    })
+
   it('refuses auto-skip on low/medium confidence, carousel non-events, and ticket links on non-event/recap skips', () => {
     const highRecap = { decision: 'skip' as const, confidence: 'high' as const, category: 'recap_or_past' as const, reason: 'Post-event thank you recap' }
     expect(canAutoSkip(obs(), highRecap)).toBe(true)

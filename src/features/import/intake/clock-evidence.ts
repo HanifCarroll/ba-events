@@ -10,21 +10,24 @@ const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 const shortMonths = months.map(month => month.slice(0, 3)).join('|')
 const namedMonth = months.map(month => `${month.slice(0, 3)}(?:${month.slice(3)})?`).join('|')
 const monthCues = `${namedMonth}|sept|set(?:iembre)?`
+export const ENGLISH_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const clockDateMonths = `${monthCues}|${ENGLISH_MONTHS.join('|')}`
 export const SPANISH_WEEKDAYS = 'lun(?:es)?|mar(?:tes)?|mie(?:r(?:c(?:oles)?)?)?|jue(?:v(?:es)?)?|vie(?:r(?:nes)?)?|sab(?:ado)?|dom(?:ingo)?'
 const shortWeekdays = 'lun|mar|mie(?:r(?:c)?)?|juev?|vier?|sab|dom'
-const dayPrefix = new RegExp(String.raw`\b(?:(?:el|dia|al|del|${SPANISH_WEEKDAYS}|${monthCues})[,:]?|(?:${shortWeekdays}|${shortMonths}|sept|set)\.)(?: el)?$`)
+const dayPrefix = new RegExp(String.raw`\b(?:(?:el|dia|al|del|${SPANISH_WEEKDAYS}|${clockDateMonths})[,:]?|(?:${shortWeekdays}|${shortMonths}|sept|set)\.)(?: el)?$`)
 const completedDatePrefix = new RegExp(String.raw`\b\d{1,2} (?:de )?(?:${monthCues}) *[,:]$`)
 const dayNumber = String.raw`(?:0?[1-9]|[12]\d|3[01])`
 const weekday = SPANISH_WEEKDAYS.replace('mie', 'mi[eé]').replace('sab', 's[aá]b')
 const horizontal = String.raw`[ \t\u00a0\u202f]`
 const clockEnd = String.raw`(?![\p{L}\d]|[.:]\d)`
 // Don't join the last number of a date to the following hour (`Lunes 23 21 hs`, `23/11 21 hs`).
-const afterCalendarCue = String.raw`(?<!(?<!\p{L})(?:el|d[ií]a|al|del|${weekday}|${monthCues})[.,:]?${horizontal}+(?:el${horizontal}+)?\d{1,2})`
+const afterCalendarCue = String.raw`(?<!(?<!\p{L})(?:el|d[ií]a|al|del|${weekday}|${clockDateMonths})[.,:]?${horizontal}+(?:el${horizontal}+)?\d{1,2})`
 const afterDatePart = String.raw`(?<!\d${horizontal}*[./-]${horizontal}*\d{1,2})`
-const spacedMinutes = String.raw`${afterCalendarCue}${afterDatePart}(?<spaced>${horizontal}+)(?=[0-5]\d${horizontal}*h(?:s|rs)?\b${clockEnd})`
+const unitMinutes = String.raw`(?=[0-5]\d${horizontal}*h(?:s|rs)?\b${clockEnd})`
+const spacedMinutes = String.raw`${afterCalendarCue}${afterDatePart}(?<spaced>${horizontal}+)${unitMinutes}`
 const clock = new RegExp(String.raw`(?:(?<introduced>(?<![\p{L}\d])(?:a las? |(?<from>desde|a${horizontal}+partir${horizontal}+de)${horizontal}+las${horizontal}+))|` +
   String.raw`(?<delimiter>(?<=\p{L})${horizontal}*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])` +
-  String.raw`(?:(?<separator>[:.]|${spacedMinutes})(?<minute>[0-5]\d))?` +
+  String.raw`(?:(?<separator>[:.]|(?<=\d{2}),${unitMinutes}|${spacedMinutes})(?<minute>[0-5]\d))?` +
   String.raw`(?:${horizontal}*(?<suffix>[ap]\.?${horizontal}*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>${horizontal}*hrs\b))?${clockEnd}`, 'giu')
 const numberAfterHour = new RegExp(String.raw`^(?:${horizontal}*/${horizontal}*|${horizontal}+)\d`, 'u')
 const datedRangePrefix = new RegExp(String.raw`(?<![\p{L}\d./-])(?:${dayNumber}\s*/\s*(?:0?[1-9]|1[0-2])(?:/\d{2}(?:\d{2})?)?|${dayNumber}\s+(?:de\s+)?(?:${monthCues})|(?:${weekday})\.?\s+(?:el\s+)?${dayNumber})(?:\s*[,;:]\s*|\s+)de\s+$`, 'iu')
@@ -43,9 +46,10 @@ function clockLexemes(source: string, caption: boolean) {
     if (!groups) return []
     const { introduced, from, delimiter, hour, separator, minute, spaced } = groups
     const start = index + (introduced ?? delimiter ?? '').length
-    const suffix = groups.suffix ?? (spaced ? groups.listHrs?.trim() : undefined)
-    // With no spaced minutes, `hrs` on its own only marks a list or caption range.
-    const listHrs = spaced ? undefined : groups.listHrs
+    const markedMinutes = spaced || separator === ','
+    const suffix = groups.suffix ?? (markedMinutes ? groups.listHrs?.trim() : undefined)
+    // Without a required unit, `hrs` on its own only marks a list or caption range.
+    const listHrs = markedMinutes ? undefined : groups.listHrs
     const listEvidenceEnd = index + token.length
     const end = listEvidenceEnd - (listHrs?.length ?? 0)
     const before = source.slice(Math.max(0, start - 80), start)

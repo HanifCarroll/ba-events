@@ -1,5 +1,5 @@
 import type { OpenBrowser, OwnedBrowser } from '../acquisition/run.ts'
-import { FANZ_SINGLE_DATE, TANGENTE_PRODUCT_NAME, publicPageUrl, renderedPageRead, requireOfficialPageUrl, type RenderPage } from './official-page.ts'
+import { FANZ_SINGLE_DATE, publicPageUrl, renderedPageRead, renderedProductSelector, requireOfficialPageUrl, type RenderPage } from './official-page.ts'
 
 const RENDER_MS = 10_000
 const READ_LIMIT = 2_097_153 // One extra character lets the reader distinguish a too-large result from a complete one.
@@ -80,21 +80,22 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
         if (!response) throw new Error('browser did not receive an HTTP response; cite another official page')
         // Chromium can replace a failed navigation with chrome-error://chromewebdata/. Report the upstream response instead.
         if (!response.ok()) throw new Error(`browser received HTTP ${response.status()}; cite another official page`)
-        // Wait briefly for hydration, but still read the page if a particular excerpt never appears.
+        // Let sequential data requests finish within the render budget, leaving time to snapshot and close.
+        const productSelector = renderedProductSelector(response.request().url())
         await page.waitForFunction(`(() => {
           ${visibleBody}
           return readVisible(visible => {
             const text = visible.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase().replace(/\\s+/g, ' ').trim();
             return ${JSON.stringify(excerpts.map(excerpt => excerpt.source))}.every(source => new RegExp(source, 'u').test(text));
           });
-        })()`, undefined, { polling: 150, timeout: Math.min(3_000, remaining()) }).catch(() => {})
+        })()`, undefined, { polling: 150, timeout: Math.max(1, remaining() - 750) }).catch(() => {})
         // Pass a string: the Worker bundler's function-name helpers do not exist in the browser.
         const snapshot = await page.evaluate<Parameters<typeof renderedPageRead>[1]>(`(() => {
           ${visibleBody}
           return readVisible(visible => {
             const cards = [...document.querySelectorAll(${JSON.stringify(FANZ_SINGLE_DATE)})].filter(shown);
             const h1s = [...document.querySelectorAll('h1')];
-            const productNames = [...document.querySelectorAll(${JSON.stringify(TANGENTE_PRODUCT_NAME)})].filter(shown);
+            const productNames = ${productSelector ? `[...document.querySelectorAll(${JSON.stringify(productSelector)})].filter(shown)` : '[]'};
             return {
               url: location.href,
               visible,

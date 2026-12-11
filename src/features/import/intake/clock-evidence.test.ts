@@ -10,6 +10,17 @@ describe('paired Spanish clock citations', () => {
 })
 
 describe('intake clock tokens', () => {
+  it.each(['17,30hs', '17,30 hs', '17,30h', '17,30 hrs'])('reads a unit-marked comma clock: %s', quote => {
+    expect(citesClock(quote, '17:30')).toBe(true)
+    expect(citesClock(quote, '17:00')).toBe(false)
+    expect(citesClock('17,30', '17:30', quote)).toBe(false)
+  })
+
+  it.each(['$30,000', '1,5', '17,30', '$17,30 hs', 'Precio: 17,30hs', '17,30 PM', '17,300 hs', '17,30 horas'])('does not read %s as a comma clock', quote => {
+    expect(citesClock(quote, '17:30')).toBe(false)
+    expect(citesClock(quote, '01:05')).toBe(false)
+    expect(citesClock(quote, '00:00')).toBe(false)
+  })
   it.each([
     'del 20 al 24 de noviembre', 'de 20 a 24 años', 'entre 20 y 24 personas', '20 a 24 cuotas',
     'de 20 a 23 personas. Puertas 22 h', '20 en sala A - 24 h', 'de 20 a 23, 22 hs',

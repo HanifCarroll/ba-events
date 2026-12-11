@@ -188,7 +188,7 @@ const officialPageSitesEffect = (store: IntakeStore, venueId: string | null, tic
   const ticketBacked = hasPostTicketEvidence(evidence, observations, media, ticketUrl)
   const sites = officialSites({ website: venueWebsite, ticketUrl: ticketBacked ? ticketUrl : null,
     captions: observations.map(post => String(post.caption ?? '')) })
-  return { sites, venueWebsite }
+  return { sites, venueWebsite, venueName: venue?.name ?? null }
 })
 
 /** Reconstruct the local facts from the plan before verifying the cited pages again. */
