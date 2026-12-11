@@ -216,6 +216,7 @@ function mapEventBackgroundRow(row: Record<string, unknown>): StoredEventBackgro
     sourceFingerprint: String(row.source_fingerprint),
     enrichmentVersion: String(row.enrichment_version),
     error: (row.error as string | null) ?? null,
+    invalidatedAt: (row.invalidated_at as string | null) ?? null,
     enrichedAt: String(row.enriched_at),
     updatedAt: String(row.updated_at),
   }
@@ -323,6 +324,7 @@ export async function upsertEventBackground(
          source_fingerprint = excluded.source_fingerprint,
          enrichment_version = excluded.enrichment_version,
          error = excluded.error,
+         invalidated_at = NULL,
          enriched_at = excluded.enriched_at,
          updated_at = excluded.updated_at`
     )
@@ -343,6 +345,14 @@ export async function upsertEventBackground(
       nowIso,
       nowIso
     )
+    .run()
+}
+
+export async function clearEventBackgroundInvalidation(db: D1Database, eventId: string): Promise<void> {
+  if (isReadOnly(process.env)) return
+  await db
+    .prepare('UPDATE event_background SET invalidated_at = NULL WHERE event_id = ? AND invalidated_at IS NOT NULL')
+    .bind(eventId)
     .run()
 }
 

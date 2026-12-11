@@ -28,6 +28,7 @@ import { enrichVenueInstagramsBatch } from '#shared/lib/background/venue-instagr
 import { enrichVenueProfilesBatch } from '#shared/lib/background/venue-profile.ts'
 import { polishEventDescriptionsBatch } from '#features/events/lib/polish-descriptions.server.ts'
 import { officialPageRenderer } from '#features/import/intake/render-official-page.ts'
+import { checkImminentEventLiveness } from '#features/import/core/event-liveness.ts'
 import { cloudflareBrowser } from './browser.ts'
 import { handleIntakeRequest, type IntakeApiEnv } from './intake-api.ts'
 
@@ -175,6 +176,7 @@ const catalogTaskSchema = Schema.Struct({
     'enrich-venue-profiles',
     'enrich-venue-instagrams',
     'polish-event-descriptions',
+    'check-imminent-liveness',
   ]),
   limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2000 }))),
   afterId: Schema.optional(Schema.String),
@@ -291,6 +293,15 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
           skipSerper,
           serperApiKey: this.env.SERPER_API_KEY,
           abortSignal: AbortSignal.timeout(300_000),
+        })
+      }
+      if (task === 'check-imminent-liveness') {
+        const db = boundD1Database(this.env)
+        const vectors = boundVectorize(this.env)
+        if (!db || !vectors) throw new Error('Catalog maintenance requires DB and VECTORIZE')
+        return checkImminentEventLiveness(db, vectors, {
+          limit: Math.min(boundedLimit, 50),
+          abortSignal: AbortSignal.timeout(120_000),
         })
       }
       return JSON.parse(JSON.stringify(await runCatalogTask(task, this.env)))

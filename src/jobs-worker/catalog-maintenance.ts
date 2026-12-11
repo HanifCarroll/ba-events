@@ -1,6 +1,7 @@
 import type { D1Database, Vectorize } from '@cloudflare/workers-types'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { judgeScheduledScope } from '#features/events/scope/catalog.ts'
+import { checkImminentEventLiveness } from '#features/import/core/event-liveness.ts'
 import { enrichScheduledEventBackgrounds } from '#shared/lib/background/enrich-event.ts'
 import { BA_TIMEZONE } from '#shared/lib/constants.ts'
 import { boundD1Database } from '#shared/lib/db/d1.server.ts'
@@ -54,7 +55,10 @@ export async function markPastEvents(db: D1Database, vectors: Vectorize, now = n
 export async function runCatalogTask(
   task: (typeof CRON_TASKS)[keyof typeof CRON_TASKS],
   env: CatalogTaskEnv,
-  options: { enrichBackgrounds?: typeof enrichScheduledEventBackgrounds } = {}
+  options: {
+    enrichBackgrounds?: typeof enrichScheduledEventBackgrounds
+    checkLiveness?: typeof checkImminentEventLiveness
+  } = {}
 ): Promise<unknown> {
   const db = boundD1Database(env)
   if (!db) return { skipped: 'no D1 binding' }
@@ -83,7 +87,20 @@ export async function runCatalogTask(
         background = { error: error instanceof Error ? error.message : String(error) }
       }
     }
-    return { ...past, scope, background }
+    let liveness: unknown = { skipped: 'read_only' }
+    try {
+      const runLiveness = options.checkLiveness ?? checkImminentEventLiveness
+      liveness = await runLiveness(db, vectors, {
+        limit: 10,
+        windowHours: 48,
+        abortSignal: AbortSignal.timeout(25_000),
+      })
+      console.log('[event-liveness]', liveness)
+    } catch (error) {
+      console.warn('[event-liveness] bounded check failed:', error)
+      liveness = { error: error instanceof Error ? error.message : String(error) }
+    }
+    return { ...past, scope, background, liveness }
   }
   const result = await reconcileCatalog(db, vectors)
   console.log(`[${task}]`, result)
