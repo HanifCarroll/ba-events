@@ -3,10 +3,10 @@ import { load, type CheerioAPI } from 'cheerio/slim'
 import { es } from 'date-fns/locale'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Effect } from 'effect'
-import { clockTokens, normalizeEvidenceText, SPANISH_WEEKDAYS as WEEKDAYS } from './clock-evidence.ts'
+import { clockTokens, ENGLISH_MONTHS, normalizeEvidenceText, SPANISH_WEEKDAYS as WEEKDAYS } from './clock-evidence.ts'
 import { normalizeTitle } from './planning.ts'
 import { isOfficialPage, validPublicUrl, type Evidence } from './schema.ts'
-import { isEntradasBaDomain, TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
+import { ALTERNATIVA_HOSTS, isEntradasBaDomain, TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
 export { TICKET_SELLERS } from '#shared/lib/ticket-sellers.ts'
 
 const MAX_BYTES = 2_097_152
@@ -44,9 +44,10 @@ export function siteOf(host: string): string {
 const hostOf = (value: string) => { try { return new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).hostname } catch { return null } }
 const FANZ_SITE = 'fanz.com.ar'
 const fanzSubdomain = (host: string) => host.endsWith(`.${FANZ_SITE}`) && host !== `www.${FANZ_SITE}`
-// Fanz tenants and the city ticket site do not grant authority to their parent or sibling hosts.
+// Fanz tenants and exact-host sellers do not grant authority to other subdomains.
 function officialSiteOf(host: string): string {
   const key = hostnameKey(host), site = siteOf(key)
+  if (ALTERNATIVA_HOSTS.includes(site)) return key === `www.${site}` ? site : key
   return site === FANZ_SITE || isEntradasBaDomain(key) ? key : site
 }
 
@@ -88,7 +89,19 @@ function withoutSellerPrefix(title: string, url: string): string | undefined {
   const site = officialSiteOf(new URL(url).hostname)
   if (!TICKET_SELLERS.includes(site)) return
   const [, prefix, show] = /^(.+?)\s*[-–—|:]\s*(.+)$/u.exec(title) ?? []
-  if (prefix && normalizePageText(prefix).replaceAll(' ', '') === site.split('.')[0]) return show
+  const brand = prefix && normalizePageText(prefix).replaceAll(' ', '')
+  if (brand && (brand === site.split('.')[0] || ALTERNATIVA_HOSTS.includes(site) && brand === 'alternativateatral')) return show
+}
+
+const withoutHashtags = (title: string) => title.replace(/(?<![\p{L}\p{M}\p{N}_#])#[\p{L}\p{M}\p{N}_]+/gu, '')
+function withoutVenueOrHostSuffix(title: string, venueName?: string | null, url?: string): string | undefined {
+  const text = normalizePageText(title)
+  const hostBrand = url ? normalizeTitle(siteOf(new URL(url).hostname).split('.')[0]).replaceAll(' ', '') : ''
+  const venue = normalizeTitle(venueName ?? '')
+  for (const { index } of text.matchAll(/ [-–—|] /gu)) {
+    const suffix = normalizeTitle(text.slice(index + 3))
+    if (suffix && (suffix === venue || suffix.replaceAll(' ', '') === hostBrand)) return text.slice(0, index)
+  }
 }
 const AGE_RATING = /^(?:atp|apto todo publico|\+(?:13|16|18)|sam (?:13|16|18)|r(?:13|16|18))$/
 type Heading = { text: string; withoutRating?: string[] }
@@ -126,9 +139,10 @@ function revealStreamedSegments($: CheerioAPI) {
 
 type Performance = { text: string; date: string; time: string; title: string }
 type SelectedPerformance = Omit<Performance, 'text'> & { lines: string[]; confirmed: boolean }
+type CinemaDay = { date: string; tab: string; tabsAfter: string; visible: string; times: string[] }
 type PageRead = { url?: string; visible: string; title: string | null; h1: string | null; h1WithoutRating?: string[]; h1WithoutSite?: string; titleName?: string; ogTitle?: string;
   productName?: string; linkedFanzHosts?: string[]; identityNeedsRender?: boolean;
-  selected?: SelectedPerformance | null; calendar?: { host: string; entries: Performance[] } }
+  selected?: SelectedPerformance | null; cinema?: CinemaDay | null; calendar?: { host: string; entries: Performance[] } }
 
 const UNAVAILABLE_PERFORMANCE = /suspens|suspend|cancel|reprogram|posterg|pospue|pospon/
 const calendarHost = (hostname: string) => hostname.replace(/^www\./, '')
@@ -189,10 +203,14 @@ function staticHeadings($: CheerioAPI): Heading[] {
 }
 
 /** Both arguments have already been normalized. A suffix can contain its own dash separators. */
-function withoutSiteSuffix(text: string, site: string): string | undefined {
-  const suffix = ` - ${site}`
-  return site && text.endsWith(suffix) ? text.slice(0, -suffix.length) : undefined
+function withoutSiteSuffix(text: string, site: string, separators = ['-']): string | undefined {
+  if (!site) return
+  for (const separator of separators) {
+    const suffix = ` ${separator} ${site}`
+    if (text.endsWith(suffix)) return text.slice(0, -suffix.length)
+  }
 }
+const SITE_SEPARATORS = ['-', '–', '—', '|']
 
 const brandKey = (value: string) => normalizeTitle(value).replace(/^(?:\p{L} )+\p{L}$/u, initials => initials.replaceAll(' ', ''))
 function matchesBrand(suffix: string, brand: string): boolean {
@@ -215,7 +233,7 @@ function identity(url: string, title: string | null, headings: readonly Heading[
   // In `Seller - Event`, the Event heading corroborates the show, not trailing site branding.
   const sellerEventHeading = !!heading && withoutSellerPrefix(documentTitle, url) === heading
   const titleShow = sellerEventHeading ? undefined : heading === left ? right : heading === right ? left : undefined
-  const titleWithoutSite = withoutSiteSuffix(documentTitle, site)
+  const titleWithoutSite = withoutSiteSuffix(documentTitle, site, SITE_SEPARATORS)
   const titleWithoutHeader = sellerEventHeading ? undefined : withoutSiteSuffix(titleWithoutSite ?? documentTitle, heading)
   const agreesWithHeader = (text: string) => !!titleWithoutHeader &&
     (text === titleWithoutHeader || withoutSiteSuffix(text, heading) === titleWithoutHeader)
@@ -233,7 +251,7 @@ function identity(url: string, title: string | null, headings: readonly Heading[
   const chosen = skip ? next : first
   const h1 = chosen?.text ?? null
   const normalizedH1 = normalizePageText(h1 ?? '')
-  const h1WithoutSite = withoutSiteSuffix(normalizedH1, site) ??
+  const h1WithoutSite = withoutSiteSuffix(normalizedH1, site, SITE_SEPARATORS) ??
     (splitSiteHeader ? withoutSiteSuffix(normalizedH1, heading) : undefined)
   return { title, h1, h1WithoutRating: chosen?.withoutRating, h1WithoutSite, titleName, identityNeedsRender }
 }
@@ -312,6 +330,34 @@ function prepareVisibleDom($: CheerioAPI) {
   $(LINE_ELEMENTS).before('\n').after('\n')
 }
 
+function selectedCinemaDay($: CheerioAPI | null, final: URL, requested: URL): CinemaDay | null | undefined {
+  const isFilmPage = (url: URL) => calendarHost(url.hostname) === 'atlascines.com' && /^\/pelicula\/[^/]+\/?$/.test(url.pathname)
+  const selections = requested.searchParams.getAll('dia')
+  if (!isFilmPage(requested) || !selections.length) return undefined
+  const [date] = selections, finalDates = final.searchParams.getAll('dia')
+  if (!$ || selections.length !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !isFilmPage(final) ||
+    final.pathname.replace(/\/$/, '') !== requested.pathname.replace(/\/$/, '') ||
+    finalDates.length > 0 && (finalDates.length !== 1 || finalDates[0] !== date)) return null
+  const section = $('section[aria-labelledby="t-horarios"]')
+  const nav = section.find('nav.dias')
+  const tabs = nav.children('a.dia')
+  const current = tabs.filter('[aria-current="page"]')
+  if (section.length !== 1 || nav.length !== 1 || current.length !== 1) return null
+  const tab = normalizePageText(current.text())
+  const activeIndex = tabs.toArray().indexOf(current[0])
+  const tabsAfter = normalizePageText(tabs.slice(activeIndex + 1).map((_, el) => $(el).text()).get().join(' '))
+  // The site can drop today's dia from the URL. The listed clock must still carry the requested full date.
+  const times: string[] = []
+  for (const el of section.find('.cine-funcs a.hora').toArray()) {
+    const time = normalizePageText($(el).text())
+    if ($(el).attr('data-inicio') !== `${date.replaceAll('-', '')} ${time}` || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return null
+    times.push(time)
+  }
+  return times.length && !occurrenceDateReason(tab, date, true)
+    ? { date, tab, tabsAfter, visible: section.text().replace(nav.text(), `${tab}\n`), times }
+    : null
+}
+
 /** GET with no cookies or credentials, manual redirects re-checked hop by hop, a time limit and a size limit. */
 export async function readOfficialPage(url: string, sites: ReadonlySet<string>, fetcher: typeof fetch = fetch): Promise<PageRead> {
   const signal = AbortSignal.timeout(TIMEOUT_MS)
@@ -379,14 +425,21 @@ export async function readOfficialPage(url: string, sites: ReadonlySet<string>, 
       { visible, singleDate: cards?.length === 1 ? cards.text() : '', rendered: false })
     const entries = $ && selected === undefined ? calendarPerformances($, final) : undefined
     const calendar = entries === undefined ? undefined : { host: calendarHost(final.hostname), entries }
-    return { url: current, visible, ogTitle, linkedFanzHosts, ...identity(current, title, headings, site, hasStyles),
+    const cinema = selectedCinemaDay($, final, new URL(url))
+    return { url: current, visible, ogTitle, linkedFanzHosts, cinema, ...identity(current, title, headings, site, hasStyles),
       ...(selected !== undefined ? { selected } : {}), ...(calendar ? { calendar } : {}) }
   }
 }
 export type ReadPage = (url: string, sites: ReadonlySet<string>) => Promise<PageRead>
 export type RenderPage = (url: string, sites: ReadonlySet<string>, excerpts: readonly RegExp[]) => Promise<PageRead & { url: string }>
 export const FANZ_SINGLE_DATE = '[class*="styles_singleDateContainer__"]'
-export const TANGENTE_PRODUCT_NAME = '.event-detail-content > .th-event-details-top > .th-event-content-left > p.th-event-name'
+export function renderedProductSelector(url: string): string | undefined {
+  const { hostname, pathname } = new URL(url)
+  if (hostname === 'tickets.latangente.com.ar' && /^\/musica\/[^/]+\/?$/.test(pathname)) {
+    return '.event-detail-content > .th-event-details-top > .th-event-content-left > p.th-event-name'
+  }
+  if (calendarHost(hostname) === 'cineartecacodelphia.com.ar' && /^\/pelicula\/\d+\/[a-z0-9]+\/?$/i.test(pathname)) return '.movie #movieTitle'
+}
 const fanzLink = (links: readonly (string | undefined)[]) => links.some(link => /^https:\/\/(?:www\.)?fanz\.com\.ar\/?$/i.test(link ?? ''))
 
 export function renderedPageRead(requested: string, snapshot: { url: string; visible: string; title: string; headings: string[];
@@ -396,8 +449,7 @@ export function renderedPageRead(requested: string, snapshot: { url: string; vis
   if (challenge || challengeTitle(title) || !visible.trim()) throw new Error(UNREADABLE)
   if (visible.length > MAX_BYTES) throw new Error('page exceeds 2 MB')
   const selected = selectedFanzPerformance(new URL(url), new URL(requested), fanzLink(fanzLinks), fanzJson, { visible, singleDate, rendered: true })
-  const { hostname, pathname } = new URL(url)
-  const productName = !hasH1 && hostname === 'tickets.latangente.com.ar' && /^\/musica\/[^/]+\/?$/.test(pathname) ? snapshot.productName : undefined
+  const productName = !hasH1 && renderedProductSelector(url) ? snapshot.productName : undefined
   return { url, visible, productName, ogTitle: hasH1 ? undefined : ogTitle ?? undefined,
     ...identity(url, title || null, headings.map(text => ({ text })), siteName),
     ...(selected !== undefined ? { selected } : {}) }
@@ -405,14 +457,14 @@ export function renderedPageRead(requested: string, snapshot: { url: string; vis
 
 /** The candidate facts a page excerpt must back. Dates and clocks are in Buenos Aires time. */
 export type PageFacts = { name: string; date: string; time: string | null; doorsTime?: string; doorsDate?: string;
-  sites: ReadonlySet<string>; venueWebsite?: string | null }
+  sites: ReadonlySet<string>; venueWebsite?: string | null; venueName?: string | null }
 
 const MONTHS = ['ene(?:ro)?', 'feb(?:rero)?', 'mar(?:zo)?', 'abr(?:il)?', 'may(?:o)?', 'jun(?:io)?',
   'jul(?:io)?', 'ago(?:sto)?', 'sep(?:t(?:iembre)?)?|set(?:iembre)?', 'oct(?:ubre)?', 'nov(?:iembre)?', 'dic(?:iembre)?']
 const MONTH_PREFIXES = MONTHS.map(pattern => pattern.slice(0, 3))
-const MONTH_NAME = new RegExp(String.raw`\b(?:${MONTHS.join('|')})\b`, 'g')
-const monthNumber = (name: string) => MONTH_PREFIXES.indexOf(name.slice(0, 3).replace('set', 'sep')) + 1
-const DATE = new RegExp(String.raw`\b(?<!\d[./-])(?:(?<isoYear>\d{4})-(?<isoMonth>\d{2})-(?<isoDay>\d{2})|(?<day>\d{1,2})(?:(?<sep>[./-])(?<month>\d{1,2})(?:\k<sep>(?<numericYear>\d{4}|\d{2}))?| de (?<spelledMonth>\d{1,2})(?: de (?<spelledYear>\d{4}))?| (?:de )?(?<monthName>${MONTHS.join('|')})(?:(?:[.,]? (?:del? )?| */ *)(?<year>\d{4}))?))\b(?![./-]\d)`, 'g')
+const MONTH_NAME = new RegExp(String.raw`\b(?:${MONTHS.join('|')}|${ENGLISH_MONTHS.join('|')})\b`, 'g')
+const monthNumber = (name: string) => (ENGLISH_MONTHS.includes(name) ? ENGLISH_MONTHS.indexOf(name) : MONTH_PREFIXES.indexOf(name.slice(0, 3).replace('set', 'sep'))) + 1
+const DATE = new RegExp(String.raw`\b(?<!\d[./-])(?:(?<isoYear>\d{4})-(?<isoMonth>\d{2})-(?<isoDay>\d{2})|(?<englishMonth>${ENGLISH_MONTHS.join('|')}) (?<englishDay>\d{1,2})(?:,? (?<englishYear>\d{4}))?|(?<day>\d{1,2})(?:(?<sep>[./-])(?<month>\d{1,2})(?:\k<sep>(?<numericYear>\d{4}|\d{2}))?| de (?<spelledMonth>\d{1,2})(?: de (?<spelledYear>\d{4}))?| (?:de )?(?<monthName>${MONTHS.join('|')})(?:(?:[.,]? (?:del? )?| */ *)(?<year>\d{4}))?))\b(?![./-]\d)`, 'g')
 const CLOCK_VALUE = String.raw`\d{1,2}(?:[:.]\d{2})?`
 const LIST_JOIN = String.raw`(?: *[,;/|&+] *| (?:y|o|e|u) )`
 // A final unit can qualify two or more clocks. Slashes also support compact lists such as 16/18/20 hs.
@@ -426,17 +478,19 @@ const CUT_CLOCK = 'cuts a clock token; quote the complete date and time'
 const RUN_END_PREFIX = new RegExp(String.raw`\b(?:hasta|al|del? \d{1,2} a)(?: (?:el|dia|(?:${WEEKDAYS})[.,]?))* $`)
 const RUN_SCHEDULE_PREFIX = new RegExp(String.raw`\b(?:desde(?: (?:el|dia|${WEEKDAYS}))*|(?:cada|(?:todos )?los) (?:${WEEKDAYS}|sabados|domingos)) $`)
 const PLURAL_WEEKEND_DAYS = 'sabados|domingos'
-const WEEKDAY_NAME = new RegExp(String.raw`\b(?:${WEEKDAYS}|${PLURAL_WEEKEND_DAYS})\b`, 'g')
+const ENGLISH_WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const WEEKDAY_NAME = new RegExp(String.raw`\b(?:${WEEKDAYS}|${PLURAL_WEEKEND_DAYS}|${ENGLISH_WEEKDAYS.join('|')})\b`, 'g')
 const WEEKDAY_PREFIX = ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab']
 function matchesWeekday(text: string, date: Date): boolean {
   // Strip full dates first so their abbreviated March (`mar`) isn't mistaken for a weekday.
-  const expected = WEEKDAY_PREFIX[date.getUTCDay()]
-  return [...normalizePageText(text).replace(DATE, ' ').matchAll(WEEKDAY_NAME)].every(([day]) => day.slice(0, 3) === expected)
+  const index = date.getUTCDay()
+  return [...normalizePageText(text).replace(DATE, ' ').matchAll(WEEKDAY_NAME)]
+    .every(([day]) => day === ENGLISH_WEEKDAYS[index] || day.slice(0, 3) === WEEKDAY_PREFIX[index])
 }
 const DAY_ONLY = new RegExp(String.raw`\b(?:el|dia|${WEEKDAYS}|${MONTHS.join('|')})[.,:]? (\d{1,2})\b(?![./-]\d)`, 'g')
 const JOINED_DAYS = /\b\d{1,2}\b *(?:[,–—-]|y\b|o\b|al\b) *#|# *(?:[,–—-]|\by\b|\bo\b|\bal\b) *\d{1,2}\b(?! [a-z])/
 
-const ADJACENT_CLOCKS = new RegExp(String.raw`^${LIST_JOIN}(?:a las? )?$`)
+const ADJACENT_CLOCKS = new RegExp(String.raw`^(?:${LIST_JOIN}| *[•·] *)(?:a las? )?$`)
 
 function pageClocks(text: string) {
   const clocks = [...clockTokens(text)]
@@ -450,8 +504,13 @@ function pageClocks(text: string) {
 function pageTiming(text: string) {
   const clocks = pageClocks(text)
   let listText = text
-  for (const { start, slashRangeEnd } of clocks) if (slashRangeEnd) {
-    listText = `${listText.slice(0, start - 1)}-${listText.slice(start)}`
+  for (const { start, end, slashRangeEnd } of clocks) {
+    if (slashRangeEnd) listText = `${listText.slice(0, start - 1)}-${listText.slice(start)}`
+    const commaClock = /^\d{1,2},\d{2}/.exec(text.slice(start, end))
+    if (commaClock) {
+      const comma = start + commaClock[0].indexOf(',')
+      listText = `${listText.slice(0, comma)}:${listText.slice(comma + 1)}`
+    }
   }
   let multipleTimes = CLOCK_LIST.test(listText)
   const starts = clocks.filter((clock, index) => {
@@ -483,13 +542,14 @@ function occurrenceDateReason(calendar: string, date: string, required: boolean)
     if (RUN_SCHEDULE_PREFIX.test(prefix)) return RUN_SCHEDULE
   }
   const groups = dates[0]?.groups
-  const statedDay = groups?.isoDay ?? groups?.day ?? contextualDays[0]?.[1]
+  const statedDay = groups?.isoDay ?? groups?.englishDay ?? groups?.day ?? contextualDays[0]?.[1]
   if ((required || statedDay !== undefined) && Number(statedDay) !== day) return `does not state the day ${day}`
   const wrongMonth = `does not state the month ${String(month).padStart(2, '0')}`
   const wrongYear = `does not state the year ${year}`
   if (groups) {
-    const statedMonth = groups.monthName ? monthNumber(groups.monthName) : Number(groups.isoMonth ?? groups.month ?? groups.spelledMonth)
-    const statedYear = groups.isoYear ?? groups.year ?? groups.numericYear ?? groups.spelledYear
+    const namedMonth = groups.englishMonth ?? groups.monthName
+    const statedMonth = namedMonth ? monthNumber(namedMonth) : Number(groups.isoMonth ?? groups.month ?? groups.spelledMonth)
+    const statedYear = groups.isoYear ?? groups.englishYear ?? groups.year ?? groups.numericYear ?? groups.spelledYear
     if (statedMonth !== month) return wrongMonth
     if (statedYear && Number(statedYear) !== (statedYear.length === 2 ? year % 100 : year)) return wrongYear
   }
@@ -535,7 +595,14 @@ function matchedTimingReason(lines: readonly string[], quoted: RegExp, date: str
   return null
 }
 
-function pageReason({ url, visible, title, titleName, ogTitle, productName, h1, h1WithoutRating, h1WithoutSite, selected, calendar, identityNeedsRender }: PageRead, quoted: RegExp, excerpt: string,
+function cinemaQuote(cinema: CinemaDay, excerpt: string): string | undefined {
+  for (const tab of [cinema.tab, cinema.tab.replace(/^\S+ /u, '')]) {
+    const prefix = cinema.tabsAfter ? `${tab} ${cinema.tabsAfter} ` : `${tab} `
+    if (excerpt.startsWith(prefix)) return `${cinema.tab} ${excerpt.slice(prefix.length)}`
+  }
+}
+
+function pageReason({ url, visible, title, titleName, ogTitle, productName, h1, h1WithoutRating, h1WithoutSite, selected, cinema, calendar, identityNeedsRender }: PageRead, quoted: RegExp, excerpt: string,
   fields: readonly string[], facts: PageFacts): string | null {
   if (calendar) {
     if (fields.some(field => field !== 'date' && field !== 'time')) return 'A calendar performance excerpt can only support date and time'
@@ -566,10 +633,23 @@ function pageReason({ url, visible, title, titleName, ogTitle, productName, h1, 
     const separateDoorsDate = citesDoors && facts.doorsDate && facts.doorsDate !== facts.date ? facts.doorsDate : null
     if (separateDoorsDate && (citesDate || citesStart)) return 'Official page doors on a different date need a separate citation'
     const date = separateDoorsDate ?? facts.date
-    const lines = visible.split(/\r\n?|\n/).map(normalizePageText).filter(Boolean)
-    const reason = matchedTimingReason(lines, quoted, date, fields, facts)
+    let timingText = visible, timingExcerpt = excerpt, timingQuote = quoted
+    if (cinema !== undefined && (citesDate || citesStart)) {
+      const singleDay = cinema && cinemaQuote(cinema, excerpt)
+      if (!cinema || cinema.date !== date || !singleDay) return `Official page excerpt does not state the selected cinema day ${date} with one listed start time`
+      timingText = cinema.visible
+      timingExcerpt = singleDay
+      timingQuote = excerptPattern(singleDay)
+      const clocks = pageClocks(singleDay)
+      if (clocks.length > 1) return `Official page excerpt ${MULTIPLE_OCCURRENCES}`
+      if (clocks.length !== 1 || !cinema.times.includes(clocks[0].time) || !timingQuote.test(normalizePageText(timingText))) {
+        return 'Official page excerpt does not state one listed start time for the selected cinema day'
+      }
+    }
+    const lines = timingText.split(/\r\n?|\n/).map(normalizePageText).filter(Boolean)
+    const reason = matchedTimingReason(lines, timingQuote, date, fields, facts)
     if (reason) return `Official page excerpt ${reason}`
-    const { times, calendar } = pageTiming(excerpt)
+    const { times, calendar } = pageTiming(timingExcerpt)
     // Fanz single-date cards can omit their year; the confirmed selection supplies it.
     const wrongDate = occurrenceDateReason(calendar, date, (citesDate && !selectedLine) || !!separateDoorsDate)
     if (wrongDate) return `Official page excerpt ${wrongDate}`
@@ -581,10 +661,14 @@ function pageReason({ url, visible, title, titleName, ogTitle, productName, h1, 
   if (identityNeedsRender) return UNCONFIRMED_HEADING
   const name = nameText(facts.name)
   const primaryNames = h1 ? [h1, h1WithoutSite, ...(h1WithoutRating ?? [])] : [title, titleName]
-  const names = h1 ? [normalizeTitle(h1).replace(TICKET_H1_PREFIX, '')]
-    : [ogTitle, productName, title && normalizeTitle(title).replace(TICKET_TITLE_PREFIX, ''), title && url && withoutSellerPrefix(title, url)]
-  if (name && (primaryNames.some(value => value && (nameText(value) === name || nameText(withoutDatePrefix(value)) === name)) ||
-    names.some(value => value && nameText(value) === name))) return null
+  const names = h1 ? [normalizeTitle(withoutHashtags(h1)).replace(TICKET_H1_PREFIX, '')]
+    : [ogTitle, productName, title && normalizeTitle(withoutHashtags(title)).replace(TICKET_TITLE_PREFIX, ''), title && url && withoutSellerPrefix(title, url)]
+  if (name && (primaryNames.some(value => {
+    if (!value) return false
+    const cleaned = withoutHashtags(value)
+    return [value, cleaned, withoutVenueOrHostSuffix(cleaned, facts.venueName, url)].some(part =>
+      part && (nameText(part) === name || nameText(withoutDatePrefix(part)) === name))
+  }) || names.some(value => value && nameText(value) === name))) return null
   const headings = [title && `page title: ${JSON.stringify(title.slice(0, 255))}`, h1 && `H1: ${JSON.stringify(h1.slice(0, 255))}`].filter(Boolean).join('; ')
   return `Official page does not name "${facts.name}"${headings ? ` (${headings})` : ''}`
 }
@@ -633,9 +717,10 @@ export const verifyOfficialPagesEffect = (evidence: readonly Evidence[], facts: 
       const hydrated = yield* Effect.promise(() => readResult(renderPage(url, sites, group.map(item => item.quoted)).then(rendered => {
         requireOfficialPageUrl(rendered.url, sites, rendered.url !== url)
         if (!rendered.visible.trim() || challengeTitle(rendered.title)) throw new Error(UNREADABLE)
-        // A redirect or changed page cannot switch a recognized Fanz performance to generic page evidence.
-        return 'value' in initial && initial.value.selected !== undefined && rendered.selected === undefined
-          ? { ...rendered, selected: null } : rendered
+        // A redirect or changed page cannot replace a recognized selection with generic page evidence.
+        if ('value' in initial && initial.value.selected !== undefined && rendered.selected === undefined) return { ...rendered, selected: null }
+        if ('value' in initial && initial.value.cinema !== undefined) return { ...rendered, cinema: null }
+        return rendered
       })))
       // Never combine an early static excerpt with another excerpt from the page after hydration.
       result = hydrated

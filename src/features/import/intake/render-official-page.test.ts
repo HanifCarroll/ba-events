@@ -104,6 +104,44 @@ it('extracts only a unique visible product name from the rendered La Tangente de
   expect(await verify(detail(product + product))).toBeUndefined()
 })
 
+it.each([
+  ['https://cineartecacodelphia.com.ar/pelicula/86/abc123', 'Película Sintética'],
+  ['https://cineartecacodelphia.com.ar/cartelera', undefined],
+])('gives hydrated film details time to appear and scopes their title to the film route: %s', async (url, expected) => {
+  let hydrated = false
+  const excerpt = /viernes 11 2d subtitulado 17:00/u
+  const $ = load('<section class="movie"><p id="movieTitle">Película Sintética</p></section>')
+  const document = {
+    title: '',
+    body: { get innerText() { return hydrated ? 'Película Sintética\nViernes 11\n2D SUBTITULADO\n17:00' : 'Roque Saenz Peña' },
+      checkVisibility: () => true, closest: () => null },
+    createTreeWalker: () => ({ nextNode: () => null }),
+    querySelector: () => null,
+    querySelectorAll: (selector: string) => hydrated ? $(selector).toArray().map(element => ({
+      innerText: $(element).text(), checkVisibility: () => true,
+    })) : [],
+  }
+  const run = (expression: string) => runInNewContext(expression, { document, location: { href: url }, NodeFilter: {} })
+  const page = {
+    context: () => ({ route: async () => {}, newCDPSession: async () => ({
+      on: () => {}, send: async () => ({ frameTree: { frame: { id: 'main' } } }),
+    }) }),
+    goto: async () => ({ ok: () => true, request: () => ({ url: () => url, redirectedFrom: () => null }) }),
+    waitForFunction: async (expression: string, _: unknown, { timeout }: { timeout: number }) => {
+      expect(run(expression)).toBe(false)
+      if (timeout < 4_000) throw new Error('Excerpt not yet hydrated')
+      hydrated = true
+      expect(run(expression)).toBe(true)
+    },
+    evaluate: async (expression: string) => run(expression),
+  }
+  const render = officialPageRenderer(async () => ({ browser: { newPage: async () => page } as unknown as Browser,
+    close: async () => {}, openedAt: 0, pagesUsed: 0 }))
+  const read = await render(url, new Set(['cineartecacodelphia.com.ar']), [excerpt])
+  expect(read.visible).toContain('17:00')
+  expect(read.productName).toBe(expected)
+})
+
 it('reports the upstream refusal rather than rejecting Chromium’s internal error URL as a redirect', async () => {
   const url = 'https://tickets.example.org/event'
   const evaluate = vi.fn(async () => ({ url: 'chrome-error://chromewebdata/', challenge: true }))

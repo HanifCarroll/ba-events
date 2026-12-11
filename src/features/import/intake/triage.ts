@@ -10,7 +10,7 @@ import { generateObject } from 'ai'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { NO_THINKING, textModel } from '#shared/lib/ai/providers.ts'
-import { ENTRADAS_BA_HOST } from '#shared/lib/ticket-sellers.ts'
+import { ALTERNATIVA_HOSTS, ENTRADAS_BA_HOST } from '#shared/lib/ticket-sellers.ts'
 import { importTry } from '../core/effect-utils.ts'
 import { baDate } from './planning.ts'
 import type { IntakeStore } from './store.ts'
@@ -63,7 +63,7 @@ const CORRECTION_CUE =
 const SCHEDULE_CUE =
   /\b(cartelera|programaci[oó]n|agenda\s+(semanal|mensual|del\s+mes|de\s+la\s+semana)|grilla|pr[oó]xim[oa]s?\s+(shows?|fechas?|eventos?|funciones?)|esta\s+semana|este\s+finde|fin\s+de\s+semana)\b/i
 const TICKET_CUE = /\b(passline|eventbrite|alternativateatral|venti\.com|fanz|alpogo|entradaweb|livepass|allaccess|plateanet|ticketek|boleter[ií]a)\b/i
-const CITY_TICKET_CUE = new RegExp(String.raw`(?<![\p{L}\p{N}_.@-])${RegExp.escape(ENTRADAS_BA_HOST)}(?![\p{L}\p{N}_@-]|\.[\p{L}\p{N}-])`, 'iu')
+const EXACT_TICKET_CUE = new RegExp(String.raw`(?<![\p{L}\p{N}_.@-])(?:${RegExp.escape(ENTRADAS_BA_HOST)}|(?:www\.)?(?:${ALTERNATIVA_HOSTS.map(RegExp.escape).join('|')}))(?![\p{L}\p{N}_@-]|\.[\p{L}\p{N}-])`, 'iu')
 
 const SKIPPABLE_CATEGORIES = new Set<TriageCategory>([
   'recap_or_past',
@@ -110,7 +110,7 @@ export function canAutoSkip(observation: TriageObservation, verdict: TriageVerdi
   if (observation.media_count > 1 && verdict.category === 'non_event') return false
   // Never auto-skip a post with ticket-seller links as recap/non-event (out-of-scope skips are still allowed).
   if ((verdict.category === 'recap_or_past' || verdict.category === 'non_event') &&
-      (TICKET_CUE.test(caption) || CITY_TICKET_CUE.test(caption))) return false
+      (TICKET_CUE.test(caption) || EXACT_TICKET_CUE.test(caption))) return false
   return true
 }
 

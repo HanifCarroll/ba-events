@@ -22,6 +22,137 @@ const evidence = (url: string, excerpt: string, fields: Array<'date' | 'time' | 
 describe('official-page evidence', () => {
   afterEach(() => { vi.restoreAllMocks() })
 
+  it.each(['–', '—', '-', '|'])('accepts a venue or final host brand after %s', async separator => {
+    const url = 'https://www.teatroelanden.example/obra'
+    const check = (html: string, venueName?: string) => Effect.runPromise(verifyOfficialPagesEffect(
+      [evidence(url, officialQuote)], { ...facts, venueName, sites: officialSites({ website: url }) }, readHtml(`${html}<p>${officialQuote}</p>`)))
+    expect(await check(`<title>${facts.name} ${separator} TEATRO EL ANDÉN</title>`)).toEqual([])
+    expect(await check(`<h1>${facts.name} ${separator} Sala del Río</h1>`, 'SALA DEL RIO')).toEqual([])
+  })
+
+  it('does not drop unrelated suffixes or replace an unrelated H1 with a suffixed title', async () => {
+    const check = (html: string) => Effect.runPromise(verifyOfficialPagesEffect(
+      [evidence(officialUrl, officialQuote)], { ...facts, venueName: 'Sala del Río' }, readHtml(`${html}<p>${officialQuote}</p>`)))
+    expect(await check(`<title>${facts.name} – Sala del Río Norte</title>`)).toEqual([expect.stringContaining('does not name')])
+    expect(await check(`<title>${facts.name} – Sala del Río</title><h1>Otro espectáculo</h1>`))
+      .toEqual([expect.stringContaining('does not name')])
+  })
+
+  it.each([
+    ['Wednesday, December 16  •  7 PM - 9 PM', '19:00'],
+    ['Wednesday, December 16, 2026\u00a0 •   7:30 PM - 9 PM', '19:30'],
+  ])('reads an English date and range start: %s', async (line, time) => {
+    const url = 'https://www.eventbrite.com.ar/e/funcion-sintetica'
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, line)], { ...facts, date: '2026-12-16', time },
+      readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)))).toEqual([])
+  })
+
+  it.each([
+    ['Wednesday, December 16 • 7 PM - 9 PM', '2026-12-17', '19:00', 'does not state the day 17'],
+    ['Wednesday, December 16 • 7 PM - 9 PM', '2026-12-16', '21:00', 'does not state the time 21:00'],
+    ['Thursday, December 16 • 7 PM - 9 PM', '2026-12-16', '19:00', 'states a weekday that does not match'],
+    ['Wednesday, November 16 • 7 PM - 9 PM', '2026-12-16', '19:00', 'does not state the month 12'],
+    ['Wednesday, December 16, 2027 • 7 PM - 9 PM', '2026-12-16', '19:00', 'does not state the year 2026'],
+    ['Wednesday, December 16 • 7 PM • 9 PM', '2026-12-16', '19:00', 'lists multiple dates or start times'],
+  ])('rejects an English excerpt with conflicting evidence: %s for %s at %s', async (line, date, time, reason) => {
+    const url = 'https://www.eventbrite.com.ar/e/funcion-sintetica'
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, line)], { ...facts, date, time },
+      readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)))).toEqual([expect.stringContaining(reason)])
+  })
+
+  it('reads a comma clock on an official page without mistaking it for a list', async () => {
+    const quote = 'Lunes 23 de noviembre • 17,30 hs'
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(officialUrl, quote)], { ...facts, time: '17:30' },
+      readHtml(`<h1>${facts.name}</h1><p>${quote}</p>`)))).toEqual([])
+  })
+
+  it.each(['alternativa.ar', 'www.alternativa.ar'])('trusts the exact Alternativa seller host %s', async host => {
+    const url = `https://${host}/entradas1-funcion-sintetica`
+    expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, officialQuote)], facts,
+      readHtml(`<title>Alternativa Teatral – ${facts.name}</title><p>${officialQuote}</p>`)))).toEqual([])
+  })
+
+  it.each(['pagos.alternativa.ar', 'www.pagos.alternativa.ar', 'alternativa.ar.example.net', 'pagos.alternativateatral.com'])(
+    'does not authorize %s as an Alternativa seller', async host => {
+      const url = `https://${host}/entradas1-funcion-sintetica`
+      const read = vi.fn(readHtml(`<h1>${facts.name}</h1><p>${officialQuote}</p>`))
+      expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, officialQuote)], facts, read)))
+        .toEqual([expect.stringContaining('or a known ticket seller')])
+      expect(read).not.toHaveBeenCalled()
+    })
+
+  it('does not authorize an Alternativa subdomain reached by redirect', async () => {
+    const url = 'https://www.alternativa.ar/entradas1-funcion-sintetica'
+    const fetcher = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'https://pagos.alternativa.ar/entradas1' } }))
+    const reasons = await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, officialQuote)], facts,
+      (address, allowed) => readOfficialPage(address, allowed, fetcher)))
+    expect(reasons).toEqual([expect.stringContaining('redirected to pagos.alternativa.ar')])
+    expect(fetcher).toHaveBeenCalledOnce()
+  })
+
+  it('ignores standalone hashtag tokens, not unrelated H1 title words', async () => {
+    const url = 'https://www.passline.com/eventos/funcion-sintetica'
+    const check = (heading: string) => Effect.runPromise(verifyOfficialPagesEffect([evidence(url, officialQuote)], facts,
+      readHtml(`<title>Passline - ${facts.name}</title><h1>${heading}</h1><p>${officialQuote}</p>`)))
+    expect(await check(`#teátro | ${facts.name} — (#estreno_2)`)).toEqual([])
+    expect(await check(`#teátro | Otro Forever Sintético`)).toEqual([expect.stringContaining('does not name')])
+    expect(await check(`${facts.name}#secuela`)).toEqual([expect.stringContaining('does not name')])
+  })
+
+  describe('Atlas Cines selected-day citations', () => {
+    const url = 'https://www.atlascines.com/pelicula/funcion-sintetica?dia=2026-12-11'
+    const date = '2026-12-11', time = '16:40', tabs = 'HOY 11 DIC MAÑ 12 DIC DOM 13 DIC'
+    const excerpt = `${tabs} Sala Sintética 16:40`
+    const showtime = '<a class="hora" data-inicio="20261211 16:40">16:40</a>'
+    const html = (times: string) => `<h1>${facts.name}</h1><section aria-labelledby="t-horarios">
+      <nav class="dias"><a class="dia" aria-current="page"><span>HOY</span><span>11</span><span>DIC</span></a>
+      <a class="dia"><span>MAÑ</span><span>12</span><span>DIC</span></a><a class="dia">DOM 13 DIC</a></nav>
+      <div class="cine-funcs"><h3>Sala Sintética</h3><div>${times}</div></div></section>`
+    const at = { ...facts, date, time, sites: officialSites({ website: url }) }
+    const verify = (quote = excerpt, changes: Partial<PageFacts> = {}, times = showtime, address = url) => Effect.runPromise(
+      verifyOfficialPagesEffect([evidence(address, quote)], { ...at, ...changes }, readHtml(html(times))))
+
+    it('separates other day tabs from one selected Start Time', async () => {
+      expect(await verify()).toEqual([])
+      expect(await verify(excerpt.replace(/^HOY /, ''))).toEqual([])
+    })
+    it('uses the active MAÑ tab rather than the first tab', async () => {
+      const next = url.replace('2026-12-11', '2026-12-12')
+      const body = html(showtime.replace('20261211', '20261212')).replace(' aria-current="page"', '')
+        .replace('<a class="dia"><span>MAÑ', '<a class="dia" aria-current="page"><span>MAÑ')
+      expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(next, 'MAÑ 12 DIC DOM 13 DIC Sala Sintética 16:40')],
+        { ...at, date: '2026-12-12' }, readHtml(body)))).toEqual([])
+    })
+    it('accepts a canonical redirect that drops dia only when the page still confirms the same day', async () => {
+      const read = (address: string, allowed: ReadonlySet<string>) => readOfficialPage(address, allowed, async input =>
+        String(input) === address ? new Response(null, { status: 301, headers: { location: address.split('?')[0] } }) : page(html(showtime)))
+      expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url, excerpt)], at, read))).toEqual([])
+      expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(url.replace('-11', '-12'), excerpt)], at, read)))
+        .toEqual([expect.stringContaining('selected cinema day')])
+    })
+    it('rejects the wrong day, the wrong time, a bare day, and alternative Start Times', async () => {
+      expect(await verify(excerpt, { date: '2026-12-12' })).toEqual([expect.stringContaining('selected cinema day')])
+      expect(await verify(excerpt, { time: '18:40' })).toEqual([expect.stringContaining('does not state the time 18:40')])
+      expect(await verify('11 DIC')).toEqual([expect.stringContaining('too short')])
+      expect(await verify(`${excerpt} / 18:40`, {}, `${showtime} / ${showtime.replaceAll('16:40', '18:40')}`))
+        .toEqual([expect.stringContaining('multiple dates or start times')])
+      expect(await verify(excerpt, {}, showtime.replace('20261211', '20261212'))).toEqual([expect.stringContaining('selected cinema day')])
+      expect(await verify('MAÑ 12 DIC DOM 13 DIC Sala Sintética 16:40')).toEqual([expect.stringContaining('selected cinema day')])
+      expect(await verify(excerpt, { name: 'Otra película' })).toEqual([expect.stringContaining('does not name')])
+    })
+    it('uses ordinary excerpt checks for an Atlas Cines URL without dia', async () => {
+      const ordinary = url.split('?')[0]
+      const line = 'Viernes 11 de diciembre, 16:40'
+      const read = readHtml(`${html(showtime)}<p>${line}</p>`)
+      expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(ordinary, line)], at, read))).toEqual([])
+      expect(await verify(excerpt, {}, showtime, ordinary)).toEqual([expect.stringContaining('multiple dates or start times')])
+    })
+    it('does not treat dia on unrelated pages as a selected cinema day', async () => {
+      const other = url.replace('www.atlascines.com', 'teatro.example.org')
+      expect(await verify(excerpt, { sites }, showtime, other)).toEqual([expect.stringContaining('multiple dates or start times')])
+    })
+  })
+
   it.each(['Puerta 20 hs | Show 20:30 hs', 'Acceso:20 (por boletería) | Música a las 20:30'])(
     'verifies both clocks the agent cites on one line: %s', async excerpt => {
       const at = { ...facts, time: '20:30', doorsTime: '20:00' }
