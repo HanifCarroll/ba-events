@@ -17,6 +17,7 @@ const loginEmail = (p) => p.getByLabel('Correo electrónico');
 const sendLink = (p) => button(p, 'Enviar enlace mágico');
 const eventTitle = (p) => p.locator('h1#event-title');
 const barrioAgenda = (p) => link(p, 'Ver qué hay en Almagro');
+const barrioMore = (p) => link(p, 'Ver todo en Almagro');
 const finished = (p) => copy(p, 'Este evento ya terminó.');
 const save = (p) => button(p, 'Guardar');
 const saved = (p) => button(p, 'Guardado: Quitar de guardados');
@@ -184,10 +185,10 @@ export const scenarios = [
       await p.waitForURL(`**${event()}`);
       await visible(copy(p, 'Anticipada $10.000'));
       assert.equal(await finished(p).count(), 0);
-      await visible(barrioAgenda(p));
+      await visible(barrioMore(p));
       return heading(p, featured);
     },
-    'event-actions': async ({ p }) => center(barrioAgenda(p)),
+    'event-actions': async ({ p }) => center(button(p, 'Compartir')),
     'event-link-copied': async ({ p, origin, event }) => {
       // Warm up the visual assets before the short-lived button label changes.
       await waitForVisualAssets(p);
@@ -199,8 +200,7 @@ export const scenarios = [
   } },
   { steps: { 'event-limited': async ({ p, go, event }) => {
     await go(event('limited'));
-    await visible(copy(p, 'La ubicación se comparte después de registrarte'));
-    return link(p, 'Ver la agenda de esta semana');
+    return copy(p, 'La ubicación se comparte después de registrarte');
   } } },
   { steps: { 'event-not-found': async ({ p, go, event }) => {
     assert.equal((await go(event('missing')))?.status(), 404);
