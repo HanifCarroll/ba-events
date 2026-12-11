@@ -11,12 +11,11 @@
  * (`../enrichment-types.ts` and the individual `*-enrichment.ts` files).
  */
 
-import type { ImportSource } from '../types.ts'
-import type { EnrichmentAdapter } from '../enrichment-types.ts'
-
-import { meetupEnrichmentAdapter } from './meetup-enrichment.ts'
-import { lumaEnrichmentAdapter } from './luma-enrichment.ts'
-import { baTourismEnrichmentAdapter } from './ba-tourism-enrichment.ts'
+import type { EnrichmentAdapter } from "../enrichment-types.ts";
+import type { ImportSource } from "../types.ts";
+import { baTourismEnrichmentAdapter } from "./ba-tourism-enrichment.ts";
+import { lumaEnrichmentAdapter } from "./luma-enrichment.ts";
+import { meetupEnrichmentAdapter } from "./meetup-enrichment.ts";
 
 /**
  * Registry of all enrichment adapters by source
@@ -25,16 +24,18 @@ import { baTourismEnrichmentAdapter } from './ba-tourism-enrichment.ts'
 const enrichmentAdapters: Partial<Record<ImportSource, EnrichmentAdapter>> = {
   meetup: meetupEnrichmentAdapter,
   luma: lumaEnrichmentAdapter,
-  'ba-tourism': baTourismEnrichmentAdapter,
+  "ba-tourism": baTourismEnrichmentAdapter,
   // csv: no enrichment adapter (manual import)
-}
+};
 
 /**
  * Get the enrichment adapter for a given source.
  * Returns undefined for sources without enrichment support (e.g., CSV).
  */
-export function getEnrichmentAdapter(source: ImportSource): EnrichmentAdapter | undefined {
-  return enrichmentAdapters[source]
+export function getEnrichmentAdapter(
+  source: ImportSource
+): EnrichmentAdapter | undefined {
+  return enrichmentAdapters[source];
 }
 
 /**
@@ -42,40 +43,42 @@ export function getEnrichmentAdapter(source: ImportSource): EnrichmentAdapter | 
  * Returns false if source doesn't have an enrichment adapter.
  */
 export function requiresClientSideEnrichment(source: ImportSource): boolean {
-  const adapter = enrichmentAdapters[source]
-  return adapter?.config.requiresClientSide ?? false
+  const adapter = enrichmentAdapters[source];
+  return adapter?.config.requiresClientSide ?? false;
 }
 
 /**
  * Check if a source supports description enrichment.
  */
 export function supportsDescriptionEnrichment(source: ImportSource): boolean {
-  const adapter = enrichmentAdapters[source]
-  return adapter?.capabilities.descriptions ?? false
+  const adapter = enrichmentAdapters[source];
+  return adapter?.capabilities.descriptions ?? false;
 }
 
 /**
  * Check if a source supports venue enrichment.
  */
 export function supportsVenueEnrichment(source: ImportSource): boolean {
-  const adapter = enrichmentAdapters[source]
-  return adapter?.capabilities.venues ?? false
+  const adapter = enrichmentAdapters[source];
+  return adapter?.capabilities.venues ?? false;
 }
 
 /**
  * Get the known language for a source's enrichment.
  * Returns undefined if language needs to be detected.
  */
-export function getKnownLanguage(source: ImportSource): 'es' | 'en' | undefined {
-  const adapter = enrichmentAdapters[source]
-  return adapter?.config.knownLanguage
+export function getKnownLanguage(
+  source: ImportSource
+): "es" | "en" | undefined {
+  const adapter = enrichmentAdapters[source];
+  return adapter?.config.knownLanguage;
 }
 
 /**
  * Get all sources that support enrichment.
  */
 export function getEnrichableSources(): ImportSource[] {
-  return Object.keys(enrichmentAdapters) as ImportSource[]
+  return Object.keys(enrichmentAdapters) as ImportSource[];
 }
 
 /**
@@ -84,7 +87,7 @@ export function getEnrichableSources(): ImportSource[] {
 export function getClientSideEnrichmentSources(): ImportSource[] {
   return Object.entries(enrichmentAdapters)
     .filter(([_, adapter]) => adapter?.config.requiresClientSide)
-    .map(([source]) => source as ImportSource)
+    .map(([source]) => source as ImportSource);
 }
 
 /**
@@ -93,5 +96,5 @@ export function getClientSideEnrichmentSources(): ImportSource[] {
 export function getServerSideEnrichmentSources(): ImportSource[] {
   return Object.entries(enrichmentAdapters)
     .filter(([_, adapter]) => adapter && !adapter.config.requiresClientSide)
-    .map(([source]) => source as ImportSource)
+    .map(([source]) => source as ImportSource);
 }

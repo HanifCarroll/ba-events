@@ -5,11 +5,13 @@
  * Each tool uses the `defineTool` helper to ensure type safety.
  */
 
-import { z } from 'zod'
-import type { UserToolContext } from '../user-tools.server.ts'
-import type { ChatEventPayload } from '#shared/lib/types.ts'
-import type { SearchRetryBoundary } from './search-retry.ts'
-import type { BackgroundLookupData } from './lookup-background.ts'
+import { z } from "zod";
+
+import type { ChatEventPayload } from "#shared/lib/types.ts";
+
+import type { UserToolContext } from "../user-tools.server.ts";
+import type { BackgroundLookupData } from "./lookup-background.ts";
+import type { SearchRetryBoundary } from "./search-retry.ts";
 
 // ============================================================================
 // CONTEXT TYPES
@@ -21,20 +23,20 @@ import type { BackgroundLookupData } from './lookup-background.ts'
  */
 export interface ToolExecutionContext {
   /** User authentication context from session */
-  userContext: UserToolContext
+  userContext: UserToolContext;
   /** Current locale for response formatting */
-  locale: 'en' | 'es'
+  locale: "en" | "es";
   /** Server-only constraint authority for a repeated search in the same turn. */
-  searchRetryBoundary?: SearchRetryBoundary
+  searchRetryBoundary?: SearchRetryBoundary;
   /** UTC anchor of the previous search's relative date window. */
-  searchAnchor?: string
+  searchAnchor?: string;
   /** Only used as retrieval exclusions when requesting new options. */
-  shownEventIds?: ReadonlySet<string>
-  excludeShownEvents?: boolean
+  shownEventIds?: ReadonlySet<string>;
+  excludeShownEvents?: boolean;
   /** Explicit server-owned exclusions (e.g., pinned event on similar-events search). */
-  excludeEventIds?: ReadonlySet<string>
+  excludeEventIds?: ReadonlySet<string>;
   /** Producer/SDK cancellation combined with this read's deadline. */
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal;
 }
 
 // ============================================================================
@@ -47,21 +49,21 @@ export interface ToolExecutionContext {
  */
 export interface ToolResult {
   /** Whether the tool execution succeeded */
-  success: boolean
+  success: boolean;
   /** Events to display in the UI (optional) */
-  events?: ChatEventPayload[]
+  events?: ChatEventPayload[];
   /** Untrusted public background snippets (optional, lookup_background only) */
-  background?: BackgroundLookupData | null
+  background?: BackgroundLookupData | null;
   /** JSON string sent to Claude as tool result */
-  formatted: string
+  formatted: string;
   /** Error message if success is false */
-  error?: string
+  error?: string;
   /** Additional metadata for analytics */
-  metadata?: Record<string, unknown>
+  metadata?: Record<string, unknown>;
   /** Private planner bookkeeping; omitted from model-facing tool results. */
-  searchRetryBoundary?: SearchRetryBoundary
+  searchRetryBoundary?: SearchRetryBoundary;
   /** UTC anchor actually used to resolve this search's dates. */
-  searchAnchor?: string
+  searchAnchor?: string;
 }
 
 // ============================================================================
@@ -73,14 +75,17 @@ export interface ToolResult {
  * This matches Anthropic's expected input_schema format.
  */
 export interface AnthropicInputSchema {
-  type: 'object'
-  properties: Record<string, {
-    type: string
-    description?: string
-    enum?: string[]
-    items?: { type: string }
-  }>
-  required?: string[]
+  type: "object";
+  properties: Record<
+    string,
+    {
+      type: string;
+      description?: string;
+      enum?: string[];
+      items?: { type: string };
+    }
+  >;
+  required?: string[];
 }
 
 /**
@@ -90,17 +95,20 @@ export interface AnthropicInputSchema {
  */
 export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
   /** Unique tool name (snake_case) */
-  name: string
+  name: string;
   /** Description shown to Claude - should explain when/how to use the tool */
-  description: string
+  description: string;
   /** Zod schema for runtime input validation */
-  inputSchema: TInput
+  inputSchema: TInput;
   /** JSON Schema for Anthropic API */
-  anthropicSchema: AnthropicInputSchema
+  anthropicSchema: AnthropicInputSchema;
   /** Whether this tool requires user authentication */
-  requiresAuth: boolean
+  requiresAuth: boolean;
   /** Execute the tool with validated input */
-  execute: (input: z.infer<TInput>, context: ToolExecutionContext) => Promise<ToolResult>
+  execute: (
+    input: z.infer<TInput>,
+    context: ToolExecutionContext
+  ) => Promise<ToolResult>;
 }
 
 /**
@@ -124,5 +132,5 @@ export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
 export function defineTool<TInput extends z.ZodTypeAny>(
   definition: ToolDefinition<TInput>
 ): ToolDefinition<TInput> {
-  return definition
+  return definition;
 }

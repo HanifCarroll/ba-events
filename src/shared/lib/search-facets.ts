@@ -10,77 +10,77 @@
  * event categories. Extend these lists only from eval failures, never
  * ad hoc per event.
  */
-import { z } from 'zod'
+import { z } from "zod";
 
 export const EVENT_TYPE_VALUES = [
-  'concert',
-  'party',
-  'class',
-  'festival',
-  'exhibition',
-  'food',
-  'sports',
-  'meetup',
-] as const
-export type EventFacetType = (typeof EVENT_TYPE_VALUES)[number]
+  "concert",
+  "party",
+  "class",
+  "festival",
+  "exhibition",
+  "food",
+  "sports",
+  "meetup",
+] as const;
+export type EventFacetType = (typeof EVENT_TYPE_VALUES)[number];
 
 export const GENRE_VALUES = [
-  'techno',
-  'house',
-  'jazz',
-  'tango',
-  'rock',
-  'folk',
-  'classical',
-  'reggaeton',
-  'hip-hop',
-  'indie',
-  'electronic',
-] as const
-export type EventFacetGenre = (typeof GENRE_VALUES)[number]
+  "techno",
+  "house",
+  "jazz",
+  "tango",
+  "rock",
+  "folk",
+  "classical",
+  "reggaeton",
+  "hip-hop",
+  "indie",
+  "electronic",
+] as const;
+export type EventFacetGenre = (typeof GENRE_VALUES)[number];
 
 export const VIBE_VALUES = [
-  'intimate',
-  'romantic',
-  'relaxed',
-  'energetic',
-  'underground',
-  'family',
-  'touristy',
-] as const
-export type EventFacetVibe = (typeof VIBE_VALUES)[number]
+  "intimate",
+  "romantic",
+  "relaxed",
+  "energetic",
+  "underground",
+  "family",
+  "touristy",
+] as const;
+export type EventFacetVibe = (typeof VIBE_VALUES)[number];
 
 export const ACTIVITY_VALUES = [
-  'live-music',
-  'dancing',
-  'dinner',
-  'drinks',
-  'workshop',
-  'talk',
-  'outdoor',
-  'screening',
-] as const
-export type EventFacetActivity = (typeof ACTIVITY_VALUES)[number]
+  "live-music",
+  "dancing",
+  "dinner",
+  "drinks",
+  "workshop",
+  "talk",
+  "outdoor",
+  "screening",
+] as const;
+export type EventFacetActivity = (typeof ACTIVITY_VALUES)[number];
 
 export const AUDIENCE_VALUES = [
-  'couples',
-  'friends',
-  'families',
-  'solo',
-  'networking',
-] as const
-export type EventFacetAudience = (typeof AUDIENCE_VALUES)[number]
+  "couples",
+  "friends",
+  "families",
+  "solo",
+  "networking",
+] as const;
+export type EventFacetAudience = (typeof AUDIENCE_VALUES)[number];
 
 export const SETTING_VALUES = [
-  'indoor',
-  'outdoor',
-  'seated',
-  'standing',
-] as const
-export type EventFacetSetting = (typeof SETTING_VALUES)[number]
+  "indoor",
+  "outdoor",
+  "seated",
+  "standing",
+] as const;
+export type EventFacetSetting = (typeof SETTING_VALUES)[number];
 
-const ENERGY_VALUES = ['low', 'medium', 'high'] as const
-const SOCIAL_INTERACTION_VALUES = ['low', 'medium', 'high'] as const
+const ENERGY_VALUES = ["low", "medium", "high"] as const;
+const SOCIAL_INTERACTION_VALUES = ["low", "medium", "high"] as const;
 
 /**
  * Zod schema for `events.facets`. All array fields default to `[]` so that
@@ -97,19 +97,19 @@ export const eventFacetsSchema = z.object({
   setting: z.array(z.enum(SETTING_VALUES)).default([]),
   energy: z.enum(ENERGY_VALUES).optional(),
   socialInteraction: z.enum(SOCIAL_INTERACTION_VALUES).optional(),
-})
+});
 
-export type EventFacets = z.infer<typeof eventFacetsSchema>
+export type EventFacets = z.infer<typeof eventFacetsSchema>;
 
 /** The empty facets object used as the DB default / safe fallback. */
-export const EMPTY_FACETS: EventFacets = eventFacetsSchema.parse({})
+export const EMPTY_FACETS: EventFacets = eventFacetsSchema.parse({});
 
 /**
  * Parse a raw object into a valid `EventFacets`, dropping unknown keys and
  * rejecting unknown enum values. Unknown genre → throws (schema reject).
  */
 export function parseEventFacets(value: unknown): EventFacets {
-  return eventFacetsSchema.parse(value)
+  return eventFacetsSchema.parse(value);
 }
 
 /**
@@ -123,23 +123,26 @@ export function parseEventFacets(value: unknown): EventFacets {
  *     `eventFacetsSchema`, which expands to six empty arrays).
  */
 export function isEmptyFacets(facets: unknown): boolean {
-  if (!facets || typeof facets !== 'object') return true
-  const rec = facets as Record<string, unknown>
-  const keys = Object.keys(rec)
-  if (keys.length === 0) return true
+  if (!facets || typeof facets !== "object") return true;
+  const rec = facets as Record<string, unknown>;
+  const keys = Object.keys(rec);
+  if (keys.length === 0) return true;
   // If only array keys are present and every array is empty, and there are no
   // energy/socialInteraction keys, the object is semantically empty.
   const arrayKeys = new Set([
-    'eventType',
-    'genres',
-    'activities',
-    'vibes',
-    'audience',
-    'setting',
-  ])
+    "eventType",
+    "genres",
+    "activities",
+    "vibes",
+    "audience",
+    "setting",
+  ]);
   return (
-    !('energy' in rec) &&
-    !('socialInteraction' in rec) &&
-    keys.every((key) => arrayKeys.has(key) && Array.isArray(rec[key]) && rec[key].length === 0)
-  )
+    !("energy" in rec) &&
+    !("socialInteraction" in rec) &&
+    keys.every(
+      (key) =>
+        arrayKeys.has(key) && Array.isArray(rec[key]) && rec[key].length === 0
+    )
+  );
 }

@@ -8,94 +8,97 @@
  * baseOrder and the hosted reranker ranks captured at freeze time.
  */
 
-import type { EventSearchPrefer } from '#features/chat/api/tools/search-intent.ts'
-import type { EventFilters } from '#shared/lib/types.ts'
+import type { EventSearchPrefer } from "#features/chat/api/tools/search-intent.ts";
+import type { EventFilters } from "#shared/lib/types.ts";
 
 // ============================================================================
 // Frozen artifact shapes (mirror capture.ts)
 // ============================================================================
 
 export interface FrozenEvent {
-  id: string
-  name: string
-  starts_at: string
-  is_free: boolean
-  price: number | null
-  min_age: number | null
-  categories: string[]
-  venue_id: string | null
-  venue_name: string | null
-  venue_neighborhood: string | null
-  image_url: string | null
-  location_tba: boolean
-  description_unavailable: boolean
-  description_summary_es: string | null
-  description_summary_en: string | null
-  description_es: string | null
-  description_en: string | null
-  facets: Record<string, unknown>
+  id: string;
+  name: string;
+  starts_at: string;
+  is_free: boolean;
+  price: number | null;
+  min_age: number | null;
+  categories: string[];
+  venue_id: string | null;
+  venue_name: string | null;
+  venue_neighborhood: string | null;
+  image_url: string | null;
+  location_tba: boolean;
+  description_unavailable: boolean;
+  description_summary_es: string | null;
+  description_summary_en: string | null;
+  description_es: string | null;
+  description_en: string | null;
+  facets: Record<string, unknown>;
 }
 
 export interface FrozenRank {
-  baseRank: number
-  rerankerRank: number
-  rerankerScore: number
-  finalRank: number
+  baseRank: number;
+  rerankerRank: number;
+  rerankerScore: number;
+  finalRank: number;
 }
 
 export interface FrozenVoyage {
-  status: string
-  model?: string
-  ranks?: Record<string, FrozenRank>
+  status: string;
+  model?: string;
+  ranks?: Record<string, FrozenRank>;
 }
 
 export interface FrozenQuery {
-  filters?: EventFilters
-  id: string
-  query: string
-  subjective: boolean
-  lang: 'es' | 'en' | 'mixed'
-  hasMust: boolean
-  path: 'semantic' | 'filter_only'
-  semanticQuery: string
-  prefer: EventSearchPrefer
-  baseOrder: string[]
-  voyage: FrozenVoyage
+  filters?: EventFilters;
+  id: string;
+  query: string;
+  subjective: boolean;
+  lang: "es" | "en" | "mixed";
+  hasMust: boolean;
+  path: "semantic" | "filter_only";
+  semanticQuery: string;
+  prefer: EventSearchPrefer;
+  baseOrder: string[];
+  voyage: FrozenVoyage;
   /** Frozen canonicalized display limit (1-5). Absent on pre-extension captures. */
-  displayLimit?: number
+  displayLimit?: number;
 }
 
 export interface CaptureFile {
   meta: {
-    suiteVersion?: string
-    queryFileSha256?: string
-    diagnosticQueryIds?: string[]
-    complete?: boolean
-    capturedAt: string
-    nowBA: string
-    queries: number
-  }
-  events: Record<string, FrozenEvent>
-  queries: FrozenQuery[]
+    suiteVersion?: string;
+    queryFileSha256?: string;
+    diagnosticQueryIds?: string[];
+    complete?: boolean;
+    capturedAt: string;
+    nowBA: string;
+    queries: number;
+  };
+  events: Record<string, FrozenEvent>;
+  queries: FrozenQuery[];
 }
 
 export function asStringArray(value: unknown): string[] | undefined {
   if (Array.isArray(value)) {
-    const out = value.filter((v): v is string => typeof v === 'string')
-    return out.length > 0 ? out : undefined
+    const out = value.filter((v): v is string => typeof v === "string");
+    return out.length > 0 ? out : undefined;
   }
-  if (typeof value === 'string' && value.trim().length > 0) return [value]
-  return undefined
+  if (typeof value === "string" && value.trim().length > 0) return [value];
+  return undefined;
 }
 
-const ENERGY_VALUES = ['low', 'medium', 'high'] as const
-type Energy = (typeof ENERGY_VALUES)[number]
+const ENERGY_VALUES = ["low", "medium", "high"] as const;
+type Energy = (typeof ENERGY_VALUES)[number];
 
 export function asEnergy(value: unknown): Energy | undefined {
-  if (typeof value === 'string' && (ENERGY_VALUES as readonly string[]).includes(value)) {
-    return value as Energy
+  if (
+    typeof value === "string" &&
+    (ENERGY_VALUES as readonly string[]).includes(value)
+  ) {
+    return value as Energy;
   }
-  return undefined
+  return undefined;
 }
 
 // ============================================================================
@@ -104,11 +107,11 @@ export function asEnergy(value: unknown): Energy | undefined {
 
 /** The frozen retrieval order (RRF hybrid or filter-only), unchanged. */
 export function baseOrder(q: FrozenQuery): string[] {
-  return [...q.baseOrder]
+  return [...q.baseOrder];
 }
 
 function baseRankMap(q: FrozenQuery): Map<string, number> {
-  return new Map(q.baseOrder.map((id, i) => [id, i + 1]))
+  return new Map(q.baseOrder.map((id, i) => [id, i + 1]));
 }
 
 /**
@@ -116,12 +119,12 @@ function baseRankMap(q: FrozenQuery): Map<string, number> {
  * not applied, fail closed to base order.
  */
 export function voyageOrder(q: FrozenQuery): string[] {
-  if (q.voyage.status !== 'applied' || !q.voyage.ranks) return [...q.baseOrder]
+  if (q.voyage.status !== "applied" || !q.voyage.ranks) return [...q.baseOrder];
   return [...q.baseOrder].sort(
     (a, b) =>
       (q.voyage.ranks![a]?.rerankerRank ?? Infinity) -
       (q.voyage.ranks![b]?.rerankerRank ?? Infinity)
-  )
+  );
 }
 
 /**
@@ -129,24 +132,24 @@ export function voyageOrder(q: FrozenQuery): string[] {
  * lower baseRank first. Fail closed to base order when Voyage was not applied.
  */
 export function fusedOrder(q: FrozenQuery, w: number): string[] {
-  if (q.voyage.status !== 'applied' || !q.voyage.ranks) return [...q.baseOrder]
-  const ranks = q.voyage.ranks!
-  const baseRank = baseRankMap(q)
+  if (q.voyage.status !== "applied" || !q.voyage.ranks) return [...q.baseOrder];
+  const ranks = q.voyage.ranks!;
+  const baseRank = baseRankMap(q);
   return [...q.baseOrder].sort((a, b) => {
-    const ra = ranks[a]?.rerankerRank ?? Infinity
-    const rb = ranks[b]?.rerankerRank ?? Infinity
-    const ba = baseRank.get(a) ?? Infinity
-    const bb = baseRank.get(b) ?? Infinity
-    const sa = w / (60 + ra) + 1 / (60 + ba)
-    const sb = w / (60 + rb) + 1 / (60 + bb)
-    if (sb !== sa) return sb - sa
-    return ba - bb
-  })
+    const ra = ranks[a]?.rerankerRank ?? Infinity;
+    const rb = ranks[b]?.rerankerRank ?? Infinity;
+    const ba = baseRank.get(a) ?? Infinity;
+    const bb = baseRank.get(b) ?? Infinity;
+    const sa = w / (60 + ra) + 1 / (60 + ba);
+    const sb = w / (60 + rb) + 1 / (60 + bb);
+    if (sb !== sa) return sb - sa;
+    return ba - bb;
+  });
 }
 
 /** Frozen canonicalized display limit, defaulting to 1 for pre-extension captures. */
 export function displayLimitOf(q: FrozenQuery): number {
-  return q.displayLimit ?? 1
+  return q.displayLimit ?? 1;
 }
 
 /**
@@ -155,16 +158,16 @@ export function displayLimitOf(q: FrozenQuery): number {
  * base (RRF) order. Fail closed to base order when Voyage was not applied.
  */
 export function depthVoyageOrder(q: FrozenQuery, depth: number): string[] {
-  if (q.voyage.status !== 'applied' || !q.voyage.ranks) return [...q.baseOrder]
-  const ranks = q.voyage.ranks!
-  const baseRank = baseRankMap(q)
-  const head = q.baseOrder.slice(0, depth)
-  const tail = q.baseOrder.slice(depth)
+  if (q.voyage.status !== "applied" || !q.voyage.ranks) return [...q.baseOrder];
+  const ranks = q.voyage.ranks!;
+  const baseRank = baseRankMap(q);
+  const head = q.baseOrder.slice(0, depth);
+  const tail = q.baseOrder.slice(depth);
   head.sort((a, b) => {
-    const ra = ranks[a]?.rerankerRank ?? Infinity
-    const rb = ranks[b]?.rerankerRank ?? Infinity
-    if (ra !== rb) return ra - rb
-    return (baseRank.get(a) ?? Infinity) - (baseRank.get(b) ?? Infinity)
-  })
-  return [...head, ...tail]
+    const ra = ranks[a]?.rerankerRank ?? Infinity;
+    const rb = ranks[b]?.rerankerRank ?? Infinity;
+    if (ra !== rb) return ra - rb;
+    return (baseRank.get(a) ?? Infinity) - (baseRank.get(b) ?? Infinity);
+  });
+  return [...head, ...tail];
 }

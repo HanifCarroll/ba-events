@@ -1,70 +1,218 @@
 #!/usr/bin/env bun
-import { createHash, randomUUID } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
-import { QUALITY_CONTROLS } from './quality-controls.ts'
-import { qualityPacket, QUALITY_SYSTEM, QUALITY_RUBRIC_HASH, type QualityPacket } from './quality.ts'
-import { CONVERSATIONS } from './conversations.ts'
-import type { ConversationResult } from './conversation-runner.ts'
+import { createHash, randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 
-export const REVIEW_DIMENSIONS = ['factuality', 'suitability', 'explanationAccuracy', 'usefulness'] as const
-type Dimension = typeof REVIEW_DIMENSIONS[number]
-type Labels = Record<Dimension, number | null>
-export interface ReviewItem { id: string; packet: QualityPacket }
-export interface ReviewKey {
-  reviewId: string
-  rubricHash: string
-  judge?: { model: string; qualityRunId: string; sourceReportHash: string }
-  entries: Array<{ id: string; identity: string; locale: 'en' | 'es'; predicted: Labels | null }>
+import type { ConversationResult } from "./conversation-runner.ts";
+import { CONVERSATIONS } from "./conversations.ts";
+import { QUALITY_CONTROLS } from "./quality-controls.ts";
+import {
+  qualityPacket,
+  QUALITY_SYSTEM,
+  QUALITY_RUBRIC_HASH,
+  type QualityPacket,
+} from "./quality.ts";
+
+export const REVIEW_DIMENSIONS = [
+  "factuality",
+  "suitability",
+  "explanationAccuracy",
+  "usefulness",
+] as const;
+type Dimension = (typeof REVIEW_DIMENSIONS)[number];
+type Labels = Record<Dimension, number | null>;
+export interface ReviewItem {
+  id: string;
+  packet: QualityPacket;
 }
-export interface HumanReview { reviewId: string; rubricHash: string; reviewer: string; labelSource: 'human'; labels: Array<{ id: string; scores: Labels }> }
+export interface ReviewKey {
+  reviewId: string;
+  rubricHash: string;
+  judge?: { model: string; qualityRunId: string; sourceReportHash: string };
+  entries: Array<{
+    id: string;
+    identity: string;
+    locale: "en" | "es";
+    predicted: Labels | null;
+  }>;
+}
+export interface HumanReview {
+  reviewId: string;
+  rubricHash: string;
+  reviewer: string;
+  labelSource: "human";
+  labels: Array<{ id: string; scores: Labels }>;
+}
 
 /** Unknown, duplicated, missing and stale human rows cannot improve agreement by omission. */
 export function compareHumanReview(key: ReviewKey, review: HumanReview) {
-  if (new Set(key.entries.map(row => row.id)).size !== key.entries.length) throw new Error('Review key contains duplicate identities')
-  if (review.reviewId !== key.reviewId || review.rubricHash !== key.rubricHash || review.labelSource !== 'human' || !review.reviewer?.trim()) throw new Error('Human review identity or reviewer missing')
-  const ids = new Set(review.labels.map(row => row.id))
-  if (ids.size !== review.labels.length || review.labels.length !== key.entries.length || review.labels.some(row => !key.entries.some(item => item.id === row.id))) throw new Error('Human review is incomplete, duplicated or unknown')
-  for (const row of review.labels) for (const name of REVIEW_DIMENSIONS) {
-    const value = row.scores[name]
-    const allowed = name === 'usefulness' ? [0, 1, 2] : name === 'suitability' ? [null, 0, 1, 2] : [null, 0, 1]
-    if (!allowed.includes(value!)) throw new Error('Human score missing or outside rubric')
-  }
-  const dimensions = Object.fromEntries(REVIEW_DIMENSIONS.map(name => {
-    const pairs = key.entries.map(entry => ({ id: entry.id, locale: entry.locale,
-      actual: review.labels.find(row => row.id === entry.id)!.scores[name], predicted: entry.predicted?.[name] }))
-    const correct = pairs.filter(pair => pair.predicted !== undefined && pair.predicted === pair.actual).length
-    const classes = [...new Set(pairs.filter(pair => pair.actual !== null).map(pair => pair.actual))]
-    const classRecall = Object.fromEntries(classes.map(value => {
-      const actual = pairs.filter(pair => pair.actual === value)
-      return [String(value), { count: actual.length, recall: actual.filter(pair => pair.predicted === value).length / actual.length }]
-    }))
-    const perLocale = Object.fromEntries(['en', 'es'].map(locale => {
-      const subset = pairs.filter(pair => pair.locale === locale)
-      return [locale, { count: subset.length, agreement: subset.length ? subset.filter(pair => pair.predicted !== undefined && pair.predicted === pair.actual).length / subset.length : null }]
-    }))
-    const perOrigin = Object.fromEntries(['conversation', 'diagnostic'].map(origin => {
-      const subset = pairs.filter(pair => (key.entries.find(entry => entry.id === pair.id)!.identity.startsWith('control/') ? 'diagnostic' : 'conversation') === origin)
-      return [origin, { count: subset.length, agreement: subset.length ? subset.filter(pair => pair.predicted !== undefined && pair.predicted === pair.actual).length / subset.length : null }]
-    }))
-    const matrix: Record<string, number> = {}
-    for (const pair of pairs) { const cell = `${pair.actual ?? 'NA'}->${pair.predicted === undefined ? 'ERROR' : pair.predicted ?? 'NA'}`; matrix[cell] = (matrix[cell] ?? 0) + 1 }
-    const agreement = pairs.length ? correct / pairs.length : 0
-    const sufficient = pairs.length >= 24 && classes.length >= 2 && Object.values(classRecall).every(value => value.count >= 2)
-      && Object.values(perLocale).every(value => value.count >= 8)
-    const calibrated = sufficient && agreement >= 0.9 && Object.values(classRecall).every(value => value.recall >= 0.9)
-      && Object.values(perLocale).every(value => value.agreement !== null && value.agreement >= 0.9)
-    return [name, { count: pairs.length, agreement, matrix, classRecall, perLocale, perOrigin, sufficient, calibrated,
-      disagreements: pairs.filter(pair => pair.predicted === undefined || pair.predicted !== pair.actual) }]
-  }))
-  return { reviewer: review.reviewer, labelSource: 'human', rubricHash: key.rubricHash, judge: key.judge,
-    calibrated: Object.values(dimensions).every(dimension => dimension.calibrated), dimensions }
+  if (new Set(key.entries.map((row) => row.id)).size !== key.entries.length)
+    throw new Error("Review key contains duplicate identities");
+  if (
+    review.reviewId !== key.reviewId ||
+    review.rubricHash !== key.rubricHash ||
+    review.labelSource !== "human" ||
+    !review.reviewer?.trim()
+  )
+    throw new Error("Human review identity or reviewer missing");
+  const ids = new Set(review.labels.map((row) => row.id));
+  if (
+    ids.size !== review.labels.length ||
+    review.labels.length !== key.entries.length ||
+    review.labels.some((row) => !key.entries.some((item) => item.id === row.id))
+  )
+    throw new Error("Human review is incomplete, duplicated or unknown");
+  for (const row of review.labels)
+    for (const name of REVIEW_DIMENSIONS) {
+      const value = row.scores[name];
+      const allowed =
+        name === "usefulness"
+          ? [0, 1, 2]
+          : name === "suitability"
+            ? [null, 0, 1, 2]
+            : [null, 0, 1];
+      if (!allowed.includes(value!))
+        throw new Error("Human score missing or outside rubric");
+    }
+  const dimensions = Object.fromEntries(
+    REVIEW_DIMENSIONS.map((name) => {
+      const pairs = key.entries.map((entry) => ({
+        id: entry.id,
+        locale: entry.locale,
+        actual: review.labels.find((row) => row.id === entry.id)!.scores[name],
+        predicted: entry.predicted?.[name],
+      }));
+      const correct = pairs.filter(
+        (pair) => pair.predicted !== undefined && pair.predicted === pair.actual
+      ).length;
+      const classes = [
+        ...new Set(
+          pairs
+            .filter((pair) => pair.actual !== null)
+            .map((pair) => pair.actual)
+        ),
+      ];
+      const classRecall = Object.fromEntries(
+        classes.map((value) => {
+          const actual = pairs.filter((pair) => pair.actual === value);
+          return [
+            String(value),
+            {
+              count: actual.length,
+              recall:
+                actual.filter((pair) => pair.predicted === value).length /
+                actual.length,
+            },
+          ];
+        })
+      );
+      const perLocale = Object.fromEntries(
+        ["en", "es"].map((locale) => {
+          const subset = pairs.filter((pair) => pair.locale === locale);
+          return [
+            locale,
+            {
+              count: subset.length,
+              agreement: subset.length
+                ? subset.filter(
+                    (pair) =>
+                      pair.predicted !== undefined &&
+                      pair.predicted === pair.actual
+                  ).length / subset.length
+                : null,
+            },
+          ];
+        })
+      );
+      const perOrigin = Object.fromEntries(
+        ["conversation", "diagnostic"].map((origin) => {
+          const subset = pairs.filter(
+            (pair) =>
+              (key.entries
+                .find((entry) => entry.id === pair.id)!
+                .identity.startsWith("control/")
+                ? "diagnostic"
+                : "conversation") === origin
+          );
+          return [
+            origin,
+            {
+              count: subset.length,
+              agreement: subset.length
+                ? subset.filter(
+                    (pair) =>
+                      pair.predicted !== undefined &&
+                      pair.predicted === pair.actual
+                  ).length / subset.length
+                : null,
+            },
+          ];
+        })
+      );
+      const matrix: Record<string, number> = {};
+      for (const pair of pairs) {
+        const cell = `${pair.actual ?? "NA"}->${pair.predicted === undefined ? "ERROR" : (pair.predicted ?? "NA")}`;
+        matrix[cell] = (matrix[cell] ?? 0) + 1;
+      }
+      const agreement = pairs.length ? correct / pairs.length : 0;
+      const sufficient =
+        pairs.length >= 24 &&
+        classes.length >= 2 &&
+        Object.values(classRecall).every((value) => value.count >= 2) &&
+        Object.values(perLocale).every((value) => value.count >= 8);
+      const calibrated =
+        sufficient &&
+        agreement >= 0.9 &&
+        Object.values(classRecall).every((value) => value.recall >= 0.9) &&
+        Object.values(perLocale).every(
+          (value) => value.agreement !== null && value.agreement >= 0.9
+        );
+      return [
+        name,
+        {
+          count: pairs.length,
+          agreement,
+          matrix,
+          classRecall,
+          perLocale,
+          perOrigin,
+          sufficient,
+          calibrated,
+          disagreements: pairs.filter(
+            (pair) =>
+              pair.predicted === undefined || pair.predicted !== pair.actual
+          ),
+        },
+      ];
+    })
+  );
+  return {
+    reviewer: review.reviewer,
+    labelSource: "human",
+    rubricHash: key.rubricHash,
+    judge: key.judge,
+    calibrated: Object.values(dimensions).every(
+      (dimension) => dimension.calibrated
+    ),
+    dimensions,
+  };
 }
 
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!))
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        char
+      ]!
+  );
 
 export function renderHumanReview(items: ReviewItem[], key: ReviewKey): string {
   // No model scores, original case names or control labels are delivered to the reviewer.
-  const payload = JSON.stringify({ reviewId: key.reviewId, rubricHash: key.rubricHash, items }).replace(/</g, '\\u003c')
+  const payload = JSON.stringify({
+    reviewId: key.reviewId,
+    rubricHash: key.rubricHash,
+    items,
+  }).replace(/</g, "\\u003c");
   return String.raw`<!doctype html><html lang="en"><meta charset="utf-8"><title>BA Eventos quality review</title>
 <style>body{font:16px system-ui;background:#f7f5f1;color:#25221e;max-width:950px;margin:40px auto;padding:0 20px}h1{font-size:28px}section{background:white;padding:24px;margin:20px 0;border:1px solid #ddd;border-radius:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}select,input,button{font:inherit;padding:8px}label{display:block;margin:12px 0}button{background:#243f31;color:white;border:0;border-radius:6px;cursor:pointer}.muted{color:#666}blockquote{border-left:3px solid #abc;padding-left:16px;white-space:pre-wrap}</style>
 <h1>BA Eventos quality review</h1><p>Review the response and the source evidence independently. Your answers are not prefilled. Model grades are hidden. This file makes no network requests.</p>
@@ -99,56 +247,134 @@ for(const item of data.items){
 let current=0;const jump=document.getElementById('jump');for(const [index,item]of data.items.entries())element('option',item.id+' · '+(item.packet.locale==='es'?'Spanish':'English'),jump).value=String(index);function show(index){current=Math.max(0,Math.min(data.items.length-1,index));jump.value=String(current);for(const [position,section]of document.querySelectorAll('section').entries())section.hidden=position!==current;document.getElementById('previous').disabled=current===0;document.getElementById('next').disabled=current===data.items.length-1}jump.onchange=()=>show(Number(jump.value));document.getElementById('previous').onclick=()=>show(current-1);document.getElementById('next').onclick=()=>show(current+1);show(0);
 document.getElementById('resume').onchange=async event=>{try{const saved=JSON.parse(await event.target.files[0].text());if(saved.reviewId!==data.reviewId||saved.rubricHash!==data.rubricHash)throw new Error('This review belongs to a different packet.');document.getElementById('reviewer').value=saved.reviewer||'';for(const row of saved.labels){if(!Object.hasOwn(labels,row.id))throw new Error('Unknown review example.');labels[row.id]=row.scores}for(const select of document.querySelectorAll('select[data-id]')){const value=labels[select.dataset.id][select.dataset.dimension];select.value=value===undefined?'':value===null?'NA':String(value)}update()}catch(error){alert('Could not resume review: '+error.message)}};
 document.getElementById('save').onclick=()=>{const reviewer=document.getElementById('reviewer').value.trim();if(!reviewer){alert('Enter a reviewer identifier first.');return}const result={reviewId:data.reviewId,rubricHash:data.rubricHash,reviewer,labelSource:'human',labels:data.items.map(item=>({id:item.id,scores:labels[item.id]}))};const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));link.download='ba-eventos-human-review.json';link.click();URL.revokeObjectURL(link.href)};
-</script></html>`
+</script></html>`;
 }
 
 async function main() {
-  const args = process.argv.slice(2)
-  const option = (name: string) => { const index = args.indexOf(name); return index < 0 ? undefined : args[index + 1] }
-  const keyPath = option('--key'), labelsPath = option('--labels')
+  const args = process.argv.slice(2);
+  const option = (name: string) => {
+    const index = args.indexOf(name);
+    return index < 0 ? undefined : args[index + 1];
+  };
+  const keyPath = option("--key"),
+    labelsPath = option("--labels");
   if (keyPath && labelsPath) {
-    const result = compareHumanReview(JSON.parse(await readFile(keyPath, 'utf8')), JSON.parse(await readFile(labelsPath, 'utf8')))
-    const output = labelsPath.replace(/\.json$/, '') + '.calibration.json'
-    await writeFile(output, JSON.stringify(result, null, 2))
-    console.log('Calibration: ' + (result.calibrated ? 'passed' : 'needs review or more labeled examples'))
-    console.log('Report: ' + output)
-    if (!result.calibrated) process.exitCode = 1
-    return
+    const result = compareHumanReview(
+      JSON.parse(await readFile(keyPath, "utf8")),
+      JSON.parse(await readFile(labelsPath, "utf8"))
+    );
+    const output = labelsPath.replace(/\.json$/, "") + ".calibration.json";
+    await writeFile(output, JSON.stringify(result, null, 2));
+    console.log(
+      "Calibration: " +
+        (result.calibrated ? "passed" : "needs review or more labeled examples")
+    );
+    console.log("Report: " + output);
+    if (!result.calibrated) process.exitCode = 1;
+    return;
   }
-  const sourcePath = option('--source'), qualityPath = option('--quality'), controlsPath = option('--controls')
-  if (!sourcePath || !qualityPath) throw new Error('--source and --quality required, or --key and --labels to compare')
-  const sourceText = await readFile(sourcePath, 'utf8'), quality = JSON.parse(await readFile(qualityPath, 'utf8'))
-  if (quality.metadata.selectedCase) throw new Error('Use a full quality run for the bilingual review packet')
-  if (quality.metadata.sourceReportHash !== createHash('sha256').update(sourceText).digest('hex') || quality.metadata.rubricHash !== QUALITY_RUBRIC_HASH) throw new Error('Quality receipt does not match source or rubric')
-  const source = JSON.parse(sourceText) as { results: ConversationResult[] }
-  const entries: Array<{ identity: string; locale: 'en' | 'es'; packet: QualityPacket; predicted: Labels | null }> = []
-  for (const result of source.results.filter(result => result.trial === 1)) for (const turn of result.turns) {
-    const scenario = CONVERSATIONS.find(item => item.id === result.caseId)
-    if (!scenario || !turn.run) throw new Error('Review source turn missing')
-    const prediction = quality.results.find((row: any) => row.caseId === result.caseId && row.trial === result.trial && row.index === turn.index)
-    entries.push({ identity: `${result.caseId}/${result.trial}/${turn.index}`, locale: scenario.locale,
-      packet: qualityPacket(turn.message, scenario.locale, turn.run), predicted: prediction?.scores ?? null })
-  }
+  const sourcePath = option("--source"),
+    qualityPath = option("--quality"),
+    controlsPath = option("--controls");
+  if (!sourcePath || !qualityPath)
+    throw new Error(
+      "--source and --quality required, or --key and --labels to compare"
+    );
+  const sourceText = await readFile(sourcePath, "utf8"),
+    quality = JSON.parse(await readFile(qualityPath, "utf8"));
+  if (quality.metadata.selectedCase)
+    throw new Error("Use a full quality run for the bilingual review packet");
+  if (
+    quality.metadata.sourceReportHash !==
+      createHash("sha256").update(sourceText).digest("hex") ||
+    quality.metadata.rubricHash !== QUALITY_RUBRIC_HASH
+  )
+    throw new Error("Quality receipt does not match source or rubric");
+  const source = JSON.parse(sourceText) as { results: ConversationResult[] };
+  const entries: Array<{
+    identity: string;
+    locale: "en" | "es";
+    packet: QualityPacket;
+    predicted: Labels | null;
+  }> = [];
+  for (const result of source.results.filter((result) => result.trial === 1))
+    for (const turn of result.turns) {
+      const scenario = CONVERSATIONS.find((item) => item.id === result.caseId);
+      if (!scenario || !turn.run) throw new Error("Review source turn missing");
+      const prediction = quality.results.find(
+        (row: any) =>
+          row.caseId === result.caseId &&
+          row.trial === result.trial &&
+          row.index === turn.index
+      );
+      entries.push({
+        identity: `${result.caseId}/${result.trial}/${turn.index}`,
+        locale: scenario.locale,
+        packet: qualityPacket(turn.message, scenario.locale, turn.run),
+        predicted: prediction?.scores ?? null,
+      });
+    }
   if (controlsPath) {
-    const controls = JSON.parse(await readFile(controlsPath, 'utf8'))
-    if (controls.metadata.rubricHash !== QUALITY_RUBRIC_HASH || controls.metadata.model !== quality.metadata.judgeModel) throw new Error('Control rubric or judge-model mismatch')
+    const controls = JSON.parse(await readFile(controlsPath, "utf8"));
+    if (
+      controls.metadata.rubricHash !== QUALITY_RUBRIC_HASH ||
+      controls.metadata.model !== quality.metadata.judgeModel
+    )
+      throw new Error("Control rubric or judge-model mismatch");
     for (const control of QUALITY_CONTROLS) {
-      const predicted = controls.results.find((row: any) => row.id === control.id)
-      entries.push({ identity: 'control/' + control.id, locale: control.locale, packet: qualityPacket(control.message, control.locale, control.run), predicted: predicted?.scores ?? null })
+      const predicted = controls.results.find(
+        (row: any) => row.id === control.id
+      );
+      entries.push({
+        identity: "control/" + control.id,
+        locale: control.locale,
+        packet: qualityPacket(control.message, control.locale, control.run),
+        predicted: predicted?.scores ?? null,
+      });
     }
   }
-  const reviewId = randomUUID()
+  const reviewId = randomUUID();
   // Deterministically shuffle by a fresh opaque review identity; neither quality nor case order is exposed.
-  entries.sort((left, right) => createHash('sha256').update(reviewId + left.identity).digest('hex').localeCompare(createHash('sha256').update(reviewId + right.identity).digest('hex')))
-  const key: ReviewKey = { reviewId, rubricHash: QUALITY_RUBRIC_HASH,
-    judge: { model: quality.metadata.judgeModel, qualityRunId: quality.metadata.runId, sourceReportHash: quality.metadata.sourceReportHash },
-    entries: entries.map((entry, index) => ({ id: `R${String(index + 1).padStart(3, '0')}`, identity: entry.identity, locale: entry.locale, predicted: entry.predicted })) }
-  const items = entries.map((entry, index) => ({ id: key.entries[index].id, packet: entry.packet }))
-  const base = qualityPath.replace(/\.json$/, '') + '.human-review'
-  await writeFile(base + '.key.json', JSON.stringify(key, null, 2))
-  await writeFile(base + '.html', renderHumanReview(items, key))
-  console.log(`${items.length} blinded review examples`)
-  console.log('Review: ' + base + '.html')
-  console.log('Private comparison key: ' + base + '.key.json')
+  entries.sort((left, right) =>
+    createHash("sha256")
+      .update(reviewId + left.identity)
+      .digest("hex")
+      .localeCompare(
+        createHash("sha256")
+          .update(reviewId + right.identity)
+          .digest("hex")
+      )
+  );
+  const key: ReviewKey = {
+    reviewId,
+    rubricHash: QUALITY_RUBRIC_HASH,
+    judge: {
+      model: quality.metadata.judgeModel,
+      qualityRunId: quality.metadata.runId,
+      sourceReportHash: quality.metadata.sourceReportHash,
+    },
+    entries: entries.map((entry, index) => ({
+      id: `R${String(index + 1).padStart(3, "0")}`,
+      identity: entry.identity,
+      locale: entry.locale,
+      predicted: entry.predicted,
+    })),
+  };
+  const items = entries.map((entry, index) => ({
+    id: key.entries[index].id,
+    packet: entry.packet,
+  }));
+  const base = qualityPath.replace(/\.json$/, "") + ".human-review";
+  await writeFile(base + ".key.json", JSON.stringify(key, null, 2));
+  await writeFile(base + ".html", renderHumanReview(items, key));
+  console.log(`${items.length} blinded review examples`);
+  console.log("Review: " + base + ".html");
+  console.log("Private comparison key: " + base + ".key.json");
 }
-if (import.meta.main) main().catch(error => { console.error(error instanceof Error ? error.message : 'Review setup failed'); process.exitCode = 1 })
+if (import.meta.main)
+  main().catch((error) => {
+    console.error(
+      error instanceof Error ? error.message : "Review setup failed"
+    );
+    process.exitCode = 1;
+  });

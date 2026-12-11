@@ -7,68 +7,133 @@
  * fonts load and before the timeline is built, and the flyer is sized into the space the words leave. During the hold
  * only the flyer moves (a slow 4% zoom); the text is still.
  */
-import type { Artwork } from '../artwork.ts'
-import { REEL_CLOSING, cardKicker, cover } from '../copy.ts'
-import type { RunWindow } from '../formats.ts'
-import { CORAL, FIT_JS, INK, LIME, LOOK_CSS, PAPER, SOFT, artOf, backdrop, collage, esc, flyerZone, fontFaces, logoImg, mosaic } from '../look.ts'
-import type { PostEvent } from '../select.ts'
+import type { Artwork } from "../artwork.ts";
+import { REEL_CLOSING, cardKicker, cover } from "../copy.ts";
+import type { RunWindow } from "../formats.ts";
+import {
+  CORAL,
+  FIT_JS,
+  INK,
+  LIME,
+  LOOK_CSS,
+  PAPER,
+  SOFT,
+  artOf,
+  backdrop,
+  collage,
+  esc,
+  flyerZone,
+  fontFaces,
+  logoImg,
+  mosaic,
+} from "../look.ts";
+import type { PostEvent } from "../select.ts";
 
-export const FPS = 30
+export const FPS = 30;
 /** A card prints this to the browser console when it can't be laid out (a font file didn't load). */
-export const REEL_FAILURE = 'BA_REEL_CARD_FAILED'
-export const REEL_SIZE = { width: 1080, height: 1920 } as const
-const ENTER = 0.5
-const EXIT = 0.2
+export const REEL_FAILURE = "BA_REEL_CARD_FAILED";
+export const REEL_SIZE = { width: 1080, height: 1920 } as const;
+const ENTER = 0.5;
+const EXIT = 0.2;
 
 /** Seconds rounded to a whole frame, then to the millisecond. */
-const fr = (t: number) => Math.round(Math.round(t * FPS) / FPS * 1000) / 1000
-const r3 = (x: number) => Math.round(x * 1000) / 1000
+const fr = (t: number) => Math.round((Math.round(t * FPS) / FPS) * 1000) / 1000;
+const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
-export interface CardTiming { id: string; W: number; C: number; H: number; beats: number; start: number; end: number; length: number; holdMid: number }
-export interface ReelTiming { bpm: number; total: number; cards: CardTiming[] }
+export interface CardTiming {
+  id: string;
+  W: number;
+  C: number;
+  H: number;
+  beats: number;
+  start: number;
+  end: number;
+  length: number;
+  holdMid: number;
+}
+export interface ReelTiming {
+  bpm: number;
+  total: number;
+  cards: CardTiming[];
+}
 
 /** W counts words and numbers ("·" and "—" are not words), C counts characters with the texts joined by spaces. */
 export function holdFor(texts: string[], beat: number) {
-  const s = texts.join(' ')
-  const W = s.split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).length
-  const C = s.length
-  const H = Math.max(3, 0.35 * W, C / 17)
-  const beats = Math.ceil((ENTER + H + EXIT) / beat - 1e-9)
-  return { W, C, H, beats }
+  const s = texts.join(" ");
+  const W = s.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+  const C = s.length;
+  const H = Math.max(3, 0.35 * W, C / 17);
+  const beats = Math.ceil((ENTER + H + EXIT) / beat - 1e-9);
+  return { W, C, H, beats };
 }
 
-interface Card { id: string; texts: string[]; event?: PostEvent }
+interface Card {
+  id: string;
+  texts: string[];
+  event?: PostEvent;
+}
 
 function cards(window: RunWindow, events: PostEvent[]): Card[] {
-  const c = cover('reel', window, events.length)
+  const c = cover("reel", window, events.length);
   return [
-    { id: 'cover', texts: [c.kicker, ...c.headline] },
-    ...events.map((event, i) => ({ id: `e${i + 1}`, event, texts: [cardKicker('reel', event), event.title, event.venue, event.barrio, event.price].filter((t): t is string => Boolean(t)) })),
-    { id: 'closing', texts: [REEL_CLOSING.headline, REEL_CLOSING.button, REEL_CLOSING.footer] },
-  ]
+    { id: "cover", texts: [c.kicker, ...c.headline] },
+    ...events.map((event, i) => ({
+      id: `e${i + 1}`,
+      event,
+      texts: [
+        cardKicker("reel", event),
+        event.title,
+        event.venue,
+        event.barrio,
+        event.price,
+      ].filter((t): t is string => Boolean(t)),
+    })),
+    {
+      id: "closing",
+      texts: [REEL_CLOSING.headline, REEL_CLOSING.button, REEL_CLOSING.footer],
+    },
+  ];
 }
 
-export function reelTiming(window: RunWindow, events: PostEvent[], bpm: number): ReelTiming {
-  if (events.length < 4 || events.length > 6) throw new Error(`The Reel takes 4 to 6 events, got ${events.length}`)
-  if (!(bpm >= 40 && bpm <= 220)) throw new Error(`Implausible BPM ${bpm}`)
-  const beat = 60 / bpm
-  let at = 0
-  const list = cards(window, events).map(card => {
-    const hold = holdFor(card.texts, beat)
-    const startBeat = at
-    at += hold.beats
-    return { id: card.id, ...hold, startBeat }
-  })
+export function reelTiming(
+  window: RunWindow,
+  events: PostEvent[],
+  bpm: number
+): ReelTiming {
+  if (events.length < 4 || events.length > 6)
+    throw new Error(`The Reel takes 4 to 6 events, got ${events.length}`);
+  if (!(bpm >= 40 && bpm <= 220)) throw new Error(`Implausible BPM ${bpm}`);
+  const beat = 60 / bpm;
+  let at = 0;
+  const list = cards(window, events).map((card) => {
+    const hold = holdFor(card.texts, beat);
+    const startBeat = at;
+    at += hold.beats;
+    return { id: card.id, ...hold, startBeat };
+  });
   // Each cut is rounded to a frame once, from its own beat index, so errors never accumulate.
-  const cuts = [...list.map(card => fr(card.startBeat * beat)), fr(at * beat)]
+  const cuts = [
+    ...list.map((card) => fr(card.startBeat * beat)),
+    fr(at * beat),
+  ];
   return {
     bpm,
     total: cuts.at(-1)!,
     cards: list.map((card, i) => {
-      const length = r3(cuts[i + 1]! - cuts[i]!)
-      return { id: card.id, W: card.W, C: card.C, H: r3(card.H), beats: card.beats, start: cuts[i]!, end: cuts[i + 1]!, length, holdMid: r3(cuts[i]! + ENTER + (length - ENTER - EXIT) / 2) }
+      const length = r3(cuts[i + 1]! - cuts[i]!);
+      return {
+        id: card.id,
+        W: card.W,
+        C: card.C,
+        H: r3(card.H),
+        beats: card.beats,
+        start: cuts[i]!,
+        end: cuts[i + 1]!,
+        length,
+        holdMid: r3(cuts[i]! + ENTER + (length - ENTER - EXIT) / 2),
+      };
     }),
-  }
+  };
 }
 
 /**
@@ -76,14 +141,14 @@ export function reelTiming(window: RunWindow, events: PostEvent[], bpm: number):
  * band the approved v3 used). A card's panel is only as tall as its words and ends just under the band; it never
  * starts above SEAM. The flyer takes the space above it, and its blur fills the frame, under and below the panel too.
  */
-const BAND = { left: 80, width: 836, top: 226, bottom: 1330 } as const
-const SEAM = 960
-const PANEL_PAD = 24
-const GAP = 26
-const ZOOM = 1.04
+const BAND = { left: 80, width: 836, top: 226, bottom: 1330 } as const;
+const SEAM = 960;
+const PANEL_PAD = 24;
+const GAP = 26;
+const ZOOM = 1.04;
 
 const CSS = `
-${fontFaces('assets/fonts')}
+${fontFaces("assets/fonts")}
 #root{position:absolute;inset:0;overflow:hidden;color:${PAPER};font-family:'DM Sans',sans-serif;background:${INK}}
 :where(#root *){box-sizing:border-box;margin:0;padding:0}
 ${LOOK_CSS}
@@ -105,13 +170,13 @@ ${LOOK_CSS}
 .btn{font-size:56px;padding:28px 46px}
 .link{font-size:44px;font-weight:600;line-height:1.2;margin-top:44px}
 .rule{width:120px;height:6px;background:${CORAL}}
-`
+`;
 
 // In-page helpers: the text is fitted once, after the fonts load, before the timeline is built.
 const HELPERS = `${FIT_JS}
   var IN = { opacity: 0, y: 18, filter: "blur(8px)" };
   var LAND = { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.32, ease: "expo.out" };
-  var OUT = { opacity: 0, filter: "blur(8px)", duration: ${EXIT}, ease: "power3.in" };`
+  var OUT = { opacity: 0, filter: "blur(8px)", duration: ${EXIT}, ease: "power3.in" };`;
 
 const scene = (id: string, body: string, script: string) => `<template>
   <style>${CSS}</style>
@@ -135,25 +200,34 @@ ${script}
   })();
   </script>
 </template>
-`
+`;
 
-const LOGO = logoImg('assets/logo.svg', BAND.left - 8, BAND.top, 56)
+const LOGO = logoImg("assets/logo.svg", BAND.left - 8, BAND.top, 56);
 /** Smaller on an event card, so the flyer starts sooner under it and a tall flyer fits beside it. */
-const CARD_LOGO = logoImg('assets/logo.svg', 64, BAND.top, 44)
+const CARD_LOGO = logoImg("assets/logo.svg", 64, BAND.top, 44);
 
 /**
  * index.html and compositions/<id>.html. The project also needs assets/ (fonts, the logo, gsap, the flyers `artwork`
  * points at, as paths relative to the project) and assets/music.wav.
  */
-export function reelProject(window: RunWindow, events: PostEvent[], timing: ReelTiming, artwork: Artwork = {}): Record<string, string> {
-  const files: Record<string, string> = {}
-  const dur = (id: string) => timing.cards.find(card => card.id === id)!.length
-  const arts = artOf(events, artwork)
-  const c = cover('reel', window, events.length)
+export function reelProject(
+  window: RunWindow,
+  events: PostEvent[],
+  timing: ReelTiming,
+  artwork: Artwork = {}
+): Record<string, string> {
+  const files: Record<string, string> = {};
+  const dur = (id: string) =>
+    timing.cards.find((card) => card.id === id)!.length;
+  const arts = artOf(events, artwork);
+  const c = cover("reel", window, events.length);
 
-  { // Cover: on screen from frame 0 with no entrance (the thumbnail). Its words sit inside the profile grid's centre 3:4 crop (y 240–1680).
-    const D = dur('cover')
-    files['compositions/cover.html'] = scene('cover', `
+  {
+    // Cover: on screen from frame 0 with no entrance (the thumbnail). Its words sit inside the profile grid's centre 3:4 crop (y 240–1680).
+    const D = dur("cover");
+    files["compositions/cover.html"] = scene(
+      "cover",
+      `
     <div class="bg"></div>
     <div id="cover-stage" class="stage clip" data-start="0" data-duration="${D}">
       <div id="cover-out" class="out">
@@ -165,43 +239,65 @@ export function reelProject(window: RunWindow, events: PostEvent[], timing: Reel
           <div class="hbox"><div id="cover-title" class="display" data-role="headline" data-fit="124,88,3" data-shrink style="max-width:${BAND.width - 40}px">${esc(c.headline[0])}</div></div>
         </div>
       </div>
-    </div>`, `      tl.fromTo("#cover-out", { opacity: 1, filter: "blur(0px)" }, OUT, ${r3(D - EXIT)});`)
+    </div>`,
+      `      tl.fromTo("#cover-out", { opacity: 1, filter: "blur(0px)" }, OUT, ${r3(D - EXIT)});`
+    );
   }
 
   events.forEach((event, i) => {
-    const id = `e${i + 1}`
-    const D = dur(id)
-    const art = artwork[event.id]
-    const pill = event.price ? `<span id="${id}-pill" class="pill${event.price === 'Gratis' ? ' free' : ''}" data-role="pill">${esc(event.price)}</span>` : ''
+    const id = `e${i + 1}`;
+    const D = dur(id);
+    const art = artwork[event.id];
+    const pill = event.price
+      ? `<span id="${id}-pill" class="pill${event.price === "Gratis" ? " free" : ""}" data-role="pill">${esc(event.price)}</span>`
+      : "";
     // Just under the logo at full width, or beside it from higher up (a tall flyer is larger there).
-    const boxes = [{ x: 60, y: BAND.top + 58, w: 960, h: SEAM - GAP - BAND.top - 58 }, { x: 284, y: 130, w: 512, h: SEAM - GAP - 130 }]
-    files[`compositions/${id}.html`] = scene(id, `
+    const boxes = [
+      { x: 60, y: BAND.top + 58, w: 960, h: SEAM - GAP - BAND.top - 58 },
+      { x: 284, y: 130, w: 512, h: SEAM - GAP - 130 },
+    ];
+    files[`compositions/${id}.html`] = scene(
+      id,
+      `
     <div class="bg"></div>
     <div id="${id}-stage" class="stage clip" data-start="0" data-duration="${D}">
       <div id="${id}-out" class="out">
         ${flyerZone(id, event, art, 1920, boxes, [84, 52], { panel: `${id}-panel`, gap: GAP })}
         ${CARD_LOGO}
         <div id="${id}-panel" class="panel" data-hold>
-          <div id="${id}-kicker" class="kicker" data-role="kicker">${esc(cardKicker('reel', event))}</div>
+          <div id="${id}-kicker" class="kicker" data-role="kicker">${esc(cardKicker("reel", event))}</div>
           <div id="${id}-title" class="display title" data-role="title" data-fit="68,50,2">${esc(event.title)}</div>
           <div id="${id}-venue" class="venue-name one" data-role="venue" data-fit-width="50,40">${esc(event.venue)}</div>
           <div id="${id}-meta" class="meta"><span id="${id}-barrio" class="barrio one" data-role="barrio">${esc(event.barrio)}</span>${pill}</div>
         </div>
       </div>
-    </div>`, `      tl.fromTo("#${id}-zone", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0);
-      tl.fromTo("#${id}-panel", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, 0);${art ? `
-      tl.fromTo("#${id}-fly", { scale: 1 }, { scale: ${ZOOM}, duration: ${r3(D)}, ease: "none" }, 0);` : ''}
+    </div>`,
+      `      tl.fromTo("#${id}-zone", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0);
+      tl.fromTo("#${id}-panel", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, 0);${
+        art
+          ? `
+      tl.fromTo("#${id}-fly", { scale: 1 }, { scale: ${ZOOM}, duration: ${r3(D)}, ease: "none" }, 0);`
+          : ""
+      }
       tl.fromTo("#${id}-kicker", IN, LAND, 0);
       tl.fromTo("#${id}-title", IN, LAND, 0.06);
       tl.fromTo("#${id}-venue", IN, LAND, 0.12);
-      tl.fromTo("#${id}-meta", IN, LAND, 0.18);${pill ? `
-      tl.fromTo("#${id}-pill", { scale: 0.85 }, { scale: 1, duration: 0.32, ease: "expo.out" }, 0.18);` : ''}
-      tl.fromTo("#${id}-out", { opacity: 1, filter: "blur(0px)" }, OUT, ${r3(D - EXIT)});`)
-  })
+      tl.fromTo("#${id}-meta", IN, LAND, 0.18);${
+        pill
+          ? `
+      tl.fromTo("#${id}-pill", { scale: 0.85 }, { scale: 1, duration: 0.32, ease: "expo.out" }, 0.18);`
+          : ""
+      }
+      tl.fromTo("#${id}-out", { opacity: 1, filter: "blur(0px)" }, OUT, ${r3(D - EXIT)});`
+    );
+  });
 
-  { // Closing: the post's flyers, dimmed, behind the last words; holds to the end.
-    const D = dur('closing')
-    files['compositions/closing.html'] = scene('closing', `
+  {
+    // Closing: the post's flyers, dimmed, behind the last words; holds to the end.
+    const D = dur("closing");
+    files["compositions/closing.html"] = scene(
+      "closing",
+      `
     <div class="bg"></div>
     <div id="closing-mosaic" class="stage">${mosaic(arts, 1080, 1920)}</div>
     <div id="closing-stage" class="stage clip" data-start="0" data-duration="${D}">
@@ -212,15 +308,22 @@ export function reelProject(window: RunWindow, events: PostEvent[], timing: Reel
         <div id="closing-cta" style="margin-top:56px"><span class="btn" data-role="button">${esc(REEL_CLOSING.button)}</span></div>
         <div id="closing-link" class="link" data-role="foot">${esc(REEL_CLOSING.footer)}</div>
       </div>
-    </div>`, `      tl.fromTo("#closing-mosaic", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0);
+    </div>`,
+      `      tl.fromTo("#closing-mosaic", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0);
       tl.fromTo("#closing-rule", IN, LAND, 0);
       tl.fromTo("#closing-title", IN, LAND, 0.03);
       tl.fromTo("#closing-cta", IN, LAND, 0.1);
-      tl.fromTo("#closing-link", IN, LAND, 0.18);`)
+      tl.fromTo("#closing-link", IN, LAND, 0.18);`
+    );
   }
 
-  const hosts = timing.cards.map(card => `      <div id="${card.id}" data-composition-id="${card.id}" data-composition-src="compositions/${card.id}.html" data-start="${card.start}" data-duration="${card.length}" data-track-index="1" data-track-kind="graphics" data-width="1080" data-height="1920"></div>`).join('\n')
-  files['index.html'] = `<!doctype html>
+  const hosts = timing.cards
+    .map(
+      (card) =>
+        `      <div id="${card.id}" data-composition-id="${card.id}" data-composition-src="compositions/${card.id}.html" data-start="${card.start}" data-duration="${card.length}" data-track-index="1" data-track-kind="graphics" data-width="1080" data-height="1920"></div>`
+    )
+    .join("\n");
+  files["index.html"] = `<!doctype html>
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
@@ -242,8 +345,9 @@ ${hosts}
     </script>
   </body>
 </html>
-`
-  files['hyperframes.json'] = `${JSON.stringify({ paths: { blocks: 'compositions', components: 'compositions/components', assets: 'assets' }, media: { autoProxy: true } }, null, 2)}\n`
-  files['meta.json'] = `${JSON.stringify({ id: 'reel', name: 'reel' })}\n`
-  return files
+`;
+  files["hyperframes.json"] =
+    `${JSON.stringify({ paths: { blocks: "compositions", components: "compositions/components", assets: "assets" }, media: { autoProxy: true } }, null, 2)}\n`;
+  files["meta.json"] = `${JSON.stringify({ id: "reel", name: "reel" })}\n`;
+  return files;
 }

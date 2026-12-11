@@ -18,64 +18,70 @@
  * recognition only behind a flag, off by default).
  */
 
-import { browser } from '$app/env'
+import { browser } from "$app/env";
 
 export interface SpeechRecognitionAlternativeLike {
-  transcript: string
+  transcript: string;
 }
 
 export interface SpeechRecognitionResultLike {
-  isFinal: boolean
-  [index: number]: SpeechRecognitionAlternativeLike
+  isFinal: boolean;
+  [index: number]: SpeechRecognitionAlternativeLike;
 }
 
 export interface SpeechRecognitionEventLike {
-  resultIndex: number
-  results: ArrayLike<SpeechRecognitionResultLike>
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
 }
 
 export interface SpeechRecognitionErrorLike {
-  error: string
+  error: string;
 }
 
 export interface SpeechRecognitionLike {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  maxAlternatives: number
-  processLocally?: boolean
-  start(): void
-  stop(): void
-  abort(): void
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null
-  onerror: ((event: SpeechRecognitionErrorLike) => void) | null
-  onend: (() => void) | null
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  processLocally?: boolean;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorLike) => void) | null;
+  onend: (() => void) | null;
 }
 
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 interface RecognitionAvailabilityOptions {
-  langs: string[]
-  processLocally?: boolean
-  quality?: 'default' | 'dictation'
+  langs: string[];
+  processLocally?: boolean;
+  quality?: "default" | "dictation";
 }
 
-type AvailabilityStatus = 'available' | 'unavailable' | 'downloadable' | 'downloading'
+type AvailabilityStatus =
+  | "available"
+  | "unavailable"
+  | "downloadable"
+  | "downloading";
 
 interface SpeechRecognitionStaticLike {
-  available?(options: RecognitionAvailabilityOptions): Promise<AvailabilityStatus>
-  install?(options: RecognitionAvailabilityOptions): Promise<boolean>
+  available?(
+    options: RecognitionAvailabilityOptions
+  ): Promise<AvailabilityStatus>;
+  install?(options: RecognitionAvailabilityOptions): Promise<boolean>;
 }
 
-export type RecognitionMode = 'on-device' | 'cloud' | 'unsupported'
+export type RecognitionMode = "on-device" | "cloud" | "unsupported";
 
 function getCtor(): SpeechRecognitionCtor | null {
-  if (!browser) return null
+  if (!browser) return null;
   const w = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor
-    webkitSpeechRecognition?: SpeechRecognitionCtor
-  }
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
 /**
@@ -83,39 +89,42 @@ function getCtor(): SpeechRecognitionCtor | null {
  * Browser-level capability — independent of the chosen language.
  */
 export function getRecognitionMode(): RecognitionMode {
-  const Ctor = getCtor()
-  if (!Ctor) return 'unsupported'
-  const staticApi = Ctor as unknown as SpeechRecognitionStaticLike
+  const Ctor = getCtor();
+  if (!Ctor) return "unsupported";
+  const staticApi = Ctor as unknown as SpeechRecognitionStaticLike;
   // On-device path ships together in Chrome 139+ (desktop): instance
   // `processLocally` plus static `available()`/`install()`.
-  if (typeof staticApi.available === 'function' && typeof staticApi.install === 'function') {
-    return 'on-device'
+  if (
+    typeof staticApi.available === "function" &&
+    typeof staticApi.install === "function"
+  ) {
+    return "on-device";
   }
-  return 'cloud'
+  return "cloud";
 }
 
 export function createSpeechRecognition(
   lang: string,
-  mode: RecognitionMode,
+  mode: RecognitionMode
 ): SpeechRecognitionLike | null {
-  const Ctor = getCtor()
-  if (!Ctor || mode === 'unsupported') return null
-  const recognition = new Ctor()
-  recognition.lang = lang
-  recognition.interimResults = true
-  recognition.continuous = false
-  recognition.maxAlternatives = 1
-  if (mode === 'on-device') {
-    recognition.processLocally = true
+  const Ctor = getCtor();
+  if (!Ctor || mode === "unsupported") return null;
+  const recognition = new Ctor();
+  recognition.lang = lang;
+  recognition.interimResults = true;
+  recognition.continuous = false;
+  recognition.maxAlternatives = 1;
+  if (mode === "on-device") {
+    recognition.processLocally = true;
   }
-  return recognition
+  return recognition;
 }
 
 export interface LanguagePackResult {
   /** True when the language pack is (or was just made) available for on-device use. */
-  ok: boolean
+  ok: boolean;
   /** True when on-device recognition can't be used and cloud should be used instead. */
-  fallbackToCloud: boolean
+  fallbackToCloud: boolean;
 }
 
 /**
@@ -124,31 +133,34 @@ export interface LanguagePackResult {
  * `fallbackToCloud: true` so the caller can transparently degrade to cloud.
  */
 export async function ensureOnDeviceLanguagePack(
-  lang: string,
+  lang: string
 ): Promise<LanguagePackResult> {
-  const Ctor = getCtor()
-  if (!Ctor) return { ok: false, fallbackToCloud: true }
-  const staticApi = Ctor as unknown as SpeechRecognitionStaticLike
-  if (typeof staticApi.available !== 'function' || typeof staticApi.install !== 'function') {
-    return { ok: false, fallbackToCloud: true }
+  const Ctor = getCtor();
+  if (!Ctor) return { ok: false, fallbackToCloud: true };
+  const staticApi = Ctor as unknown as SpeechRecognitionStaticLike;
+  if (
+    typeof staticApi.available !== "function" ||
+    typeof staticApi.install !== "function"
+  ) {
+    return { ok: false, fallbackToCloud: true };
   }
   try {
     const status = await staticApi.available({
       langs: [lang],
       processLocally: true,
-      quality: 'dictation',
-    })
-    if (status === 'available') return { ok: true, fallbackToCloud: false }
+      quality: "dictation",
+    });
+    if (status === "available") return { ok: true, fallbackToCloud: false };
     // Language pack not supported at all → use cloud recognition.
-    if (status === 'unavailable') return { ok: false, fallbackToCloud: true }
+    if (status === "unavailable") return { ok: false, fallbackToCloud: true };
     // 'downloadable' or 'downloading' → install it.
     const installed = await staticApi.install({
       langs: [lang],
       processLocally: true,
-      quality: 'dictation',
-    })
-    return { ok: installed, fallbackToCloud: !installed }
+      quality: "dictation",
+    });
+    return { ok: installed, fallbackToCloud: !installed };
   } catch {
-    return { ok: false, fallbackToCloud: true }
+    return { ok: false, fallbackToCloud: true };
   }
 }

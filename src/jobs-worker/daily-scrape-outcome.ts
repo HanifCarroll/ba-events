@@ -5,33 +5,37 @@
  * results, aggregating stats, and reliably finalizing the `scrape_runs` row.
  * Kept free of Workers runtime imports so they can be unit-tested in isolation.
  */
-import type { CatalogStore, ScrapeRunPatch } from '#features/import/core/catalog-store.ts'
-import type { CatalogImportProvenance } from '#features/import/core/enrichment-provenance.ts'
-import { buildSourceHealthReport, measuredCount } from './source-health.ts'
+import type {
+  CatalogStore,
+  ScrapeRunPatch,
+} from "#features/import/core/catalog-store.ts";
+import type { CatalogImportProvenance } from "#features/import/core/enrichment-provenance.ts";
+
+import { buildSourceHealthReport, measuredCount } from "./source-health.ts";
 
 export interface DailyScrapeResult {
-  scrapeRunId: string
-  startedAt: string
-  completedAt: string
+  scrapeRunId: string;
+  startedAt: string;
+  completedAt: string;
   results: {
-    source: string
-    success: boolean
-    eventsInserted: number
-    eventsUpdated: number
-    eventsSkipped: number
-    venuesAutoCreated: number
-    catalogProvenance?: CatalogImportProvenance
-    eventsFetched?: number | null
-    eventsFiltered?: number | null
-    eventsExpanded?: number | null
-    eventsUnchanged?: number | null
-    categorizationSuccessful?: number | null
-    categorizationFallback?: number | null
-    error?: string
-  }[]
-  enrichmentTriggered: boolean
-  enrichmentEligible: number
-  blocklistCleanup: number
+    source: string;
+    success: boolean;
+    eventsInserted: number;
+    eventsUpdated: number;
+    eventsSkipped: number;
+    venuesAutoCreated: number;
+    catalogProvenance?: CatalogImportProvenance;
+    eventsFetched?: number | null;
+    eventsFiltered?: number | null;
+    eventsExpanded?: number | null;
+    eventsUnchanged?: number | null;
+    categorizationSuccessful?: number | null;
+    categorizationFallback?: number | null;
+    error?: string;
+  }[];
+  enrichmentTriggered: boolean;
+  enrichmentEligible: number;
+  blocklistCleanup: number;
 }
 
 /**
@@ -40,10 +44,10 @@ export interface DailyScrapeResult {
  * `remaining` are written back by the final batch of the async chain.
  */
 export interface EnrichmentAudit {
-  eligible: number
-  enriched: number
-  failed: number
-  remaining: number
+  eligible: number;
+  enriched: number;
+  failed: number;
+  remaining: number;
 }
 
 /**
@@ -56,10 +60,10 @@ export function mergeEnrichmentMetadata(
   patch: Partial<EnrichmentAudit>
 ): EnrichmentAudit {
   const base =
-    existing && typeof existing === 'object' && !Array.isArray(existing)
+    existing && typeof existing === "object" && !Array.isArray(existing)
       ? (existing as Record<string, unknown>)
-      : {}
-  return { ...base, ...patch } as EnrichmentAudit
+      : {};
+  return { ...base, ...patch } as EnrichmentAudit;
 }
 
 /**
@@ -72,12 +76,12 @@ export function shouldChainNextBatch(
   batchNumber: number,
   maxBatches: number
 ): boolean {
-  return remainingCount > 0 && batchNumber < maxBatches
+  return remainingCount > 0 && batchNumber < maxBatches;
 }
 
-export type ScrapeRunStatus = 'completed' | 'partial' | 'failed'
+export type ScrapeRunStatus = "completed" | "partial" | "failed";
 
-export const STALE_SCRAPE_RUN_AGE_MS = 2 * 60 * 60 * 1000
+export const STALE_SCRAPE_RUN_AGE_MS = 2 * 60 * 60 * 1000;
 
 /**
  * Close audit rows that an interrupted run never finalized. The next daily run
@@ -88,58 +92,60 @@ export async function reconcileStaleScrapeRuns(
   catalog: CatalogStore,
   now: Date = new Date()
 ): Promise<number> {
-  const reconciledAt = now.toISOString()
-  const cutoff = new Date(now.getTime() - STALE_SCRAPE_RUN_AGE_MS).toISOString()
+  const reconciledAt = now.toISOString();
+  const cutoff = new Date(
+    now.getTime() - STALE_SCRAPE_RUN_AGE_MS
+  ).toISOString();
 
   return catalog.failStaleScrapeRuns(cutoff, {
-    status: 'failed',
+    status: "failed",
     completed_at: reconciledAt,
-    error_message: 'Run did not finalize before the two-hour stale cutoff',
+    error_message: "Run did not finalize before the two-hour stale cutoff",
     error_details: {
-      reason: 'stale_running_run',
+      reason: "stale_running_run",
       reconciledAt,
     },
-  })
+  });
 }
 
 function getUnknownMessage(value: unknown): string | null {
-  if (!value) return null
-  if (typeof value === 'string') return value
-  if (value instanceof Error) return value.message
-  if (typeof value !== 'object') return String(value)
+  if (!value) return null;
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.message;
+  if (typeof value !== "object") return String(value);
 
-  const record = value as Record<string, unknown>
-  if (typeof record.message === 'string') return record.message
-  if (typeof record.error === 'string') return record.error
-  if (typeof record.reason === 'string') return record.reason
+  const record = value as Record<string, unknown>;
+  if (typeof record.message === "string") return record.message;
+  if (typeof record.error === "string") return record.error;
+  if (typeof record.reason === "string") return record.reason;
 
-  if (record.error && typeof record.error === 'object') {
-    const nestedMessage = getUnknownMessage(record.error)
-    if (nestedMessage) return nestedMessage
+  if (record.error && typeof record.error === "object") {
+    const nestedMessage = getUnknownMessage(record.error);
+    if (nestedMessage) return nestedMessage;
   }
 
-  return null
+  return null;
 }
 
 export interface BatchRunLike {
-  taskIdentifier: string
-  ok: boolean
-  output?: unknown
-  error?: unknown
+  taskIdentifier: string;
+  ok: boolean;
+  output?: unknown;
+  error?: unknown;
 }
 
 interface ScrapeStatsOutput {
-  eventsFetched?: number
-  eventsFiltered?: number
-  eventsExpanded?: number
-  eventsUnchanged?: number
-  categorizationSuccessful?: number
-  categorizationFallback?: number
-  catalogProvenance?: CatalogImportProvenance
-  eventsInserted?: number
-  eventsUpdated?: number
-  eventsSkipped?: number
-  venuesAutoCreated?: number
+  eventsFetched?: number;
+  eventsFiltered?: number;
+  eventsExpanded?: number;
+  eventsUnchanged?: number;
+  categorizationSuccessful?: number;
+  categorizationFallback?: number;
+  catalogProvenance?: CatalogImportProvenance;
+  eventsInserted?: number;
+  eventsUpdated?: number;
+  eventsSkipped?: number;
+  venuesAutoCreated?: number;
 }
 
 /**
@@ -151,11 +157,11 @@ interface ScrapeStatsOutput {
 export function mapBatchRunsToResults(
   runs: BatchRunLike[],
   sourceJobs: readonly { id: string; name: string }[]
-): DailyScrapeResult['results'] {
-  const byIdentifier = new Map(runs.map((run) => [run.taskIdentifier, run]))
+): DailyScrapeResult["results"] {
+  const byIdentifier = new Map(runs.map((run) => [run.taskIdentifier, run]));
 
   return sourceJobs.map((source) => {
-    const run = byIdentifier.get(source.id)
+    const run = byIdentifier.get(source.id);
 
     if (!run) {
       return {
@@ -165,12 +171,12 @@ export function mapBatchRunsToResults(
         eventsUpdated: 0,
         eventsSkipped: 0,
         venuesAutoCreated: 0,
-        error: 'No run produced',
-      }
+        error: "No run produced",
+      };
     }
 
     if (run.ok) {
-      const output = (run.output ?? {}) as ScrapeStatsOutput
+      const output = (run.output ?? {}) as ScrapeStatsOutput;
       return {
         source: source.name,
         success: true,
@@ -178,14 +184,18 @@ export function mapBatchRunsToResults(
         eventsUpdated: output.eventsUpdated ?? 0,
         eventsSkipped: output.eventsSkipped ?? 0,
         venuesAutoCreated: output.venuesAutoCreated ?? 0,
-        ...(output.catalogProvenance ? { catalogProvenance: output.catalogProvenance } : {}),
+        ...(output.catalogProvenance
+          ? { catalogProvenance: output.catalogProvenance }
+          : {}),
         eventsFetched: measuredCount(output.eventsFetched),
         eventsFiltered: measuredCount(output.eventsFiltered),
         eventsExpanded: measuredCount(output.eventsExpanded),
         eventsUnchanged: measuredCount(output.eventsUnchanged),
-        categorizationSuccessful: measuredCount(output.categorizationSuccessful),
+        categorizationSuccessful: measuredCount(
+          output.categorizationSuccessful
+        ),
         categorizationFallback: measuredCount(output.categorizationFallback),
-      }
+      };
     }
 
     return {
@@ -195,19 +205,19 @@ export function mapBatchRunsToResults(
       eventsUpdated: 0,
       eventsSkipped: 0,
       venuesAutoCreated: 0,
-      error: getUnknownMessage(run.error) ?? 'Failed without error details',
-    }
-  })
+      error: getUnknownMessage(run.error) ?? "Failed without error details",
+    };
+  });
 }
 
 /**
  * Aggregate stats across source results.
  */
-export function summarizeResults(results: DailyScrapeResult['results']): {
-  inserted: number
-  updated: number
-  skipped: number
-  venuesCreated: number
+export function summarizeResults(results: DailyScrapeResult["results"]): {
+  inserted: number;
+  updated: number;
+  skipped: number;
+  venuesCreated: number;
 } {
   return results.reduce(
     (acc, result) => ({
@@ -217,7 +227,7 @@ export function summarizeResults(results: DailyScrapeResult['results']): {
       venuesCreated: acc.venuesCreated + result.venuesAutoCreated,
     }),
     { inserted: 0, updated: 0, skipped: 0, venuesCreated: 0 }
-  )
+  );
 }
 
 /**
@@ -225,22 +235,24 @@ export function summarizeResults(results: DailyScrapeResult['results']): {
  * source failed, partial otherwise (some succeeded, some failed).
  */
 export function determineScrapeRunStatus(
-  results: DailyScrapeResult['results']
+  results: DailyScrapeResult["results"]
 ): ScrapeRunStatus {
-  if (results.length === 0) return 'failed'
-  const successes = results.filter((result) => result.success).length
-  if (successes === results.length) return 'completed'
-  if (successes === 0) return 'failed'
-  return 'partial'
+  if (results.length === 0) return "failed";
+  const successes = results.filter((result) => result.success).length;
+  if (successes === results.length) return "completed";
+  if (successes === 0) return "failed";
+  return "partial";
 }
 
-function buildScrapeRunErrorMessage(results: DailyScrapeResult['results']): string | null {
-  const failed = results.filter((result) => !result.success)
-  if (failed.length === 0) return null
+function buildScrapeRunErrorMessage(
+  results: DailyScrapeResult["results"]
+): string | null {
+  const failed = results.filter((result) => !result.success);
+  if (failed.length === 0) return null;
 
   return failed
-    .map((result) => `${result.source}: ${result.error ?? 'Unknown failure'}`)
-    .join('; ')
+    .map((result) => `${result.source}: ${result.error ?? "Unknown failure"}`)
+    .join("; ");
 }
 
 /**
@@ -252,19 +264,27 @@ export async function finalizeScrapeRun(
   catalog: CatalogStore,
   scrapeRunId: string,
   metadata: unknown,
-  results: DailyScrapeResult['results'],
+  results: DailyScrapeResult["results"],
   enrichmentTriggered: boolean,
   blocklistCleanup: number,
   enrichmentEligible: number
 ): Promise<void> {
-  const totals = summarizeResults(results)
-  const status = determineScrapeRunStatus(results)
-  const errorMessage = buildScrapeRunErrorMessage(results)
-  const completedAt = new Date().toISOString()
-  const sourceHealth = buildSourceHealthReport([
-    { status, completed_at: completedAt, metadata: { results, enrichment: { eligible: enrichmentEligible } } },
-  ], new Date(completedAt))
-  if (sourceHealth.needsAttention) console.warn('[daily-scrape] Source health needs attention', sourceHealth)
+  const totals = summarizeResults(results);
+  const status = determineScrapeRunStatus(results);
+  const errorMessage = buildScrapeRunErrorMessage(results);
+  const completedAt = new Date().toISOString();
+  const sourceHealth = buildSourceHealthReport(
+    [
+      {
+        status,
+        completed_at: completedAt,
+        metadata: { results, enrichment: { eligible: enrichmentEligible } },
+      },
+    ],
+    new Date(completedAt)
+  );
+  if (sourceHealth.needsAttention)
+    console.warn("[daily-scrape] Source health needs attention", sourceHealth);
 
   try {
     await catalog.updateScrapeRun(scrapeRunId, {
@@ -282,11 +302,16 @@ export async function finalizeScrapeRun(
         sourceHealth,
         enrichmentTriggered,
         blocklistCleanup,
-        enrichment: mergeEnrichmentMetadata(undefined, { eligible: enrichmentEligible }),
+        enrichment: mergeEnrichmentMetadata(undefined, {
+          eligible: enrichmentEligible,
+        }),
       },
-    })
+    });
   } catch (error) {
-    throw new Error(`Failed to finalize scrape run: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+    throw new Error(
+      `Failed to finalize scrape run: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
+    );
   }
 }
 
@@ -302,42 +327,64 @@ export async function recordEnrichmentAudit(
   scrapeRunId: string,
   patch: Partial<EnrichmentAudit>
 ): Promise<void> {
-  let current: unknown
+  let current: unknown;
   try {
-    current = await catalog.scrapeRunMetadata(scrapeRunId)
+    current = await catalog.scrapeRunMetadata(scrapeRunId);
   } catch (readError) {
-    console.error('[enrichment-audit] Failed to read scrape run metadata:', readError)
-    return
+    console.error(
+      "[enrichment-audit] Failed to read scrape run metadata:",
+      readError
+    );
+    return;
   }
 
-  const existingMetadata = (current as Record<string, unknown> | null | undefined) ?? {}
-  const enrichment = mergeEnrichmentMetadata(existingMetadata.enrichment, patch)
+  const existingMetadata =
+    (current as Record<string, unknown> | null | undefined) ?? {};
+  const enrichment = mergeEnrichmentMetadata(
+    existingMetadata.enrichment,
+    patch
+  );
 
   const update: ScrapeRunPatch = {
     metadata: { ...existingMetadata, enrichment },
-  }
-  if (patch.enriched !== undefined) update.enrichments_completed = patch.enriched
-  if (patch.failed !== undefined) update.enrichments_failed = patch.failed
+  };
+  if (patch.enriched !== undefined)
+    update.enrichments_completed = patch.enriched;
+  if (patch.failed !== undefined) update.enrichments_failed = patch.failed;
 
   try {
-    await catalog.updateScrapeRun(scrapeRunId, update)
+    await catalog.updateScrapeRun(scrapeRunId, update);
   } catch (updateError) {
-    console.error('[enrichment-audit] Failed to write enrichment audit:', updateError)
+    console.error(
+      "[enrichment-audit] Failed to write enrichment audit:",
+      updateError
+    );
   }
 }
 
-export type RetryDelay = (input: { ctx: { attempt: number }; error: Error }) => string
+export type RetryDelay = (input: {
+  ctx: { attempt: number };
+  error: Error;
+}) => string;
 
 /** The part of a Workflow step this module needs; tests pass a fake with real timeouts. */
 export interface StepRunner {
-  do<T>(name: string, config: { retries: { limit: number; delay: RetryDelay; backoff: 'constant' }; timeout: string }, callback: () => Promise<T>): Promise<T>
+  do<T>(
+    name: string,
+    config: {
+      retries: { limit: number; delay: RetryDelay; backoff: "constant" };
+      timeout: string;
+    },
+    callback: () => Promise<T>
+  ): Promise<T>;
 }
 
-const RATE_LIMIT = /rate limited \(429\)(?:; retry after (\d+)s)?/
-const TRANSIENT_NETWORK_ERROR = /\b(?:net::ERR_(?:CONNECTION_(?:RESET|CLOSED|REFUSED|TIMED_OUT)|TIMED_OUT|NAME_NOT_RESOLVED|EMPTY_RESPONSE)|ECONNRESET|ETIMEDOUT)\b/
-const NETWORK_RETRY_DELAYS_SECONDS = [120, 600, 1800, 2700] as const
-export const RATE_LIMIT_DEFAULT_SECONDS = 5 * 60
-export const RATE_LIMIT_MAX_SECONDS = 30 * 60
+const RATE_LIMIT = /rate limited \(429\)(?:; retry after (\d+)s)?/;
+const TRANSIENT_NETWORK_ERROR =
+  /\b(?:net::ERR_(?:CONNECTION_(?:RESET|CLOSED|REFUSED|TIMED_OUT)|TIMED_OUT|NAME_NOT_RESOLVED|EMPTY_RESPONSE)|ECONNRESET|ETIMEDOUT)\b/;
+const NETWORK_RETRY_DELAYS_SECONDS = [120, 600, 1800, 2700] as const;
+export const RATE_LIMIT_DEFAULT_SECONDS = 5 * 60;
+export const RATE_LIMIT_MAX_SECONDS = 30 * 60;
 
 /**
  * Only the error message crosses the step boundary. Recognized network errors
@@ -349,16 +396,21 @@ export const RATE_LIMIT_MAX_SECONDS = 30 * 60
  * between attempts, outside the per-attempt timeout.
  */
 export const sourceRetryDelay: RetryDelay = ({ ctx, error }) => {
-  const doubling = 2 ** Math.max(0, ctx.attempt - 1)
-  const message = error?.message ?? ''
-  const limited = RATE_LIMIT.exec(message)
+  const doubling = 2 ** Math.max(0, ctx.attempt - 1);
+  const message = error?.message ?? "";
+  const limited = RATE_LIMIT.exec(message);
   if (!limited) {
-    const networkDelay = TRANSIENT_NETWORK_ERROR.test(message) ? NETWORK_RETRY_DELAYS_SECONDS[ctx.attempt - 1] : undefined
-    return `${networkDelay ?? doubling} seconds`
+    const networkDelay = TRANSIENT_NETWORK_ERROR.test(message)
+      ? NETWORK_RETRY_DELAYS_SECONDS[ctx.attempt - 1]
+      : undefined;
+    return `${networkDelay ?? doubling} seconds`;
   }
-  const wanted = limited[1] === undefined ? RATE_LIMIT_DEFAULT_SECONDS * doubling : Number(limited[1])
-  return `${Math.min(RATE_LIMIT_MAX_SECONDS, Math.max(30, wanted))} seconds`
-}
+  const wanted =
+    limited[1] === undefined
+      ? RATE_LIMIT_DEFAULT_SECONDS * doubling
+      : Number(limited[1]);
+  return `${Math.min(RATE_LIMIT_MAX_SECONDS, Math.max(30, wanted))} seconds`;
+};
 
 /**
  * Run every source as its own step, concurrently. A source that fails or times
@@ -371,15 +423,29 @@ export async function importAllSources<Id extends string>(
   budget: (id: Id) => string,
   importOne: (id: Id) => Promise<unknown>
 ): Promise<BatchRunLike[]> {
-  return Promise.all(sources.map(async ({ id }) => {
-    try {
-      const output = await step.do(`import ${id}`, {
-        retries: { limit: NETWORK_RETRY_DELAYS_SECONDS.length, delay: sourceRetryDelay, backoff: 'constant' },
-        timeout: budget(id),
-      }, () => importOne(id))
-      return { taskIdentifier: id, ok: true, output }
-    } catch (error) {
-      return { taskIdentifier: id, ok: false, error: error instanceof Error ? error.message : String(error) }
-    }
-  }))
+  return Promise.all(
+    sources.map(async ({ id }) => {
+      try {
+        const output = await step.do(
+          `import ${id}`,
+          {
+            retries: {
+              limit: NETWORK_RETRY_DELAYS_SECONDS.length,
+              delay: sourceRetryDelay,
+              backoff: "constant",
+            },
+            timeout: budget(id),
+          },
+          () => importOne(id)
+        );
+        return { taskIdentifier: id, ok: true, output };
+      } catch (error) {
+        return {
+          taskIdentifier: id,
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    })
+  );
 }

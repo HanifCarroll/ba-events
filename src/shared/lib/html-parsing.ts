@@ -8,8 +8,9 @@
  * serverless compatibility.
  */
 
-import { HttpError } from './errors.ts'
-import { Effect } from 'effect'
+import { Effect } from "effect";
+
+import { HttpError } from "./errors.ts";
 
 /**
  * Extract all JSON-LD structured data from HTML
@@ -17,19 +18,19 @@ import { Effect } from 'effect'
  */
 export function extractJsonLd(html: string): unknown[] {
   const pattern =
-    /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
-  const results: unknown[] = []
-  let match
+    /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  const results: unknown[] = [];
+  let match;
 
   while ((match = pattern.exec(html)) !== null) {
     try {
-      results.push(JSON.parse(match[1].trim()))
+      results.push(JSON.parse(match[1].trim()));
     } catch {
       // Skip invalid JSON
     }
   }
 
-  return results
+  return results;
 }
 
 /**
@@ -37,26 +38,26 @@ export function extractJsonLd(html: string): unknown[] {
  * Handles both direct objects and @graph arrays
  */
 export function findJsonLdByType(html: string, schemaType: string): unknown {
-  const allData = extractJsonLd(html)
+  const allData = extractJsonLd(html);
 
   for (const data of allData) {
-    if (typeof data === 'object' && data !== null) {
-      const obj = data as Record<string, unknown>
+    if (typeof data === "object" && data !== null) {
+      const obj = data as Record<string, unknown>;
 
       // Direct type match
-      if (obj['@type'] === schemaType) return data
+      if (obj["@type"] === schemaType) return data;
 
       // Handle @graph arrays
-      if (Array.isArray(obj['@graph'])) {
-        const found = obj['@graph'].find(
-          (item: Record<string, unknown>) => item['@type'] === schemaType
-        )
-        if (found) return found
+      if (Array.isArray(obj["@graph"])) {
+        const found = obj["@graph"].find(
+          (item: Record<string, unknown>) => item["@type"] === schemaType
+        );
+        if (found) return found;
       }
     }
   }
 
-  return null
+  return null;
 }
 
 /**
@@ -66,13 +67,13 @@ export function findJsonLdByType(html: string, schemaType: string): unknown {
 export function extractNextData(html: string): unknown {
   const match = html.match(
     /<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i
-  )
-  if (!match) return null
+  );
+  if (!match) return null;
 
   try {
-    return JSON.parse(match[1])
+    return JSON.parse(match[1]);
   } catch {
-    return null
+    return null;
   }
 }
 
@@ -84,46 +85,54 @@ export function extractNextData(html: string): unknown {
  * getNestedValue(obj, 'props.pageProps.event') // obj.props.pageProps.event
  */
 export function getNestedValue(obj: unknown, path: string): unknown {
-  return path.split('.').reduce((current, key) => {
-    if (current && typeof current === 'object' && key in current) {
-      return (current as Record<string, unknown>)[key]
+  return path.split(".").reduce((current, key) => {
+    if (current && typeof current === "object" && key in current) {
+      return (current as Record<string, unknown>)[key];
     }
-    return undefined
-  }, obj)
+    return undefined;
+  }, obj);
 }
 
 /**
  * Venue data extracted from HTML
  */
 export interface ExtractedVenue {
-  name: string
-  address: string | null
-  latitude?: number | null
-  longitude?: number | null
+  name: string;
+  address: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 /**
  * Extract venue data from JSON-LD Event location
  * Looks for Event type with a Place location
  */
-export function extractVenueFromJsonLdEvent(html: string): ExtractedVenue | null {
-  const eventData = findJsonLdByType(html, 'Event') as Record<string, unknown> | null
-  if (!eventData?.location) return null
+export function extractVenueFromJsonLdEvent(
+  html: string
+): ExtractedVenue | null {
+  const eventData = findJsonLdByType(html, "Event") as Record<
+    string,
+    unknown
+  > | null;
+  if (!eventData?.location) return null;
 
-  const loc = eventData.location as Record<string, unknown>
-  if (loc['@type'] !== 'Place' || !loc.name) return null
+  const loc = eventData.location as Record<string, unknown>;
+  if (loc["@type"] !== "Place" || !loc.name) return null;
 
-  const address = loc.address as Record<string, unknown> | string | undefined
+  const address = loc.address as Record<string, unknown> | string | undefined;
 
   return {
     name: loc.name as string,
     address:
-      typeof address === 'string'
+      typeof address === "string"
         ? address
         : (address?.streetAddress as string) || null,
-    latitude: (loc.geo as Record<string, unknown>)?.latitude as number | null ?? null,
-    longitude: (loc.geo as Record<string, unknown>)?.longitude as number | null ?? null,
-  }
+    latitude:
+      ((loc.geo as Record<string, unknown>)?.latitude as number | null) ?? null,
+    longitude:
+      ((loc.geo as Record<string, unknown>)?.longitude as number | null) ??
+      null,
+  };
 }
 
 /**
@@ -135,10 +144,10 @@ export function extractVenueFromJsonLdEvent(html: string): ExtractedVenue | null
 export function extractMetaContent(html: string, name: string): string | null {
   const pattern = new RegExp(
     `<meta[^>]*name=["']${name}["'][^>]*content=["']([^"']+)["']`,
-    'i'
-  )
-  const match = html.match(pattern)
-  return match ? match[1] : null
+    "i"
+  );
+  const match = html.match(pattern);
+  return match ? match[1] : null;
 }
 
 /**
@@ -147,13 +156,16 @@ export function extractMetaContent(html: string, name: string): string | null {
  * @example
  * extractMetaProperty(html, 'og:title') // <meta property="og:title" content="...">
  */
-export function extractMetaProperty(html: string, property: string): string | null {
+export function extractMetaProperty(
+  html: string,
+  property: string
+): string | null {
   const pattern = new RegExp(
     `<meta[^>]*property=["']${property}["'][^>]*content=["']([^"']+)["']`,
-    'i'
-  )
-  const match = html.match(pattern)
-  return match ? match[1] : null
+    "i"
+  );
+  const match = html.match(pattern);
+  return match ? match[1] : null;
 }
 
 /**
@@ -161,11 +173,11 @@ export function extractMetaProperty(html: string, property: string): string | nu
  * Mimics a real Chrome browser to avoid being blocked
  */
 export const browserHeaders = {
-  'User-Agent':
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-  'Accept-Language': 'en-US,en;q=0.5',
-}
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.5",
+};
 
 /**
  * Fetch HTML content from a URL with browser-like headers.
@@ -173,33 +185,41 @@ export const browserHeaders = {
  * Returns null only for network errors (no response received).
  */
 class HtmlFetchError extends Error {
-  readonly _tag = 'HtmlFetchError'
+  readonly _tag = "HtmlFetchError";
 }
 
 export async function fetchHtml(url: string): Promise<string | null> {
   const program = Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: () => fetch(url, { headers: browserHeaders }),
-      catch: (error) => new HtmlFetchError(error instanceof Error ? error.message : String(error)),
-    })
+      catch: (error) =>
+        new HtmlFetchError(
+          error instanceof Error ? error.message : String(error)
+        ),
+    });
 
     if (!response.ok) {
-      return yield* Effect.fail(new HttpError(response.status, response.statusText, url))
+      return yield* Effect.fail(
+        new HttpError(response.status, response.statusText, url)
+      );
     }
 
     return yield* Effect.tryPromise({
       try: () => response.text(),
-      catch: (error) => new HtmlFetchError(error instanceof Error ? error.message : String(error)),
-    })
-  })
+      catch: (error) =>
+        new HtmlFetchError(
+          error instanceof Error ? error.message : String(error)
+        ),
+    });
+  });
 
   try {
-    return await Effect.runPromise(program)
+    return await Effect.runPromise(program);
   } catch (error) {
     // Re-throw HttpError as-is for upstream handling; network errors, timeouts,
     // and body-read failures preserve the historical null fallback.
-    if (error instanceof HttpError) throw error
-    console.log(`[HTML Fetch] Failed to fetch ${url}:`, error)
-    return null
+    if (error instanceof HttpError) throw error;
+    console.log(`[HTML Fetch] Failed to fetch ${url}:`, error);
+    return null;
   }
 }

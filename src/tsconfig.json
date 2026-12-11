@@ -1,8 +1,8 @@
 {
-	"extends": "$app/tsconfig/service-worker",
-	"compilerOptions": {
-		"sourceMap": true,
-		"strict": true
-	},
-	"include": ["service-worker.ts"]
+  "extends": "$app/tsconfig/service-worker",
+  "compilerOptions": {
+    "sourceMap": true,
+    "strict": true
+  },
+  "include": ["service-worker.ts"]
 }

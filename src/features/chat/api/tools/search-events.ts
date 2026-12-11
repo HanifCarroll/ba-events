@@ -7,104 +7,166 @@
  * intent (must = non-negotiable SQL filters, semanticQuery = retrieval text).
  */
 
-import { z } from 'zod'
-import { defineTool } from './types.ts'
-import { searchEventsWithFilters, countEventsWithFilters, getFurthestEventDate, hybridEventSearch, getEventsHappeningNow } from '#shared/lib/db/client.server.ts'
-import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
-import { readConfirmedEventBackgrounds, toEventBackgroundContext } from '#shared/lib/background/store.server.ts'
-import { CATEGORIES, type EventFilters } from '#shared/lib/types.ts'
-import { getNowInBA, ensureChatEventPayloads, formatEventsToolResult } from './utils.ts'
+import { z } from "zod";
+
+import {
+  readConfirmedEventBackgrounds,
+  toEventBackgroundContext,
+} from "#shared/lib/background/store.server.ts";
+import {
+  searchEventsWithFilters,
+  countEventsWithFilters,
+  getFurthestEventDate,
+  hybridEventSearch,
+  getEventsHappeningNow,
+} from "#shared/lib/db/client.server.ts";
+import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { logger } from "#shared/lib/logger.ts";
+import { rerankEvents, type RerankMeta } from "#shared/lib/search/rerank.ts";
+import { CATEGORIES, type EventFilters } from "#shared/lib/types.ts";
+
 import {
   canonicalizeSearchIntent,
   applyPreferAvoid,
   mapAvoidGenres,
   type EventSearchMust,
-} from './search-intent.ts'
+} from "./search-intent.ts";
+import { SEARCH_TIME_FILTERS, resolveToday } from "./search-query-rules.ts";
+import { surpriseRank, applyDiversity } from "./search-ranking.ts";
 import {
-  surpriseRank,
-  applyDiversity,
-} from './search-ranking.ts'
-import { rerankEvents, type RerankMeta } from '#shared/lib/search/rerank.ts'
-import { logger } from '#shared/lib/logger.ts'
-import { SEARCH_TIME_FILTERS, resolveToday } from './search-query-rules.ts'
-import { searchRetryBoundary, widenedSearchConstraints, rejectedSearchRetry, type SearchRetryBoundary } from './search-retry.ts'
+  searchRetryBoundary,
+  widenedSearchConstraints,
+  rejectedSearchRetry,
+  type SearchRetryBoundary,
+} from "./search-retry.ts";
+import { defineTool } from "./types.ts";
+import {
+  getNowInBA,
+  ensureChatEventPayloads,
+  formatEventsToolResult,
+} from "./utils.ts";
 
 // Display vs. candidate limits. The display limit is how many events the user
 // asked to see (clamped to 1..5). Candidate limit is how many the retrieval
 // layer fetches before ranking/slicing down to what we display. Fetching fifty
 // candidates then taking the top-displayLimit by vector order is better than
 // asking the RPC for a single row (Phase 1).
-export const DISPLAY_LIMIT_DEFAULT = 1
-export const DISPLAY_LIMIT_MAX = 5
-export const CANDIDATE_LIMIT = 50
+export const DISPLAY_LIMIT_DEFAULT = 1;
+export const DISPLAY_LIMIT_MAX = 5;
+export const CANDIDATE_LIMIT = 50;
 
 function filterNamedGenre<T extends { facets?: { genres?: string[] } }>(
   candidates: T[],
   genre: string | undefined
 ): { candidates: T[]; mismatch: boolean } {
-  if (!genre) return { candidates, mismatch: false }
-  const filtered = candidates.filter((event) => event.facets?.genres?.includes(genre))
+  if (!genre) return { candidates, mismatch: false };
+  const filtered = candidates.filter((event) =>
+    event.facets?.genres?.includes(genre)
+  );
   return filtered.length > 0
     ? { candidates: filtered, mismatch: false }
-    : { candidates, mismatch: true }
+    : { candidates, mismatch: true };
 }
 
-const TIME_FILTER_DESCRIPTION = 'Today includes ongoing timed events, all-day and time-TBA events on the current Buenos Aires date, and timed events starting before the night ends at 06:00. Use today for “what’s on today?” or “¿qué hay hoy?”; use now only for events already happening (“right now”, “ahora”, “en este momento”). Tonight means this evening. Tomorrow means the next day, weekend means Saturday/Sunday, week means the next 7 days (not weekdays only), and future is unbounded.'
+const TIME_FILTER_DESCRIPTION =
+  "Today includes ongoing timed events, all-day and time-TBA events on the current Buenos Aires date, and timed events starting before the night ends at 06:00. Use today for “what’s on today?” or “¿qué hay hoy?”; use now only for events already happening (“right now”, “ahora”, “en este momento”). Tonight means this evening. Tomorrow means the next day, weekend means Saturday/Sunday, week means the next 7 days (not weekdays only), and future is unbounded.";
 
 // ============================================================================
 // INPUT SCHEMA
 // ============================================================================
 
 export const searchEventsInputSchema = z.object({
-  query: z.string().optional().describe(
-    `Natural language search query for semantic matching. Use for descriptive/vibe text, and for named days / weekday-only asks ("Saturday", "Monday or Tuesday", "during the week", "on weekdays") which the tool resolves to Buenos Aires date windows. Put other resolvable specifics in their own fields: "free"/"gratis" → isFree, named neighborhoods → neighborhoods, a named venue → venueName, explicit calendar dates → dateFrom/dateTo, exclusions ("except techno") → avoid.`
-  ),
-  categories: z.array(z.string()).optional().describe(
-    `Event categories to filter by. Options: ${CATEGORIES.join(', ')}`
-  ),
-  neighborhoods: z.array(z.string()).optional().describe(
-    'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.'
-  ),
-  includeNearby: z.boolean().optional().describe(
-    'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood (or asks for similar events nearby). Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios. Omit or set false when the user asks strictly for a specific barrio.'
-  ),
-  venueName: z.string().optional().describe(
-    'A named venue / venue alias to search for (e.g. "Niceto"). Resolves to venue ids via venue lookup.'
-  ),
-  venueIds: z.array(z.string()).optional().describe(
-    'Explicit venue database ids to filter by.'
-  ),
-  dateFrom: z.string().optional().describe(
-    'Earliest start date/datetime (ISO) to include events from. Use for explicit calendar dates and ranges the user names.'
-  ),
-  dateTo: z.string().optional().describe(
-    'Latest start date/datetime (ISO) to include events up to. Use for explicit calendar dates and ranges the user names.'
-  ),
-  isFree: z.boolean().optional().describe('Set true for free events, false to exclude free events; omit for either'),
-  maxPrice: z.number().optional().describe('Maximum price in ARS'),
-  minAge: z.number().optional().describe(
-    `The attendee's age (0-99). Filters out events with a higher minimum-age restriction — e.g. set to 18 to exclude events requiring guests over 18. Set this when the user gives an age or asks for events they can attend given their age.`
-  ),
-  timeFilter: z.enum(SEARCH_TIME_FILTERS).optional().describe(TIME_FILTER_DESCRIPTION),
-  avoid: z.array(z.string()).optional().describe(
-    `Free-text exclusions — things the user explicitly does NOT want (e.g. ["techno"]). Do not search for excluded genres.`
-  ),
-  objective: z.enum(['search', 'surprise']).optional().describe(
-    `Set to "surprise" for a decisive pick when the user says "surprise me" / "pick for me" — returns one event chosen for quality and near-term timing (not "the soonest"), with no query or hard filters required. Defaults to a derived objective when omitted.`
-  ),
-  limit: z.number().optional().describe(
-    'Maximum number of events to return and display (1-5). Use this to match the user\'s request - e.g., if they ask for "top 3 events", set limit to 3.'
-  ),
-})
+  query: z
+    .string()
+    .optional()
+    .describe(
+      `Natural language search query for semantic matching. Use for descriptive/vibe text, and for named days / weekday-only asks ("Saturday", "Monday or Tuesday", "during the week", "on weekdays") which the tool resolves to Buenos Aires date windows. Put other resolvable specifics in their own fields: "free"/"gratis" → isFree, named neighborhoods → neighborhoods, a named venue → venueName, explicit calendar dates → dateFrom/dateTo, exclusions ("except techno") → avoid.`
+    ),
+  categories: z
+    .array(z.string())
+    .optional()
+    .describe(
+      `Event categories to filter by. Options: ${CATEGORIES.join(", ")}`
+    ),
+  neighborhoods: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.'
+    ),
+  includeNearby: z
+    .boolean()
+    .optional()
+    .describe(
+      'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood (or asks for similar events nearby). Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios. Omit or set false when the user asks strictly for a specific barrio.'
+    ),
+  venueName: z
+    .string()
+    .optional()
+    .describe(
+      'A named venue / venue alias to search for (e.g. "Niceto"). Resolves to venue ids via venue lookup.'
+    ),
+  venueIds: z
+    .array(z.string())
+    .optional()
+    .describe("Explicit venue database ids to filter by."),
+  dateFrom: z
+    .string()
+    .optional()
+    .describe(
+      "Earliest start date/datetime (ISO) to include events from. Use for explicit calendar dates and ranges the user names."
+    ),
+  dateTo: z
+    .string()
+    .optional()
+    .describe(
+      "Latest start date/datetime (ISO) to include events up to. Use for explicit calendar dates and ranges the user names."
+    ),
+  isFree: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set true for free events, false to exclude free events; omit for either"
+    ),
+  maxPrice: z.number().optional().describe("Maximum price in ARS"),
+  minAge: z
+    .number()
+    .optional()
+    .describe(
+      `The attendee's age (0-99). Filters out events with a higher minimum-age restriction — e.g. set to 18 to exclude events requiring guests over 18. Set this when the user gives an age or asks for events they can attend given their age.`
+    ),
+  timeFilter: z
+    .enum(SEARCH_TIME_FILTERS)
+    .optional()
+    .describe(TIME_FILTER_DESCRIPTION),
+  avoid: z
+    .array(z.string())
+    .optional()
+    .describe(
+      `Free-text exclusions — things the user explicitly does NOT want (e.g. ["techno"]). Do not search for excluded genres.`
+    ),
+  objective: z
+    .enum(["search", "surprise"])
+    .optional()
+    .describe(
+      `Set to "surprise" for a decisive pick when the user says "surprise me" / "pick for me" — returns one event chosen for quality and near-term timing (not "the soonest"), with no query or hard filters required. Defaults to a derived objective when omitted.`
+    ),
+  limit: z
+    .number()
+    .optional()
+    .describe(
+      'Maximum number of events to return and display (1-5). Use this to match the user\'s request - e.g., if they ask for "top 3 events", set limit to 3.'
+    ),
+});
 
-export type SearchEventsInput = z.infer<typeof searchEventsInputSchema>
+export type SearchEventsInput = z.infer<typeof searchEventsInputSchema>;
 
 // ============================================================================
 // TOOL DEFINITION
 // ============================================================================
 
 export const searchEventsTool = defineTool({
-  name: 'search_events',
+  name: "search_events",
 
   description: `Search for events in Buenos Aires using semantic search and/or filters.
 Use the 'query' parameter for natural language descriptive or vibe text (e.g., "romantic jazz night", "underground techno party", "chill outdoor activities"), plus named days and weekday-only asks ("Saturday", "Monday or Tuesday", "during the week", "on weekdays") which the tool resolves to Buenos Aires date windows.
@@ -117,73 +179,82 @@ The result includes coverage metadata: the window you searched, total matches, a
   inputSchema: searchEventsInputSchema,
 
   anthropicSchema: {
-    type: 'object',
+    type: "object",
     properties: {
       query: {
-        type: 'string',
+        type: "string",
         description: `Natural language search query for semantic matching. Use for descriptive/vibe text, and for named days / weekday-only asks ("Saturday", "Monday or Tuesday", "during the week", "on weekdays") which the tool resolves to Buenos Aires date windows. Put other resolvable specifics in their own fields: "free"/"gratis" → isFree, named neighborhoods → neighborhoods, a named venue → venueName, explicit calendar dates → dateFrom/dateTo, exclusions ("except techno") → avoid.`,
       },
       categories: {
-        type: 'array',
-        items: { type: 'string' },
-        description: `Event categories to filter by. Options: ${CATEGORIES.join(', ')}`,
+        type: "array",
+        items: { type: "string" },
+        description: `Event categories to filter by. Options: ${CATEGORIES.join(", ")}`,
       },
       neighborhoods: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.',
+        type: "array",
+        items: { type: "string" },
+        description:
+          'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.',
       },
       includeNearby: {
-        type: 'boolean',
-        description: 'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood. Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios.',
+        type: "boolean",
+        description:
+          'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood. Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios.',
       },
       venueName: {
-        type: 'string',
-        description: 'A named venue / venue alias to search for (e.g. "Niceto"). Resolves to venue ids via venue lookup.',
+        type: "string",
+        description:
+          'A named venue / venue alias to search for (e.g. "Niceto"). Resolves to venue ids via venue lookup.',
       },
       venueIds: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Explicit venue database ids to filter by.',
+        type: "array",
+        items: { type: "string" },
+        description: "Explicit venue database ids to filter by.",
       },
       dateFrom: {
-        type: 'string',
-        description: 'Earliest start date/datetime (ISO) to include events from. Use for explicit calendar dates and ranges the user names.',
+        type: "string",
+        description:
+          "Earliest start date/datetime (ISO) to include events from. Use for explicit calendar dates and ranges the user names.",
       },
       dateTo: {
-        type: 'string',
-        description: 'Latest start date/datetime (ISO) to include events up to. Use for explicit calendar dates and ranges the user names.',
+        type: "string",
+        description:
+          "Latest start date/datetime (ISO) to include events up to. Use for explicit calendar dates and ranges the user names.",
       },
       isFree: {
-        type: 'boolean',
-        description: 'Set true for free events, false to exclude free events; omit for either',
+        type: "boolean",
+        description:
+          "Set true for free events, false to exclude free events; omit for either",
       },
       maxPrice: {
-        type: 'number',
-        description: 'Maximum price in ARS',
+        type: "number",
+        description: "Maximum price in ARS",
       },
       minAge: {
-        type: 'number',
-        description: "The attendee's age (0-99). Filters out events with a higher minimum-age restriction.",
+        type: "number",
+        description:
+          "The attendee's age (0-99). Filters out events with a higher minimum-age restriction.",
       },
       timeFilter: {
-        type: 'string',
+        type: "string",
         enum: [...SEARCH_TIME_FILTERS],
         description: TIME_FILTER_DESCRIPTION,
       },
       avoid: {
-        type: 'array',
-        items: { type: 'string' },
+        type: "array",
+        items: { type: "string" },
         description: `Free-text exclusions — things the user explicitly does NOT want (e.g. ["techno"]).`,
       },
       objective: {
-        type: 'string',
-        enum: ['search', 'surprise'],
-        description: 'Set to "surprise" for a decisive single pick when the user says "surprise me" / "pick for me".',
+        type: "string",
+        enum: ["search", "surprise"],
+        description:
+          'Set to "surprise" for a decisive single pick when the user says "surprise me" / "pick for me".',
       },
       limit: {
-        type: 'number',
-        description: 'Maximum number of events to return and display (1-5). Use this to match the user\'s request - e.g., if they ask for "top 3 events", set limit to 3.',
+        type: "number",
+        description:
+          'Maximum number of events to return and display (1-5). Use this to match the user\'s request - e.g., if they ask for "top 3 events", set limit to 3.',
       },
     },
   },
@@ -191,33 +262,40 @@ The result includes coverage metadata: the window you searched, total matches, a
   requiresAuth: false,
 
   execute: async (input, context) => {
-    const searchStartedAt = performance.now()
-    let retryBoundary: SearchRetryBoundary | undefined
+    const searchStartedAt = performance.now();
+    let retryBoundary: SearchRetryBoundary | undefined;
     try {
       // Canonicalize raw input into a structured intent. The must constraints
       // become hard SQL filters; the leftover semanticQuery drives retrieval.
       // Venue resolution is async (DB lookup).
-      const timeFilter = resolveToday(input.query ?? '', input.timeFilter)
-      if (timeFilter !== input.timeFilter) input = { ...input, timeFilter }
-      const searchAnchor = context.searchAnchor ?? new Date().toISOString()
-      const intent = await canonicalizeSearchIntent(input, getNowInBA(new Date(searchAnchor)), context.abortSignal)
-      retryBoundary = searchRetryBoundary(intent, input)
-      const widened = widenedSearchConstraints(context.searchRetryBoundary, retryBoundary)
-      if (widened.length) return rejectedSearchRetry(widened)
+      const timeFilter = resolveToday(input.query ?? "", input.timeFilter);
+      if (timeFilter !== input.timeFilter) input = { ...input, timeFilter };
+      const searchAnchor = context.searchAnchor ?? new Date().toISOString();
+      const intent = await canonicalizeSearchIntent(
+        input,
+        getNowInBA(new Date(searchAnchor)),
+        context.abortSignal
+      );
+      retryBoundary = searchRetryBoundary(intent, input);
+      const widened = widenedSearchConstraints(
+        context.searchRetryBoundary,
+        retryBoundary
+      );
+      if (widened.length) return rejectedSearchRetry(widened);
       // must -> hard filters, plus avoid genres as hard facet excludes.
-      const filters = applyPreferAvoid(intent)
-      const excludedIds = new Set<string>()
+      const filters = applyPreferAvoid(intent);
+      const excludedIds = new Set<string>();
       if (context.excludeShownEvents && context.shownEventIds?.size) {
-        for (const id of context.shownEventIds) excludedIds.add(id)
+        for (const id of context.shownEventIds) excludedIds.add(id);
       }
       if (context.excludeEventIds?.size) {
-        for (const id of context.excludeEventIds) excludedIds.add(id)
+        for (const id of context.excludeEventIds) excludedIds.add(id);
       }
-      if (excludedIds.size > 0) filters.excludeEventIds = [...excludedIds]
+      if (excludedIds.size > 0) filters.excludeEventIds = [...excludedIds];
       // Multi-weekday asks carry disjoint per-day windows (never a spanning
       // hull — a continuous range would admit unrequested weekdays). Each is
       // retrieved separately and unioned before the single rerank pass.
-      const weekdayWindows = intent.must.weekdayWindows
+      const weekdayWindows = intent.must.weekdayWindows;
       // Disjoint windows are surfaced verbatim in coverage; the scalar
       // searchedFrom/searchedTo stay null there so a hull never pretends the
       // gaps between days were searched.
@@ -225,20 +303,21 @@ The result includes coverage metadata: the window you searched, total matches, a
         weekdayWindows?.map((window) => ({
           searchedFrom: window.startsAfter,
           searchedTo: window.startsBefore,
-        })) ?? null
-      const displayLimit = intent.displayLimit
-      const query = intent.semanticQuery
-      const objective = intent.objective
-      const namedGenre = intent.queryGenres?.length === 1 ? intent.queryGenres[0] : undefined
-      let genreMismatch: string | undefined
+        })) ?? null;
+      const displayLimit = intent.displayLimit;
+      const query = intent.semanticQuery;
+      const objective = intent.objective;
+      const namedGenre =
+        intent.queryGenres?.length === 1 ? intent.queryGenres[0] : undefined;
+      let genreMismatch: string | undefined;
 
       // Keep non-genre avoids as soft reranker context; genre avoids are already
       // hard filters and should not be duplicated there.
       const rerankAvoid = (input.avoid ?? []).filter(
         (term) => mapAvoidGenres([term]).length === 0
-      )
+      );
 
-      logger.debug('[search_events] Search parameters', {
+      logger.debug("[search_events] Search parameters", {
         timeFilter: input.timeFilter,
         startsAfter: filters.startsAfter,
         startsBefore: filters.startsBefore,
@@ -246,18 +325,21 @@ The result includes coverage metadata: the window you searched, total matches, a
         hasQuery: !!query,
         displayLimit,
         currentTime: searchAnchor,
-      })
+      });
 
       // Unknown venue: user named a venue that resolved to zero venues. Do not
       // silently drop the constraint — report success with zero events and a
       // note so the model can correct the name.
-      if (input.venueName && (!intent.must.venueIds || intent.must.venueIds.length === 0)) {
-        const maxEventDate = await getFurthestEventDate(context.abortSignal)
+      if (
+        input.venueName &&
+        (!intent.must.venueIds || intent.must.venueIds.length === 0)
+      ) {
+        const maxEventDate = await getFurthestEventDate(context.abortSignal);
         const formatted = JSON.stringify({
           count: 0,
           events: [],
           note: `unknown venue: ${input.venueName}`,
-        })
+        });
         return {
           success: true,
           searchRetryBoundary: retryBoundary,
@@ -268,13 +350,17 @@ The result includes coverage metadata: the window you searched, total matches, a
             resultCount: 0,
             hasQuery: !!query,
             hasFilters: true,
-            searchMode: 'filter_only',
+            searchMode: "filter_only",
             displayLimit: intent.displayLimit,
             eventIds: [],
             zeroResults: true,
             coverage: {
-              searchedFrom: searchedWindows ? null : (filters.startsAfter ?? null),
-              searchedTo: searchedWindows ? null : (filters.startsBefore ?? null),
+              searchedFrom: searchedWindows
+                ? null
+                : (filters.startsAfter ?? null),
+              searchedTo: searchedWindows
+                ? null
+                : (filters.startsBefore ?? null),
               searchedWindows,
               totalMatches: 0,
               returned: 0,
@@ -282,223 +368,278 @@ The result includes coverage metadata: the window you searched, total matches, a
             },
             toolInput: input,
           },
-        }
+        };
       }
 
       const retrieveCandidates = () => {
-        if (input.timeFilter === 'now') return getEventsHappeningNow(context.abortSignal)
-        if (objective === 'surprise') return searchEventsWithFilters(filters, CANDIDATE_LIMIT, context.abortSignal)
+        if (input.timeFilter === "now")
+          return getEventsHappeningNow(context.abortSignal);
+        if (objective === "surprise")
+          return searchEventsWithFilters(
+            filters,
+            CANDIDATE_LIMIT,
+            context.abortSignal
+          );
         const retrieve = query
-          ? (f: EventFilters) => hybridEventSearch(query, f, CANDIDATE_LIMIT, context.abortSignal)
-          : (f: EventFilters) => searchEventsWithFilters(f, CANDIDATE_LIMIT, context.abortSignal)
+          ? (f: EventFilters) =>
+              hybridEventSearch(query, f, CANDIDATE_LIMIT, context.abortSignal)
+          : (f: EventFilters) =>
+              searchEventsWithFilters(f, CANDIDATE_LIMIT, context.abortSignal);
         return weekdayWindows
           ? fetchAcrossWeekdayWindows(weekdayWindows, filters, retrieve)
-          : retrieve(filters)
-      }
+          : retrieve(filters);
+      };
       const rankCandidates = async () => {
-        const candidates = await retrieveCandidates()
-        let results
+        const candidates = await retrieveCandidates();
+        let results;
         // The retrieval mode, reported in metadata/telemetry.
-        let searchMode: 'semantic' | 'filter_only' | 'now' | 'surprise' = 'filter_only'
+        let searchMode: "semantic" | "filter_only" | "now" | "surprise" =
+          "filter_only";
         // Hosted rerank diagnostics, reported in metadata/telemetry.
-        let rerankMeta: RerankMeta | null = null
+        let rerankMeta: RerankMeta | null = null;
 
         // Coverage bookkeeping: how many events actually match the window (vs.
         // how many were returned), and how far the calendar truly reaches.
-        let totalMatches = 0
-        let eligible = candidates
+        let totalMatches = 0;
+        let eligible = candidates;
 
-        if (input.timeFilter === 'now') {
+        if (input.timeFilter === "now") {
           // "Now" can't be expressed as a starts_at range - it means events that
           // already started and haven't ended. Fetch those, then apply the
           // remaining `must` filters in memory.
-          searchMode = 'now'
-          let nowEvents = candidates
+          searchMode = "now";
+          let nowEvents = candidates;
           // A dateFrom/dateTo window on the now-path applies as hard bounds on
           // starts_at (canonicalize set them even though 'now' alone sets no
           // range). An empty intersection → zero events, and we must not widen.
           if (filters.startsAfter || filters.startsBefore) {
             // Parse with Date so ISO format variants still compare correctly
             // (raw string comparison would break on offset/fractional variants).
-            const after = filters.startsAfter ? new Date(filters.startsAfter).getTime() : null
-            const before = filters.startsBefore ? new Date(filters.startsBefore).getTime() : null
+            const after = filters.startsAfter
+              ? new Date(filters.startsAfter).getTime()
+              : null;
+            const before = filters.startsBefore
+              ? new Date(filters.startsBefore).getTime()
+              : null;
             nowEvents = nowEvents.filter((e) => {
-              const start = new Date(e.starts_at).getTime()
-              if (after !== null && start < after) return false
-              if (before !== null && start > before) return false
-              return true
-            })
+              const start = new Date(e.starts_at).getTime();
+              if (after !== null && start < after) return false;
+              if (before !== null && start > before) return false;
+              return true;
+            });
           }
           if (filters.categories?.length) {
             nowEvents = nowEvents.filter((e) =>
               filters.categories!.some((c) => e.categories.includes(c))
-            )
+            );
           }
           if (filters.neighborhoods?.length) {
             nowEvents = nowEvents.filter(
-              (e) => !!e.venue_neighborhood && filters.neighborhoods!.includes(e.venue_neighborhood)
-            )
+              (e) =>
+                !!e.venue_neighborhood &&
+                filters.neighborhoods!.includes(e.venue_neighborhood)
+            );
           }
           if (filters.venueIds?.length) {
             nowEvents = nowEvents.filter(
               (e) => !!e.venue_id && filters.venueIds!.includes(e.venue_id)
-            )
+            );
           }
           if (filters.isFree !== undefined) {
-            nowEvents = nowEvents.filter((e) => e.is_free === filters.isFree)
+            nowEvents = nowEvents.filter((e) => e.is_free === filters.isFree);
           }
           if (filters.maxPrice !== undefined) {
-            nowEvents = nowEvents.filter((e) => (e.price ?? 0) <= filters.maxPrice!)
+            nowEvents = nowEvents.filter(
+              (e) => (e.price ?? 0) <= filters.maxPrice!
+            );
           }
           if (filters.minAge !== undefined) {
-            nowEvents = nowEvents.filter((e) => e.min_age == null || e.min_age <= filters.minAge!)
+            nowEvents = nowEvents.filter(
+              (e) => e.min_age == null || e.min_age <= filters.minAge!
+            );
           }
           if (filters.avoidGenres?.length) {
             nowEvents = nowEvents.filter((e) => {
-              if (!e.facets?.genres?.length) return true
-              return !e.facets.genres.some((g) => filters.avoidGenres!.includes(g))
-            })
+              if (!e.facets?.genres?.length) return true;
+              return !e.facets.genres.some((g) =>
+                filters.avoidGenres!.includes(g)
+              );
+            });
           }
-          if (context.excludeShownEvents) nowEvents = nowEvents.filter(e => !context.shownEventIds?.has(e.id))
-          totalMatches = nowEvents.length
-          const genreResult = filterNamedGenre(nowEvents, namedGenre)
-          nowEvents = eligible = genreResult.candidates
-          if (genreResult.mismatch) genreMismatch = namedGenre
-          if (objective === 'surprise') {
-            searchMode = 'surprise'
+          if (context.excludeShownEvents)
+            nowEvents = nowEvents.filter(
+              (e) => !context.shownEventIds?.has(e.id)
+            );
+          totalMatches = nowEvents.length;
+          const genreResult = filterNamedGenre(nowEvents, namedGenre);
+          nowEvents = eligible = genreResult.candidates;
+          if (genreResult.mismatch) genreMismatch = namedGenre;
+          if (objective === "surprise") {
+            searchMode = "surprise";
             // Surprise is always exactly one pick, ignoring displayLimit.
-            results = surpriseRank(nowEvents, getNowInBA().getTime()).slice(0, 1)
+            results = surpriseRank(nowEvents, getNowInBA().getTime()).slice(
+              0,
+              1
+            );
           } else {
             // The happening-now list is reranked by the hosted reranker (input
             // order = chronological RPC order = baseRank), then gets the same
             // diversity pass as other lists before slicing to the display limit.
             // A pure "what's happening now" with no query/prefer/avoid no-ops.
-            const { ordered: reranked, meta } = await rerankEvents(nowEvents, {
-              semanticQuery: query,
-              prefer: intent.prefer,
-              avoid: rerankAvoid,
-            }, context.abortSignal)
-            rerankMeta = meta
+            const { ordered: reranked, meta } = await rerankEvents(
+              nowEvents,
+              {
+                semanticQuery: query,
+                prefer: intent.prefer,
+                avoid: rerankAvoid,
+              },
+              context.abortSignal
+            );
+            rerankMeta = meta;
             results =
               displayLimit > 1
                 ? applyDiversity(reranked, displayLimit)
-                : reranked.slice(0, displayLimit)
+                : reranked.slice(0, displayLimit);
           }
         } else {
           // oxlint-disable-next-line no-lonely-if -- distinct fallback branch for clarity
-          if (objective === 'surprise') {
+          if (objective === "surprise") {
             // Surprise: no query, no hard must. Rank the filtered upcoming set by
             // quality + near-term decay (NOT chronological "soonest"), return one.
-            searchMode = 'surprise'
-            const rankStartedAt = performance.now()
-            const ranked = surpriseRank(candidates, getNowInBA().getTime())
+            searchMode = "surprise";
+            const rankStartedAt = performance.now();
+            const ranked = surpriseRank(candidates, getNowInBA().getTime());
             // Surprise always returns exactly 1, ignoring displayLimit.
-            results = ranked.slice(0, 1)
-            logger.debug('[search_events] Using surprise ranking', {
+            results = ranked.slice(0, 1);
+            logger.debug("[search_events] Using surprise ranking", {
               candidates: candidates.length,
               rankMs: Math.round(performance.now() - rankStartedAt),
-            })
+            });
           } else if (query) {
-            searchMode = 'semantic'
-            logger.debug('[search_events] Using hybrid search')
+            searchMode = "semantic";
+            logger.debug("[search_events] Using hybrid search");
             // Retrieve CANDIDATE_LIMIT nearest vector neighbors, then rerank
             // them with the hosted reranker (input order = fused retrieval order
             // = baseRank) before the diversity pass. Ranking only — never drops
             // events, and never applies to the surprise path.
-            const genreResult = filterNamedGenre(candidates, namedGenre)
-            eligible = genreResult.candidates
-            if (genreResult.mismatch) genreMismatch = namedGenre
-            const { ordered: reranked, meta } = await rerankEvents(genreResult.candidates, {
-              semanticQuery: query,
-              prefer: intent.prefer,
-              avoid: rerankAvoid,
-            }, context.abortSignal)
-            rerankMeta = meta
+            const genreResult = filterNamedGenre(candidates, namedGenre);
+            eligible = genreResult.candidates;
+            if (genreResult.mismatch) genreMismatch = namedGenre;
+            const { ordered: reranked, meta } = await rerankEvents(
+              genreResult.candidates,
+              {
+                semanticQuery: query,
+                prefer: intent.prefer,
+                avoid: rerankAvoid,
+              },
+              context.abortSignal
+            );
+            rerankMeta = meta;
             results =
               displayLimit > 1
                 ? applyDiversity(reranked, displayLimit)
-                : reranked.slice(0, displayLimit)
+                : reranked.slice(0, displayLimit);
           } else {
             // No semantic text left after canonicalize — filter-only search
             // (chronological), reranked by the hosted reranker when a non-empty
             // prefer gives it signal (e.g. "jazz tonight"), then list diversity
             // applied when displaying >1. Nothing subjective → no-op, stays
             // chronological.
-            logger.debug('[search_events] Using filter-only search')
-            const genreResult = filterNamedGenre(candidates, namedGenre)
-            eligible = genreResult.candidates
-            if (genreResult.mismatch) genreMismatch = namedGenre
-            const { ordered: reranked, meta } = await rerankEvents(eligible, {
-              semanticQuery: query,
-              prefer: intent.prefer,
-              avoid: rerankAvoid,
-            }, context.abortSignal)
-            rerankMeta = meta
+            logger.debug("[search_events] Using filter-only search");
+            const genreResult = filterNamedGenre(candidates, namedGenre);
+            eligible = genreResult.candidates;
+            if (genreResult.mismatch) genreMismatch = namedGenre;
+            const { ordered: reranked, meta } = await rerankEvents(
+              eligible,
+              {
+                semanticQuery: query,
+                prefer: intent.prefer,
+                avoid: rerankAvoid,
+              },
+              context.abortSignal
+            );
+            rerankMeta = meta;
             results =
-              displayLimit > 1 ? applyDiversity(reranked, displayLimit) : reranked.slice(0, displayLimit)
+              displayLimit > 1
+                ? applyDiversity(reranked, displayLimit)
+                : reranked.slice(0, displayLimit);
           }
         }
-        return { results, totalMatches, searchMode, rerankMeta, eligible }
-      }
+        return { results, totalMatches, searchMode, rerankMeta, eligible };
+      };
       const [ranked, coverageCount, maxEventDate] = await Promise.all([
         rankCandidates(),
-        input.timeFilter === 'now'
+        input.timeFilter === "now"
           ? Promise.resolve(0)
           : weekdayWindows
-            ? Promise.all(weekdayWindows.map((w) => countEventsWithFilters({
-                ...filters, startsAfter: w.startsAfter, startsBefore: w.startsBefore,
-              }, context.abortSignal))).then((counts) => counts.reduce((sum, n) => sum + n, 0))
+            ? Promise.all(
+                weekdayWindows.map((w) =>
+                  countEventsWithFilters(
+                    {
+                      ...filters,
+                      startsAfter: w.startsAfter,
+                      startsBefore: w.startsBefore,
+                    },
+                    context.abortSignal
+                  )
+                )
+              ).then((counts) => counts.reduce((sum, n) => sum + n, 0))
             : countEventsWithFilters(filters, context.abortSignal),
         getFurthestEventDate(context.abortSignal),
-      ])
+      ]);
 
-      const { results, searchMode, rerankMeta } = ranked
-      const totalMatches = input.timeFilter === 'now' ? ranked.totalMatches : coverageCount
+      const { results, searchMode, rerankMeta } = ranked;
+      const totalMatches =
+        input.timeFilter === "now" ? ranked.totalMatches : coverageCount;
 
-      const durationMs = Math.round(performance.now() - searchStartedAt)
+      const durationMs = Math.round(performance.now() - searchStartedAt);
 
-      logger.info('[search_events] Search completed', {
+      logger.info("[search_events] Search completed", {
         resultCount: results.length,
         totalMatches,
         hasQuery: !!query,
         searchMode,
         durationMs,
         maxEventDate,
-      })
+      });
 
       if (rerankMeta) {
-        logger.info('[search_events] Rerank', {
+        logger.info("[search_events] Rerank", {
           status: rerankMeta.status,
           model: rerankMeta.model,
           latencyMs: rerankMeta.latencyMs,
           totalTokens: rerankMeta.totalTokens,
           displayed:
-            rerankMeta.status === 'applied'
+            rerankMeta.status === "applied"
               ? results.map((e) => {
-                  const r = rerankMeta.ranks?.get(e.id)
+                  const r = rerankMeta.ranks?.get(e.id);
                   return r
                     ? {
                         baseRank: r.baseRank,
                         rerankerRank: r.rerankerRank,
                         finalRank: r.finalRank,
                       }
-                    : null
+                    : null;
                 })
               : undefined,
-        })
+        });
       }
 
-      const db = boundD1()
-      const bgMap = db && results.length > 0
-        ? await readConfirmedEventBackgrounds(db, results.map((e) => e.id))
-        : null
+      const db = boundD1();
+      const bgMap =
+        db && results.length > 0
+          ? await readConfirmedEventBackgrounds(
+              db,
+              results.map((e) => e.id)
+            )
+          : null;
       const payloads = ensureChatEventPayloads(results).map((payload) => {
-        const bg = bgMap?.get(payload.id)
-        const background = bg ? toEventBackgroundContext(bg) : null
-        return background ? { ...payload, background } : payload
-      })
+        const bg = bgMap?.get(payload.id);
+        const background = bg ? toEventBackgroundContext(bg) : null;
+        return background ? { ...payload, background } : payload;
+      });
 
-      const formatted = formatEventsToolResult(results)
+      const formatted = formatEventsToolResult(results);
 
       return {
         success: true,
@@ -511,7 +652,9 @@ The result includes coverage metadata: the window you searched, total matches, a
           // Coverage counts hard-filter catalog rows, not necessarily relevant matches.
           // Chips use the eligible candidate set instead.
           totalMatches: ranked.eligible.length,
-          previouslyShownMatches: ranked.eligible.filter(event => context.shownEventIds?.has(event.id)).length,
+          previouslyShownMatches: ranked.eligible.filter((event) =>
+            context.shownEventIds?.has(event.id)
+          ).length,
           hasQuery: !!query,
           hasFilters: hasMustConstraints(intent.must),
           searchMode,
@@ -526,7 +669,9 @@ The result includes coverage metadata: the window you searched, total matches, a
           // that explicit so it says "I only searched up to X" instead of
           // "there are no events past X".
           coverage: {
-            searchedFrom: searchedWindows ? null : (filters.startsAfter ?? null),
+            searchedFrom: searchedWindows
+              ? null
+              : (filters.startsAfter ?? null),
             searchedTo: searchedWindows ? null : (filters.startsBefore ?? null),
             searchedWindows,
             totalMatches,
@@ -534,22 +679,24 @@ The result includes coverage metadata: the window you searched, total matches, a
             maxEventDate,
           },
           // Include input for refinement suggestion generation
-          toolInput: intent.must.venueIds?.length ? { ...input, venueIds: intent.must.venueIds } : input,
+          toolInput: intent.must.venueIds?.length
+            ? { ...input, venueIds: intent.must.venueIds }
+            : input,
           ...(genreMismatch ? { genreMismatch } : {}),
         },
-      }
+      };
     } catch (error) {
-      context.abortSignal?.throwIfAborted()
-      logger.error('[search_events] Search failed', { error: String(error) })
+      context.abortSignal?.throwIfAborted();
+      logger.error("[search_events] Search failed", { error: String(error) });
       return {
         success: false,
         searchRetryBoundary: retryBoundary,
-        formatted: JSON.stringify({ error: 'Failed to search for events' }),
-        error: 'execution_error',
-      }
+        formatted: JSON.stringify({ error: "Failed to search for events" }),
+        error: "execution_error",
+      };
     }
   },
-})
+});
 
 // Whether the canonicalized intent carries any non-time must constraint
 // (used for the telemetry `hasFilters` flag).
@@ -565,7 +712,7 @@ function hasMustConstraints(must: EventSearchMust): boolean {
       must.isFree !== undefined ||
       must.maxPrice !== undefined ||
       must.attendeeAge !== undefined)
-  )
+  );
 }
 
 /**
@@ -589,22 +736,25 @@ export async function fetchAcrossWeekdayWindows<T extends { id: string }>(
         startsBefore: window.startsBefore,
       })
     )
-  )
-  const seen = new Set<string>()
-  const merged: T[] = []
-  const longest = batches.reduce((max, rows) => (rows.length > max ? rows.length : max), 0)
+  );
+  const seen = new Set<string>();
+  const merged: T[] = [];
+  const longest = batches.reduce(
+    (max, rows) => (rows.length > max ? rows.length : max),
+    0
+  );
   // Round-robin: take index i from every window before advancing to i+1. An
   // exhausted window yields its slot to the others (fair fallback), and the
   // global cap bounds the union.
   for (let i = 0; i < longest && merged.length < CANDIDATE_LIMIT; i++) {
     for (const rows of batches) {
-      if (merged.length >= CANDIDATE_LIMIT) break
-      const row = rows[i]
+      if (merged.length >= CANDIDATE_LIMIT) break;
+      const row = rows[i];
       if (row !== undefined && !seen.has(row.id)) {
-        seen.add(row.id)
-        merged.push(row)
+        seen.add(row.id);
+        merged.push(row);
       }
     }
   }
-  return merged
+  return merged;
 }

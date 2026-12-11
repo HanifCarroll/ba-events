@@ -5,10 +5,14 @@
  * Requires user authentication.
  */
 
-import { z } from 'zod'
-import { defineTool } from './types.ts'
-import { listSavedEventsForUser } from '../user-tools.server.ts'
-import { ensureChatEventPayloads, formatSavedEventsForClaude } from './utils.ts'
+import { z } from "zod";
+
+import { listSavedEventsForUser } from "../user-tools.server.ts";
+import { defineTool } from "./types.ts";
+import {
+  ensureChatEventPayloads,
+  formatSavedEventsForClaude,
+} from "./utils.ts";
 
 // ============================================================================
 // INPUT SCHEMA
@@ -16,31 +20,34 @@ import { ensureChatEventPayloads, formatSavedEventsForClaude } from './utils.ts'
 
 export const listSavedEventsInputSchema = z.object({
   filter: z
-    .enum(['all', 'upcoming', 'past'])
+    .enum(["all", "upcoming", "past"])
     .optional()
-    .describe('Filter saved events: "upcoming" for future events, "past" for past events, "all" for everything'),
-})
+    .describe(
+      'Filter saved events: "upcoming" for future events, "past" for past events, "all" for everything'
+    ),
+});
 
-export type ListSavedEventsInput = z.infer<typeof listSavedEventsInputSchema>
+export type ListSavedEventsInput = z.infer<typeof listSavedEventsInputSchema>;
 
 // ============================================================================
 // TOOL DEFINITION
 // ============================================================================
 
 export const listSavedEventsTool = defineTool({
-  name: 'list_saved_events',
+  name: "list_saved_events",
 
   description: `Get the user's saved events. Use when the user asks about their saved events ("what did I save?", "my events", "my list", "what's on my calendar?"). Can filter by upcoming or past events.`,
 
   inputSchema: listSavedEventsInputSchema,
 
   anthropicSchema: {
-    type: 'object',
+    type: "object",
     properties: {
       filter: {
-        type: 'string',
-        enum: ['all', 'upcoming', 'past'],
-        description: 'Filter saved events: "upcoming" for future events, "past" for past events, "all" for everything',
+        type: "string",
+        enum: ["all", "upcoming", "past"],
+        description:
+          'Filter saved events: "upcoming" for future events, "past" for past events, "all" for everything',
       },
     },
   },
@@ -48,10 +55,14 @@ export const listSavedEventsTool = defineTool({
   requiresAuth: true,
 
   execute: async (input, context) => {
-    const filter = input.filter ?? 'all'
-    const result = await listSavedEventsForUser(filter, context.userContext, context.abortSignal)
+    const filter = input.filter ?? "all";
+    const result = await listSavedEventsForUser(
+      filter,
+      context.userContext,
+      context.abortSignal
+    );
 
-    const events = ensureChatEventPayloads(result.events ?? [])
+    const events = ensureChatEventPayloads(result.events ?? []);
 
     // Format the result for Claude
     const formattedResult = {
@@ -61,9 +72,11 @@ export const listSavedEventsTool = defineTool({
       upcomingCount: result.upcomingCount ?? 0,
       pastCount: result.pastCount ?? 0,
       events: formatSavedEventsForClaude(events),
-    }
+    };
 
-    console.log(`[DEBUG] list_saved_events: count=${result.count ?? 0}, filter=${filter}`)
+    console.log(
+      `[DEBUG] list_saved_events: count=${result.count ?? 0}, filter=${filter}`
+    );
 
     return {
       success: result.success,
@@ -75,6 +88,6 @@ export const listSavedEventsTool = defineTool({
         filter,
         count: result.count ?? 0,
       },
-    }
+    };
   },
-})
+});

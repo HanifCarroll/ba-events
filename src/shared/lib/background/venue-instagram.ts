@@ -3,14 +3,19 @@
  * D1 source observations, official venue websites, and Serper search.
  */
 
-import type { D1Database } from '@cloudflare/workers-types'
-import { generateObject } from 'ai'
-import { z } from 'zod'
-import { isAddressLikeVenueName } from '#features/import/core/nominatim.ts'
-import { areaOnlyVenueName, isGarbageVenueName } from '#features/import/core/venue-settlement.ts'
-import { NO_THINKING, textModel } from '#shared/lib/ai/providers.ts'
-import { isReadOnly } from '#shared/lib/db/read-only.ts'
-import { normalizeInstagramHandle } from '#shared/lib/utils/instagram.ts'
+import type { D1Database } from "@cloudflare/workers-types";
+import { generateObject } from "ai";
+import { z } from "zod";
+
+import { isAddressLikeVenueName } from "#features/import/core/nominatim.ts";
+import {
+  areaOnlyVenueName,
+  isGarbageVenueName,
+} from "#features/import/core/venue-settlement.ts";
+import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
+import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
+
 import {
   USER_AGENT,
   combineSignals,
@@ -18,97 +23,99 @@ import {
   normalizeForMatch,
   readBoundedText,
   significantTokens,
-} from './http.ts'
-import type { FetchLike } from './types.ts'
+} from "./http.ts";
+import type { FetchLike } from "./types.ts";
 
-export { normalizeInstagramHandle }
+export { normalizeInstagramHandle };
 
 export interface VenueInstagramCandidate {
-  id: string
-  name: string
-  neighborhood: string | null
-  address: string | null
-  website: string | null
+  id: string;
+  name: string;
+  neighborhood: string | null;
+  address: string | null;
+  website: string | null;
 }
 
 export interface SerperInstagramCandidate {
-  handle: string
-  title: string
-  snippet: string
-  url: string
+  handle: string;
+  title: string;
+  snippet: string;
+  url: string;
 }
 
 export type VerifyVenueInstagramFn = (input: {
-  venue: VenueInstagramCandidate
-  candidates: readonly SerperInstagramCandidate[]
-  abortSignal?: AbortSignal
-}) => Promise<{ handle: string | null; confident: boolean }>
+  venue: VenueInstagramCandidate;
+  candidates: readonly SerperInstagramCandidate[];
+  abortSignal?: AbortSignal;
+}) => Promise<{ handle: string | null; confident: boolean }>;
 
 const PLATFORM_IGNORED_HANDLES = new Set([
-  'wix',
-  'wixsite',
-  'squarespace',
-  'wordpress',
-  'wordpressdotcom',
-  'shopify',
-  'linktr.ee',
-  'linktree',
-  'passline',
-  'passline_argentina',
-  'eventbrite',
-  'eventbritearg',
-  'facebook',
-  'meta',
-  'google',
-  'whatsapp',
-  'tiktok',
-  'youtube',
-  'spotify',
-  'instagram',
-])
+  "wix",
+  "wixsite",
+  "squarespace",
+  "wordpress",
+  "wordpressdotcom",
+  "shopify",
+  "linktr.ee",
+  "linktree",
+  "passline",
+  "passline_argentina",
+  "eventbrite",
+  "eventbritearg",
+  "facebook",
+  "meta",
+  "google",
+  "whatsapp",
+  "tiktok",
+  "youtube",
+  "spotify",
+  "instagram",
+]);
 
 const GENERIC_VENUE_STOP_WORDS = new Set([
-  'teatro',
-  'cine',
-  'centro',
-  'cultural',
-  'espacio',
-  'sala',
-  'club',
-  'museo',
-  'casa',
-  'bar',
-  'galeria',
-  'auditorio',
-  'buenos',
-  'aires',
-  'nacional',
-  'ciudad',
-  'fundacion',
-  'instituto',
-  'biblioteca',
-  'municipal',
-  'complejo',
-  'estudio',
-  'anfiteatro',
-  'salon',
-  'san',
-  'arte',
-  'cultura',
-  'nacion',
-  'sede',
-  'social',
-])
+  "teatro",
+  "cine",
+  "centro",
+  "cultural",
+  "espacio",
+  "sala",
+  "club",
+  "museo",
+  "casa",
+  "bar",
+  "galeria",
+  "auditorio",
+  "buenos",
+  "aires",
+  "nacional",
+  "ciudad",
+  "fundacion",
+  "instituto",
+  "biblioteca",
+  "municipal",
+  "complejo",
+  "estudio",
+  "anfiteatro",
+  "salon",
+  "san",
+  "arte",
+  "cultura",
+  "nacion",
+  "sede",
+  "social",
+]);
 
 const compactAscii = (text: string): string =>
   text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '')
+    .replace(/[^a-z0-9]+/g, "");
 
 function distinctiveVenueTokens(venueName: string): string[] {
-  return significantTokens(venueName).filter((t) => t.length >= 3 && !GENERIC_VENUE_STOP_WORDS.has(t))
+  return significantTokens(venueName).filter(
+    (t) => t.length >= 3 && !GENERIC_VENUE_STOP_WORDS.has(t)
+  );
 }
 
 /**
@@ -116,51 +123,67 @@ function distinctiveVenueTokens(venueName: string): string[] {
  * by normalized containment (including `cc` -> `centrocultural`) or
  * matching all distinctive non-generic tokens of the venue name.
  */
-export function instagramHandleMatchesVenue(handle: string, venueName: string): boolean {
-  const normalizedHandle = normalizeInstagramHandle(handle)
-  if (!normalizedHandle) return false
-  const account = compactAscii(normalizedHandle).replace(/^cc/, 'centrocultural')
-  const rawCompact = compactAscii(venueName)
-  const trimmedArticle = rawCompact.replace(/^(la|el|los|las)(?=.{4})/, '')
-  const candidates = [rawCompact, trimmedArticle].filter((name) => name.length >= 4)
+export function instagramHandleMatchesVenue(
+  handle: string,
+  venueName: string
+): boolean {
+  const normalizedHandle = normalizeInstagramHandle(handle);
+  if (!normalizedHandle) return false;
+  const account = compactAscii(normalizedHandle).replace(
+    /^cc/,
+    "centrocultural"
+  );
+  const rawCompact = compactAscii(venueName);
+  const trimmedArticle = rawCompact.replace(/^(la|el|los|las)(?=.{4})/, "");
+  const candidates = [rawCompact, trimmedArticle].filter(
+    (name) => name.length >= 4
+  );
 
   if (
     candidates.some(
-      (name) => account.includes(name) || (account.length >= 4 && name.includes(account))
+      (name) =>
+        account.includes(name) ||
+        (account.length >= 4 && name.includes(account))
     )
   ) {
-    return true
+    return true;
   }
 
-  const tokens = distinctiveVenueTokens(venueName)
-  if (tokens.length === 0) return false
-  return tokens.every((token) => account.includes(token))
+  const tokens = distinctiveVenueTokens(venueName);
+  if (tokens.length === 0) return false;
+  return tokens.every((token) => account.includes(token));
 }
 
 const HTML_INSTAGRAM_URL_RE =
-  /https?:\\?\/\\?\/(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\\?\/[A-Za-z0-9_.%/?=&-]+/gi
+  /https?:\\?\/\\?\/(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\\?\/[A-Za-z0-9_.%/?=&-]+/gi;
 
 /** Extracts a venue's Instagram handle from its own homepage HTML. */
-export function extractInstagramHandleFromHtml(html: string, venueName: string): string | null {
-  if (!html) return null
-  const seen = new Set<string>()
-  const handles: string[] = []
+export function extractInstagramHandleFromHtml(
+  html: string,
+  venueName: string
+): string | null {
+  if (!html) return null;
+  const seen = new Set<string>();
+  const handles: string[] = [];
 
-  let match: RegExpExecArray | null
-  HTML_INSTAGRAM_URL_RE.lastIndex = 0
+  let match: RegExpExecArray | null;
+  HTML_INSTAGRAM_URL_RE.lastIndex = 0;
   while ((match = HTML_INSTAGRAM_URL_RE.exec(html)) !== null) {
-    const cleanUrl = match[0].replace(/\\\//g, '/')
-    const handle = normalizeInstagramHandle(cleanUrl)
-    if (!handle || PLATFORM_IGNORED_HANDLES.has(handle) || seen.has(handle)) continue
-    seen.add(handle)
-    handles.push(handle)
-    if (handles.length >= 12) break
+    const cleanUrl = match[0].replace(/\\\//g, "/");
+    const handle = normalizeInstagramHandle(cleanUrl);
+    if (!handle || PLATFORM_IGNORED_HANDLES.has(handle) || seen.has(handle))
+      continue;
+    seen.add(handle);
+    handles.push(handle);
+    if (handles.length >= 12) break;
   }
 
-  if (handles.length === 0) return null
-  const matched = handles.find((h) => instagramHandleMatchesVenue(h, venueName))
-  if (matched) return matched
-  return handles.length === 1 ? handles[0]! : null
+  if (handles.length === 0) return null;
+  const matched = handles.find((h) =>
+    instagramHandleMatchesVenue(h, venueName)
+  );
+  if (matched) return matched;
+  return handles.length === 1 ? handles[0]! : null;
 }
 
 /**
@@ -170,7 +193,7 @@ export function extractInstagramHandleFromHtml(html: string, venueName: string):
  */
 export async function matchVenueInstagramFromD1(
   db: D1Database,
-  venue: Pick<VenueInstagramCandidate, 'id' | 'name'>,
+  venue: Pick<VenueInstagramCandidate, "id" | "name">,
   venueSourceUsernames?: ReadonlySet<string>
 ): Promise<string | null> {
   const { results } = await db
@@ -186,49 +209,53 @@ export async function matchVenueInstagramFromD1(
        LIMIT 5`
     )
     .bind(venue.id)
-    .all<{ username: string; evts: number }>()
+    .all<{ username: string; evts: number }>();
 
   for (const row of results) {
-    const handle = normalizeInstagramHandle(row.username)
+    const handle = normalizeInstagramHandle(row.username);
     if (handle && instagramHandleMatchesVenue(handle, venue.name)) {
-      return handle
+      return handle;
     }
   }
 
-  if (!venueSourceUsernames || venueSourceUsernames.size === 0) return null
-  const nameCompact = compactAscii(venue.name).replace(/^(la|el|los|las)(?=.{4})/, '')
-  const exactMatches: string[] = []
-  const fuzzyMatches: string[] = []
+  if (!venueSourceUsernames || venueSourceUsernames.size === 0) return null;
+  const nameCompact = compactAscii(venue.name).replace(
+    /^(la|el|los|las)(?=.{4})/,
+    ""
+  );
+  const exactMatches: string[] = [];
+  const fuzzyMatches: string[] = [];
 
   for (const rawUsername of venueSourceUsernames) {
-    const handle = normalizeInstagramHandle(rawUsername)
-    if (!handle) continue
-    const handleCompact = compactAscii(handle).replace(/^cc/, 'centrocultural')
+    const handle = normalizeInstagramHandle(rawUsername);
+    if (!handle) continue;
+    const handleCompact = compactAscii(handle).replace(/^cc/, "centrocultural");
     if (nameCompact.length >= 5 && handleCompact === nameCompact) {
-      exactMatches.push(handle)
+      exactMatches.push(handle);
     } else if (
       nameCompact.length >= 6 &&
       distinctiveVenueTokens(venue.name).length >= 1 &&
       instagramHandleMatchesVenue(handle, venue.name)
     ) {
-      fuzzyMatches.push(handle)
+      fuzzyMatches.push(handle);
     }
   }
 
-  if (exactMatches.length === 1) return exactMatches[0]!
-  if (exactMatches.length === 0 && fuzzyMatches.length === 1) return fuzzyMatches[0]!
-  return null
+  if (exactMatches.length === 1) return exactMatches[0]!;
+  if (exactMatches.length === 0 && fuzzyMatches.length === 1)
+    return fuzzyMatches[0]!;
+  return null;
 }
 
 const verificationSchema = z.object({
   handle: z.string().nullable(),
   confident: z.boolean(),
-})
+});
 
 async function defaultVerifyVenueInstagram(input: {
-  venue: VenueInstagramCandidate
-  candidates: readonly SerperInstagramCandidate[]
-  abortSignal?: AbortSignal
+  venue: VenueInstagramCandidate;
+  candidates: readonly SerperInstagramCandidate[];
+  abortSignal?: AbortSignal;
 }): Promise<{ handle: string | null; confident: boolean }> {
   try {
     const { object } = await generateObject({
@@ -238,12 +265,12 @@ async function defaultVerifyVenueInstagram(input: {
 
 VENUE:
 - Name: ${input.venue.name}
-- Neighborhood: ${input.venue.neighborhood ?? 'unknown'}
-- Address: ${input.venue.address ?? 'unknown'}
-- Website: ${input.venue.website ?? 'none'}
+- Neighborhood: ${input.venue.neighborhood ?? "unknown"}
+- Address: ${input.venue.address ?? "unknown"}
+- Website: ${input.venue.website ?? "none"}
 
 CANDIDATES FROM GOOGLE SEARCH:
-${input.candidates.map((c, i) => `[${i + 1}] @${c.handle} | Title: ${c.title} | Snippet: ${c.snippet} | URL: ${c.url}`).join('\n')}
+${input.candidates.map((c, i) => `[${i + 1}] @${c.handle} | Title: ${c.title} | Snippet: ${c.snippet} | URL: ${c.url}`).join("\n")}
 
 RULES:
 - Return confident=true and the exact lowercase handle (without @) ONLY if the candidate is clearly this specific Buenos Aires venue's own Instagram account.
@@ -252,147 +279,165 @@ RULES:
       ...NO_THINKING,
       maxRetries: 1,
       abortSignal: combineSignals(input.abortSignal, 15_000),
-    })
-    return object
+    });
+    return object;
   } catch {
-    input.abortSignal?.throwIfAborted()
-    return { handle: null, confident: false }
+    input.abortSignal?.throwIfAborted();
+    return { handle: null, confident: false };
   }
 }
 
 function addressWordsForMatch(address: string | null): string[] {
-  if (!address) return []
+  if (!address) return [];
   return significantTokens(address).filter(
     (t) =>
       t.length >= 4 &&
       !GENERIC_VENUE_STOP_WORDS.has(t) &&
       !/^\d+$/.test(t) &&
-      t !== 'calle' &&
-      t !== 'avenida' &&
-      t !== 'pasaje'
-  )
+      t !== "calle" &&
+      t !== "avenida" &&
+      t !== "pasaje"
+  );
 }
 
 function candidateHasLocationCorroboration(
   candidate: SerperInstagramCandidate,
   venue: VenueInstagramCandidate
 ): boolean {
-  const text = normalizeForMatch(`${candidate.title} ${candidate.snippet}`)
-  if (!text) return false
+  const text = normalizeForMatch(`${candidate.title} ${candidate.snippet}`);
+  if (!text) return false;
   if (
-    text.includes('buenos aires') ||
-    text.includes('caba') ||
-    text.includes('argentina')
+    text.includes("buenos aires") ||
+    text.includes("caba") ||
+    text.includes("argentina")
   ) {
-    return true
+    return true;
   }
   if (venue.neighborhood) {
-    const normBarrio = normalizeForMatch(venue.neighborhood)
-    if (normBarrio && text.includes(normBarrio)) return true
+    const normBarrio = normalizeForMatch(venue.neighborhood);
+    if (normBarrio && text.includes(normBarrio)) return true;
   }
-  return addressWordsForMatch(venue.address).some((w) => text.includes(w))
+  return addressWordsForMatch(venue.address).some((w) => text.includes(w));
 }
 
 function isSkippableVenueName(name: string): boolean {
-  return isAddressLikeVenueName(name) || areaOnlyVenueName(name) !== null || isGarbageVenueName(name)
+  return (
+    isAddressLikeVenueName(name) ||
+    areaOnlyVenueName(name) !== null ||
+    isGarbageVenueName(name)
+  );
 }
 
 /** Tier 3: Searches `site:instagram.com` via Serper and validates the official venue handle. */
 export async function discoverVenueInstagramFromSerper(
   venue: VenueInstagramCandidate,
   options: {
-    fetchFn?: FetchLike
-    abortSignal?: AbortSignal
-    serperApiKey?: string
-    verifyFn?: VerifyVenueInstagramFn
+    fetchFn?: FetchLike;
+    abortSignal?: AbortSignal;
+    serperApiKey?: string;
+    verifyFn?: VerifyVenueInstagramFn;
   } = {}
 ): Promise<{ handle: string | null; serperExhausted?: boolean }> {
-  const apiKey = options.serperApiKey?.trim()
+  const apiKey = options.serperApiKey?.trim();
   if (!apiKey || isSkippableVenueName(venue.name)) {
-    return { handle: null }
+    return { handle: null };
   }
 
-  const fetchFn: FetchLike = options.fetchFn ?? fetch
-  const verifyFn: VerifyVenueInstagramFn = options.verifyFn ?? defaultVerifyVenueInstagram
-  const shortName = significantTokens(venue.name).length < 2
-  const barrioPart = shortName && venue.neighborhood ? ` ${venue.neighborhood}` : ''
-  const query = `site:instagram.com "${venue.name.trim()}"${barrioPart} Buenos Aires`
+  const fetchFn: FetchLike = options.fetchFn ?? fetch;
+  const verifyFn: VerifyVenueInstagramFn =
+    options.verifyFn ?? defaultVerifyVenueInstagram;
+  const shortName = significantTokens(venue.name).length < 2;
+  const barrioPart =
+    shortName && venue.neighborhood ? ` ${venue.neighborhood}` : "";
+  const query = `site:instagram.com "${venue.name.trim()}"${barrioPart} Buenos Aires`;
 
-  let response: Response
+  let response: Response;
   try {
-    response = await fetchFn('https://google.serper.dev/search', {
-      method: 'POST',
+    response = await fetchFn("https://google.serper.dev/search", {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'X-API-KEY': apiKey,
-        'User-Agent': USER_AGENT,
+        "Content-Type": "application/json",
+        "X-API-KEY": apiKey,
+        "User-Agent": USER_AGENT,
       },
-      body: JSON.stringify({ q: query, gl: 'ar', hl: 'es', num: 5 }),
+      body: JSON.stringify({ q: query, gl: "ar", hl: "es", num: 5 }),
       signal: combineSignals(options.abortSignal, 6_000),
-    })
+    });
   } catch {
-    options.abortSignal?.throwIfAborted()
-    return { handle: null }
+    options.abortSignal?.throwIfAborted();
+    return { handle: null };
   }
 
-  if (response.status === 400 || response.status === 402 || response.status === 403 || response.status === 429) {
-    await response.body?.cancel().catch(() => {})
-    return { handle: null, serperExhausted: true }
+  if (
+    response.status === 400 ||
+    response.status === 402 ||
+    response.status === 403 ||
+    response.status === 429
+  ) {
+    await response.body?.cancel().catch(() => {});
+    return { handle: null, serperExhausted: true };
   }
   if (!response.ok) {
-    await response.body?.cancel().catch(() => {})
-    return { handle: null }
+    await response.body?.cancel().catch(() => {});
+    return { handle: null };
   }
 
-  let payload: { organic?: Array<{ title?: string; link?: string; snippet?: string }> }
+  let payload: {
+    organic?: Array<{ title?: string; link?: string; snippet?: string }>;
+  };
   try {
     payload = (await response.json()) as {
-      organic?: Array<{ title?: string; link?: string; snippet?: string }>
-    }
+      organic?: Array<{ title?: string; link?: string; snippet?: string }>;
+    };
   } catch {
-    return { handle: null }
+    return { handle: null };
   }
 
-  const seenHandles = new Set<string>()
-  const candidates: SerperInstagramCandidate[] = []
+  const seenHandles = new Set<string>();
+  const candidates: SerperInstagramCandidate[] = [];
   for (const item of payload.organic ?? []) {
-    if (!item.link) continue
-    const handle = normalizeInstagramHandle(item.link)
-    if (!handle || PLATFORM_IGNORED_HANDLES.has(handle) || seenHandles.has(handle)) continue
-    seenHandles.add(handle)
+    if (!item.link) continue;
+    const handle = normalizeInstagramHandle(item.link);
+    if (
+      !handle ||
+      PLATFORM_IGNORED_HANDLES.has(handle) ||
+      seenHandles.has(handle)
+    )
+      continue;
+    seenHandles.add(handle);
     candidates.push({
       handle,
-      title: item.title?.trim() ?? '',
-      snippet: item.snippet?.trim() ?? '',
+      title: item.title?.trim() ?? "",
+      snippet: item.snippet?.trim() ?? "",
       url: item.link,
-    })
+    });
   }
 
-  if (candidates.length === 0) return { handle: null }
+  if (candidates.length === 0) return { handle: null };
 
   const fastMatch = candidates.find(
     (c) =>
       instagramHandleMatchesVenue(c.handle, venue.name) &&
       candidateHasLocationCorroboration(c, venue)
-  )
+  );
   if (fastMatch) {
-    return { handle: fastMatch.handle }
+    return { handle: fastMatch.handle };
   }
 
   const verified = await verifyFn({
     venue,
     candidates,
     abortSignal: options.abortSignal,
-  })
+  });
   if (!verified.confident || !verified.handle) {
-    return { handle: null }
+    return { handle: null };
   }
 
-  const verifiedHandle = normalizeInstagramHandle(verified.handle)
+  const verifiedHandle = normalizeInstagramHandle(verified.handle);
   if (!verifiedHandle || !seenHandles.has(verifiedHandle)) {
-    return { handle: null }
+    return { handle: null };
   }
-  return { handle: verifiedHandle }
+  return { handle: verifiedHandle };
 }
 
 /** Runs D1 -> official website HTML -> Serper cascade to find a venue's Instagram handle. */
@@ -400,63 +445,75 @@ export async function discoverVenueInstagramHandle(
   db: D1Database,
   venue: VenueInstagramCandidate,
   options: {
-    venueSourceUsernames?: ReadonlySet<string>
-    fetchFn?: FetchLike
-    abortSignal?: AbortSignal
-    serperApiKey?: string
-    skipSerper?: boolean
-    verifyFn?: VerifyVenueInstagramFn
+    venueSourceUsernames?: ReadonlySet<string>;
+    fetchFn?: FetchLike;
+    abortSignal?: AbortSignal;
+    serperApiKey?: string;
+    skipSerper?: boolean;
+    verifyFn?: VerifyVenueInstagramFn;
   } = {}
 ): Promise<{
-  handle: string | null
-  source: 'd1' | 'website' | 'serper' | null
-  skippedAddress?: boolean
-  serperExhausted?: boolean
+  handle: string | null;
+  source: "d1" | "website" | "serper" | null;
+  skippedAddress?: boolean;
+  serperExhausted?: boolean;
 }> {
-  options.abortSignal?.throwIfAborted()
-  const skippable = isSkippableVenueName(venue.name)
+  options.abortSignal?.throwIfAborted();
+  const skippable = isSkippableVenueName(venue.name);
 
   if (!skippable) {
-    const d1Handle = await matchVenueInstagramFromD1(db, venue, options.venueSourceUsernames)
+    const d1Handle = await matchVenueInstagramFromD1(
+      db,
+      venue,
+      options.venueSourceUsernames
+    );
     if (d1Handle) {
-      return { handle: d1Handle, source: 'd1' }
+      return { handle: d1Handle, source: "d1" };
     }
   }
 
   if (venue.website) {
     try {
-      const fetched = await fetchSafePublicUrl(venue.website, options.fetchFn ?? fetch, {
-        allowAnyDomain: true,
-        timeoutMs: 3_000,
-        abortSignal: options.abortSignal,
-        headers: {
-          'User-Agent': USER_AGENT,
-          Accept: 'text/html,application/xhtml+xml',
-        },
-      })
+      const fetched = await fetchSafePublicUrl(
+        venue.website,
+        options.fetchFn ?? fetch,
+        {
+          allowAnyDomain: true,
+          timeoutMs: 3_000,
+          abortSignal: options.abortSignal,
+          headers: {
+            "User-Agent": USER_AGENT,
+            Accept: "text/html,application/xhtml+xml",
+          },
+        }
+      );
       if (fetched) {
         if (fetched.response.ok) {
-          const contentType = fetched.response.headers.get('content-type') ?? ''
-          if (contentType.includes('text/html') || contentType.includes('text/plain')) {
-            const html = await readBoundedText(fetched.response)
-            const htmlHandle = extractInstagramHandleFromHtml(html, venue.name)
+          const contentType =
+            fetched.response.headers.get("content-type") ?? "";
+          if (
+            contentType.includes("text/html") ||
+            contentType.includes("text/plain")
+          ) {
+            const html = await readBoundedText(fetched.response);
+            const htmlHandle = extractInstagramHandleFromHtml(html, venue.name);
             if (htmlHandle) {
-              return { handle: htmlHandle, source: 'website' }
+              return { handle: htmlHandle, source: "website" };
             }
           } else {
-            await fetched.response.body?.cancel().catch(() => {})
+            await fetched.response.body?.cancel().catch(() => {});
           }
         } else {
-          await fetched.response.body?.cancel().catch(() => {})
+          await fetched.response.body?.cancel().catch(() => {});
         }
       }
     } catch {
-      options.abortSignal?.throwIfAborted()
+      options.abortSignal?.throwIfAborted();
     }
   }
 
   if (skippable) {
-    return { handle: null, source: null, skippedAddress: true }
+    return { handle: null, source: null, skippedAddress: true };
   }
 
   if (!options.skipSerper) {
@@ -465,16 +522,20 @@ export async function discoverVenueInstagramHandle(
       abortSignal: options.abortSignal,
       serperApiKey: options.serperApiKey,
       verifyFn: options.verifyFn,
-    })
+    });
     if (serper.handle) {
-      return { handle: serper.handle, source: 'serper', serperExhausted: serper.serperExhausted }
+      return {
+        handle: serper.handle,
+        source: "serper",
+        serperExhausted: serper.serperExhausted,
+      };
     }
     if (serper.serperExhausted) {
-      return { handle: null, source: null, serperExhausted: true }
+      return { handle: null, source: null, serperExhausted: true };
     }
   }
 
-  return { handle: null, source: null }
+  return { handle: null, source: null };
 }
 
 /** Writes `venues.instagram_handle` only when currently NULL or blank. */
@@ -484,10 +545,10 @@ export async function persistVenueInstagramIfEmpty(
   handle: string,
   nowMs = Date.now()
 ): Promise<boolean> {
-  if (isReadOnly(process.env)) return false
-  const normalized = normalizeInstagramHandle(handle)
-  if (!normalized) return false
-  const nowIso = new Date(nowMs).toISOString()
+  if (isReadOnly(process.env)) return false;
+  const normalized = normalizeInstagramHandle(handle);
+  if (!normalized) return false;
+  const nowIso = new Date(nowMs).toISOString();
   const result = await db
     .prepare(
       `UPDATE venues
@@ -495,35 +556,35 @@ export async function persistVenueInstagramIfEmpty(
        WHERE id = ? AND (instagram_handle IS NULL OR trim(instagram_handle) = '')`
     )
     .bind(normalized, nowIso, venueId)
-    .run()
-  return (result.meta?.changes ?? 0) > 0
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
 }
 
 export interface BatchVenueInstagramResult {
-  selected: number
-  updated: number
-  fromD1: number
-  fromWebsite: number
-  fromSerper: number
-  skippedAddress: number
-  notFound: number
-  serperExhausted: boolean
-  nextAfterId: string | null
+  selected: number;
+  updated: number;
+  fromD1: number;
+  fromWebsite: number;
+  fromSerper: number;
+  skippedAddress: number;
+  notFound: number;
+  serperExhausted: boolean;
+  nextAfterId: string | null;
 }
 
 /** Backfills missing `venues.instagram_handle` values in keyset-paginated batches. */
 export async function enrichVenueInstagramsBatch(
   db: D1Database,
   options: {
-    limit?: number
-    scope?: 'active' | 'in_scope' | 'all'
-    afterId?: string
-    skipSerper?: boolean
-    serperApiKey?: string
-    fetchFn?: FetchLike
-    verifyFn?: VerifyVenueInstagramFn
-    nowMs?: number
-    abortSignal?: AbortSignal
+    limit?: number;
+    scope?: "active" | "in_scope" | "all";
+    afterId?: string;
+    skipSerper?: boolean;
+    serperApiKey?: string;
+    fetchFn?: FetchLike;
+    verifyFn?: VerifyVenueInstagramFn;
+    nowMs?: number;
+    abortSignal?: AbortSignal;
   } = {}
 ): Promise<BatchVenueInstagramResult> {
   if (isReadOnly(process.env)) {
@@ -537,41 +598,45 @@ export async function enrichVenueInstagramsBatch(
       notFound: 0,
       serperExhausted: false,
       nextAfterId: null,
-    }
+    };
   }
 
-  const nowMs = options.nowMs ?? Date.now()
-  const nowIso = new Date(nowMs).toISOString()
-  const scope = options.scope ?? 'active'
-  const skipSerper = Boolean(options.skipSerper)
-  const maxLimit = skipSerper ? 100 : 50
-  const limit = Math.max(1, Math.min(options.limit ?? maxLimit, maxLimit))
-  const afterId = options.afterId ?? ''
+  const nowMs = options.nowMs ?? Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const scope = options.scope ?? "active";
+  const skipSerper = Boolean(options.skipSerper);
+  const maxLimit = skipSerper ? 100 : 50;
+  const limit = Math.max(1, Math.min(options.limit ?? maxLimit, maxLimit));
+  const afterId = options.afterId ?? "";
 
   const { results: sourceRows } = await db
-    .prepare(`SELECT LOWER(TRIM(username)) AS username FROM instagram_sources WHERE authority = 'venue'`)
-    .all<{ username: string }>()
-  const venueSourceUsernames = new Set(sourceRows.map((r) => r.username).filter(Boolean))
+    .prepare(
+      `SELECT LOWER(TRIM(username)) AS username FROM instagram_sources WHERE authority = 'venue'`
+    )
+    .all<{ username: string }>();
+  const venueSourceUsernames = new Set(
+    sourceRows.map((r) => r.username).filter(Boolean)
+  );
 
-  let scopeClause = ''
-  const bindings: unknown[] = [afterId]
-  if (scope === 'active') {
+  let scopeClause = "";
+  const bindings: unknown[] = [afterId];
+  if (scope === "active") {
     scopeClause = `AND EXISTS (
       SELECT 1 FROM events e
       WHERE e.venue_id = v.id
         AND e.status = 'scheduled'
         AND e.scope = 'in'
         AND e.starts_at >= ?
-    )`
-    bindings.push(nowIso)
-  } else if (scope === 'in_scope') {
+    )`;
+    bindings.push(nowIso);
+  } else if (scope === "in_scope") {
     scopeClause = `AND EXISTS (
       SELECT 1 FROM events e
       WHERE e.venue_id = v.id
         AND e.scope = 'in'
-    )`
+    )`;
   }
-  bindings.push(limit)
+  bindings.push(limit);
 
   const { results } = await db
     .prepare(
@@ -584,7 +649,7 @@ export async function enrichVenueInstagramsBatch(
        LIMIT ?`
     )
     .bind(...bindings)
-    .all<VenueInstagramCandidate>()
+    .all<VenueInstagramCandidate>();
 
   const summary: BatchVenueInstagramResult = {
     selected: results.length,
@@ -595,15 +660,16 @@ export async function enrichVenueInstagramsBatch(
     skippedAddress: 0,
     notFound: 0,
     serperExhausted: false,
-    nextAfterId: results.length === limit ? results[results.length - 1]!.id : null,
-  }
+    nextAfterId:
+      results.length === limit ? results[results.length - 1]!.id : null,
+  };
 
-  let serperDisabled = skipSerper
-  const concurrency = 5
+  let serperDisabled = skipSerper;
+  const concurrency = 5;
   for (let i = 0; i < results.length; i += concurrency) {
-    if (options.abortSignal?.aborted) break
-    const chunk = results.slice(i, i + concurrency)
-    const skipChunkSerper = serperDisabled
+    if (options.abortSignal?.aborted) break;
+    const chunk = results.slice(i, i + concurrency);
+    const skipChunkSerper = serperDisabled;
     const outcomes = await Promise.all(
       chunk.map(async (venue) => {
         const res = await discoverVenueInstagramHandle(db, venue, {
@@ -613,32 +679,37 @@ export async function enrichVenueInstagramsBatch(
           serperApiKey: skipChunkSerper ? undefined : options.serperApiKey,
           skipSerper: skipChunkSerper,
           verifyFn: options.verifyFn,
-        })
+        });
 
         if (res.handle) {
-          const changed = await persistVenueInstagramIfEmpty(db, venue.id, res.handle, nowMs)
-          return { ...res, changed }
+          const changed = await persistVenueInstagramIfEmpty(
+            db,
+            venue.id,
+            res.handle,
+            nowMs
+          );
+          return { ...res, changed };
         }
-        return { ...res, changed: false }
+        return { ...res, changed: false };
       })
-    )
-    if (outcomes.some(o => o.serperExhausted)) {
-      serperDisabled = true
-      summary.serperExhausted = true
+    );
+    if (outcomes.some((o) => o.serperExhausted)) {
+      serperDisabled = true;
+      summary.serperExhausted = true;
     }
     for (const outcome of outcomes) {
       if (outcome.handle && outcome.changed) {
-        summary.updated++
-        if (outcome.source === 'd1') summary.fromD1++
-        else if (outcome.source === 'website') summary.fromWebsite++
-        else if (outcome.source === 'serper') summary.fromSerper++
+        summary.updated++;
+        if (outcome.source === "d1") summary.fromD1++;
+        else if (outcome.source === "website") summary.fromWebsite++;
+        else if (outcome.source === "serper") summary.fromSerper++;
       } else if (outcome.skippedAddress) {
-        summary.skippedAddress++
+        summary.skippedAddress++;
       } else if (!outcome.handle) {
-        summary.notFound++
+        summary.notFound++;
       }
     }
   }
 
-  return summary
+  return summary;
 }

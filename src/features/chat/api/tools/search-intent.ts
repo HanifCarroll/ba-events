@@ -13,109 +13,111 @@
  * never awards quality points. Those are retrieval/rerank concerns.
  */
 
-import { getDay, addDays, startOfDay, setHours } from 'date-fns'
-import type { Neighborhood, EventFilters } from '#shared/lib/types.ts'
-import { ADJACENT_BARRIOS } from '#features/discovery/lib/place-pages.ts'
-import { searchVenuesByName } from '#shared/lib/db/client.server.ts'
-import { normalizeText } from '#shared/lib/utils/normalize-text.ts'
+import { getDay, addDays, startOfDay, setHours } from "date-fns";
+
+import { ADJACENT_BARRIOS } from "#features/discovery/lib/place-pages.ts";
+import { searchVenuesByName } from "#shared/lib/db/client.server.ts";
 import {
   GENRE_VALUES,
   VIBE_VALUES,
   ACTIVITY_VALUES,
   AUDIENCE_VALUES,
   SETTING_VALUES,
-} from '#shared/lib/search-facets.ts'
-import { baToUTC } from './utils.ts'
+} from "#shared/lib/search-facets.ts";
+import type { Neighborhood, EventFilters } from "#shared/lib/types.ts";
+import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
+
 import {
   annotateQuery,
   type QueryAnnotationTrace,
-} from './search-query-annotations.ts'
+} from "./search-query-annotations.ts";
 import {
   buildQueryAnnotationRules,
   NORMALIZED_NEIGHBORHOODS,
   resolveToday,
   type SearchTimeFilter,
-} from './search-query-rules.ts'
+} from "./search-query-rules.ts";
+import { baToUTC } from "./utils.ts";
 
 // ============================================================================
 // INTENT CONTRACTS (plan §2.1)
 // ============================================================================
 
 export interface EventSearchMust {
-  startsAfter?: string
-  startsBefore?: string
-  today?: EventFilters['today']
+  startsAfter?: string;
+  startsBefore?: string;
+  today?: EventFilters["today"];
   /** Exact per-day windows for a multi-weekday ask ("Monday or Friday").
    *  Disjoint days are queried separately — never a spanning hull, which would
    *  admit unrequested weekdays in between. */
-  weekdayWindows?: Array<{ startsAfter: string; startsBefore: string }>
-  neighborhoodIds?: Neighborhood[]
-  venueIds?: string[]
-  categories?: string[]
-  isFree?: boolean
-  maxPrice?: number
-  attendeeAge?: number
+  weekdayWindows?: Array<{ startsAfter: string; startsBefore: string }>;
+  neighborhoodIds?: Neighborhood[];
+  venueIds?: string[];
+  categories?: string[];
+  isFree?: boolean;
+  maxPrice?: number;
+  attendeeAge?: number;
 }
 
 export interface EventSearchPrefer {
-  genres?: string[]
-  vibes?: string[]
-  activities?: string[]
-  audience?: string[]
-  setting?: string[]
+  genres?: string[];
+  vibes?: string[];
+  activities?: string[];
+  audience?: string[];
+  setting?: string[];
 }
 
 export interface EventSearchAvoid {
-  genres?: string[]
-  vibes?: string[]
-  activities?: string[]
-  venueIds?: string[]
+  genres?: string[];
+  vibes?: string[];
+  activities?: string[];
+  venueIds?: string[];
 }
 
 export interface EventSearchIntent {
-  must: EventSearchMust
-  prefer: EventSearchPrefer
+  must: EventSearchMust;
+  prefer: EventSearchPrefer;
   /** Genres extracted from the query only, excluding planner-provided preferences. */
-  queryGenres?: string[]
-  avoid: EventSearchAvoid
-  semanticQuery: string
-  displayLimit: number
-  candidateLimit: number
-  objective: 'search' | 'surprise'
+  queryGenres?: string[];
+  avoid: EventSearchAvoid;
+  semanticQuery: string;
+  displayLimit: number;
+  candidateLimit: number;
+  objective: "search" | "surprise";
   /** Compact query-annotation trace (debug/tests only; never user-visible). */
-  annotation?: QueryAnnotationTrace
+  annotation?: QueryAnnotationTrace;
 }
 
 // The tool input as seen by canonicalize. Structurally compatible with
 // SearchEventsInput (avoids a circular import between the two tool modules).
 export interface CanonicalizeInput {
-  query?: string
-  categories?: string[]
-  neighborhoods?: string[]
+  query?: string;
+  categories?: string[];
+  neighborhoods?: string[];
   /** When true, expand resolved neighborhoods to include bordering CABA barrios. */
-  includeNearby?: boolean
-  venueName?: string
-  venueIds?: string[]
-  dateFrom?: string
-  dateTo?: string
-  avoid?: string[]
-  prefer?: EventSearchPrefer
-  isFree?: boolean
-  maxPrice?: number
-  minAge?: number
-  timeFilter?: SearchTimeFilter
-  limit?: number
+  includeNearby?: boolean;
+  venueName?: string;
+  venueIds?: string[];
+  dateFrom?: string;
+  dateTo?: string;
+  avoid?: string[];
+  prefer?: EventSearchPrefer;
+  isFree?: boolean;
+  maxPrice?: number;
+  minAge?: number;
+  timeFilter?: SearchTimeFilter;
+  limit?: number;
   /** Explicit objective hint ("surprise me" → 'surprise'). Derivation: see objectFromInput. */
-  objective?: 'search' | 'surprise'
+  objective?: "search" | "surprise";
 }
 
 // ============================================================================
 // DEFAULTS
 // ============================================================================
 
-const DISPLAY_LIMIT_DEFAULT = 1
-const DISPLAY_LIMIT_MAX = 5
-const CANDIDATE_LIMIT = 50
+const DISPLAY_LIMIT_DEFAULT = 1;
+const DISPLAY_LIMIT_MAX = 5;
+const CANDIDATE_LIMIT = 50;
 
 // ============================================================================
 // PREFER FACET EXTRACTION (soft hints — never filters)
@@ -123,82 +125,97 @@ const CANDIDATE_LIMIT = 50
 
 /** Whole-token chill markers. Matches token-boundary aware on normalized text. */
 const CHILL_TOKENS = new Set([
-  'chill',
-  'tranqui',
-  'tranquilo',
-  'tranquila',
-  'relajado',
-  'relajada',
-  'relaxed',
-  'lowkey',
-  'calmado',
-  'suave',
-])
+  "chill",
+  "tranqui",
+  "tranquilo",
+  "tranquila",
+  "relajado",
+  "relajada",
+  "relaxed",
+  "lowkey",
+  "calmado",
+  "suave",
+]);
 
 // The free-form (user phrase → facet) genre keys. Extend only from eval
 // failures; unknown tokens are ignored rather than guessed.
-const GENRE_ALIASES: Array<{ token: string; genre: (typeof GENRE_VALUES)[number] }> =
-  GENRE_VALUES.map((g) => ({ token: normalizeText(g), genre: g })).concat([
-    { token: 'tecnico', genre: 'techno' },
-    { token: 'reggueton', genre: 'reggaeton' },
-    { token: 'deephouse', genre: 'house' },
-    { token: 'hiphop', genre: 'hip-hop' },
-    { token: 'electronica', genre: 'electronic' },
-    { token: 'electro', genre: 'electronic' },
-    { token: 'clasical', genre: 'classical' },
-    { token: 'clasico', genre: 'classical' },
-  ])
+const GENRE_ALIASES: Array<{
+  token: string;
+  genre: (typeof GENRE_VALUES)[number];
+}> = GENRE_VALUES.map((g) => ({ token: normalizeText(g), genre: g })).concat([
+  { token: "tecnico", genre: "techno" },
+  { token: "reggueton", genre: "reggaeton" },
+  { token: "deephouse", genre: "house" },
+  { token: "hiphop", genre: "hip-hop" },
+  { token: "electronica", genre: "electronic" },
+  { token: "electro", genre: "electronic" },
+  { token: "clasical", genre: "classical" },
+  { token: "clasico", genre: "classical" },
+]);
 
-type PreferFacetKey = 'genres' | 'vibes' | 'activities' | 'audience' | 'setting'
+type PreferFacetKey =
+  | "genres"
+  | "vibes"
+  | "activities"
+  | "audience"
+  | "setting";
 const PREFER_FACET_KEYS: PreferFacetKey[] = [
-  'genres',
-  'vibes',
-  'activities',
-  'audience',
-  'setting',
-]
+  "genres",
+  "vibes",
+  "activities",
+  "audience",
+  "setting",
+];
 
 interface PreferAlias {
   /** Normalized tokens, space-separated. Whole-token (and phrase) matched. */
-  phrase: string
-  value: string
+  phrase: string;
+  value: string;
 }
 
 const PREFER_ALIASES: Record<PreferFacetKey, PreferAlias[]> = {
   genres: GENRE_ALIASES.map((a) => ({ phrase: a.token, value: a.genre })),
   vibes: [
     ...VIBE_VALUES.map((v) => ({ phrase: normalizeText(v), value: v })),
-    ...[...CHILL_TOKENS].map((token) => ({ phrase: token, value: 'relaxed' })),
+    ...[...CHILL_TOKENS].map((token) => ({ phrase: token, value: "relaxed" })),
     // "low-key" normalizes to the adjacent pair "low key".
-    { phrase: 'low key', value: 'relaxed' },
+    { phrase: "low key", value: "relaxed" },
   ],
   activities: [
     ...ACTIVITY_VALUES.map((v) => ({ phrase: normalizeText(v), value: v })),
-    { phrase: 'live', value: 'live-music' },
-    { phrase: 'vivo', value: 'live-music' },
-    { phrase: 'en vivo', value: 'live-music' },
-    { phrase: 'afuera', value: 'outdoor' },
-    { phrase: 'al aire', value: 'outdoor' },
+    { phrase: "live", value: "live-music" },
+    { phrase: "vivo", value: "live-music" },
+    { phrase: "en vivo", value: "live-music" },
+    { phrase: "afuera", value: "outdoor" },
+    { phrase: "al aire", value: "outdoor" },
   ],
   audience: [
     ...AUDIENCE_VALUES.map((v) => ({ phrase: normalizeText(v), value: v })),
-    { phrase: 'date', value: 'couples' },
-    { phrase: 'cita', value: 'couples' },
-    { phrase: 'pareja', value: 'couples' },
-    { phrase: 'girlfriend', value: 'couples' },
-    { phrase: 'novia', value: 'couples' },
+    { phrase: "date", value: "couples" },
+    { phrase: "cita", value: "couples" },
+    { phrase: "pareja", value: "couples" },
+    { phrase: "girlfriend", value: "couples" },
+    { phrase: "novia", value: "couples" },
   ],
   setting: [
     ...SETTING_VALUES.map((v) => ({ phrase: normalizeText(v), value: v })),
-    { phrase: 'afuera', value: 'outdoor' },
-    { phrase: 'exterior', value: 'outdoor' },
-    { phrase: 'adentro', value: 'indoor' },
-    { phrase: 'interior', value: 'indoor' },
+    { phrase: "afuera", value: "outdoor" },
+    { phrase: "exterior", value: "outdoor" },
+    { phrase: "adentro", value: "indoor" },
+    { phrase: "interior", value: "indoor" },
   ],
-}
+};
 
 /** Negation markers whose following token must not feed a soft prefer boost. */
-const NEGATION_MARKERS = new Set(['except', 'excepto', 'salvo', 'menos', 'sin', 'avoid', 'not'])
+const NEGATION_MARKERS = new Set([
+  "except",
+  "excepto",
+  "salvo",
+  "menos",
+  "sin",
+  "avoid",
+  "not",
+]);
 
 /** Whole-token/phrase match that ignores tokens in a negation context. */
 function phraseMatches(
@@ -206,44 +223,46 @@ function phraseMatches(
   phraseTokens: string[],
   blocked: Set<number>
 ): boolean {
-  const n = phraseTokens.length
-  if (n === 0) return false
+  const n = phraseTokens.length;
+  if (n === 0) return false;
   for (let i = 0; i + n <= tokens.length; i++) {
-    let ok = true
+    let ok = true;
     for (let j = 0; j < n; j++) {
       if (tokens[i + j] !== phraseTokens[j] || blocked.has(i + j)) {
-        ok = false
-        break
+        ok = false;
+        break;
       }
     }
-    if (ok) return true
+    if (ok) return true;
   }
-  return false
+  return false;
 }
 
 /** Extract soft `prefer` hints from free-text query tokens (never filters). */
 function extractPreferFromQuery(normalizedQuery: string): EventSearchPrefer {
-  const tokens = normalizedQuery ? normalizedQuery.split(' ').filter(Boolean) : []
-  if (tokens.length === 0) return {}
+  const tokens = normalizedQuery
+    ? normalizedQuery.split(" ").filter(Boolean)
+    : [];
+  if (tokens.length === 0) return {};
 
-  const blocked = new Set<number>()
+  const blocked = new Set<number>();
   for (let i = 0; i < tokens.length; i++) {
     if (NEGATION_MARKERS.has(tokens[i])) {
-      blocked.add(i)
-      if (i + 1 < tokens.length) blocked.add(i + 1)
+      blocked.add(i);
+      if (i + 1 < tokens.length) blocked.add(i + 1);
     }
   }
 
-  const prefer: EventSearchPrefer = {}
+  const prefer: EventSearchPrefer = {};
   for (const key of PREFER_FACET_KEYS) {
-    const hits = new Set<string>()
+    const hits = new Set<string>();
     for (const alias of PREFER_ALIASES[key]) {
-      const phraseTokens = alias.phrase.split(' ')
-      if (phraseMatches(tokens, phraseTokens, blocked)) hits.add(alias.value)
+      const phraseTokens = alias.phrase.split(" ");
+      if (phraseMatches(tokens, phraseTokens, blocked)) hits.add(alias.value);
     }
-    if (hits.size > 0) prefer[key] = [...hits]
+    if (hits.size > 0) prefer[key] = [...hits];
   }
-  return prefer
+  return prefer;
 }
 
 /** Merge an explicit prefer with extracted hints (union per key, de-duped). */
@@ -251,18 +270,23 @@ function mergePrefer(
   base: EventSearchPrefer | undefined,
   extra: EventSearchPrefer
 ): EventSearchPrefer {
-  const merged: EventSearchPrefer = { ...base }
+  const merged: EventSearchPrefer = { ...base };
   for (const key of PREFER_FACET_KEYS) {
-    const values = new Set<string>([...(merged[key] ?? []), ...(extra[key] ?? [])])
-    if (values.size > 0) merged[key] = [...values]
+    const values = new Set<string>([
+      ...(merged[key] ?? []),
+      ...(extra[key] ?? []),
+    ]);
+    if (values.size > 0) merged[key] = [...values];
   }
-  return merged
+  return merged;
 }
 
 /** True when a prefer has no populated facet arrays. */
-export function preferIsEmpty(prefer: EventSearchPrefer | undefined | null): boolean {
-  if (!prefer) return true
-  return !PREFER_FACET_KEYS.some((key) => (prefer[key]?.length ?? 0) > 0)
+export function preferIsEmpty(
+  prefer: EventSearchPrefer | undefined | null
+): boolean {
+  if (!prefer) return true;
+  return !PREFER_FACET_KEYS.some((key) => (prefer[key]?.length ?? 0) > 0);
 }
 
 // ============================================================================
@@ -279,27 +303,27 @@ function resolveNeighborhoods(
   input: string[],
   queryNeighborhoods: Neighborhood[]
 ): Neighborhood[] {
-  const resolved = new Set<Neighborhood>(queryNeighborhoods)
+  const resolved = new Set<Neighborhood>(queryNeighborhoods);
   for (const raw of input) {
-    const tokens = normalizeText(raw).split(' ').filter(Boolean)
+    const tokens = normalizeText(raw).split(" ").filter(Boolean);
     for (const nb of NORMALIZED_NEIGHBORHOODS) {
       if (nb.tokens.length > 0 && nb.tokens.every((t) => tokens.includes(t))) {
-        resolved.add(nb.name)
+        resolved.add(nb.name);
       }
     }
   }
-  return [...resolved]
+  return [...resolved];
 }
 
 /** Expand neighborhoods with their official bordering CABA barrios (deduped, requested first). */
 function expandAdjacentNeighborhoods(base: Neighborhood[]): Neighborhood[] {
-  const expanded = new Set<Neighborhood>(base)
+  const expanded = new Set<Neighborhood>(base);
   for (const nb of base) {
     for (const neighbor of ADJACENT_BARRIOS[nb] ?? []) {
-      expanded.add(neighbor)
+      expanded.add(neighbor);
     }
   }
-  return [...expanded]
+  return [...expanded];
 }
 
 // ============================================================================
@@ -308,29 +332,29 @@ function expandAdjacentNeighborhoods(base: Neighborhood[]): Neighborhood[] {
 
 /** today's "tonight" window, with the midnight–6am exception. */
 function tonightWindow(now: Date): { after: Date; before: Date } {
-  const currentHour = now.getHours()
+  const currentHour = now.getHours();
   if (currentHour < 6) {
     // Late night / early morning — the night is already happening.
-    const before = setHours(startOfDay(now), 6)
-    return { after: now, before }
+    const before = setHours(startOfDay(now), 6);
+    return { after: now, before };
   }
-  const after = setHours(startOfDay(now), 18)
-  const before = setHours(startOfDay(addDays(now, 1)), 6)
-  return { after, before }
+  const after = setHours(startOfDay(now), 18);
+  const before = setHours(startOfDay(addDays(now, 1)), 6);
+  return { after, before };
 }
 
 function weekendWindow(now: Date): { after: Date; before: Date } {
-  const dayOfWeek = getDay(now)
+  const dayOfWeek = getDay(now);
   if (dayOfWeek === 6 || dayOfWeek === 0) {
     // Already weekend — start from now, end Monday midnight.
-    const daysUntilMonday = dayOfWeek === 6 ? 2 : 1
-    const monday = startOfDay(addDays(now, daysUntilMonday))
-    return { after: now, before: monday }
+    const daysUntilMonday = dayOfWeek === 6 ? 2 : 1;
+    const monday = startOfDay(addDays(now, daysUntilMonday));
+    return { after: now, before: monday };
   }
-  const daysUntilSaturday = 6 - dayOfWeek
-  const saturday = startOfDay(addDays(now, daysUntilSaturday))
-  const monday = startOfDay(addDays(saturday, 2))
-  return { after: saturday, before: monday }
+  const daysUntilSaturday = 6 - dayOfWeek;
+  const saturday = startOfDay(addDays(now, daysUntilSaturday));
+  const monday = startOfDay(addDays(saturday, 2));
+  return { after: saturday, before: monday };
 }
 
 /**
@@ -342,17 +366,17 @@ function weekdayWindows(
   now: Date,
   targetWeekdays: number[]
 ): Array<{ after: Date; before: Date }> {
-  const nowWeekday = getDay(now)
+  const nowWeekday = getDay(now);
   return targetWeekdays
     .map((targetWeekday) => {
-      const daysUntil = (targetWeekday - nowWeekday + 7) % 7
-      const day = startOfDay(addDays(now, daysUntil))
+      const daysUntil = (targetWeekday - nowWeekday + 7) % 7;
+      const day = startOfDay(addDays(now, daysUntil));
       return {
         after: daysUntil === 0 ? now : day,
         before: startOfDay(addDays(day, 1)),
-      }
+      };
     })
-    .sort((a, b) => a.after.getTime() - b.after.getTime())
+    .sort((a, b) => a.after.getTime() - b.after.getTime());
 }
 
 /**
@@ -361,17 +385,17 @@ function weekdayWindows(
  * now; otherwise → the coming Monday through Friday.
  */
 function weekdaysWindow(now: Date): { after: Date; before: Date } {
-  const dayOfWeek = getDay(now)
+  const dayOfWeek = getDay(now);
   if (dayOfWeek >= 1 && dayOfWeek <= 5) {
     // Already a weekday — start now, end Saturday midnight.
-    const daysUntilSaturday = 6 - dayOfWeek
-    const saturday = startOfDay(addDays(now, daysUntilSaturday))
-    return { after: now, before: saturday }
+    const daysUntilSaturday = 6 - dayOfWeek;
+    const saturday = startOfDay(addDays(now, daysUntilSaturday));
+    return { after: now, before: saturday };
   }
   // Weekend — the coming Monday through Friday.
-  const daysUntilMonday = dayOfWeek === 6 ? 2 : 1
-  const monday = startOfDay(addDays(now, daysUntilMonday))
-  return { after: monday, before: startOfDay(addDays(monday, 5)) }
+  const daysUntilMonday = dayOfWeek === 6 ? 2 : 1;
+  const monday = startOfDay(addDays(now, daysUntilMonday));
+  return { after: monday, before: startOfDay(addDays(monday, 5)) };
 }
 
 /**
@@ -381,43 +405,47 @@ function weekdaysWindow(now: Date): { after: Date; before: Date } {
  */
 function applyTimeFilter(
   must: EventSearchMust,
-  timeFilter: CanonicalizeInput['timeFilter'],
+  timeFilter: CanonicalizeInput["timeFilter"],
   now: Date
 ): void {
-  if (timeFilter === 'now') return
+  if (timeFilter === "now") return;
 
-  let after: Date
-  let before: Date | null = null
+  let after: Date;
+  let before: Date | null = null;
 
-  if (timeFilter === 'today' || timeFilter === 'tonight') {
-    const w = tonightWindow(now)
-    after = timeFilter === 'today' ? now : w.after
-    before = w.before
-    if (timeFilter === 'today') {
-      const day = startOfDay(now)
-      must.today = { dayStart: baToUTC(day), dayEnd: baToUTC(addDays(day, 1)), now: baToUTC(now) }
+  if (timeFilter === "today" || timeFilter === "tonight") {
+    const w = tonightWindow(now);
+    after = timeFilter === "today" ? now : w.after;
+    before = w.before;
+    if (timeFilter === "today") {
+      const day = startOfDay(now);
+      must.today = {
+        dayStart: baToUTC(day),
+        dayEnd: baToUTC(addDays(day, 1)),
+        now: baToUTC(now),
+      };
     }
-  } else if (timeFilter === 'tomorrow') {
-    const tomorrow = startOfDay(addDays(now, 1))
-    after = tomorrow
-    before = startOfDay(addDays(tomorrow, 1))
-  } else if (timeFilter === 'weekend') {
-    const w = weekendWindow(now)
-    after = w.after
-    before = w.before
-  } else if (timeFilter === 'week') {
-    after = now
-    before = addDays(now, 7)
+  } else if (timeFilter === "tomorrow") {
+    const tomorrow = startOfDay(addDays(now, 1));
+    after = tomorrow;
+    before = startOfDay(addDays(tomorrow, 1));
+  } else if (timeFilter === "weekend") {
+    const w = weekendWindow(now);
+    after = w.after;
+    before = w.before;
+  } else if (timeFilter === "week") {
+    after = now;
+    before = addDays(now, 7);
   } else {
     // 'future' and default: unbounded upcoming window (no upper limit).
-    after = now
+    after = now;
   }
 
-  must.startsAfter = baToUTC(after)
-  if (before) must.startsBefore = baToUTC(before)
+  must.startsAfter = baToUTC(after);
+  if (before) must.startsBefore = baToUTC(before);
 }
 
-const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Apply an explicit dateFrom/dateTo range (ISO date or datetime). Returns the
@@ -427,31 +455,34 @@ const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
  * using baToUTC, NOT as UTC midnight via `new Date('YYYY-MM-DD')` — that would
  * land 3 hours early in BA and drift across the intended day.
  */
-function dateRangeBounds(dateFrom?: string, dateTo?: string): {
-  after?: string
-  before?: string
+function dateRangeBounds(
+  dateFrom?: string,
+  dateTo?: string
+): {
+  after?: string;
+  before?: string;
 } {
-  const bounds: { after?: string; before?: string } = {}
+  const bounds: { after?: string; before?: string } = {};
   if (dateFrom) {
-    bounds.after = toUTCBound(dateFrom)
+    bounds.after = toUTCBound(dateFrom);
   }
   if (dateTo) {
-    bounds.before = toUTCBound(dateTo, true)
+    bounds.before = toUTCBound(dateTo, true);
   }
-  return bounds
+  return bounds;
 }
 
 /** Parse a date-only or datetime string; a bare end date includes that whole BA calendar day. */
 function toUTCBound(value: string, endOfDate = false): string | undefined {
   if (DATE_ONLY_RE.test(value)) {
     // Start dates use that day's midnight; inclusive end dates use the next midnight.
-    const [y, m, d] = value.split('-').map(Number)
-    const day = startOfDay(new Date(y, m - 1, d))
-    return baToUTC(endOfDate ? addDays(day, 1) : day)
+    const [y, m, d] = value.split("-").map(Number);
+    const day = startOfDay(new Date(y, m - 1, d));
+    return baToUTC(endOfDate ? addDays(day, 1) : day);
   }
-  const dt = new Date(value)
-  if (Number.isNaN(dt.getTime())) return undefined
-  return dt.toISOString()
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return undefined;
+  return dt.toISOString();
 }
 
 /**
@@ -459,9 +490,9 @@ function toUTCBound(value: string, endOfDate = false): string | undefined {
  * this is the later start date.
  */
 function latest(...bounds: Array<string | undefined>): string | undefined {
-  const present = bounds.filter((b): b is string => !!b)
-  if (present.length === 0) return undefined
-  return present.sort()[present.length - 1]
+  const present = bounds.filter((b): b is string => !!b);
+  if (present.length === 0) return undefined;
+  return present.sort()[present.length - 1];
 }
 
 /**
@@ -469,28 +500,28 @@ function latest(...bounds: Array<string | undefined>): string | undefined {
  * this is the earlier end date.
  */
 function earliest(...bounds: Array<string | undefined>): string | undefined {
-  const present = bounds.filter((b): b is string => !!b)
-  if (present.length === 0) return undefined
-  return present.sort()[0]
+  const present = bounds.filter((b): b is string => !!b);
+  if (present.length === 0) return undefined;
+  return present.sort()[0];
 }
-
 
 // ============================================================================
 // INTENT → FILTERS
 // ============================================================================
 
 export function mustToFilters(must: EventSearchMust): EventFilters {
-  const filters: EventFilters = {}
-  if (must.startsAfter) filters.startsAfter = must.startsAfter
-  if (must.startsBefore) filters.startsBefore = must.startsBefore
-  if (must.today) filters.today = must.today
-  if (must.neighborhoodIds?.length) filters.neighborhoods = must.neighborhoodIds
-  if (must.venueIds?.length) filters.venueIds = must.venueIds
-  if (must.categories?.length) filters.categories = must.categories
-  if (must.isFree !== undefined) filters.isFree = must.isFree
-  if (must.maxPrice !== undefined) filters.maxPrice = must.maxPrice
-  if (must.attendeeAge !== undefined) filters.minAge = must.attendeeAge
-  return filters
+  const filters: EventFilters = {};
+  if (must.startsAfter) filters.startsAfter = must.startsAfter;
+  if (must.startsBefore) filters.startsBefore = must.startsBefore;
+  if (must.today) filters.today = must.today;
+  if (must.neighborhoodIds?.length)
+    filters.neighborhoods = must.neighborhoodIds;
+  if (must.venueIds?.length) filters.venueIds = must.venueIds;
+  if (must.categories?.length) filters.categories = must.categories;
+  if (must.isFree !== undefined) filters.isFree = must.isFree;
+  if (must.maxPrice !== undefined) filters.maxPrice = must.maxPrice;
+  if (must.attendeeAge !== undefined) filters.minAge = must.attendeeAge;
+  return filters;
 }
 
 /**
@@ -502,11 +533,11 @@ export function mustToFilters(must: EventSearchMust): EventFilters {
  * text in canonicalize / the reranker), so it contributes nothing here.
  */
 export function applyPreferAvoid(intent: EventSearchIntent): EventFilters {
-  const filters = mustToFilters(intent.must)
+  const filters = mustToFilters(intent.must);
   if (intent.avoid.genres?.length) {
-    filters.avoidGenres = intent.avoid.genres
+    filters.avoidGenres = intent.avoid.genres;
   }
-  return filters
+  return filters;
 }
 
 // ============================================================================
@@ -523,61 +554,75 @@ export async function canonicalizeSearchIntent(
   nowBA: Date,
   abortSignal?: AbortSignal
 ): Promise<EventSearchIntent> {
-  abortSignal?.throwIfAborted()
-  const query = input.query?.trim() ?? ''
-  input = { ...input, timeFilter: resolveToday(query, input.timeFilter) }
+  abortSignal?.throwIfAborted();
+  const query = input.query?.trim() ?? "";
+  input = { ...input, timeFilter: resolveToday(query, input.timeFilter) };
 
   // --- annotate once: normalize → tokenize → match → resolve → residue ---
-  const rules = buildQueryAnnotationRules(input.timeFilter)
-  let annotated = annotateQuery(query, rules)
+  const rules = buildQueryAnnotationRules(input.timeFilter);
+  let annotated = annotateQuery(query, rules);
   // The product's city is not a semantic preference in otherwise generic
   // discovery. Keep specific titles, genres and quoted city names intact.
-  if (annotated.semanticQuery === 'buenos aires' &&
-      annotated.spans.some(span => span.kind === 'generic_discovery') &&
-      !/["“”«»]|'\s*buenos\s+aires\s*'/iu.test(query)) {
-    annotated = annotateQuery(query, [...rules, { phrase: ['buenos', 'aires'], kind: 'generic_discovery' }])
+  if (
+    annotated.semanticQuery === "buenos aires" &&
+    annotated.spans.some((span) => span.kind === "generic_discovery") &&
+    !/["“”«»]|'\s*buenos\s+aires\s*'/iu.test(query)
+  ) {
+    annotated = annotateQuery(query, [
+      ...rules,
+      { phrase: ["buenos", "aires"], kind: "generic_discovery" },
+    ]);
   }
-  const spans = annotated.spans
+  const spans = annotated.spans;
 
   // Derived from resolved spans — never by re-scanning token values.
-  const hadGenericDiscoveryIntent = spans.some((s) => s.kind === 'generic_discovery')
+  const hadGenericDiscoveryIntent = spans.some(
+    (s) => s.kind === "generic_discovery"
+  );
   const weekdays = new Set(
-    spans.filter((s) => s.kind === 'weekday').map((s) => s.value as number)
-  )
-  const hasWeekdayRange = spans.some((s) => s.kind === 'weekday_range')
+    spans.filter((s) => s.kind === "weekday").map((s) => s.value as number)
+  );
+  const hasWeekdayRange = spans.some((s) => s.kind === "weekday_range");
   const queryNeighborhoods = spans
-    .filter((s) => s.kind === 'neighborhood')
-    .map((s) => s.value as Neighborhood)
+    .filter((s) => s.kind === "neighborhood")
+    .map((s) => s.value as Neighborhood);
 
-  const must: EventSearchMust = {}
-  const avoid: EventSearchAvoid = {}
+  const must: EventSearchMust = {};
+  const avoid: EventSearchAvoid = {};
 
   // displayLimit: default 1, clamped 1..5 (never lower than 1 so a negative
   // limit cannot slice(0, negative)). Vague discovery asks (a time window /
   // vibe / prefer with no named constraint and no explicit limit) default to 3
   // below, once the objective and hard-must set are known.
-  const explicitLimit = input.limit !== undefined
-  let displayLimit = Math.max(1, Math.min(input.limit ?? DISPLAY_LIMIT_DEFAULT, DISPLAY_LIMIT_MAX))
+  const explicitLimit = input.limit !== undefined;
+  let displayLimit = Math.max(
+    1,
+    Math.min(input.limit ?? DISPLAY_LIMIT_DEFAULT, DISPLAY_LIMIT_MAX)
+  );
 
   // --- isFree from explicit input or free-language spans ---
-  let isFree = input.isFree
-  if (isFree === undefined && spans.some((s) => s.kind === 'free')) isFree = true
-  if (isFree !== undefined) must.isFree = isFree
+  let isFree = input.isFree;
+  if (isFree === undefined && spans.some((s) => s.kind === "free"))
+    isFree = true;
+  if (isFree !== undefined) must.isFree = isFree;
 
   // --- neighborhoods (explicit + contiguous query spans, optionally expanded to bordering barrios) ---
-  const baseNeighborhoods = resolveNeighborhoods(input.neighborhoods ?? [], queryNeighborhoods)
+  const baseNeighborhoods = resolveNeighborhoods(
+    input.neighborhoods ?? [],
+    queryNeighborhoods
+  );
   const neighborhoods =
     input.includeNearby && baseNeighborhoods.length > 0
       ? expandAdjacentNeighborhoods(baseNeighborhoods)
-      : baseNeighborhoods
-  if (neighborhoods.length > 0) must.neighborhoodIds = neighborhoods
+      : baseNeighborhoods;
+  if (neighborhoods.length > 0) must.neighborhoodIds = neighborhoods;
 
   // --- venues ---
   if (input.venueIds?.length) {
-    must.venueIds = input.venueIds
+    must.venueIds = input.venueIds;
   } else if (input.venueName) {
-    const venues = await searchVenuesByName(input.venueName, abortSignal)
-    must.venueIds = venues.map((v) => v.id)
+    const venues = await searchVenuesByName(input.venueName, abortSignal);
+    must.venueIds = venues.map((v) => v.id);
   }
 
   // --- weekday / weekday-range / timeFilter / dateFrom-dateTo ---
@@ -586,22 +631,22 @@ export async function canonicalizeSearchIntent(
   // annotated so redundant date syntax is consumed; this branch order gives
   // the named weekday precedence.
   if (weekdays.size > 0) {
-    const windows = weekdayWindows(nowBA, [...weekdays])
+    const windows = weekdayWindows(nowBA, [...weekdays]);
     if (windows.length === 1) {
-      must.startsAfter = baToUTC(windows[0].after)
-      must.startsBefore = baToUTC(windows[0].before)
+      must.startsAfter = baToUTC(windows[0].after);
+      must.startsBefore = baToUTC(windows[0].before);
     } else {
       must.weekdayWindows = windows.map((w) => ({
         startsAfter: baToUTC(w.after),
         startsBefore: baToUTC(w.before),
-      }))
+      }));
     }
   } else if (hasWeekdayRange) {
-    const w = weekdaysWindow(nowBA)
-    must.startsAfter = baToUTC(w.after)
-    must.startsBefore = baToUTC(w.before)
+    const w = weekdaysWindow(nowBA);
+    must.startsAfter = baToUTC(w.after);
+    must.startsBefore = baToUTC(w.before);
   } else {
-    applyTimeFilter(must, input.timeFilter, nowBA)
+    applyTimeFilter(must, input.timeFilter, nowBA);
   }
 
   // dateFrom/dateTo: win over timeFilter / weekday window. When both a window
@@ -609,52 +654,58 @@ export async function canonicalizeSearchIntent(
   // earlier end. Never widen. An empty intersection (after >= before) is
   // preserved so SQL returns no rows.
   if (input.dateFrom || input.dateTo) {
-    const explicit = dateRangeBounds(input.dateFrom, input.dateTo)
+    const explicit = dateRangeBounds(input.dateFrom, input.dateTo);
     if (must.weekdayWindows) {
       must.weekdayWindows = must.weekdayWindows.map((w) => ({
         startsAfter: latest(w.startsAfter, explicit.after)!,
         startsBefore: earliest(w.startsBefore, explicit.before)!,
-      }))
+      }));
     } else {
-      must.startsAfter = latest(must.startsAfter, explicit.after)
-      must.startsBefore = earliest(must.startsBefore, explicit.before)
-      if (must.today && explicit.after) must.today.explicitStart = explicit.after
+      must.startsAfter = latest(must.startsAfter, explicit.after);
+      must.startsBefore = earliest(must.startsBefore, explicit.before);
+      if (must.today && explicit.after)
+        must.today.explicitStart = explicit.after;
     }
   }
 
   // --- categorical / price / age pass-through ---
-  if (input.categories?.length) must.categories = input.categories
-  if (input.maxPrice !== undefined) must.maxPrice = input.maxPrice
-  if (input.minAge !== undefined) must.attendeeAge = input.minAge
+  if (input.categories?.length) must.categories = input.categories;
+  if (input.maxPrice !== undefined) must.maxPrice = input.maxPrice;
+  if (input.minAge !== undefined) must.attendeeAge = input.minAge;
 
   // --- avoid (free-text exclusions mapped onto the closed facet genre keys) ---
-  const avoidGenres = mapAvoidGenres(input.avoid)
-  if (avoidGenres.length > 0) avoid.genres = avoidGenres
+  const avoidGenres = mapAvoidGenres(input.avoid);
+  if (avoidGenres.length > 0) avoid.genres = avoidGenres;
 
   // Live music and genres are preferences; only requested exclusions become hard filters.
-  const queryPrefer = extractPreferFromQuery(annotated.normalizedQuery)
-  const prefer = mergePrefer(input.prefer, queryPrefer)
+  const queryPrefer = extractPreferFromQuery(annotated.normalizedQuery);
+  const prefer = mergePrefer(input.prefer, queryPrefer);
 
   // --- semanticQuery: ordered unconsumed tokens (the annotator's residue) ---
-  let semanticQuery = annotated.semanticQuery
+  let semanticQuery = annotated.semanticQuery;
 
   // Prefer is retrieval text only — never a filter. It merges explicit
   // `input.prefer` with soft hints extracted from the free-text query tokens.
   // When the user-facing semanticQuery is empty but prefer terms exist, append
   // them so the hybrid retriever still has something to embed / lexically match.
   if (!semanticQuery) {
-    semanticQuery = joinPreferIntoQuery(prefer)
+    semanticQuery = joinPreferIntoQuery(prefer);
   }
 
-  const objective = resolveObjective(input, must, semanticQuery, hadGenericDiscoveryIntent)
+  const objective = resolveObjective(
+    input,
+    must,
+    semanticQuery,
+    hadGenericDiscoveryIntent
+  );
   // Vague discovery asks (no explicit limit, not a surprise pick, no named
   // constraint) default to a short list of 3 rather than a single pick.
   if (
     !explicitLimit &&
-    objective !== 'surprise' &&
+    objective !== "surprise" &&
     !hasHardMust(input, must, weekdays)
   ) {
-    displayLimit = 3
+    displayLimit = 3;
   }
 
   return {
@@ -667,7 +718,7 @@ export async function canonicalizeSearchIntent(
     candidateLimit: CANDIDATE_LIMIT,
     objective,
     annotation: annotated.trace,
-  }
+  };
 }
 
 /**
@@ -685,20 +736,20 @@ function resolveObjective(
   must: EventSearchMust,
   semanticQuery: string,
   hadGenericDiscoveryIntent: boolean
-): 'search' | 'surprise' {
+): "search" | "surprise" {
   // Non-empty semantic text is always a directed search, never a surprise.
-  if (semanticQuery) return 'search'
+  if (semanticQuery) return "search";
   // Hard must constraints / a non-default window are a directed search.
-  if (!isDefaultWindowOnly(input, must)) return 'search'
+  if (!isDefaultWindowOnly(input, must)) return "search";
   // Passed the gate. An explicit `objective: 'search'` must never surprise;
   // an explicit `surprise` still picks (the real "surprise me" path).
-  if (input.objective === 'search') return 'search'
-  if (input.objective === 'surprise') return 'surprise'
+  if (input.objective === "search") return "search";
+  if (input.objective === "surprise") return "surprise";
   // A generic discovery ask ("what's on?", "qué hay?", "things to do") with no
   // other signal is a directed discovery search, not a surprise pick.
-  if (hadGenericDiscoveryIntent) return 'search'
+  if (hadGenericDiscoveryIntent) return "search";
   // Truly empty/default input → surprise.
-  return 'surprise'
+  return "surprise";
 }
 
 /**
@@ -706,31 +757,34 @@ function resolveObjective(
  * i.e. no constraint that would make this a directed search rather than
  * "surprise me".
  */
-function isDefaultWindowOnly(input: CanonicalizeInput, must: EventSearchMust): boolean {
-  if (must.neighborhoodIds && must.neighborhoodIds.length > 0) return false
-  if (must.venueIds && must.venueIds.length > 0) return false
-  if (must.categories && must.categories.length > 0) return false
-  if (must.isFree !== undefined) return false
-  if (must.maxPrice !== undefined) return false
-  if (must.attendeeAge !== undefined) return false
+function isDefaultWindowOnly(
+  input: CanonicalizeInput,
+  must: EventSearchMust
+): boolean {
+  if (must.neighborhoodIds && must.neighborhoodIds.length > 0) return false;
+  if (must.venueIds && must.venueIds.length > 0) return false;
+  if (must.categories && must.categories.length > 0) return false;
+  if (must.isFree !== undefined) return false;
+  if (must.maxPrice !== undefined) return false;
+  if (must.attendeeAge !== undefined) return false;
   // A multi-weekday ask ("Monday or Friday") is an exact-window constraint,
   // not the default upcoming window — never surprise.
-  if (must.weekdayWindows && must.weekdayWindows.length > 0) return false
+  if (must.weekdayWindows && must.weekdayWindows.length > 0) return false;
   // An explicit end/date bound is a directed range, not the default window.
-  if (must.startsBefore) return false
+  if (must.startsBefore) return false;
   // A shifted/special time window is also a directed search.
-  if (input.dateFrom || input.dateTo) return false
+  if (input.dateFrom || input.dateTo) return false;
   // 'now' is happening-now, not the default upcoming window — not surprise.
-  if (input.timeFilter === 'now') return false
+  if (input.timeFilter === "now") return false;
   if (
-    input.timeFilter === 'today' ||
-    input.timeFilter === 'tonight' ||
-    input.timeFilter === 'tomorrow' ||
-    input.timeFilter === 'weekend' ||
-    input.timeFilter === 'week'
+    input.timeFilter === "today" ||
+    input.timeFilter === "tonight" ||
+    input.timeFilter === "tomorrow" ||
+    input.timeFilter === "weekend" ||
+    input.timeFilter === "week"
   )
-    return false
-  return true
+    return false;
+  return true;
 }
 
 // True when the intent carries a named constraint that should keep the default
@@ -742,15 +796,15 @@ function hasHardMust(
   must: EventSearchMust,
   weekdays: Set<number>
 ): boolean {
-  if ((must.neighborhoodIds?.length ?? 0) > 0) return true
-  if ((must.venueIds?.length ?? 0) > 0) return true
-  if ((must.categories?.length ?? 0) > 0) return true
-  if (must.isFree !== undefined) return true
-  if (must.maxPrice !== undefined) return true
-  if (must.attendeeAge !== undefined) return true
-  if (input.dateFrom || input.dateTo) return true
-  if (weekdays.size > 0) return true
-  return false
+  if ((must.neighborhoodIds?.length ?? 0) > 0) return true;
+  if ((must.venueIds?.length ?? 0) > 0) return true;
+  if ((must.categories?.length ?? 0) > 0) return true;
+  if (must.isFree !== undefined) return true;
+  if (must.maxPrice !== undefined) return true;
+  if (must.attendeeAge !== undefined) return true;
+  if (input.dateFrom || input.dateTo) return true;
+  if (weekdays.size > 0) return true;
+  return false;
 }
 
 // Join prefer terms into a retrieval query string when the user gave no
@@ -763,8 +817,8 @@ function joinPreferIntoQuery(prefer: EventSearchPrefer): string {
     ...(prefer.activities ?? []),
     ...(prefer.audience ?? []),
     ...(prefer.setting ?? []),
-  ]
-  return terms.join(' ')
+  ];
+  return terms.join(" ");
 }
 
 /**
@@ -772,13 +826,15 @@ function joinPreferIntoQuery(prefer: EventSearchPrefer): string {
  * unknown tokens. Only genres with a known facet key become hard SQL excludes
  * (via `EventFilters.avoidGenres`).
  */
-export function mapAvoidGenres(avoid: CanonicalizeInput['avoid'] | undefined): string[] {
-  if (!avoid?.length) return []
-  const matched = new Set<string>()
+export function mapAvoidGenres(
+  avoid: CanonicalizeInput["avoid"] | undefined
+): string[] {
+  if (!avoid?.length) return [];
+  const matched = new Set<string>();
   for (const raw of avoid) {
-    const token = normalizeText(raw)
-    const hit = GENRE_ALIASES.find((a) => a.token === token)
-    if (hit) matched.add(hit.genre)
+    const token = normalizeText(raw);
+    const hit = GENRE_ALIASES.find((a) => a.token === token);
+    if (hit) matched.add(hit.genre);
   }
-  return [...matched]
+  return [...matched];
 }

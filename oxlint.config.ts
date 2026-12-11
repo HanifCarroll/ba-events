@@ -23,7 +23,7 @@ export default defineConfig({
     // Fire-and-forget async calls and Svelte 5 reactive effects use void intentionally.
     "no-void": "off",
     // Allow idiomatic nullish checks (x == null / x != null) while banning other loose equality.
-    "eqeqeq": ["error", "smart"],
+    eqeqeq: ["error", "smart"],
     "no-eq-null": "off",
 
     // ── Pre-existing repository style overrides (Ultracite migration) ───────
@@ -32,8 +32,8 @@ export default defineConfig({
     "arrow-body-style": "off",
     "capitalized-comments": "off",
     "class-methods-use-this": "off",
-    "complexity": "off",
-    "curly": "off",
+    complexity: "off",
+    curly: "off",
     "default-case": "off",
     "default-param-last": "off",
     "func-names": "off",

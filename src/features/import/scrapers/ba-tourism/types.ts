@@ -8,17 +8,17 @@
  * Coordinates extracted from Google Maps links
  */
 export interface Coordinates {
-  lat: number
-  lng: number
+  lat: number;
+  lng: number;
 }
 
 /**
  * Parsed date/time from Spanish text
  */
 export interface ParsedDateTime {
-  date: Date
-  startTime: string | null // "HH:mm" format
-  endTime: string | null // "HH:mm" format
+  date: Date;
+  startTime: string | null; // "HH:mm" format
+  endTime: string | null; // "HH:mm" format
 }
 
 /**
@@ -26,34 +26,34 @@ export interface ParsedDateTime {
  */
 export interface BATourismEvent {
   /** Event title */
-  name: string
+  name: string;
 
   /** Category from the website (Danza, Música, Teatro, etc.) */
-  category: string
+  category: string;
 
   /** Whether the event is free (from "Gratis" indicator) */
-  isFree: boolean
+  isFree: boolean;
 
   /** Raw Spanish date/time text (e.g., "Martes 23, 20 h.") */
-  whenText: string
+  whenText: string;
 
   /** Venue name */
-  venueName: string
+  venueName: string;
 
   /** Neighborhood (e.g., "San Nicolás", "Palermo") */
-  neighborhood: string
+  neighborhood: string;
 
   /** Street address if available */
-  address: string | null
+  address: string | null;
 
   /** GPS coordinates from Google Maps link */
-  coordinates: Coordinates | null
+  coordinates: Coordinates | null;
 
   /** Event description */
-  description: string
+  description: string;
 
   /** URL to more information / detail page */
-  moreInfoUrl: string
+  moreInfoUrl: string;
 }
 
 /**
@@ -61,26 +61,26 @@ export interface BATourismEvent {
  * (e.g., "Desde el lunes 29 al domingo 4 de enero")
  */
 export interface WeekContext {
-  startDate: Date
-  endDate: Date
+  startDate: Date;
+  endDate: Date;
 }
 
 /**
  * Categories available on BA Tourism website
  */
 export const BA_TOURISM_CATEGORIES = [
-  'Danza',
-  'Música',
-  'Teatro',
-  'Evento',
-  'Visita guiada',
-  'Artes visuales',
-  'Infantil',
-  'Deporte',
-  'Exposición',
-  'Feria',
-  'Gastronomía',
-  'Aire libre',
-] as const
+  "Danza",
+  "Música",
+  "Teatro",
+  "Evento",
+  "Visita guiada",
+  "Artes visuales",
+  "Infantil",
+  "Deporte",
+  "Exposición",
+  "Feria",
+  "Gastronomía",
+  "Aire libre",
+] as const;
 
-export type BATourismCategory = (typeof BA_TOURISM_CATEGORIES)[number]
+export type BATourismCategory = (typeof BA_TOURISM_CATEGORIES)[number];

@@ -9,30 +9,30 @@
  * relevant to.
  */
 
-import { normalizeText } from '#shared/lib/utils/normalize-text.ts'
+import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 
 /** Fields the surprise scorer / diversity pass read off an event. */
 export interface SearchScoreable {
-  id: string
-  name: string
-  starts_at: string
-  image_url: string | null
-  venue_id: string | null
-  venue_name: string | null
-  location_tba: boolean
-  description_unavailable: boolean
-  categories: string[]
+  id: string;
+  name: string;
+  starts_at: string;
+  image_url: string | null;
+  venue_id: string | null;
+  venue_name: string | null;
+  location_tba: boolean;
+  description_unavailable: boolean;
+  categories: string[];
 }
 
-export const QUALITY_WEIGHT = 2
-export const SOON_WEIGHT = 1
+export const QUALITY_WEIGHT = 2;
+export const SOON_WEIGHT = 1;
 // Soonness decays over ~2 days ("next few days"), not a hard "soonest". Keep
 // it modest relative to quality so a complete but slightly later event beats an
 // incomplete one that happens to be first.
-export const SOON_DECAY_HOURS = 48
+export const SOON_DECAY_HOURS = 48;
 // Diversity caps per list result.
-export const MAX_PER_VENUE = 2
-export const MAX_PER_CATEGORY = 3
+export const MAX_PER_VENUE = 2;
+export const MAX_PER_CATEGORY = 3;
 
 // ============================================================================
 // QUALITY
@@ -40,17 +40,17 @@ export const MAX_PER_CATEGORY = 3
 
 /** Has a real, non-empty venue reference (id or a venue name). */
 function hasVenue(ev: SearchScoreable): boolean {
-  return !!ev.venue_id || !!ev.venue_name
+  return !!ev.venue_id || !!ev.venue_name;
 }
 
 /** Quality of an event card: complete, distinct info a pick can stand on. 0..4. */
 export function qualityScore(ev: SearchScoreable): number {
-  let s = 0
-  if (ev.image_url) s += 1
-  if (!ev.location_tba) s += 1
-  if (!ev.description_unavailable) s += 1
-  if (hasVenue(ev)) s += 1
-  return s
+  let s = 0;
+  if (ev.image_url) s += 1;
+  if (!ev.location_tba) s += 1;
+  if (!ev.description_unavailable) s += 1;
+  if (hasVenue(ev)) s += 1;
+  return s;
 }
 
 // ============================================================================
@@ -63,10 +63,10 @@ export function qualityScore(ev: SearchScoreable): number {
  * couple of days — without locking onto the literal earliest start.
  */
 export function soonnessScore(startsAt: string, nowMs: number): number {
-  const start = new Date(startsAt).getTime()
-  if (Number.isNaN(start)) return 0
-  const hours = Math.max(0, (start - nowMs) / 3_600_000)
-  return Math.exp(-hours / SOON_DECAY_HOURS)
+  const start = new Date(startsAt).getTime();
+  if (Number.isNaN(start)) return 0;
+  const hours = Math.max(0, (start - nowMs) / 3_600_000);
+  return Math.exp(-hours / SOON_DECAY_HOURS);
 }
 
 // ============================================================================
@@ -75,7 +75,7 @@ export function soonnessScore(startsAt: string, nowMs: number): number {
 
 /** Canonical token set used to compare names irrespective of filler/order. */
 function nameTokens(name: string): string[] {
-  return normalizeText(name).split(' ').filter(Boolean)
+  return normalizeText(name).split(" ").filter(Boolean);
 }
 
 /**
@@ -83,21 +83,24 @@ function nameTokens(name: string): string[] {
  * the shorter token list is mostly contained in the longer (series variants
  * like "X — Day 1" / "X — Day 2" share the core name).
  */
-export function isNearDuplicate(a: SearchScoreable, b: SearchScoreable): boolean {
-  if (!hasVenue(a) || !hasVenue(b)) return false
-  if (a.venue_id && b.venue_id && a.venue_id !== b.venue_id) return false
-  if (!!a.venue_id !== !!b.venue_id) return false
-  if (!a.venue_id && !b.venue_id && a.venue_name !== b.venue_name) return false
+export function isNearDuplicate(
+  a: SearchScoreable,
+  b: SearchScoreable
+): boolean {
+  if (!hasVenue(a) || !hasVenue(b)) return false;
+  if (a.venue_id && b.venue_id && a.venue_id !== b.venue_id) return false;
+  if (!!a.venue_id !== !!b.venue_id) return false;
+  if (!a.venue_id && !b.venue_id && a.venue_name !== b.venue_name) return false;
 
-  const ta = nameTokens(a.name)
-  const tb = nameTokens(b.name)
-  if (ta.length === 0 || tb.length === 0) return false
-  const shorter = ta.length <= tb.length ? ta : tb
-  const longer = ta.length <= tb.length ? tb : ta
+  const ta = nameTokens(a.name);
+  const tb = nameTokens(b.name);
+  if (ta.length === 0 || tb.length === 0) return false;
+  const shorter = ta.length <= tb.length ? ta : tb;
+  const longer = ta.length <= tb.length ? tb : ta;
   // >= 2/3 of the shorter name's meaningful tokens appear in the longer.
-  let contained = 0
-  for (const t of shorter) if (longer.includes(t)) contained++
-  return contained / shorter.length >= 0.66
+  let contained = 0;
+  for (const t of shorter) if (longer.includes(t)) contained++;
+  return contained / shorter.length >= 0.66;
 }
 
 // ============================================================================
@@ -119,28 +122,28 @@ export function surpriseRank<T extends SearchScoreable>(
   nowMs: number
 ): T[] {
   // Pre-compute near-duplicate sibling counts so the penalty is O(n·m) once.
-  const dupSiblings = new Map<string, number>()
+  const dupSiblings = new Map<string, number>();
   for (let i = 0; i < events.length; i++) {
-    let count = 0
+    let count = 0;
     for (let j = 0; j < events.length; j++) {
-      if (i === j) continue
-      if (isNearDuplicate(events[i], events[j])) count++
+      if (i === j) continue;
+      if (isNearDuplicate(events[i], events[j])) count++;
     }
-    dupSiblings.set(events[i].id, count)
+    dupSiblings.set(events[i].id, count);
   }
 
-  const DUP_PENALTY = 0.5
+  const DUP_PENALTY = 0.5;
   return [...events].sort((a, b) => {
     const sa =
       qualityScore(a) * QUALITY_WEIGHT +
       soonnessScore(a.starts_at, nowMs) * SOON_WEIGHT -
-      (dupSiblings.get(a.id) ?? 0) * DUP_PENALTY
+      (dupSiblings.get(a.id) ?? 0) * DUP_PENALTY;
     const sb =
       qualityScore(b) * QUALITY_WEIGHT +
       soonnessScore(b.starts_at, nowMs) * SOON_WEIGHT -
-      (dupSiblings.get(b.id) ?? 0) * DUP_PENALTY
-    return sb - sa
-  })
+      (dupSiblings.get(b.id) ?? 0) * DUP_PENALTY;
+    return sb - sa;
+  });
 }
 
 // ============================================================================
@@ -160,32 +163,35 @@ export function surpriseRank<T extends SearchScoreable>(
  *
  * Accepts typed events; the generic keeps the call sites type-clean.
  */
-export function applyDiversity<T extends SearchScoreable>(ranked: T[], limit: number): T[] {
-  const venueCount = new Map<string, number>()
-  const catCount = new Map<string, number>()
-  const titleCount = new Set<string>()
-  const out: T[] = []
+export function applyDiversity<T extends SearchScoreable>(
+  ranked: T[],
+  limit: number
+): T[] {
+  const venueCount = new Map<string, number>();
+  const catCount = new Map<string, number>();
+  const titleCount = new Set<string>();
+  const out: T[] = [];
   for (const ev of ranked) {
-    if (out.length >= limit) break
-    const titleKey = normalizeText(ev.name).replace(/\s+/g, ' ').trim()
-    if (titleKey && titleCount.has(titleKey)) continue
+    if (out.length >= limit) break;
+    const titleKey = normalizeText(ev.name).replace(/\s+/g, " ").trim();
+    if (titleKey && titleCount.has(titleKey)) continue;
     // Only real venue values constrain — events with no venue are distinct and
     // must not be collapsed into one "anon" bucket.
-    const venueKey = ev.venue_id ?? ev.venue_name
+    const venueKey = ev.venue_id ?? ev.venue_name;
     if (venueKey) {
-      const vc = venueCount.get(venueKey) ?? 0
-      if (vc >= MAX_PER_VENUE) continue
+      const vc = venueCount.get(venueKey) ?? 0;
+      if (vc >= MAX_PER_VENUE) continue;
     }
     // Category signature always applies; empty `[]` counts as one signature
     // (key 'none'), so a long run of unbranded events still caps at 3.
-    const catKey = [...ev.categories].sort().join(',') || 'none'
-    const cc = catCount.get(catKey) ?? 0
-    if (cc >= MAX_PER_CATEGORY) continue
+    const catKey = [...ev.categories].sort().join(",") || "none";
+    const cc = catCount.get(catKey) ?? 0;
+    if (cc >= MAX_PER_CATEGORY) continue;
     // Every cap passed — accept now, then record its slots.
-    if (venueKey) venueCount.set(venueKey, (venueCount.get(venueKey) ?? 0) + 1)
-    catCount.set(catKey, (catCount.get(catKey) ?? 0) + 1)
-    if (titleKey) titleCount.add(titleKey)
-    out.push(ev)
+    if (venueKey) venueCount.set(venueKey, (venueCount.get(venueKey) ?? 0) + 1);
+    catCount.set(catKey, (catCount.get(catKey) ?? 0) + 1);
+    if (titleKey) titleCount.add(titleKey);
+    out.push(ev);
   }
-  return out
+  return out;
 }

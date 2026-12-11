@@ -5,46 +5,52 @@
  * Categories are assigned via AI during import.
  */
 
-import type { EventInsert } from '#shared/lib/types.ts'
-import type { MeetupEvent } from './types.ts'
-import { parseMeetupDate, expandRecurringEventWithIds } from './date-parser.ts'
+import type { EventInsert } from "#shared/lib/types.ts";
+
 import {
   normalizeTitle,
   normalizeDescription,
   normalizeUrl,
   normalizePrice,
   normalizeImageUrl,
-} from '../shared/normalization.ts'
+} from "../shared/normalization.ts";
+import { parseMeetupDate, expandRecurringEventWithIds } from "./date-parser.ts";
+import type { MeetupEvent } from "./types.ts";
 
 /**
  * Generate unique external ID for a Meetup event
  */
-function generateMeetupExternalId(event: MeetupEvent, dateStr?: string): string {
+function generateMeetupExternalId(
+  event: MeetupEvent,
+  dateStr?: string
+): string {
   // Use Meetup's event ID if available
   if (event.id) {
     if (dateStr) {
       // For recurring events, append the date
-      const dateOnly = dateStr.split('T')[0]
-      return `meetup-${event.id}-${dateOnly}`
+      const dateOnly = dateStr.split("T")[0];
+      return `meetup-${event.id}-${dateOnly}`;
     }
-    return `meetup-${event.id}`
+    return `meetup-${event.id}`;
   }
 
   // Fallback: hash of name + date
   const normalized = event.name
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .substring(0, 50)
-  const dateOnly = (dateStr || event.dateTime).split('T')[0]
+    .replace(/[^a-z0-9]+/g, "-")
+    .substring(0, 50);
+  const dateOnly = (dateStr || event.dateTime).split("T")[0];
 
-  return `meetup-${normalized}-${dateOnly}`
+  return `meetup-${normalized}-${dateOnly}`;
 }
 
 function meetupOrganizer({ group }: MeetupEvent) {
-  const name = group.name.trim()
-  if (!name || name === 'Unknown Group') return {}
-  const url = /^[a-z0-9][a-z0-9._-]*$/i.test(group.urlname) ? `https://www.meetup.com/${group.urlname}/` : undefined
-  return { organizer_name: name, organizer_url: url }
+  const name = group.name.trim();
+  if (!name || name === "Unknown Group") return {};
+  const url = /^[a-z0-9][a-z0-9._-]*$/i.test(group.urlname)
+    ? `https://www.meetup.com/${group.urlname}/`
+    : undefined;
+  return { organizer_name: name, organizer_url: url };
 }
 
 /**
@@ -55,9 +61,9 @@ export function transformMeetupEvent(
   event: MeetupEvent,
   venueId: string | null
 ): EventInsert {
-  const startsAt = parseMeetupDate(event.dateTime)
-  const endsAt = event.endTime ? parseMeetupDate(event.endTime) : null
-  const price = normalizePrice(event.price)
+  const startsAt = parseMeetupDate(event.dateTime);
+  const endsAt = event.endTime ? parseMeetupDate(event.endTime) : null;
+  const price = normalizePrice(event.price);
 
   return {
     name: normalizeTitle(event.name),
@@ -73,11 +79,11 @@ export function transformMeetupEvent(
     image_url: normalizeImageUrl(event.imageUrl),
     link: normalizeUrl(event.eventUrl),
     ticket_url: normalizeUrl(event.eventUrl),
-    source: 'meetup',
+    source: "meetup",
     ...meetupOrganizer(event),
     external_id: generateMeetupExternalId(event),
     status: event.status,
-  }
+  };
 }
 
 /**
@@ -96,7 +102,7 @@ export function transformMeetupEventWithExpansion(
 ): EventInsert[] {
   // If not recurring, return single event
   if (!event.isRecurring || !event.recurrencePattern) {
-    return [transformMeetupEvent(event, venueId)]
+    return [transformMeetupEvent(event, venueId)];
   }
 
   // Expand recurring event
@@ -105,19 +111,19 @@ export function transformMeetupEventWithExpansion(
     event.dateTime,
     event.recurrencePattern,
     weeksAhead
-  )
+  );
 
-  const price = normalizePrice(event.price)
+  const price = normalizePrice(event.price);
 
   return expanded.map(({ date, id: expandedId }) => {
-    const startsAt = date
+    const startsAt = date;
     // Calculate end time if available (same duration as original)
-    let endsAt: string | null = null
+    let endsAt: string | null = null;
     if (event.endTime) {
-      const originalStart = new Date(event.dateTime)
-      const originalEnd = new Date(event.endTime)
-      const duration = originalEnd.getTime() - originalStart.getTime()
-      endsAt = new Date(new Date(date).getTime() + duration).toISOString()
+      const originalStart = new Date(event.dateTime);
+      const originalEnd = new Date(event.endTime);
+      const duration = originalEnd.getTime() - originalStart.getTime();
+      endsAt = new Date(new Date(date).getTime() + duration).toISOString();
     }
 
     return {
@@ -134,12 +140,12 @@ export function transformMeetupEventWithExpansion(
       image_url: normalizeImageUrl(event.imageUrl),
       link: normalizeUrl(event.eventUrl),
       ticket_url: normalizeUrl(event.eventUrl),
-      source: 'meetup',
+      source: "meetup",
       ...meetupOrganizer(event),
       external_id: `meetup-${expandedId}`,
       status: event.status,
-    }
-  })
+    };
+  });
 }
 
 /**
@@ -152,32 +158,36 @@ export function transformMeetupEvents(
   expandRecurring: boolean = true,
   weeksAhead: number = 4
 ): EventInsert[] {
-  const results: EventInsert[] = []
+  const results: EventInsert[] = [];
 
   for (const event of events) {
-    const venueName = event.venue?.name || ''
-    const venueId = venueIdMap.get(venueName) || null
+    const venueName = event.venue?.name || "";
+    const venueId = venueIdMap.get(venueName) || null;
 
     if (expandRecurring && event.isRecurring) {
-      const expanded = transformMeetupEventWithExpansion(event, venueId, weeksAhead)
-      results.push(...expanded)
+      const expanded = transformMeetupEventWithExpansion(
+        event,
+        venueId,
+        weeksAhead
+      );
+      results.push(...expanded);
     } else {
-      results.push(transformMeetupEvent(event, venueId))
+      results.push(transformMeetupEvent(event, venueId));
     }
   }
 
-  return results
+  return results;
 }
 
 /**
  * Get unique group names from Meetup events
  */
 export function getUniqueGroupNames(events: MeetupEvent[]): string[] {
-  const names = new Set<string>()
+  const names = new Set<string>();
   for (const event of events) {
     if (event.group?.name) {
-      names.add(event.group.name)
+      names.add(event.group.name);
     }
   }
-  return Array.from(names)
+  return Array.from(names);
 }

@@ -7,7 +7,12 @@
  */
 
 // All supported import sources
-export type ImportSource = 'ba-tourism' | 'meetup' | 'luma' | 'instagram' | 'csv'
+export type ImportSource =
+  | "ba-tourism"
+  | "meetup"
+  | "luma"
+  | "instagram"
+  | "csv";
 
 // Re-export DuplicateInfo for convenience
-export type { DuplicateInfo } from '../api/duplicate-detection.ts'
+export type { DuplicateInfo } from "../api/duplicate-detection.ts";

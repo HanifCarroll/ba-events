@@ -5,22 +5,26 @@
  * a concise title for a conversation based on the first user message.
  */
 
-import { generateText } from 'ai'
-import type { RequestEvent } from '@sveltejs/kit'
-import { NO_THINKING, textModel } from '#shared/lib/ai/providers.ts'
+import type { RequestEvent } from "@sveltejs/kit";
+import { generateText } from "ai";
+
 import {
   getFallbackConversationTitle,
   normalizeConversationTitle,
-} from '#features/chat/lib/title.ts'
-import { requireD1 } from '#shared/lib/db/d1-binding.server.ts'
-import { updateConversation } from './chat-d1.server.ts'
+} from "#features/chat/lib/title.ts";
+import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
+import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+
+import { updateConversation } from "./chat-d1.server.ts";
 
 /**
  * Core title generation, shared by the server function and evals.
  * Returns a short (3-6 word) descriptive title, or a fallback on failure.
  */
-export async function generateConversationTitle(firstMessage: string): Promise<string> {
-  const fallbackTitle = getFallbackConversationTitle(firstMessage)
+export async function generateConversationTitle(
+  firstMessage: string
+): Promise<string> {
+  const fallbackTitle = getFallbackConversationTitle(firstMessage);
 
   try {
     const { text } = await generateText({
@@ -29,21 +33,21 @@ export async function generateConversationTitle(firstMessage: string): Promise<s
 
 Message: "${firstMessage}"`,
       ...NO_THINKING,
-    })
+    });
 
     // Clean up the title
-    const title = normalizeConversationTitle(text)
+    const title = normalizeConversationTitle(text);
 
     // Fallback if empty
     if (!title) {
-      return fallbackTitle
+      return fallbackTitle;
     }
 
-    return title
+    return title;
   } catch (error) {
-    console.error('[generateTitle] Error:', error)
+    console.error("[generateTitle] Error:", error);
     // Don't throw - just return a default title
-    return fallbackTitle
+    return fallbackTitle;
   }
 }
 
@@ -52,10 +56,10 @@ Message: "${firstMessage}"`,
  * Returns a short (3-6 word) descriptive title.
  */
 export async function generateTitle(data: {
-  firstMessage: string
-  conversationId?: string
+  firstMessage: string;
+  conversationId?: string;
 }) {
-  return { title: await generateConversationTitle(data.firstMessage) }
+  return { title: await generateConversationTitle(data.firstMessage) };
 }
 
 /**
@@ -66,11 +70,14 @@ export async function generateAndSaveTitle(
   event: RequestEvent,
   data: { conversationId: string; firstMessage: string }
 ) {
-  const userId = event.locals?.user?.id
-  if (!userId) throw new Error('Not authenticated')
-  const { title } = await generateTitle({ firstMessage: data.firstMessage })
+  const userId = event.locals?.user?.id;
+  if (!userId) throw new Error("Not authenticated");
+  const { title } = await generateTitle({ firstMessage: data.firstMessage });
   // Don't throw: title generation worked, only saving failed.
-  await updateConversation(requireD1(), userId, data.conversationId, { title })
-    .catch((error) => console.error('[generateAndSaveTitle] Error updating conversation:', error))
-  return { title }
+  await updateConversation(requireD1(), userId, data.conversationId, {
+    title,
+  }).catch((error) =>
+    console.error("[generateAndSaveTitle] Error updating conversation:", error)
+  );
+  return { title };
 }

@@ -205,11 +205,7 @@
     },
     {
       "queryId": "sparse-ajedrez",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "5aa05820-cb62-4a71-8098-7cec243861f8",
         "0646ee85-c3be-4a00-b595-3140291f8589",
@@ -271,11 +267,7 @@
     },
     {
       "queryId": "slang-boliche",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "c0359146-fb0b-4cef-9b31-2aa02950fdb5",
         "8e501c39-92d5-4f1d-b23a-774b90d993e7",
@@ -332,11 +324,7 @@
     },
     {
       "queryId": "vibe-en-talk",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "00411076-7bc2-47d6-9493-78e3e5253a92",
         "8cb16d20-8558-4a9f-97ab-4665212b1002",
@@ -461,10 +449,7 @@
     },
     {
       "queryId": "vibe-wellness",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "d3100db2-0ccc-4e2a-a815-92ebd70886bc",
         "eb83ecd5-d475-4d0a-926b-ca68d90ba676",
@@ -521,11 +506,7 @@
     },
     {
       "queryId": "slang-musica-vivo",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "b064ecff-1844-443f-94f7-45f7047b4ee9",
         "1f9bf01f-1a7a-4b6b-be32-5c5b191c3e7a",
@@ -582,10 +563,7 @@
     },
     {
       "queryId": "lit-en-sports",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "c9c94603-6693-4722-8b8e-19b90c9dfeb9",
         "9bcb2636-9952-4d02-818b-f1a0c0abf6e9",
@@ -647,10 +625,7 @@
     },
     {
       "queryId": "slang-previa",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "c2d62fde-fa0f-46e8-b9af-98f7ea3e8baf",
         "dd963564-86ac-49c1-b0a7-140b213d7464",
@@ -712,10 +687,7 @@
     },
     {
       "queryId": "vibe-cultural-relajado",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "10b20b74-734d-4539-bfcd-cf8551dfcb7b",
         "45b4fdfc-21c7-4835-9424-622908ce2c7f",
@@ -777,10 +749,7 @@
     },
     {
       "queryId": "lit-en-art",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "d3a67f2b-6159-4ffe-9a12-2691ba1d1702",
         "e197177c-3b21-47fd-9ed7-d78ab52a5259",
@@ -837,10 +806,7 @@
     },
     {
       "queryId": "lit-en-workshop",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "f7603ca9-0ded-463d-b0a0-2c867d3ffc8e",
         "7b9fd51a-a936-4349-86f8-b46e895ddf05",
@@ -902,11 +868,7 @@
     },
     {
       "queryId": "lit-techno-finde",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "dbffa23d-a587-4989-b2fe-19c20b3b3dc4",
         "9f824c01-c9ef-42b7-8eb5-af5c59afd4c2",
@@ -963,10 +925,7 @@
     },
     {
       "queryId": "slang-after-office",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "af0dcfab-73fd-42a2-808d-c11a9da5e0ef",
         "1e98afff-4958-4f4d-bb0c-4d2ad1e44f91",
@@ -1023,10 +982,7 @@
     },
     {
       "queryId": "must-esta-noche",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "6447b3d0-2432-4986-9ee9-866430962799",
         "0f1ec61a-395e-4bb7-b84e-3a88f66fcee2",
@@ -1083,10 +1039,7 @@
     },
     {
       "queryId": "avoid-reggaeton",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "ac3c40a1-4010-4f14-8c69-a3f6fad2f4cf",
         "2ce92377-30db-4d2b-9906-c23a24ec4e50",
@@ -1143,11 +1096,7 @@
     },
     {
       "queryId": "lit-en-film",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "fcea3a32-3bcf-4f13-a563-03efb4ce035d",
         "2a016d1d-2bb7-492a-b5f4-33464a9e093c",
@@ -1204,10 +1153,7 @@
     },
     {
       "queryId": "lit-en-food",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "fd89c013-5c10-420e-ae3b-87e59af2e692",
         "7b4b101d-08df-4c2f-b2ca-a1161e73b6ba",
@@ -1269,11 +1215,7 @@
     },
     {
       "queryId": "vibe-cita-romantica",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "bff3637b-a12d-40df-acca-880a30d8189f",
         "779ae65f-6084-4787-92e0-39c7a6f14b0c",
@@ -1335,11 +1277,7 @@
     },
     {
       "queryId": "vibe-bailar-tarde",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "4772ff91-63b5-4816-a90d-fea5f39a8676",
         "6267c5f4-0758-41d8-9193-85d4ed047d67",
@@ -1396,10 +1334,7 @@
     },
     {
       "queryId": "lit-cumbia",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "1db8c51f-2eb1-43f7-909c-b74f50a0c4b3",
         "40957e84-0713-40bd-9c20-2df44555e802",
@@ -1461,11 +1396,7 @@
     },
     {
       "queryId": "slang-joda",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "b838e3e1-72ea-4931-ab44-60ea4a6bb296",
         "8a19c723-a81e-4893-89ac-d53491ccb381",
@@ -1522,11 +1453,7 @@
     },
     {
       "queryId": "must-manana",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "84c0287b-ddeb-4472-ad72-8eab22ae902d",
         "d3100db2-0ccc-4e2a-a815-92ebd70886bc",
@@ -1583,11 +1510,7 @@
     },
     {
       "queryId": "vibe-en-cozy-jazz",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "401d71ea-c0cd-4107-a57f-f98f75da1369",
         "6bbccf0c-539a-4b97-9175-0ac560e4f366",
@@ -1649,11 +1572,7 @@
     },
     {
       "queryId": "vibe-en-big-night",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "8e501c39-92d5-4f1d-b23a-774b90d993e7",
         "b7b8fa84-3d81-487d-a8d9-31f1bebe31f4",
@@ -1720,10 +1639,7 @@
     },
     {
       "queryId": "vibe-en-date-night",
-      "reasons": [
-        "top5-material-differs",
-        "voyage-ndcg-loss"
-      ],
+      "reasons": ["top5-material-differs", "voyage-ndcg-loss"],
       "voyageTop5": [
         "779ae65f-6084-4787-92e0-39c7a6f14b0c",
         "e49e9331-5e37-4488-8b80-8436b8cfbefc",
@@ -1785,10 +1701,7 @@
     },
     {
       "queryId": "vibe-en-lowkey",
-      "reasons": [
-        "top5-material-differs",
-        "subjective-facet-protection"
-      ],
+      "reasons": ["top5-material-differs", "subjective-facet-protection"],
       "voyageTop5": [
         "48b4f854-c7f4-43d4-ac5d-5b354edd50ff",
         "af0dcfab-73fd-42a2-808d-c11a9da5e0ef",
@@ -1850,10 +1763,7 @@
     },
     {
       "queryId": "vibe-impresionar",
-      "reasons": [
-        "top5-material-differs",
-        "subjective-facet-protection"
-      ],
+      "reasons": ["top5-material-differs", "subjective-facet-protection"],
       "voyageTop5": [
         "5e81d25f-d97f-465d-84b6-0dd67d0b04f7",
         "ffbd2462-eb0d-4483-a2f2-dd986d715b76",
@@ -1910,11 +1820,7 @@
     },
     {
       "queryId": "mix-tranqui-tonight",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "mixed-language"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "mixed-language"],
       "voyageTop5": [
         "7d26d792-d9f9-48ed-b571-785ae966fc7e",
         "c41d4445-06fe-47bb-bd80-b645666c10c7",
@@ -1981,10 +1887,7 @@
     },
     {
       "queryId": "mix-free-finde",
-      "reasons": [
-        "top5-material-differs",
-        "mixed-language"
-      ],
+      "reasons": ["top5-material-differs", "mixed-language"],
       "voyageTop5": [
         "b838e3e1-72ea-4931-ab44-60ea4a6bb296",
         "4c5639b8-7235-42bd-a125-aff578cb41ab",
@@ -2041,11 +1944,7 @@
     },
     {
       "queryId": "mix-jazz-palermo",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs",
-        "mixed-language"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs", "mixed-language"],
       "voyageTop5": [
         "401d71ea-c0cd-4107-a57f-f98f75da1369",
         "de1fca92-c97d-4359-929a-9d04525caa9f",
@@ -2097,9 +1996,7 @@
     },
     {
       "queryId": "slang-merienda",
-      "reasons": [
-        "top5-material-differs"
-      ],
+      "reasons": ["top5-material-differs"],
       "voyageTop5": [
         "18a63344-05a5-49e9-bd25-6b4bb2fda758",
         "b0a73606-c719-4af2-b0e4-1a04ec0cfdd2",
@@ -2161,9 +2058,7 @@
     },
     {
       "queryId": "sparse-salsa",
-      "reasons": [
-        "top5-material-differs"
-      ],
+      "reasons": ["top5-material-differs"],
       "voyageTop5": [
         "12d3a135-60e6-4c4b-ae7a-4c45f55f9472",
         "10c71364-0714-4fe4-9034-decfb9d36b62",
@@ -2230,10 +2125,7 @@
     },
     {
       "queryId": "avoid-techno",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "8de7fa30-6b7e-400f-8b21-3f61d1f865e0",
         "3f6e22ec-9b97-4dc9-baf2-109726fa2d93",
@@ -2290,10 +2182,7 @@
     },
     {
       "queryId": "avoid-joda",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "401d71ea-c0cd-4107-a57f-f98f75da1369",
         "18a63344-05a5-49e9-bd25-6b4bb2fda758",
@@ -2350,9 +2239,7 @@
     },
     {
       "queryId": "vibe-familiar",
-      "reasons": [
-        "top5-material-differs"
-      ],
+      "reasons": ["top5-material-differs"],
       "voyageTop5": [
         "8e041344-be8e-4e0f-9d3f-d45fc86ec1ab",
         "426f0015-2d2b-4380-9049-8b2f8025300c",
@@ -2414,10 +2301,7 @@
     },
     {
       "queryId": "must-menor",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "87d94277-e181-46e9-bc42-94d9d20f9153",
         "187d5dc5-6363-43b8-9e9f-2bf82a209acf",
@@ -2474,9 +2358,7 @@
     },
     {
       "queryId": "must-semana",
-      "reasons": [
-        "top5-material-differs"
-      ],
+      "reasons": ["top5-material-differs"],
       "voyageTop5": [
         "394f6533-261e-417d-a9d7-7de17631a39c",
         "f798d76d-5c92-4ad6-86a3-6d54765225f3",
@@ -2538,10 +2420,7 @@
     },
     {
       "queryId": "slang-cachengue",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "93157aca-1c33-464a-8980-f54c667b1344",
         "ed78f6e6-2da5-4fec-b347-b06858eb484f",
@@ -2598,10 +2477,7 @@
     },
     {
       "queryId": "vibe-en-chill-sunday",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "7dbfe7c5-0d94-4278-906e-510b80e78e88",
         "d3100db2-0ccc-4e2a-a815-92ebd70886bc",
@@ -2658,10 +2534,7 @@
     },
     {
       "queryId": "slang-cita-piola",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "10bf4397-8907-469e-a71f-31f0f15ab10e",
         "dcbd4025-c8c1-4e5d-af12-5ac87841a32e",
@@ -2728,10 +2601,7 @@
     },
     {
       "queryId": "vibe-fiesta-suave",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "f48f808d-567a-4e4b-9ddf-7aa8db53819d",
         "ac3c40a1-4010-4f14-8c69-a3f6fad2f4cf",
@@ -2798,10 +2668,7 @@
     },
     {
       "queryId": "vibe-en-relaxed-afternoon",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "9238bf9e-8f18-448c-acad-4e04e7416816",
         "af0dcfab-73fd-42a2-808d-c11a9da5e0ef",
@@ -2863,10 +2730,7 @@
     },
     {
       "queryId": "vibe-chill-amigos",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "7dbfe7c5-0d94-4278-906e-510b80e78e88",
         "5ee16380-c2e4-45a6-ad41-441a0f1ae7b4",
@@ -2923,10 +2787,7 @@
     },
     {
       "queryId": "must-barato",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "ac3c40a1-4010-4f14-8c69-a3f6fad2f4cf",
         "a2c8e3fd-4043-4d27-ad72-55d79b30ec03",
@@ -2993,9 +2854,7 @@
     },
     {
       "queryId": "lit-en-house",
-      "reasons": [
-        "top5-material-differs"
-      ],
+      "reasons": ["top5-material-differs"],
       "voyageTop5": [
         "8a955768-4625-4a75-ad64-385601709025",
         "8f82c0a2-deb7-48ac-b742-b5718b4ce44c",
@@ -3052,10 +2911,7 @@
     },
     {
       "queryId": "must-san-telmo",
-      "reasons": [
-        "rank1-differs",
-        "top5-material-differs"
-      ],
+      "reasons": ["rank1-differs", "top5-material-differs"],
       "voyageTop5": [
         "9128e2f2-0ac3-4e28-8a85-629296cc1a54",
         "7f1e80ff-a8e6-4f93-8b8c-8e7df994d86d",
@@ -3112,9 +2968,7 @@
     },
     {
       "queryId": "mix-piola-hoy",
-      "reasons": [
-        "top5-material-differs"
-      ],
+      "reasons": ["top5-material-differs"],
       "voyageTop5": [
         "0c5dc895-72e2-4c2b-956e-56496f89569b",
         "c91a0a54-d937-438a-84bd-26f434e3b646",

@@ -1,4 +1,8 @@
-import { OpenRouterClient, OpenRouterDecisionModel, OpenRouterLanguageModel } from "@effect/ai-openrouter";
+import {
+  OpenRouterClient,
+  OpenRouterDecisionModel,
+  OpenRouterLanguageModel,
+} from "@effect/ai-openrouter";
 import { Config, Layer } from "effect";
 import type { TraitsConfig } from "traits";
 

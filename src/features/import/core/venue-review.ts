@@ -8,77 +8,97 @@
  * store (catalog-store.ts). `reviewedBy` is optional because service-role contexts have no auth
  * user.
  */
-import { Data, Effect } from 'effect'
-import type { CatalogStore } from './catalog-store.ts'
-import { importTry } from './effect-utils.ts'
+import { Data, Effect } from "effect";
+
+import type { CatalogStore } from "./catalog-store.ts";
+import { importTry } from "./effect-utils.ts";
 
 interface VenueReviewResult {
-  success: true
-  venueWrites: Awaited<ReturnType<CatalogStore['setEventsVenue']>>
+  success: true;
+  venueWrites: Awaited<ReturnType<CatalogStore["setEventsVenue"]>>;
 }
 
 interface VenueReviewInput {
-  id: string
-  notes?: string | null
-  reviewedBy?: string | null
+  id: string;
+  notes?: string | null;
+  reviewedBy?: string | null;
 }
 
 export interface ApproveVenueReviewInput extends VenueReviewInput {
-  venueId: string
+  venueId: string;
 }
 
 export interface MergeVenueReviewInput extends VenueReviewInput {
-  targetVenueId: string
+  targetVenueId: string;
 }
 
-export class VenueReviewError extends Data.TaggedError('VenueReviewError')<{
-  readonly operation: string
-  readonly message: string
-  readonly cause?: unknown
+export class VenueReviewError extends Data.TaggedError("VenueReviewError")<{
+  readonly operation: string;
+  readonly message: string;
+  readonly cause?: unknown;
 }> {}
 
 const reviewError = (operation: string, message: string, cause?: unknown) =>
-  new VenueReviewError({ operation, message, cause })
+  new VenueReviewError({ operation, message, cause });
 
 /**
  * Update the review queue entry and re-point its events at a venue.
  */
 function settleReviewEffect(
   catalog: CatalogStore,
-  input: VenueReviewInput & { finalVenueId: string | null; status: 'approved' | 'rejected' | 'merged' }
+  input: VenueReviewInput & {
+    finalVenueId: string | null;
+    status: "approved" | "rejected" | "merged";
+  }
 ): Effect.Effect<VenueReviewResult, VenueReviewError> {
   return Effect.gen(function* () {
-    const { id, notes, reviewedBy, finalVenueId, status } = input
+    const { id, notes, reviewedBy, finalVenueId, status } = input;
 
-    yield* importTry('venue-review.update-queue', () => catalog.settleVenueReview(id, {
-      status,
-      final_venue_id: finalVenueId,
-      reviewed_at: new Date().toISOString(),
-      reviewed_by: reviewedBy ?? null,
-      notes: notes ?? null,
-    })).pipe(Effect.mapError((cause) => reviewError('venue-review.update-queue', cause.message, cause)))
+    yield* importTry("venue-review.update-queue", () =>
+      catalog.settleVenueReview(id, {
+        status,
+        final_venue_id: finalVenueId,
+        reviewed_at: new Date().toISOString(),
+        reviewed_by: reviewedBy ?? null,
+        notes: notes ?? null,
+      })
+    ).pipe(
+      Effect.mapError((cause) =>
+        reviewError("venue-review.update-queue", cause.message, cause)
+      )
+    );
 
-    const unchanged: VenueReviewResult = { success: true, venueWrites: [] }
+    const unchanged: VenueReviewResult = { success: true, venueWrites: [] };
     if (finalVenueId) {
-      const eventIds = yield* importTry('venue-review.load-queue', () => catalog.venueReviewEventIds(id))
-        .pipe(Effect.mapError((cause) => reviewError('venue-review.load-queue', cause.message, cause)))
+      const eventIds = yield* importTry("venue-review.load-queue", () =>
+        catalog.venueReviewEventIds(id)
+      ).pipe(
+        Effect.mapError((cause) =>
+          reviewError("venue-review.load-queue", cause.message, cause)
+        )
+      );
 
       if (eventIds.length) {
-        const venueWrites = yield* importTry('venue-review.repoint-events', () => catalog.setEventsVenue(eventIds, finalVenueId)).pipe(
-          Effect.mapError((cause) => reviewError('venue-review.repoint-events', cause.message, cause))
-        )
-        return { success: true, venueWrites } satisfies VenueReviewResult
+        const venueWrites = yield* importTry(
+          "venue-review.repoint-events",
+          () => catalog.setEventsVenue(eventIds, finalVenueId)
+        ).pipe(
+          Effect.mapError((cause) =>
+            reviewError("venue-review.repoint-events", cause.message, cause)
+          )
+        );
+        return { success: true, venueWrites } satisfies VenueReviewResult;
       }
     }
 
-    return unchanged
-  })
+    return unchanged;
+  });
 }
 
 const runReview = <A>(effect: Effect.Effect<A, VenueReviewError>): Promise<A> =>
   Effect.runPromise(effect).catch((error) => {
-    throw new Error(error instanceof Error ? error.message : String(error))
-  })
+    throw new Error(error instanceof Error ? error.message : String(error));
+  });
 
 /**
  * Approve a venue review (use the suggested match).
@@ -90,15 +110,15 @@ export function approveVenueReviewEffect(
   return settleReviewEffect(catalog, {
     ...input,
     finalVenueId: input.venueId,
-    status: 'approved',
-  })
+    status: "approved",
+  });
 }
 
 export async function approveVenueReview(
   catalog: CatalogStore,
   input: ApproveVenueReviewInput
 ): Promise<VenueReviewResult> {
-  return runReview(approveVenueReviewEffect(catalog, input))
+  return runReview(approveVenueReviewEffect(catalog, input));
 }
 
 /**
@@ -111,15 +131,15 @@ export function rejectVenueReviewEffect(
   return settleReviewEffect(catalog, {
     ...input,
     finalVenueId: null,
-    status: 'rejected',
-  })
+    status: "rejected",
+  });
 }
 
 export async function rejectVenueReview(
   catalog: CatalogStore,
   input: VenueReviewInput
 ): Promise<VenueReviewResult> {
-  return runReview(rejectVenueReviewEffect(catalog, input))
+  return runReview(rejectVenueReviewEffect(catalog, input));
 }
 
 /**
@@ -132,13 +152,13 @@ export function mergeVenueReviewEffect(
   return settleReviewEffect(catalog, {
     ...input,
     finalVenueId: input.targetVenueId,
-    status: 'merged',
-  })
+    status: "merged",
+  });
 }
 
 export async function mergeVenueReview(
   catalog: CatalogStore,
   input: MergeVenueReviewInput
 ): Promise<VenueReviewResult> {
-  return runReview(mergeVenueReviewEffect(catalog, input))
+  return runReview(mergeVenueReviewEffect(catalog, input));
 }

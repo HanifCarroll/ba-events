@@ -11,8 +11,9 @@
  * - Declarative config for routing decisions
  */
 
-import type { EventCredit } from '#shared/lib/types.ts'
-import type { ImportSource } from './types.ts'
+import type { EventCredit } from "#shared/lib/types.ts";
+
+import type { ImportSource } from "./types.ts";
 
 /**
  * Typed error for enrichment attempts that are permanently ineligible for the
@@ -22,8 +23,8 @@ import type { ImportSource } from './types.ts'
  */
 export class EnrichmentSkippedError extends Error {
   constructor(message: string) {
-    super(message)
-    this.name = 'EnrichmentSkippedError'
+    super(message);
+    this.name = "EnrichmentSkippedError";
   }
 }
 
@@ -31,29 +32,29 @@ export class EnrichmentSkippedError extends Error {
  * Venue information extracted from event pages
  */
 export interface EnrichedVenueInfo {
-  name: string
-  address?: string | null
-  location?: string | null // e.g., "Buenos Aires, PALERMO"
-  latitude?: number | null
-  longitude?: number | null
+  name: string;
+  address?: string | null;
+  location?: string | null; // e.g., "Buenos Aires, PALERMO"
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 /**
  * Description extraction result
  */
 export interface DescriptionExtractionResult {
-  id: string
-  description: string | null
-  error?: string
+  id: string;
+  description: string | null;
+  error?: string;
 }
 
 /**
  * Venue extraction result
  */
 export interface VenueExtractionResult {
-  id: string
-  venue: EnrichedVenueInfo | null
-  error?: string
+  id: string;
+  venue: EnrichedVenueInfo | null;
+  error?: string;
 }
 
 /**
@@ -61,9 +62,9 @@ export interface VenueExtractionResult {
  */
 export interface EnrichmentCapabilities {
   /** Can extract/enrich event descriptions */
-  descriptions: boolean
+  descriptions: boolean;
   /** Can extract/enrich venue information */
-  venues: boolean
+  venues: boolean;
 }
 
 /**
@@ -74,13 +75,13 @@ export interface EnrichmentConfig {
    * Whether enrichment MUST run client-side (in browser).
    * True when server-side requests are blocked (e.g., Cloudflare).
    */
-  requiresClientSide: boolean
+  requiresClientSide: boolean;
 
   /**
    * Human-readable reason for client/server decision.
    * Documents why this source uses this strategy.
    */
-  strategyReason: string
+  strategyReason: string;
 
   /**
    * Known language for this source (skips language detection).
@@ -88,19 +89,19 @@ export interface EnrichmentConfig {
    * - 'en': Always English
    * - undefined: Detect language (Meetup, Luma, Eventbrite)
    */
-  knownLanguage?: 'es' | 'en'
+  knownLanguage?: "es" | "en";
 
   /**
    * Max concurrent requests during batch enrichment.
    * Lower for client-side (browser) to avoid rate limiting.
    */
-  concurrency: number
+  concurrency: number;
 
   /**
    * Delay between requests in milliseconds.
    * Higher for aggressive rate limiting (Cloudflare).
    */
-  delayMs: number
+  delayMs: number;
 }
 
 /**
@@ -108,27 +109,30 @@ export interface EnrichmentConfig {
  */
 export interface ServerEnrichmentOptions {
   /** Whether to also extract venue information */
-  extractVenue?: boolean
+  extractVenue?: boolean;
 }
 
 /**
  * Result from server-side enrichment
  */
 export interface ServerEnrichmentResult {
-  sourceObservedAt?: string | null
-  sourceValidatedAt?: string | null
-  description_es: string | null
-  description_en: string | null
-  venue_name: string | null
-  organizer?: EventCredit
+  sourceObservedAt?: string | null;
+  sourceValidatedAt?: string | null;
+  description_es: string | null;
+  description_en: string | null;
+  venue_name: string | null;
+  organizer?: EventCredit;
   /** Set when the source says whether the address is hidden until registration; omitted when it can't tell. */
-  location_hidden?: boolean
+  location_hidden?: boolean;
 }
 
 /**
  * Progress callback type for batch operations
  */
-export type EnrichmentProgressCallback = (current: number, total: number) => void
+export type EnrichmentProgressCallback = (
+  current: number,
+  total: number
+) => void;
 
 /**
  * Enrichment Adapter Interface
@@ -141,13 +145,13 @@ export type EnrichmentProgressCallback = (current: number, total: number) => voi
  */
 export interface EnrichmentAdapter<TPreviewEvent = unknown> {
   /** Source identifier (must match ImportSource) */
-  source: ImportSource
+  source: ImportSource;
 
   /** What this source can enrich */
-  capabilities: EnrichmentCapabilities
+  capabilities: EnrichmentCapabilities;
 
   /** How enrichment should be executed */
-  config: EnrichmentConfig
+  config: EnrichmentConfig;
 
   /**
    * CLIENT-SIDE: Extract descriptions from events.
@@ -157,7 +161,7 @@ export interface EnrichmentAdapter<TPreviewEvent = unknown> {
   extractDescriptions?(
     events: Array<{ id: string; url: string }>,
     onProgress?: EnrichmentProgressCallback
-  ): Promise<DescriptionExtractionResult[]>
+  ): Promise<DescriptionExtractionResult[]>;
 
   /**
    * CLIENT-SIDE: Extract venues from events.
@@ -167,7 +171,7 @@ export interface EnrichmentAdapter<TPreviewEvent = unknown> {
   extractVenues?(
     events: Array<{ id: string; url: string }>,
     onProgress?: EnrichmentProgressCallback
-  ): Promise<VenueExtractionResult[]>
+  ): Promise<VenueExtractionResult[]>;
 
   /**
    * SERVER-SIDE: Perform full enrichment.
@@ -181,13 +185,13 @@ export interface EnrichmentAdapter<TPreviewEvent = unknown> {
   serverEnrich?(
     link: string,
     options?: ServerEnrichmentOptions
-  ): Promise<ServerEnrichmentResult | null>
+  ): Promise<ServerEnrichmentResult | null>;
 
   /**
    * Get the URL to use for enrichment from a preview event.
    * Used to extract the link from source-specific event structures.
    */
-  getEnrichmentUrl?(event: TPreviewEvent): string | null
+  getEnrichmentUrl?(event: TPreviewEvent): string | null;
 }
 
 /**
@@ -196,9 +200,9 @@ export interface EnrichmentAdapter<TPreviewEvent = unknown> {
 export function hasClientDescriptionExtraction(
   adapter: EnrichmentAdapter
 ): adapter is EnrichmentAdapter & {
-  extractDescriptions: NonNullable<EnrichmentAdapter['extractDescriptions']>
+  extractDescriptions: NonNullable<EnrichmentAdapter["extractDescriptions"]>;
 } {
-  return adapter.config.requiresClientSide && !!adapter.extractDescriptions
+  return adapter.config.requiresClientSide && !!adapter.extractDescriptions;
 }
 
 /**
@@ -207,9 +211,9 @@ export function hasClientDescriptionExtraction(
 export function hasClientVenueExtraction(
   adapter: EnrichmentAdapter
 ): adapter is EnrichmentAdapter & {
-  extractVenues: NonNullable<EnrichmentAdapter['extractVenues']>
+  extractVenues: NonNullable<EnrichmentAdapter["extractVenues"]>;
 } {
-  return adapter.config.requiresClientSide && !!adapter.extractVenues
+  return adapter.config.requiresClientSide && !!adapter.extractVenues;
 }
 
 /**
@@ -218,7 +222,7 @@ export function hasClientVenueExtraction(
 export function hasServerEnrichment(
   adapter: EnrichmentAdapter
 ): adapter is EnrichmentAdapter & {
-  serverEnrich: NonNullable<EnrichmentAdapter['serverEnrich']>
+  serverEnrich: NonNullable<EnrichmentAdapter["serverEnrich"]>;
 } {
-  return !adapter.config.requiresClientSide && !!adapter.serverEnrich
+  return !adapter.config.requiresClientSide && !!adapter.serverEnrich;
 }

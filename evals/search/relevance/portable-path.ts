@@ -12,13 +12,14 @@
  * repo-relative path for them.
  */
 
-import { basename, isAbsolute, relative, sep } from 'node:path'
+import { basename, isAbsolute, relative, sep } from "node:path";
 
 export function portablePath(absPath: string): string {
-  const rel = relative(process.cwd(), absPath)
-  const insideRepo = !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep)
+  const rel = relative(process.cwd(), absPath);
+  const insideRepo =
+    !isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep);
   if (insideRepo) {
-    return rel.split(sep).join('/')
+    return rel.split(sep).join("/");
   }
-  return `<outside-repo>/${basename(absPath)}`
+  return `<outside-repo>/${basename(absPath)}`;
 }

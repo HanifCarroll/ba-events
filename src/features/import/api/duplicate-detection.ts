@@ -7,70 +7,72 @@
  *
  */
 
-import { Effect } from 'effect'
-import type { EventInsert } from '#shared/lib/types.ts'
-import type { ImportSource } from '../adapters/types.ts'
-import { importTry, type ImportOperationError } from '../core/effect-utils.ts'
-import type { CatalogStore } from '../core/catalog-store.ts'
+import { Effect } from "effect";
+
+import type { EventInsert } from "#shared/lib/types.ts";
+
+import type { ImportSource } from "../adapters/types.ts";
+import type { CatalogStore } from "../core/catalog-store.ts";
+import { importTry, type ImportOperationError } from "../core/effect-utils.ts";
 
 // Fields we compare for detecting changes (initial scrape fields only, not enriched)
 export const DIFF_FIELDS = [
-  'name',
-  'starts_at',
-  'ends_at',
-  'venue_id',
-  'price',
-  'image_url',
-  'link',
-] as const
+  "name",
+  "starts_at",
+  "ends_at",
+  "venue_id",
+  "price",
+  "image_url",
+  "link",
+] as const;
 
-export type DiffField = (typeof DIFF_FIELDS)[number]
+export type DiffField = (typeof DIFF_FIELDS)[number];
 
 export interface FieldDiff {
-  field: DiffField
-  existingValue: string | number | boolean | null
-  newValue: string | number | boolean | null
-  hasChanged: boolean
+  field: DiffField;
+  existingValue: string | number | boolean | null;
+  newValue: string | number | boolean | null;
+  hasChanged: boolean;
 }
 
 export interface DuplicateInfo {
-  existingId: string
-  externalId: string
-  diffs: FieldDiff[]
-  hasChanges: boolean
+  existingId: string;
+  externalId: string;
+  diffs: FieldDiff[];
+  hasChanges: boolean;
 }
 
 // Data fetched from existing events for comparison
 export interface ExistingEventData {
   /** Publisher-corrected fields and the receipt operation that owns each one. */
-  publisher_fields?: string
-  organizer_name?: string | null
-  organizer_url?: string | null
-  id: string
-  external_id: string
-  name: string
-  description_es: string | null
-  description_en: string | null
-  starts_at: string
-  ends_at: string | null
-  is_all_day: boolean
-  time_tba: boolean
-  venue_id: string | null
-  categories: string[]
-  price: number | null
-  is_free: boolean
-  min_age: number | null
-  image_url: string | null
-  image_width: number | null
-  image_height: number | null
-  link: string | null
-  ticket_url: string | null
-  status: EventInsert['status']
-  location_hidden: boolean
-  location_tba: boolean
-  description_unavailable: boolean
-  facets: NonNullable<EventInsert['facets']>
-  embedding_version: number | null
+  publisher_fields?: string;
+  organizer_name?: string | null;
+  organizer_url?: string | null;
+  id: string;
+  external_id: string;
+  name: string;
+  description_es: string | null;
+  description_en: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  is_all_day: boolean;
+  time_tba: boolean;
+  venue_id: string | null;
+  categories: string[];
+  price: number | null;
+  is_free: boolean;
+  min_age: number | null;
+  image_url: string | null;
+  image_width: number | null;
+  image_height: number | null;
+  link: string | null;
+  ticket_url: string | null;
+  status: EventInsert["status"];
+  location_hidden: boolean;
+  location_tba: boolean;
+  description_unavailable: boolean;
+  facets: NonNullable<EventInsert["facets"]>;
+  embedding_version: number | null;
 }
 
 /**
@@ -79,23 +81,25 @@ export interface ExistingEventData {
  */
 export function extractExternalIds<T>(
   previews: T[],
-  getTransformed: (preview: T) => { external_id?: string | null } | { external_id?: string | null }[]
+  getTransformed: (
+    preview: T
+  ) => { external_id?: string | null } | { external_id?: string | null }[]
 ): string[] {
-  const ids: string[] = []
+  const ids: string[] = [];
 
   for (const preview of previews) {
-    const transformed = getTransformed(preview)
+    const transformed = getTransformed(preview);
 
     if (Array.isArray(transformed)) {
       for (const t of transformed) {
-        if (t.external_id) ids.push(t.external_id)
+        if (t.external_id) ids.push(t.external_id);
       }
     } else if (transformed.external_id) {
-      ids.push(transformed.external_id)
+      ids.push(transformed.external_id);
     }
   }
 
-  return ids
+  return ids;
 }
 
 /**
@@ -111,41 +115,44 @@ export function checkDuplicateEventsWithDataEffect(
   source: ImportSource,
   catalog: CatalogStore
 ): Effect.Effect<Map<string, ExistingEventData>, ImportOperationError> {
-  if (externalIds.length === 0) return Effect.succeed(new Map<string, ExistingEventData>())
+  if (externalIds.length === 0)
+    return Effect.succeed(new Map<string, ExistingEventData>());
 
-  return importTry('duplicate-detection.lookup-with-data', () => catalog.existingEvents(source, externalIds)).pipe(
+  return importTry("duplicate-detection.lookup-with-data", () =>
+    catalog.existingEvents(source, externalIds)
+  ).pipe(
     Effect.map((existingEvents) => {
-      const result = new Map<string, ExistingEventData>()
+      const result = new Map<string, ExistingEventData>();
       for (const event of existingEvents) {
-        if (event.external_id) result.set(event.external_id, event)
+        if (event.external_id) result.set(event.external_id, event);
       }
 
       if (result.size > 0) {
         console.log(
           `[duplicate-detection] Found ${result.size} already imported ${source} events (with data for diff)`
-        )
+        );
       }
 
-      return result
+      return result;
     })
-  )
+  );
 }
 
 /**
  * Compare two date values by their actual timestamp, not string representation
  */
 function areDatesEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true
-  if (!a || !b) return a === b
+  if (a === b) return true;
+  if (!a || !b) return a === b;
 
   try {
-    const dateA = new Date(a as string)
-    const dateB = new Date(b as string)
+    const dateA = new Date(a as string);
+    const dateB = new Date(b as string);
     // Compare timestamps (milliseconds since epoch)
-    return dateA.getTime() === dateB.getTime()
+    return dateA.getTime() === dateB.getTime();
   } catch {
     // If parsing fails, fall back to string comparison
-    return a === b
+    return a === b;
   }
 }
 
@@ -157,19 +164,19 @@ export function computeDiffs(
   existingEvent: ExistingEventData
 ): FieldDiff[] {
   return DIFF_FIELDS.map((field) => {
-    const existingValue = existingEvent[field] ?? null
-    const newValue = newEvent[field] ?? null
+    const existingValue = existingEvent[field] ?? null;
+    const newValue = newEvent[field] ?? null;
 
     // Use date comparison for datetime fields
-    let hasChanged: boolean
-    if (field === 'starts_at' || field === 'ends_at') {
-      hasChanged = !areDatesEqual(existingValue, newValue)
-    } else if (field === 'venue_id') {
+    let hasChanged: boolean;
+    if (field === "starts_at" || field === "ends_at") {
+      hasChanged = !areDatesEqual(existingValue, newValue);
+    } else if (field === "venue_id") {
       // Preserve existing venue_id when new is null (some sources don't return venue on initial scrape)
       // Only mark as changed if new value is non-null and different
-      hasChanged = newValue !== null && existingValue !== newValue
+      hasChanged = newValue !== null && existingValue !== newValue;
     } else {
-      hasChanged = existingValue !== newValue
+      hasChanged = existingValue !== newValue;
     }
 
     return {
@@ -177,8 +184,8 @@ export function computeDiffs(
       existingValue,
       newValue,
       hasChanged,
-    }
-  })
+    };
+  });
 }
 
 /**
@@ -188,13 +195,13 @@ export function buildDuplicateInfo(
   newEvent: EventInsert,
   existingEvent: ExistingEventData
 ): DuplicateInfo {
-  const diffs = computeDiffs(newEvent, existingEvent)
-  const hasChanges = diffs.some((d) => d.hasChanged)
+  const diffs = computeDiffs(newEvent, existingEvent);
+  const hasChanges = diffs.some((d) => d.hasChanged);
 
   return {
     existingId: existingEvent.id,
     externalId: existingEvent.external_id,
     diffs,
     hasChanges,
-  }
+  };
 }

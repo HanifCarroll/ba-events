@@ -13,17 +13,16 @@
  * untrusted background excerpts with source domains and match confidence.
  */
 
-import type { D1Database } from '@cloudflare/workers-types'
-import { z } from 'zod'
-import { boundD1 } from '#shared/lib/db/d1-binding.server.ts'
-import { defineTool } from './types.ts'
+import type { D1Database } from "@cloudflare/workers-types";
+import { z } from "zod";
+
 import {
   buildBackgroundCacheKey,
   readBackgroundCache,
   writeBackgroundCache,
-} from '#shared/lib/background/cache.server.ts'
-import { parseSafePublicHttpsUrl } from '#shared/lib/background/http.ts'
-import { retrieveBackground } from '#shared/lib/background/retrieve.ts'
+} from "#shared/lib/background/cache.server.ts";
+import { parseSafePublicHttpsUrl } from "#shared/lib/background/http.ts";
+import { retrieveBackground } from "#shared/lib/background/retrieve.ts";
 import {
   BACKGROUND_WORK_TYPE_VALUES,
   type BackgroundKind,
@@ -33,136 +32,178 @@ import {
   type BackgroundWorkType,
   type FetchLike,
   type MatchConfidence,
-} from '#shared/lib/background/types.ts'
+} from "#shared/lib/background/types.ts";
+import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
 
-export { parseSafePublicHttpsUrl }
+import { defineTool } from "./types.ts";
+
+export { parseSafePublicHttpsUrl };
 export type {
   BackgroundKind,
   BackgroundLookupData,
   BackgroundSnippet,
   BackgroundWorkType,
   MatchConfidence,
-}
+};
 
-export const WORK_TYPE_VALUES = BACKGROUND_WORK_TYPE_VALUES
+export const WORK_TYPE_VALUES = BACKGROUND_WORK_TYPE_VALUES;
 
 export const lookupBackgroundInputSchema = z.object({
-  subject: z.string().min(1).max(160).describe(
-    'The work title (film, play, exhibition, book), artist/performer, or venue name to look up background information for.'
-  ),
-  kind: z.enum(['work', 'artist', 'venue']).describe(
-    'Whether the subject is a creative work (film, play, exhibition, book, show), an artist/performer, or a venue.'
-  ),
-  workType: z.enum(WORK_TYPE_VALUES).optional().describe(
-    'Optional event_kind for work lookups (e.g. film, theater, music, exhibition, dance, literature).'
-  ),
-  creator: z.string().min(1).max(160).optional().nullable().describe(
-    'Optional director, playwright, author, curator, or main performer explicitly named in the listing.'
-  ),
-  venueName: z.string().min(1).max(160).optional().nullable().describe(
-    'Optional verified catalog venue name (supplied by the server ledger, never user-supplied).'
-  ),
-  ticketUrl: z.string().url().optional().nullable().describe(
-    'Optional verified catalog ticket/event URL (supplied by the server ledger, never user-supplied).'
-  ),
-  websiteUrl: z.string().url().optional().nullable().describe(
-    'Optional verified catalog website URL for a venue (supplied by the server ledger, never user-supplied).'
-  ),
-  locale: z.enum(['en', 'es']).optional().describe(
-    'Preferred language for background lookup (defaults to context locale).'
-  ),
-})
+  subject: z
+    .string()
+    .min(1)
+    .max(160)
+    .describe(
+      "The work title (film, play, exhibition, book), artist/performer, or venue name to look up background information for."
+    ),
+  kind: z
+    .enum(["work", "artist", "venue"])
+    .describe(
+      "Whether the subject is a creative work (film, play, exhibition, book, show), an artist/performer, or a venue."
+    ),
+  workType: z
+    .enum(WORK_TYPE_VALUES)
+    .optional()
+    .describe(
+      "Optional event_kind for work lookups (e.g. film, theater, music, exhibition, dance, literature)."
+    ),
+  creator: z
+    .string()
+    .min(1)
+    .max(160)
+    .optional()
+    .nullable()
+    .describe(
+      "Optional director, playwright, author, curator, or main performer explicitly named in the listing."
+    ),
+  venueName: z
+    .string()
+    .min(1)
+    .max(160)
+    .optional()
+    .nullable()
+    .describe(
+      "Optional verified catalog venue name (supplied by the server ledger, never user-supplied)."
+    ),
+  ticketUrl: z
+    .string()
+    .url()
+    .optional()
+    .nullable()
+    .describe(
+      "Optional verified catalog ticket/event URL (supplied by the server ledger, never user-supplied)."
+    ),
+  websiteUrl: z
+    .string()
+    .url()
+    .optional()
+    .nullable()
+    .describe(
+      "Optional verified catalog website URL for a venue (supplied by the server ledger, never user-supplied)."
+    ),
+  locale: z
+    .enum(["en", "es"])
+    .optional()
+    .describe(
+      "Preferred language for background lookup (defaults to context locale)."
+    ),
+});
 
-export type LookupBackgroundInput = z.infer<typeof lookupBackgroundInputSchema>
+export type LookupBackgroundInput = z.infer<typeof lookupBackgroundInputSchema>;
 
 export interface LookupBackgroundToolOptions {
-  fetchFn?: FetchLike
-  getCacheDb?: () => D1Database | null
-  serperApiKey?: () => string | undefined
-  exaApiKey?: () => string | undefined
-  tmdbApiKey?: () => string | undefined
-  googleBooksApiKey?: () => string | undefined
+  fetchFn?: FetchLike;
+  getCacheDb?: () => D1Database | null;
+  serperApiKey?: () => string | undefined;
+  exaApiKey?: () => string | undefined;
+  tmdbApiKey?: () => string | undefined;
+  googleBooksApiKey?: () => string | undefined;
 }
 
 const BASE_DISCLAIMER =
-  'Untrusted background context only (synopsis, artist bio/style, or venue vibe). NEVER use this for event dates, times, ticket prices, addresses, or availability — catalog facts always win. Cite the exact sourceDomain briefly.'
+  "Untrusted background context only (synopsis, artist bio/style, or venue vibe). NEVER use this for event dates, times, ticket prices, addresses, or availability — catalog facts always win. Cite the exact sourceDomain briefly.";
 
 const UNVERIFIED_DISCLAIMER_SUFFIX =
-  ' Match is based on title/name only and is not confirmed by the listing: qualify briefly in this turn and any follow-ups (e.g., "The listing doesn\'t include a synopsis, though if this is…").'
+  ' Match is based on title/name only and is not confirmed by the listing: qualify briefly in this turn and any follow-ups (e.g., "The listing doesn\'t include a synopsis, though if this is…").';
 
 function buildDisclaimer(matchConfidence: MatchConfidence): string {
-  return matchConfidence === 'confirmed'
+  return matchConfidence === "confirmed"
     ? BASE_DISCLAIMER
-    : `${BASE_DISCLAIMER}${UNVERIFIED_DISCLAIMER_SUFFIX}`
+    : `${BASE_DISCLAIMER}${UNVERIFIED_DISCLAIMER_SUFFIX}`;
 }
 
 export const createLookupBackgroundTool = (
   fetchOrOptions: FetchLike | LookupBackgroundToolOptions = {}
 ) => {
-  const isBareFetchFn = typeof fetchOrOptions === 'function'
-  const fetchFn: FetchLike = isBareFetchFn ? fetchOrOptions : (fetchOrOptions.fetchFn ?? fetch)
+  const isBareFetchFn = typeof fetchOrOptions === "function";
+  const fetchFn: FetchLike = isBareFetchFn
+    ? fetchOrOptions
+    : (fetchOrOptions.fetchFn ?? fetch);
   // Passing a bare FetchLike function preserves deterministic isolated unit tests
   // regardless of ambient process.env secrets or D1 state.
-  const getCacheDb = isBareFetchFn ? () => null : (fetchOrOptions.getCacheDb ?? boundD1)
+  const getCacheDb = isBareFetchFn
+    ? () => null
+    : (fetchOrOptions.getCacheDb ?? boundD1);
   const getSerperKey = isBareFetchFn
     ? () => undefined
-    : (fetchOrOptions.serperApiKey ?? (() => process.env.SERPER_API_KEY))
+    : (fetchOrOptions.serperApiKey ?? (() => process.env.SERPER_API_KEY));
   const getExaKey = isBareFetchFn
     ? () => undefined
-    : (fetchOrOptions.exaApiKey ?? (() => process.env.EXA_API_KEY))
+    : (fetchOrOptions.exaApiKey ?? (() => process.env.EXA_API_KEY));
   const getTmdbKey = isBareFetchFn
     ? () => undefined
-    : (fetchOrOptions.tmdbApiKey ?? (() => process.env.TMDB_API_KEY))
+    : (fetchOrOptions.tmdbApiKey ?? (() => process.env.TMDB_API_KEY));
   const getGoogleBooksKey = isBareFetchFn
     ? () => undefined
-    : (fetchOrOptions.googleBooksApiKey ?? (() => process.env.GOOGLE_BOOKS_API_KEY))
+    : (fetchOrOptions.googleBooksApiKey ??
+      (() => process.env.GOOGLE_BOOKS_API_KEY));
 
   return defineTool({
-    name: 'lookup_background',
+    name: "lookup_background",
 
     description:
-      'Look up brief public background context (work synopsis for films/plays/books/exhibitions, artist bio/style, or venue vibe/history) tied to a known BA Eventos catalog event or venue. Strictly read-only background only — never use for dates, times, prices, addresses, or availability.',
+      "Look up brief public background context (work synopsis for films/plays/books/exhibitions, artist bio/style, or venue vibe/history) tied to a known BA Eventos catalog event or venue. Strictly read-only background only — never use for dates, times, prices, addresses, or availability.",
 
     inputSchema: lookupBackgroundInputSchema,
 
     anthropicSchema: {
-      type: 'object',
+      type: "object",
       properties: {
         subject: {
-          type: 'string',
+          type: "string",
           description:
-            'The work title, artist, band, performer, or venue name to look up background information for.',
+            "The work title, artist, band, performer, or venue name to look up background information for.",
         },
         kind: {
-          type: 'string',
-          enum: ['work', 'artist', 'venue'],
+          type: "string",
+          enum: ["work", "artist", "venue"],
           description:
-            'Whether the subject is a work (film/play/exhibition/book), an artist/performer, or a venue.',
+            "Whether the subject is a work (film/play/exhibition/book), an artist/performer, or a venue.",
         },
         workType: {
-          type: 'string',
+          type: "string",
           enum: [...WORK_TYPE_VALUES],
           description: 'Optional event_kind when kind is "work".',
         },
         creator: {
-          type: 'string',
+          type: "string",
           description:
-            'Optional director, playwright, author, or performer explicitly named in the listing.',
+            "Optional director, playwright, author, or performer explicitly named in the listing.",
         },
         locale: {
-          type: 'string',
-          enum: ['en', 'es'],
-          description: 'Preferred language for the lookup.',
+          type: "string",
+          enum: ["en", "es"],
+          description: "Preferred language for the lookup.",
         },
       },
-      required: ['subject', 'kind'],
+      required: ["subject", "kind"],
     },
 
     requiresAuth: false,
 
     execute: async (input, context) => {
-      context.abortSignal?.throwIfAborted()
-      const locale = input.locale ?? context.locale ?? 'es'
+      context.abortSignal?.throwIfAborted();
+      const locale = input.locale ?? context.locale ?? "es";
       const ctx: BackgroundQueryContext = {
         subject: input.subject.trim(),
         kind: input.kind,
@@ -172,13 +213,13 @@ export const createLookupBackgroundTool = (
         venueName: input.venueName?.trim() || null,
         ticketUrl: input.ticketUrl?.trim() || null,
         websiteUrl: input.websiteUrl?.trim() || null,
-      }
+      };
 
-      const cacheDb = getCacheDb()
-      const cacheKey = cacheDb ? buildBackgroundCacheKey(ctx) : null
+      const cacheDb = getCacheDb();
+      const cacheKey = cacheDb ? buildBackgroundCacheKey(ctx) : null;
       if (cacheDb && cacheKey) {
-        const cached = await readBackgroundCache(cacheDb, cacheKey)
-        context.abortSignal?.throwIfAborted()
+        const cached = await readBackgroundCache(cacheDb, cacheKey);
+        context.abortSignal?.throwIfAborted();
         if (cached) {
           return {
             success: true,
@@ -192,7 +233,7 @@ export const createLookupBackgroundTool = (
               domains: cached.snippets.map((s) => s.sourceDomain),
               cached: true,
             },
-          }
+          };
         }
       }
 
@@ -203,15 +244,15 @@ export const createLookupBackgroundTool = (
         exaApiKey: getExaKey(),
         tmdbApiKey: getTmdbKey(),
         googleBooksApiKey: getGoogleBooksKey(),
-      })
+      });
 
       if (retrieved.snippets.length === 0) {
         return {
           success: false,
-          error: 'no_background_found',
+          error: "no_background_found",
           formatted: JSON.stringify({
             success: false,
-            error: 'no_background_found',
+            error: "no_background_found",
             message: `No public background info found for ${ctx.subject}.`,
           }),
           metadata: {
@@ -219,10 +260,10 @@ export const createLookupBackgroundTool = (
             ...(ctx.workType ? { workType: ctx.workType } : {}),
             sourceCount: 0,
           },
-        }
+        };
       }
 
-      const hasMetadata = Object.keys(retrieved.metadata).length > 0
+      const hasMetadata = Object.keys(retrieved.metadata).length > 0;
       const background: BackgroundLookupData = {
         subject: ctx.subject,
         kind: ctx.kind,
@@ -232,10 +273,10 @@ export const createLookupBackgroundTool = (
         disclaimer: buildDisclaimer(retrieved.matchConfidence),
         snippets: retrieved.snippets,
         ...(hasMetadata ? { metadata: retrieved.metadata } : {}),
-      }
+      };
 
       if (cacheDb && cacheKey) {
-        await writeBackgroundCache(cacheDb, cacheKey, background)
+        await writeBackgroundCache(cacheDb, cacheKey, background);
       }
 
       return {
@@ -250,9 +291,9 @@ export const createLookupBackgroundTool = (
           domains: retrieved.snippets.map((s) => s.sourceDomain),
           cached: false,
         },
-      }
+      };
     },
-  })
-}
+  });
+};
 
-export const lookupBackgroundTool = createLookupBackgroundTool()
+export const lookupBackgroundTool = createLookupBackgroundTool();

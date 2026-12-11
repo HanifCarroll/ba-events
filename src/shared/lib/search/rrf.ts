@@ -13,33 +13,33 @@ export function rrfFuse<T extends { id: string }>(
   rankedLists: T[][],
   options?: { k?: number; limit?: number }
 ): T[] {
-  const k = options?.k ?? 60
-  const limit = options?.limit
+  const k = options?.k ?? 60;
+  const limit = options?.limit;
 
-  const scores = new Map<string, number>()
-  const firstObject = new Map<string, T>()
+  const scores = new Map<string, number>();
+  const firstObject = new Map<string, T>();
 
   for (const list of rankedLists) {
     // A repeated id within one list must only be scored once (at its first
     // rank). Otherwise a duplicate could let A beat B by stacking two scores
     // from a single list instead of genuinely ranking higher.
-    const scoredInList = new Set<string>()
+    const scoredInList = new Set<string>();
     for (let rank = 1; rank <= list.length; rank++) {
-      const item = list[rank - 1]
-      if (!item) continue
-      if (scoredInList.has(item.id)) continue
-      scoredInList.add(item.id)
+      const item = list[rank - 1];
+      if (!item) continue;
+      if (scoredInList.has(item.id)) continue;
+      scoredInList.add(item.id);
       if (!firstObject.has(item.id)) {
-        firstObject.set(item.id, item)
+        firstObject.set(item.id, item);
       }
-      const current = scores.get(item.id) ?? 0
-      scores.set(item.id, current + 1 / (k + rank))
+      const current = scores.get(item.id) ?? 0;
+      scores.set(item.id, current + 1 / (k + rank));
     }
   }
 
   const fused = [...scores.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([id]) => firstObject.get(id)!)
+    .map(([id]) => firstObject.get(id)!);
 
-  return limit !== undefined ? fused.slice(0, limit) : fused
+  return limit !== undefined ? fused.slice(0, limit) : fused;
 }
