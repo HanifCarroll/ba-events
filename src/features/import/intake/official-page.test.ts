@@ -140,6 +140,13 @@ describe('official-page evidence', () => {
       expect(await verify('MAÑ 12 DIC DOM 13 DIC Sala Sintética 16:40')).toEqual([expect.stringContaining('selected cinema day')])
       expect(await verify(excerpt, { name: 'Otra película' })).toEqual([expect.stringContaining('does not name')])
     })
+    it('uses ordinary excerpt checks for an Atlas Cines URL without dia', async () => {
+      const ordinary = url.split('?')[0]
+      const line = 'Viernes 11 de diciembre, 16:40'
+      const read = readHtml(`${html(showtime)}<p>${line}</p>`)
+      expect(await Effect.runPromise(verifyOfficialPagesEffect([evidence(ordinary, line)], at, read))).toEqual([])
+      expect(await verify(excerpt, {}, showtime, ordinary)).toEqual([expect.stringContaining('multiple dates or start times')])
+    })
     it('does not treat dia on unrelated pages as a selected cinema day', async () => {
       const other = url.replace('www.atlascines.com', 'teatro.example.org')
       expect(await verify(excerpt, { sites }, showtime, other)).toEqual([expect.stringContaining('multiple dates or start times')])

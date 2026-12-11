@@ -44,7 +44,9 @@ Both Pro intake checkouts already use `INTAKE_API_URL=https://baeventos-jobs.pas
 
    A title or H1 can also end with a dash or pipe followed by the selected Venue or the final site's domain brand. Standalone hashtags such as `#teatro` do not affect title matching. The remaining Event name must still match exactly. Alternativa Teatral counts as a known seller at `alternativateatral.com`, `alternativa.ar`, and their `www.` forms, not on other subdomains.
 
-   Quote the weekday, month, day, and full AM/PM clock as shown on an English page, for example `Wednesday, December 16 • 7 PM - 9 PM` for `19:00`. On Atlas Cines film pages, use the `dia=YYYY-MM-DD` URL and quote the active day tab (`HOY 11 DIC`, `MAÑ 12 DIC`, etc.) through one listed Start Time. If other day tabs appear between those two pieces of text, keep them in the exact excerpt. A date tab alone does not verify the screening. If Atlas redirects to the film URL without `dia`, the listing still has to confirm the selected date.
+   Quote an English date and clock as shown, including any stated weekday, year, or AM/PM marker. For example, `Wednesday, December 16 • 7 PM - 9 PM` supports a `19:00` Start Time.
+
+   When you cite a selected day on an Atlas Cines film page, use the `dia=YYYY-MM-DD` URL and quote the active day tab (`HOY 11 DIC`, `MAÑ 12 DIC`, etc.) through one listed Start Time. If other day tabs appear between those two pieces of text, keep them in the exact excerpt. A date tab alone does not verify the screening. If Atlas redirects to the film URL without `dia`, the listing still has to confirm the selected date. If your citation URL has no `dia` selection, the ordinary official-page excerpt checks apply.
 
    Hold rain dates, recurring schedules, and conflicting or conditional times unless the sources establish one actual occurrence. The candidate still needs at least one post as evidence, and a correction of an existing event still needs the organizer's or venue's own post. Do not synthesize facts. Categories use the six existing catalog values. An English description may translate supported Spanish facts.
 
