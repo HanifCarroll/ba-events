@@ -18,13 +18,17 @@ export async function withAcquisitionRun<T>(id: string, work: () => Promise<T>):
   const run: AcquisitionRun = { id, browsers: new Map(), pending: new Map(), lanes: new Map() }
   return runs.run(run, async () => {
     let workError: unknown
-    try { return await work() } catch (error) { workError = error; throw error } finally {
+    let result!: T
+    let cleanupFailed = false
+    try { result = await work() } catch (error) { workError = error; throw error } finally {
       const closures = await Promise.allSettled([...run.browsers.values()].map(async pending => (await pending).close()))
-      if (closures.some(result => result.status === 'rejected')) {
+      if (closures.some(item => item.status === 'rejected')) {
         console.error('[acquisition] Browser cleanup could not be confirmed')
-        if (!workError) throw new Error('Acquisition browser cleanup could not be confirmed')
+        if (!workError) cleanupFailed = true
       }
     }
+    if (cleanupFailed) throw new Error('Acquisition browser cleanup could not be confirmed')
+    return result
   })
 }
 

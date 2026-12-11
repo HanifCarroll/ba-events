@@ -46,7 +46,7 @@ function hasVenue(ev: SearchScoreable): boolean {
 /** Quality of an event card: complete, distinct info a pick can stand on. 0..4. */
 export function qualityScore(ev: SearchScoreable): number {
   let s = 0
-  if (!!ev.image_url) s += 1
+  if (ev.image_url) s += 1
   if (!ev.location_tba) s += 1
   if (!ev.description_unavailable) s += 1
   if (hasVenue(ev)) s += 1

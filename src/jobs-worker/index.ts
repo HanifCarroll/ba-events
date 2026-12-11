@@ -78,8 +78,9 @@ export class DailyScrapeWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
       const maxBatches = dailyMaxBatches(eligible)
       let totals = { enrichedSoFar: 0, failedSoFar: 0 }
       for (let batchNumber = 1; batchNumber <= maxBatches; batchNumber++) {
+        const currentTotals = totals
         const batch = await step.do(`enrich batch ${batchNumber}`, policy('30 minutes'), () => runDailyEnrichmentBatch(catalogStoreFor(this.env), {
-          runId: event.instanceId, scrapeRunId: run.id, createdAfter: run.startedAt, eligible, batchNumber, maxBatches, ...totals,
+          runId: event.instanceId, scrapeRunId: run.id, createdAfter: run.startedAt, eligible, batchNumber, maxBatches, ...currentTotals,
         }))
         totals = { enrichedSoFar: batch.enrichedSoFar, failedSoFar: batch.failedSoFar }
         if (!batch.chainNext) break
@@ -101,8 +102,9 @@ export class EnrichmentCatchupWorkflow extends WorkflowEntrypoint<JobsEnv, unkno
     if (pendingCount > 0) {
       const maxBatches = catchupMaxBatches(pendingCount)
       for (batchNumber = 1; batchNumber <= maxBatches; batchNumber++) {
-        const batch = await step.do(`catch-up batch ${batchNumber}`, policy('1 hour'), () =>
-          runCatchupBatch(catalogStoreFor(this.env), event.instanceId, batchNumber, maxBatches))
+        const stepBatch = batchNumber
+        const batch = await step.do(`catch-up batch ${stepBatch}`, policy('1 hour'), () =>
+          runCatchupBatch(catalogStoreFor(this.env), event.instanceId, stepBatch, maxBatches))
         if (!batch.chainNext) break
       }
       batchNumber = Math.min(batchNumber, maxBatches)

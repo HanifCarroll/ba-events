@@ -6,7 +6,7 @@
 	import { guestConversationMachine, type GuestConversationRead } from '#features/chat/lib/guest-conversation.machine.ts'
 	import { Calendar, MapPin, MessageCircle, Music, Navigation, RotateCw, Sparkles, Ticket, X } from 'lucide-svelte'
 	import { Chat } from '@ai-sdk/svelte'
-	import { type UIMessage } from 'ai'
+	import type { UIMessage } from 'ai'
 	import { createClientDelivery, saveClientDelivery, loadClientDelivery, clearClientDelivery, deliveryTransport, stopClientDelivery, type ClientDelivery } from '#features/chat/lib/delivery.ts'
 	import { toast } from 'svelte-sonner'
 	import { getLocale } from '#paraglide/runtime.js'
@@ -277,8 +277,8 @@
 				if (stoppedTurn && isCurrentTurn(stoppedTurn)) error = m.chat_error_generic()
 				return
 			}
-		} else {
-			if (!lifecycle?.stop()) return
+		} else if (!lifecycle?.stop()) {
+			return
 		}
 		await Promise.all([requestChat.stop(), lifecycle.settled()])
 	}
@@ -723,7 +723,6 @@
 				return m.chat_status_persisting()
 			case 'error':
 				return m.chat_status_error()
-			case 'idle':
 			default:
 				return m.chat_thinking()
 		}

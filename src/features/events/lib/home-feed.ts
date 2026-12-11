@@ -159,7 +159,7 @@ export function selectHomeView(agenda: HomeAgenda, filter: HomeFilter | null, no
 
 function flyerRank(day: string, id: string): number {
   let hash = 2166136261
-  for (const char of `${day}:${id}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+  for (const char of `${day}:${id}`) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16777619)
   return hash >>> 0
 }
 

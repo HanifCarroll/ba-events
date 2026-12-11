@@ -82,9 +82,10 @@ export function createTurnLifecycle(turn: ClientTurn, handlers: {
 		if (!advance({ type: 'FAIL' })) return
 		handlers.onActivity?.(null, null)
 		handlers.onProgress?.(null)
-		settled = recordFailure().then(() => {
+		settled = (async () => {
+			await recordFailure()
 			if (handlers.isCurrent()) handlers.onFailure(error)
-		})
+		})()
 	}
 
 	const callbacks: Pick<ChatInit<UIMessage>, 'onData' | 'onError' | 'onFinish'> = {

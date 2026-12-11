@@ -311,9 +311,10 @@ export class ChatDelivery {
 					if (done) break
 					for (const frame of events.push(decoder.decode(value, { stream: true }))) {
 						const data = eventData(frame)
-						if (data && data !== CHAT_DONE) await this.serialize(async () => {
+						// oxlint-disable-next-line no-loop-func -- sequential serialize() awaited per frame
+						const currentFence = fence; if (data && data !== CHAT_DONE) await this.serialize(async () => {
 							const metadata = await this.state.storage.get<StoredMetadata>('metadata')
-							if (metadata && metadata.phase !== 'expired' && !terminal(metadata) && metadata.fence === fence) {
+							if (metadata && metadata.phase !== 'expired' && !terminal(metadata) && metadata.fence === currentFence) {
 								if (stage === 'commit') {
 									batchBytes += encoder.encode(data).byteLength; if (batchBytes > 512 * 1024) throw new Error('Final response exceeds delivery limit')
 									batch.push(data)

@@ -41,7 +41,7 @@ function firstNumber(object: Record<string, unknown>, keys: string[]): number | 
 
 function normalizeStatus(value: unknown): EventStatus | null {
   if (typeof value !== 'string') return null
-  const status = value.toLowerCase().split(/[\/#]/).pop()?.replace(/[^a-z]/g, '') ?? ''
+  const status = value.toLowerCase().split(/[/#]/).pop()?.replace(/[^a-z]/g, '') ?? ''
   const normalized = status.startsWith('event') ? status.slice('event'.length) : status
   if (normalized === 'cancelled' || normalized === 'canceled') return 'canceled'
   if (normalized === 'postponed') return 'postponed'

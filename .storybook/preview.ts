@@ -40,7 +40,7 @@ const preview: Preview = {
 	},
 	decorators: [(_, { globals }) => {
 		const locale = globals.locale === 'en' ? 'en' : 'es';
-		setLocale(locale, { reload: false });
+		void setLocale(locale, { reload: false });
 		document.documentElement.lang = locale;
 		return { Component: Frame, props: { locale } };
 	}]

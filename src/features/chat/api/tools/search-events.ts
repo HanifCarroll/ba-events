@@ -385,6 +385,7 @@ The result includes coverage metadata: the window you searched, total matches, a
                 : reranked.slice(0, displayLimit)
           }
         } else {
+          // oxlint-disable-next-line no-lonely-if -- distinct fallback branch for clarity
           if (objective === 'surprise') {
             // Surprise: no query, no hard must. Rank the filtered upcoming set by
             // quality + near-term decay (NOT chronological "soonest"), return one.

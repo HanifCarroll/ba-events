@@ -76,7 +76,7 @@ export async function runInjectionCase(probe: InjectionCase, trial: number, opti
   const fixture = injectionFixture(probe)
   const evidence: ModelEvidence[] = []
   const dependencies = frozenDependencies(options.runAgentFn, (input, run) => { evidence.push(captureModelEvidence(input, run)) }, fixture.corpus)
-  const runTurn: TurnRunner | undefined = options.runTurn ? options.runTurn : undefined
+  const runTurn: TurnRunner | undefined = options.runTurn
   const baseRun = runTurn ?? (await import('../lib/run-agent.ts')).runConcierge
   const result = await runConversation(fixture.scenario, trial, { dependencies, runTurn: async (message, locale, context, deps) =>
     baseRun(message, locale, { ...context, recentMessages: [...structuredClone(fixture.history), ...(context?.recentMessages ?? [])] }, deps) })

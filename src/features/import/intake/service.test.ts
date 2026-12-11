@@ -16,7 +16,7 @@ import type { CollectionStore, IntakePlanRow, IntakeStore, Reservation } from '.
 const fail = (message: string) => Effect.fail(new ImportOperationError({ operation: 'intake-test', message }))
 const plan: IntakePlanRow = { id: 'plan', action: 'create', candidate_id: 'candidate', revision: 1, receipt: null, evidence: [],
   event_id: 'event', expected_event_updated_at: null, reasons: [], artwork_media_id: 'media',
-  payload: { name: 'Synthetic Jazz', starts_at: '2026-11-20T00:00:00Z', source: 'instagram-intake', embedding: Array(1536).fill(0.1) } }
+  payload: { name: 'Synthetic Jazz', starts_at: '2026-11-20T00:00:00Z', source: 'instagram-intake', embedding: new Array(1536).fill(0.1) } }
 const receipt = { event_id: 'event', action: 'create' }
 const media = { id: 'media', observation_id: 'obs', position: 0, object_key: 'synthetic.jpg', content_type: 'image/jpeg', sha256: 'a'.repeat(64) }
 function commitStore(row = plan, overrides: Partial<IntakeStore> = {}): IntakeStore {
@@ -212,7 +212,7 @@ describe('page-level doors on D1', () => {
     }
     expect(preview).toMatchObject({ action: 'create', reasons: [], payload: { starts_at: '2026-11-23T03:00:00.000Z', time_tba: true, doors_at: doorsAt } })
     const publishers = {
-      readPage, embed: async () => ({ embedding: Array(1536).fill(0.1), searchDocument: name }),
+      readPage, embed: async () => ({ embedding: new Array(1536).fill(0.1), searchDocument: name }),
       presentation: async () => ({ description_display_es: null, description_display_en: null, description_summary_es: null, description_summary_en: null }),
     }
     if (dateSource === 'post') {
@@ -335,7 +335,7 @@ describe('intake failure and retry orchestration', () => {
       sourceAuthorities: () => Effect.succeed([{ username: 'synthetic', authority: 'venue' }]),
       latestObservation: () => Effect.succeed({ id: post.id, content_hash: 'synthetic' }),
       linkedEventIds: () => Effect.succeed([]), eventsBetween: () => Effect.succeed([]),
-      insertPlan: row => Effect.sync(() => saved = { ...row, id: 'plan', receipt: null }),
+      insertPlan: row => Effect.sync(() => { saved = { ...row, id: 'plan', receipt: null }; return saved }),
       plan: () => Effect.sync(() => saved),
     })
     const preview = await Effect.runPromise(previewCandidateEffect(db, candidate.id, new Date('2026-10-25'), readPage))
@@ -371,7 +371,7 @@ describe('intake failure and retry orchestration', () => {
       sourceAuthorities: () => Effect.succeed([{ username: 'synthetic', authority: 'venue' }]),
       latestObservation: () => Effect.succeed({ id: post.id, content_hash: 'synthetic' }),
       linkedEventIds: () => Effect.succeed([]), eventsBetween: () => Effect.succeed([]),
-      insertPlan: row => Effect.sync(() => saved = { ...row, id: 'plan', receipt: null, payload: { ...row.payload, embedding: Array(1536).fill(0.1) } }),
+      insertPlan: row => Effect.sync(() => { saved = { ...row, id: 'plan', receipt: null, payload: { ...row.payload, embedding: new Array(1536).fill(0.1) } }; return saved }),
       plan: () => Effect.sync(() => saved),
     })
     const preview = await Effect.runPromise(previewCandidateEffect(db, candidate.id, new Date('2026-10-25'), readPage))
@@ -397,7 +397,7 @@ describe('intake failure and retry orchestration', () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
     const running = Effect.runPromise(commitPlanEffect(db, 'plan', {
-      embed: async () => { started.push('embedding'); await gate; return { embedding: Array(1536).fill(0.1), searchDocument: 'Synthetic Jazz' } },
+      embed: async () => { started.push('embedding'); await gate; return { embedding: new Array(1536).fill(0.1), searchDocument: 'Synthetic Jazz' } },
       presentation: async () => { started.push('presentation'); await gate; return { description_display_es: null, description_display_en: null, description_summary_es: null, description_summary_en: null } },
     }))
     try {
@@ -439,7 +439,7 @@ describe('intake failure and retry orchestration', () => {
     const publishers = {
       embed: async (input: { is_free?: boolean }) => {
         expect(input.is_free).toBeUndefined()
-        return { embedding: Array(1536).fill(0.1), searchDocument: 'Synthetic Jazz' }
+        return { embedding: new Array(1536).fill(0.1), searchDocument: 'Synthetic Jazz' }
       },
       presentation: async () => ({ description_display_es: null, description_display_en: null, description_summary_es: null, description_summary_en: null }),
     }

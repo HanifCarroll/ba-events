@@ -68,6 +68,7 @@ try {
 
 	let conversations = 0, messages = 0, turns = 0, replies = 0, searchHits = 0
 	for (const owner of owners) {
+		// oxlint-disable-next-line no-loop-func -- sequential smoke loop
 		await attempt('remote: owned readers decode every row', async () => {
 			const page = await chat.listConversations(remote, owner, 500, 0)
 			if (page.total !== page.conversations.length) throw new Error('list total differs from page')
@@ -163,6 +164,7 @@ try {
 			const input = { turnId: row.id, claimId, assistantClientMessageId: row.assistant_client_message_id, content: 'check', attachedData: {}, executionTrace: [] }
 			if (turn.claim_id !== claimId) {
 				// Completed turns keep their claim: a stale completion must be refused and change nothing.
+				// oxlint-disable-next-line no-loop-func -- sequential smoke loop
 				await chat.completeTurn(db, row.user_id, input).then(() => { throw new Error('stale completion accepted') }, () => refused++)
 				continue
 			}

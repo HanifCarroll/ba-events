@@ -8,7 +8,6 @@ import { Data, Effect } from 'effect'
 import type { EventCredit, EventSourceDetails, Neighborhood } from '#shared/lib/types.ts'
 import {
   enrichEventFull,
-  extractVenueFromUrl,
   detectLanguage,
   translateText,
 } from '#shared/lib/ai/enrichment.ts'
@@ -322,11 +321,9 @@ export function enrichSingleEventEffect(
         sourceObservedAt: null,
         sourceValidatedAt: null,
         description_es: input.description_es,
-        description_en: input.description_en
-          ? input.description_en
-          : yield* enrichmentTry('event-enrichment.translate-spanish', () =>
+        description_en: input.description_en || (yield* enrichmentTry('event-enrichment.translate-spanish', () =>
               translate(input.description_es!, 'es-to-en')
-            ),
+            )),
         venue_name: null,
       }
     } else if (adapter && hasServerEnrichment(adapter)) {
@@ -542,7 +539,7 @@ export async function enrichSingleEvent(
   try {
     return await Effect.runPromise(enrichSingleEventEffect(catalog, input, options))
   } catch (error) {
-    throw new Error(error instanceof Error ? error.message : String(error))
+    throw new Error(error instanceof Error ? error.message : String(error), { cause: error })
   }
 }
 
@@ -555,12 +552,6 @@ interface BatchEnrichmentOptions extends EnrichSingleEventOptions {
   concurrency?: number
   onProgress?: (current: number, total: number, result: EventEnrichmentResult) => void
 }
-
-type EnrichmentHandler = (
-  catalog: CatalogStore,
-  input: EventEnrichmentInput,
-  options?: EnrichSingleEventOptions
-) => Promise<EventEnrichmentResult>
 
 type EnrichmentHandlerEffect = (
   catalog: CatalogStore,

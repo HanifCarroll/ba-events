@@ -43,7 +43,7 @@ globalThis.fetch = async (_input, init) => {
   }), { status: 200, headers: { 'content-type': 'text/event-stream' } })
   started()
   return new Promise<Response>((_resolve, reject) => {
-    received!.addEventListener('abort', () => reject(received!.reason), { once: true })
+    received!.addEventListener('abort', () => reject(received!.reason instanceof Error ? received!.reason : new Error(String(received!.reason))), { once: true })
   })
 }
 if (contextBudget) {

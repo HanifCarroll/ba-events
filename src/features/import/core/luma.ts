@@ -311,6 +311,6 @@ export async function processLumaImport(
   try {
     return await Effect.runPromise(processLumaImportEffect(catalog, options))
   } catch (error) {
-    throw new Error(error instanceof Error ? error.message : String(error))
+    throw new Error(error instanceof Error ? error.message : String(error), { cause: error })
   }
 }

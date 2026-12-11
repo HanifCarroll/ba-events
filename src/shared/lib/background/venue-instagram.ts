@@ -603,20 +603,18 @@ export async function enrichVenueInstagramsBatch(
   for (let i = 0; i < results.length; i += concurrency) {
     if (options.abortSignal?.aborted) break
     const chunk = results.slice(i, i + concurrency)
+    const skipChunkSerper = serperDisabled
     const outcomes = await Promise.all(
       chunk.map(async (venue) => {
         const res = await discoverVenueInstagramHandle(db, venue, {
           venueSourceUsernames,
           fetchFn: options.fetchFn,
           abortSignal: options.abortSignal,
-          serperApiKey: serperDisabled ? undefined : options.serperApiKey,
-          skipSerper: serperDisabled,
+          serperApiKey: skipChunkSerper ? undefined : options.serperApiKey,
+          skipSerper: skipChunkSerper,
           verifyFn: options.verifyFn,
         })
-        if (res.serperExhausted) {
-          serperDisabled = true
-          summary.serperExhausted = true
-        }
+
         if (res.handle) {
           const changed = await persistVenueInstagramIfEmpty(db, venue.id, res.handle, nowMs)
           return { ...res, changed }
@@ -624,6 +622,10 @@ export async function enrichVenueInstagramsBatch(
         return { ...res, changed: false }
       })
     )
+    if (outcomes.some(o => o.serperExhausted)) {
+      serperDisabled = true
+      summary.serperExhausted = true
+    }
     for (const outcome of outcomes) {
       if (outcome.handle && outcome.changed) {
         summary.updated++

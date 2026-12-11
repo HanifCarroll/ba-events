@@ -163,7 +163,7 @@ let nextAllowedAt = 0
 await using staging = await openStagingCatalog(process.argv[2])
 for (let i = 0; i < QUERIES.length; i++) {
   const q = QUERIES[i]
-  const input = { query: q.query, ...(q.toolInput ?? {}) }
+  const input = { query: q.query, ...q.toolInput }
 
   const intent = await canonicalizeSearchIntent(input, nowBA)
   if (intent.objective === 'surprise') {

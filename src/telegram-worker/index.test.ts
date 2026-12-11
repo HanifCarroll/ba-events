@@ -136,9 +136,8 @@ describe('Telegram inbox worker', () => {
 })
 
 function viProcessor(error?: Error) {
-  return async (item: InboxItem) => {
+  return async (_item: InboxItem) => {
     if (error) throw error
-    void item
   }
 }
 

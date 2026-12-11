@@ -350,7 +350,7 @@ if (!process.argv.includes('--rerank')) {
   console.log(`constraint-violation    : ${violationRate.toFixed(3)} (${totalViolations}/${totalCandidates} of must-filtered candidates)`)
   console.log(`mean recall@${RECALL_K}        : ${recall50Mean.toFixed(3)}`)
   console.log(`mean NDCG@${NDCG_K}           : ${ndcg5Mean.toFixed(3)}`)
-  console.log(`hit@${'1'} (limit=1)         : ${hitRate.toFixed(3)}`)
+  console.log(`hit@1 (limit=1)         : ${hitRate.toFixed(3)}`)
   console.log(`no-match accuracy        : ${noMatchAccuracy.toFixed(3)} (${noMatchHits}/${emptySeeds.length} expectEmpty seeds)`)
   console.log(`intent-fidelity misses  : ${cases.filter((c) => !c.intentAccurate).map((c) => c.id).join(', ') || 'none'}`)
   console.log(`no-match misses          : ${emptySeeds.filter((c) => c.noMatchPass !== true).map((c) => c.id).join(', ') || 'none'}`)

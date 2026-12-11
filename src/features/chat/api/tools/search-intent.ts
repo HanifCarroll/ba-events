@@ -251,7 +251,7 @@ function mergePrefer(
   base: EventSearchPrefer | undefined,
   extra: EventSearchPrefer
 ): EventSearchPrefer {
-  const merged: EventSearchPrefer = { ...(base ?? {}) }
+  const merged: EventSearchPrefer = { ...base }
   for (const key of PREFER_FACET_KEYS) {
     const values = new Set<string>([...(merged[key] ?? []), ...(extra[key] ?? [])])
     if (values.size > 0) merged[key] = [...values]

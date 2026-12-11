@@ -78,6 +78,7 @@ const coordinator = coordinators[source as keyof typeof coordinators]
 assert(coordinator, 'Unknown source')
 for (mode of ['new', 'changed', 'stale', 'unchanged', 'mutable', 'embedding-failure', 'presentation-failure']) {
   started = []; writes = []
+  // oxlint-disable-next-line no-loop-func -- sequential fixture loop
   gate = new Promise<void>(resolve => { release = resolve })
   let settled = false
   const running = Effect.runPromise(coordinator(client as never, { openBrowser: () => Promise.reject(new Error('mocked scraper')) })).then(result => { settled = true; return result })

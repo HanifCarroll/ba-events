@@ -27,7 +27,7 @@ export function compareHumanReview(key: ReviewKey, review: HumanReview) {
   for (const row of review.labels) for (const name of REVIEW_DIMENSIONS) {
     const value = row.scores[name]
     const allowed = name === 'usefulness' ? [0, 1, 2] : name === 'suitability' ? [null, 0, 1, 2] : [null, 0, 1]
-    if (!allowed.includes(value as number)) throw new Error('Human score missing or outside rubric')
+    if (!allowed.includes(value!)) throw new Error('Human score missing or outside rubric')
   }
   const dimensions = Object.fromEntries(REVIEW_DIMENSIONS.map(name => {
     const pairs = key.entries.map(entry => ({ id: entry.id, locale: entry.locale,

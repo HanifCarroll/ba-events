@@ -25,7 +25,7 @@ export function shouldUseDeepSeekFlashCanary(requestId: string, percentage = Num
   if (!Number.isFinite(percentage) || percentage <= 0) return false
   if (percentage >= 100) return true
   let hash = 0
-  for (const character of requestId) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
+  for (const character of requestId) hash = (hash * 31 + (character.codePointAt(0) ?? 0)) >>> 0
   return hash % 100 < percentage
 }
 

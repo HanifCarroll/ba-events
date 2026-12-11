@@ -207,7 +207,7 @@ describe('intake venue resolution', () => {
 
     // The geocoder disagrees, can't confirm the number, or is down: nothing changes.
     const cases = [[geocoded('Ciudad Autónoma de Buenos Aires', 'Monserrat', 'Defensa', '1179'), 'ambiguous'],
-      [geocoded('Ciudad Autónoma de Buenos Aires', 'San Telmo', 'Defensa', ''), 'rejected'], [() => Effect.fail('timeout'), 'rejected']] as const
+      [geocoded('Ciudad Autónoma de Buenos Aires', 'San Telmo', 'Defensa', ''), 'rejected'], [() => Effect.fail(new ImportOperationError({ operation: 'nominatim', message: 'timeout' })), 'rejected']] as const
     for (const [geocode, outcome] of cases) {
       const held = cambalache()
       expect(await run(held.db, ask(), geocode)).toMatchObject({ outcome })
@@ -614,7 +614,7 @@ describe('intake venue resolution', () => {
   })
   it('rejects a geocoder outage without writing', async () => {
     const { db, inserts } = fakeDb([])
-    expect(await run(db, request(), () => Effect.fail('timeout'))).toMatchObject({ outcome: 'rejected' })
+    expect(await run(db, request(), () => Effect.fail(new ImportOperationError({ operation: 'nominatim', message: 'timeout' })))).toMatchObject({ outcome: 'rejected' })
     expect(inserts).toHaveLength(0)
   })
   it.each([

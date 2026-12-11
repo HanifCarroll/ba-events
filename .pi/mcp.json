@@ -2,6 +2,10 @@
   "mcpServers": {
     "svelte": {
       "url": "https://mcp.svelte.dev/mcp"
+    },
+    "traits": {
+      "command": "bunx",
+      "args": ["traits", "mcp"]
     }
   }
 }

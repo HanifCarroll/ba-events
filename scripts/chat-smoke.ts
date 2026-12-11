@@ -15,7 +15,7 @@
  * Exit code 0 = assistant produced text; 1 = HTTP/stream failure or empty reply, or no events with --require-events 1.
  */
 
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import { DELIVERY_ATTEMPT_HEADER, DELIVERY_TOKEN_HEADER } from '../src/features/chat/lib/delivery-protocol.ts'
 
 /** A guest turn as the browser starts one: client-made ids and a random delivery capability (delivery.ts). */
@@ -86,7 +86,7 @@ function handleEvent(evt: Record<string, unknown>) {
     assistantText += String(evt.delta ?? '')
   } else if (type === 'tool-call') {
     toolCalls++
-    console.log(`  [tool] ${evt.toolName} args=${JSON.stringify(evt.args ?? {})}`)
+    console.log(`  [tool] ${String(evt.toolName)} args=${JSON.stringify(evt.args ?? {})}`)
   } else if (type === 'finish') {
     finishReason = String(evt.finishReason ?? 'unknown')
   } else if (type === 'data-execution-trace') {

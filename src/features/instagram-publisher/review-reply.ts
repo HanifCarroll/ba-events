@@ -252,7 +252,7 @@ function shortSource(id: string, sources: ReviewCitation[]) {
   const publicSources = sources.filter(source => publicReviewUrl(source.url))
   const { url, quote } = publicSources.find(source => source.quote.trim()) ?? publicSources[0]
     ?? { url: `https://baeventos.com/events/${encodeURIComponent(id)}`, quote: '' }
-  const chars = [...quote.trim().replace(/\s+/gu, ' ').replace(/https?:\/\/[^\s<>|"“”]+/giu, '[link omitted]')]
+  const chars = Array.from(quote.trim().replace(/\s+/gu, ' ').replace(/https?:\/\/[^\s<>|"“”]+/giu, '[link omitted]'))
   const excerpt = chars.length > 120 ? `${chars.slice(0, 119).join('').trimEnd()}…` : chars.join('')
   return `${slackLink(url, siteName(url))}${excerpt ? ` — “${slackLiteral(excerpt, 'quote')}”` : ''}`
 }

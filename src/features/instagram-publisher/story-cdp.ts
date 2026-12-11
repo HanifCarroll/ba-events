@@ -100,7 +100,7 @@ export class StoryCDP {
   close() { this.socket.close() }
 
   evaluate<Args extends unknown[], T>(fn: (...args: Args) => T, ...args: Args): Promise<Awaited<T>> {
-    return this.evaluateExpression(`(${fn})(...${JSON.stringify(args)})`)
+    return this.evaluateExpression(`(${fn.toString()})(...${JSON.stringify(args)})`)
   }
 
   async evaluateExpression<T>(expression: string): Promise<T> {

@@ -1,11 +1,10 @@
-import { EventEmitter } from 'node:events'
 import type { RequestOptions } from 'node:https'
 import { Readable } from 'node:stream'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { researchSearch } from './investigator-web.ts'
 
 const { httpsRequest, resolve4 } = vi.hoisted(() => ({
-  httpsRequest: vi.fn<(url: URL, options: RequestOptions, receive: (response: Readable) => void) => EventEmitter>(),
+  httpsRequest: vi.fn<(url: URL, options: RequestOptions, receive: (response: Readable) => void) => EventTarget>(),
   resolve4: vi.fn(async (_host: string) => ['1.1.1.1']),
 }))
 vi.mock('node:dns/promises', () => ({ Resolver: class { resolve4 = resolve4 } }))
@@ -22,7 +21,7 @@ const respond = (statusCode: number, html = '') => {
     options.lookup?.(url.hostname, { family: 4 }, (_error, address) => { record.address = address })
     const response = Object.assign(Readable.from([html]), { statusCode, headers: { 'content-type': 'text/html' } })
     queueMicrotask(() => receive(response))
-    return Object.assign(new EventEmitter(), { end(body?: string) { record.body = body } })
+    return Object.assign(new EventTarget(), { end(body?: string) { record.body = body } })
   })
 }
 

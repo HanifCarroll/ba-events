@@ -33,7 +33,7 @@ export function canonicalTicket(value: string | null): string | null {
   const url = new URL(https)
   if (!explicitScheme && !/^www\./i.test(value) && !TICKET_SELLERS.includes(url.hostname)) return null
   if (!isEntradasBaDomain(url.hostname)) url.hostname = url.hostname.replace(/^www\./i, '')
-  for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid$|igshid$)/i.test(key)) url.searchParams.delete(key)
+  for (const key of Array.from(url.searchParams.keys())) if (/^(utm_|fbclid$|igshid$)/i.test(key)) url.searchParams.delete(key)
   url.searchParams.sort()
   return `${url.origin}${url.pathname.replace(/\/$/, '')}${url.search}`
 }

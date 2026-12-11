@@ -1,6 +1,6 @@
 import { embed } from 'ai'
-import { createHash } from 'crypto'
-import type { Event, EventWithVenue, Neighborhood } from '../types.ts'
+import { createHash } from 'node:crypto'
+import type { Event, EventWithVenue } from '../types.ts'
 import { embeddingModel } from './providers.ts'
 import type { EventFacets } from '#shared/lib/search-facets.ts'
 import { EMPTY_FACETS } from '#shared/lib/search-facets.ts'
@@ -42,7 +42,7 @@ export interface EmbeddingEventData {
   description_en?: string | null
   categories?: string[] | null
   venue_name?: string | null
-  venue_neighborhood?: Neighborhood | string | null
+  venue_neighborhood?: string | null
   price?: number | null
   is_free?: boolean
   facets?: EventFacets

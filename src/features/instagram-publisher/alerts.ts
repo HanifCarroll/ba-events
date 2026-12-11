@@ -362,8 +362,8 @@ function readStreaks(file: string, s: Services): Record<string, TickFailure> {
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return {}
     const badFile = `${file}.bad-${s.now().getTime()}`
-    s.log(`Ignoring unreadable ${file}: ${error}`)
-    try { renameSync(file, badFile) } catch (renameError) { s.log(`Could not move ${file} to ${badFile}: ${renameError}`) }
+    s.log(`Ignoring unreadable ${file}: ${String(error)}`)
+    try { renameSync(file, badFile) } catch (renameError) { s.log(`Could not move ${file} to ${badFile}: ${String(renameError)}`) }
     return {}
   }
 }

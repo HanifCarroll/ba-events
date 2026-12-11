@@ -587,7 +587,7 @@ describe('lookup_background tool', () => {
           return new Response('', { status: 202 })
         }
         if (url === 'https://google.serper.dev/search') {
-          expect((init?.headers as Record<string, string>)['X-API-KEY']).toBe('serper-test-key')
+          expect((init?.headers as Record<string, string> | undefined)?.['X-API-KEY']).toBe('serper-test-key')
           return jsonResponse({
             organic: [
               {

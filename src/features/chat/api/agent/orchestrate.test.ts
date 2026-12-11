@@ -6,10 +6,9 @@ import { formatSearchStatusDetail, orchestrate, orchestrateEffect, type AgentRun
 import { asksForAlternatives } from './answer-constraints.ts'
 import type { SearchEventsInput } from '../tools/search-events.ts'
 import { Effect } from 'effect'
-import type { CanonicalChatResponse, ChatEventPayload } from '#shared/lib/types.ts'
+import type { CanonicalChatResponse, ChatEventPayload,EventWithVenue } from '#shared/lib/types.ts'
 import { warmRecommendationFallback } from '#shared/lib/recommendation-framing.ts'
 import { createGetDirectionsTool } from '../tools/get-directions.ts'
-import type { EventWithVenue } from '#shared/lib/types.ts'
 
 const base = {
   requestId: 'request-1',

@@ -428,6 +428,6 @@ export async function processMeetupImport(
   try {
     return await Effect.runPromise(processMeetupImportEffect(store, options))
   } catch (error) {
-    throw new Error(error instanceof Error ? error.message : String(error))
+    throw new Error(error instanceof Error ? error.message : String(error), { cause: error })
   }
 }

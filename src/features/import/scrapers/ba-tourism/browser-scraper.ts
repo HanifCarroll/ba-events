@@ -42,7 +42,7 @@ interface ExtractionResult {
  * When passed as a function reference, esbuild adds __name helpers that
  * don't exist in the browser context, causing "ReferenceError: __name is not defined"
  */
-const extractionScript = `(() => {
+const extractionScript = String.raw`(() => {
   const events = []
 
   const cards = document.querySelectorAll('.card-landing')

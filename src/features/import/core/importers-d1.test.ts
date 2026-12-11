@@ -113,7 +113,7 @@ it.each(Object.entries(coordinators))('imports and updates %s on D1 and Vectoriz
     assert.equal(row.embedding_version, 2)
     assert.equal(row.categories, '["music"]')
     const vector = vectors.get(row.id as string)
-    assert(vector, `vector for ${row.name}`)
+    assert(vector, `vector for ${String(row.name)}`)
     assert.deepEqual(vector.metadata, { status: 'scheduled', starts_at: Date.parse((await db.prepare('SELECT starts_at FROM events WHERE id = ?').bind(row.id).first<string>('starts_at'))!) })
   }
 

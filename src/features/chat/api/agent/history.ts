@@ -12,6 +12,7 @@ export interface AgentHistoryMessage {
 }
 
 function bounded(role: AgentHistoryMessage['role'], content: string): AgentHistoryMessage | null {
+  // oxlint-disable-next-line no-control-regex -- intentional control-character strip
   const text = content.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, MAX_AGENT_HISTORY_TEXT)
   return text ? { role, content: text } : null
 }

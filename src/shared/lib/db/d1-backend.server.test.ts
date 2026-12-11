@@ -30,7 +30,7 @@ describe('check_rate_limit on D1', () => {
 		const start = Date.UTC(2026, 10, 16, 12, 0, 0)
 		const results = []
 		for (let i = 0; i < 11; i++) results.push(await checkRateLimitD1(db, 't1', 'h', 10, 60, start + i * 1000))
-		expect(results.map((r) => r.success)).toEqual([...Array(10).fill(true), false])
+		expect(results.map((r) => r.success)).toEqual([...new Array(10).fill(true), false])
 		expect(results.at(-1)).toMatchObject({ remaining: 0, reset: start + 60_000, request_count: 11 })
 		expect(await checkRateLimitD1(db, 't1', 'h', 10, 60, start + 60_000)).toMatchObject({ success: true, request_count: 1 })
 	})

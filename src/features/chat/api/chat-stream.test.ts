@@ -108,7 +108,8 @@ describe('bounded chat stream client correlation', () => {
 
 		const responseParts = assistants[0]?.parts?.filter((p) => p.type === 'data-response')
 		expect(responseParts).toHaveLength(1)
-		const responseData = (responseParts?.[0] as { data: CanonicalChatResponse }).data
+		const responseData = (responseParts?.[0] as { data: CanonicalChatResponse } | undefined)?.data
+		if (!responseData) throw new Error('Expected responseData')
 		expect(responseData.requestId).toBe('request-1')
 		expect(responseData.contractVersion).toBe(CHAT_CONTRACT_VERSION)
 

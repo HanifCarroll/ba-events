@@ -29,7 +29,7 @@ import type { UIMessage } from 'ai'
 import { generateId, createUIMessageStream, createUIMessageStreamResponse } from 'ai'
 import { checkRateLimit, RATE_LIMIT_REQUESTS, RATE_LIMIT_RETRY_SECONDS } from '#features/auth/api/rate-limit.server.ts'
 import { getUserToolContext } from '#features/chat/api/user-tools.server.ts'
-import { getEventFactsByIds, getPinnedEventById } from '#shared/lib/db/client.server.ts'
+import { getPinnedEventById } from '#shared/lib/db/client.server.ts'
 import { formatTime } from '#shared/lib/utils/formatting.ts'
 import * as m from '#paraglide/messages.js'
 import type {

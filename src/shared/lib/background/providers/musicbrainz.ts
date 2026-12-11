@@ -78,7 +78,7 @@ export async function fetchMusicBrainzSnippet(
     const origin = best.area?.name || best.country || null
     const isEs = ctx.locale === 'es'
     const parts: string[] = []
-    const typeLabel = best.type ? `${best.type}` : isEs ? 'Artista' : 'Artist'
+    const typeLabel = best.type || (isEs ? 'Artista' : 'Artist')
     parts.push(origin ? `${best.name} (${typeLabel}, ${origin})` : `${best.name} (${typeLabel})`)
     if (best.disambiguation) parts.push(best.disambiguation)
     if (topTags.length > 0) {

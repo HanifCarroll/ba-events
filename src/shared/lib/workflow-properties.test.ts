@@ -84,7 +84,7 @@ describe('critical workflow properties', () => {
       assert.deepEqual(widenedSearchConstraints(boundary, structuredClone(boundary)), [])
       for (const constraint of ['isFree', 'maxPrice', 'attendeeAge', 'neighborhoodIds', 'categories'] as const) {
         const retry = structuredClone(boundary)
-        delete retry.must[constraint]
+        Reflect.deleteProperty(retry.must, constraint)
         assert.ok(widenedSearchConstraints(boundary, retry).includes(constraint), `${constraint} must survive retries`)
       }
       const narrower = structuredClone(boundary)

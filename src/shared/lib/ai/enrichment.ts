@@ -162,7 +162,7 @@ Reglas:
 - No incluir fecha, hora, dirección, precio o contacto
 - Mantener solo la experiencia principal y vibra
 - Texto plano (sin comillas, sin markdown)
-- Sin prefijos como \"Resumen:\"`
+- Sin prefijos como "Resumen:"`
 
 const SUMMARY_PROMPT_EN = `Summarize this event description in ONE short sentence for a card.
 
@@ -171,7 +171,7 @@ Rules:
 - Do not include date, time, address, price, or contact details
 - Keep only the core experience and vibe
 - Plain text only (no quotes, no markdown)
-- No prefixes like \"Summary:\"`
+- No prefixes like "Summary:"`
 
 /**
  * Venue extraction prompt - extracts just the venue/location name

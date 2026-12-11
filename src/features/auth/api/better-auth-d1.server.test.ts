@@ -46,12 +46,10 @@ beforeEach(async () => {
 		db.prepare(`INSERT INTO saved_events (id, user_id, event_id) VALUES (?, ?, ?)`).bind(crypto.randomUUID(), ALICE, EVENT),
 		db.prepare(`INSERT INTO conversations (id, user_id) VALUES (?, ?)`).bind(ALICE_CHAT, ALICE),
 	])
-	await db.batch([
-		...[[ALICE, 'alice@example.test'], [BOB, 'bob@example.test']].flatMap(([id, email]) => [
+	await db.batch([[ALICE, 'alice@example.test'], [BOB, 'bob@example.test']].flatMap(([id, email]) => [
 			db.prepare('INSERT INTO users (id, name, email, email_verified) VALUES (?, ?, ?, 1)').bind(id, email, email),
 			db.prepare("INSERT INTO accounts (id, user_id, account_id, provider_id, issuer, created_at, updated_at) VALUES (?, ?, ?, 'email', 'local:email', ?, ?)").bind(crypto.randomUUID(), id, id, new Date(0).toISOString(), new Date(0).toISOString()),
-		]),
-	])
+		]))
 })
 
 const auth = () => createBetterAuth(ORIGIN, env)

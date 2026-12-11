@@ -72,7 +72,7 @@ describe('homepage server-rendered agenda', () => {
       expect(body).toContain(`aria-label="${externalName}"`)
       expect(body).toContain(`aria-label="${askName}"`)
       expect(body).toContain(`href="${sourceUrl}"`)
-      expect(body).toMatch(new RegExp(`<a\\b[^>]*href="https://www\\.instagram\\.com/p/synthetic/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"`))
+      expect(body).toMatch(/<a\b[^>]*href="https:\/\/www\.instagram\.com\/p\/synthetic\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/)
       expect(body).toMatch(new RegExp(`<a\\b[^>]*href="${sourceUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*target="_blank"[^>]*rel="noopener noreferrer"`))
       for (const label of [post, external, ask]) expect(body).toContain(`<span>${label}</span>`)
       return new Response()

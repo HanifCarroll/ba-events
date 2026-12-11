@@ -42,7 +42,7 @@ function eventLine(format: ThreadsFormat, event: PostEvent, shorten: boolean) {
   const kind = event.kind ? ` · ${EVENT_KIND_LABELS[event.kind].es}` : ''
   const venue = plain(displayTitle(event.venue, false))
   const title = withoutVenue(plain(event.title), venue)
-  const chars = [...title]
+  const chars = Array.from(title)
   const label = shorten && chars.length > 40 ? `${chars.slice(0, 39).join('').trimEnd()}…` : title
   const price = format !== 'gratis' && event.price ? ` · ${event.price}` : ''
   return `${time}${kind} · ${label} · ${venue}, ${plain(event.barrio)}${price}`
@@ -54,7 +54,7 @@ export function threadsText(format: ThreadsFormat, events: PostEvent[]): string 
   if (events.length < min) return null
   const picks = [...events].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
   const build = (shorten: boolean) => `${intro(picks.length)}\n\n${picks.map(event => eventLine(format, event, shorten)).join('\n\n')}\n\n${link}`
-  const fits = (text: string) => [...text].length <= 500
+  const fits = (text: string) => Array.from(text).length <= 500
   while (true) {
     const text = build(false)
     if (fits(text)) return text

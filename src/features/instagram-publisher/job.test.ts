@@ -2253,7 +2253,7 @@ describe('tick: publisher investigation', () => {
 
   it.each(['wrong', 'question'] as const)('after two investigations, routes a quick-review %s without a third launch or rebuild', async verdict => {
     const { w, runs, finish } = world()
-    w.verdict = id => w.catalog.filter(event => !w.job().loadDraft('finde-2026-11-20')?.exclude.includes(event.id))[0]?.id === id ? wrong : OK
+    w.verdict = id => w.catalog.find(event => !w.job().loadDraft('finde-2026-11-20')?.exclude.includes(event.id))?.id === id ? wrong : OK
     await w.job().tick()
     during(w)
     finish(exclude)
@@ -4208,8 +4208,8 @@ describe('Threads in the publisher tick', () => {
     expect(w.draft().approvedSeenAt).toBe(instagramApprovedAt)
     expect(w.ig.published).toHaveLength(1)
     expect(w.threads.posts).toEqual([])
-    expect(w.slackPosts.filter(post => !post.threadTs).at(-1)?.text).toMatch(/^📸 \*Threads post /u)
-    expect(w.slackPosts.filter(post => !post.threadTs).at(-1)?.text).toContain('react ✅ by Fri 12:00 to publish it')
+    expect(w.slackPosts.findLast(post => !post.threadTs)?.text).toMatch(/^📸 \*Threads post /u)
+    expect(w.slackPosts.findLast(post => !post.threadTs)?.text).toContain('react ✅ by Fri 12:00 to publish it')
     expect(w.slackPosts.find(post => post.text.startsWith('Posted:'))?.threadTs).toBe(instagramTs)
     const threadsTs = w.draft().threads?.threadTs
     expect(threadsTs).toBeTruthy()
@@ -4398,7 +4398,7 @@ describe('Threads in the publisher tick', () => {
     expect(rebuilt.slack.ts).not.toBe(original.slack.ts)
     expect(rebuilt.slack.channel).toBe('C_TEST_MOVED')
     expect(rebuilt.threads).toEqual({ ...original.threads, threadTs: original.slack.ts, threadChannel: 'C0CG3EGKKP1' })
-    const preview = w.slackPosts.filter(post => !post.threadTs).at(-1)!.text
+    const preview = w.slackPosts.findLast(post => !post.threadTs)!.text
     expect(preview).not.toContain('*Threads post*')
     expect(preview).not.toContain(original.threads!.text)
     expect(preview.includes('The earlier version already went out on Threads.')).toBe(mode === 'published')
@@ -4441,7 +4441,7 @@ describe('Threads in the publisher tick', () => {
     }
     const original = w.draft()
     const rebuilt = await job.regenerate(id, [])
-    const preview = w.slackPosts.filter(post => !post.threadTs).at(-1)!.text
+    const preview = w.slackPosts.findLast(post => !post.threadTs)!.text
     expect(preview).not.toContain('Threads')
     expect(rebuilt.threads).toEqual(original.threads)
     expect(rebuilt.slack.ts).not.toBe(original.slack.ts)
@@ -4756,7 +4756,7 @@ describe('Threads fixture dry runs', () => {
     const out = join(w.dir, 'dry-run')
     await dryRun(format, from, out, { threads: format === 'hoy', job: w.job() })
     const text = readFileSync(join(out, 'threads.txt'), 'utf8')
-    expect([...text].length).toBeLessThanOrEqual(500)
+    expect(Array.from(text).length).toBeLessThanOrEqual(500)
     if (format === 'finde') {
       expect(text).toContain('3 planes')
       expect(text.match(/…/g)).toHaveLength(3)

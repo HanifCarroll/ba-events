@@ -333,11 +333,10 @@ export function settleVenueEffect(
       if (businessName) {
         console.log(`[venue-settlement] Found business "${businessName}" at address "${venueName}"`)
         resolvedVenueName = businessName
-        addressLookupNeighborhood = businessLookup.neighborhood
       } else {
         console.log(`[venue-settlement] No business found at address "${venueName}", will use address as venue name`)
-        addressLookupNeighborhood = businessLookup.neighborhood
       }
+      addressLookupNeighborhood = businessLookup.neighborhood
     }
 
     // Step 1: Try matching against existing venues (using resolved name if address was looked up)
@@ -423,8 +422,8 @@ export function settleVenueEffect(
       )
       neighborhood = lookup.neighborhood
       method = lookup.method
-      discoveredInstagram = discoveredInstagram ?? lookup.instagramHandle ?? null
-      discoveredWebsite = discoveredWebsite ?? lookup.website ?? null
+      discoveredInstagram ??= lookup.instagramHandle ?? null
+      discoveredWebsite ??= lookup.website ?? null
     }
 
   // Determine the address to store
@@ -490,7 +489,7 @@ export async function settleVenue(
   try {
     return await Effect.runPromise(settleVenueEffect(catalog, input, options))
   } catch (error) {
-    throw new Error(error instanceof Error ? error.message : String(error))
+    throw new Error(error instanceof Error ? error.message : String(error), { cause: error })
   }
 }
 
@@ -595,7 +594,7 @@ export async function settleVenues(
   try {
     return await Effect.runPromise(settleVenuesEffect(catalog, venues, options))
   } catch (error) {
-    throw new Error(error instanceof Error ? error.message : String(error))
+    throw new Error(error instanceof Error ? error.message : String(error), { cause: error })
   }
 }
 

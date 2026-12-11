@@ -39,7 +39,7 @@ export function rrfFuse<T extends { id: string }>(
 
   const fused = [...scores.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([id]) => firstObject.get(id) as T)
+    .map(([id]) => firstObject.get(id)!)
 
   return limit !== undefined ? fused.slice(0, limit) : fused
 }

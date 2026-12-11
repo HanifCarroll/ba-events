@@ -207,7 +207,7 @@ async function viaApi(remote: IntakeApi, command: string, rest: readonly string[
     case 'venue': {
       let request
       try { request = decodeVenueRequest(await readJson(input!)) }
-      catch (error) { throw new Error(`Invalid venue request: ${error instanceof Error ? error.message : 'see docs/instagram-intake.md'}`) }
+      catch (error) { throw new Error(`Invalid venue request: ${error instanceof Error ? error.message : 'see docs/instagram-intake.md'}`, { cause: error }) }
       return remote.call('venue', request)
     }
     case 'lookup': return remote.call('lookup', { name: input ?? '' })

@@ -11,7 +11,7 @@ export const trimVenueName = (name: string) => name.trimStart().replace(/[\s—�
 // these exact two strings; a test keeps them equal.
 export const NAME_FOLD_FROM = 'ÁÀÂÄÃÅáàâäãåÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÖÕóòôöõÚÙÛÜúùûüÑñÇçÝýÿ–—\u00a0'
 export const NAME_FOLD_TO = 'aaaaaaaaaaaaeeeeeeeeiiiiiiiioooooooooouuuuuuuunnccyyy-- '
-const FOLD = new Map([...NAME_FOLD_FROM].map((char, index) => [char, NAME_FOLD_TO[index]]))
+const FOLD = new Map(Array.from(NAME_FOLD_FROM).map((char, index) => [char, NAME_FOLD_TO[index]]))
 
 /**
  * The name venues must share to count as the same name: case, accents, every kind of whitespace (non-breaking spaces
@@ -19,7 +19,7 @@ const FOLD = new Map([...NAME_FOLD_FROM].map((char, index) => [char, NAME_FOLD_T
  * and "teatro opera - CABA" both give "teatro opera". Mirrors `public.venue_name_key` step for step.
  */
 export function venueNameKey(name: string): string {
-  return [...name.normalize('NFC')].map(char => FOLD.get(char) ?? char).join('').toLowerCase()
+  return Array.from(name.normalize('NFC')).map(char => FOLD.get(char) ?? char).join('').toLowerCase()
     .replace(/[^a-z0-9-]+/g, ' ')
     .replace(/( *- *(buenos aires|caba|argentina))+[ -]*$/, '')
     .replace(/[^a-z0-9]+/g, ' ')

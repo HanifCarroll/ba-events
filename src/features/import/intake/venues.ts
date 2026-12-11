@@ -3,7 +3,7 @@ import { Effect, Schema } from 'effect'
 import { createVenueSchema } from '#shared/lib/schemas.ts'
 import type { Neighborhood } from '#shared/lib/types.ts'
 import { ImportOperationError } from '../core/effect-utils.ts'
-import { mapNominatimNeighborhood, searchNominatimEffect, type NominatimResult, type NominatimSearchOptions } from '../core/nominatim.ts'
+import { mapNominatimNeighborhood, searchNominatimEffect, type NominatimApiError, type NominatimRequestError, type NominatimResult, type NominatimSearchOptions } from '../core/nominatim.ts'
 import { trimVenueName } from '../core/venue-identity.ts'
 import { REVIEW_QUEUE_THRESHOLD, areaOnlyVenueName, isGarbageVenueName, isPlaceholderVenue } from '../core/venue-settlement.ts'
 import { validPublicUrl } from './schema.ts'
@@ -33,7 +33,7 @@ export type VenueOutcome =
   | { outcome: 'created'; venue: VenueRow; warnings: string[]; distinct_from?: VenueRequest['distinct_from'] }
   | { outcome: 'ambiguous'; candidates: Array<VenueRow & { why: string }>; reasons?: string[] }
   | { outcome: 'rejected'; reasons: string[] }
-export type Geocode = (query: string, options?: NominatimSearchOptions) => Effect.Effect<NominatimResult | null, unknown>
+export type Geocode = (query: string, options?: NominatimSearchOptions) => Effect.Effect<NominatimResult | null, NominatimApiError | NominatimRequestError | ImportOperationError>
 type CityLookup = (address: string, key: string, explicit: boolean) => Effect.Effect<Neighborhood | 'ambiguous' | 'provincia-namesake' | null>
 // Nominatim allows one request a second; only the second, city-biased lookup of a `venue` call waits.
 const nominatim: Geocode = (query, options) => options?.cityBias

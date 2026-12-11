@@ -346,6 +346,6 @@ export async function processBATourismImport(
   try {
     return await Effect.runPromise(processBATourismImportEffect(catalog, options))
   } catch (error) {
-    throw new Error(error instanceof Error ? error.message : String(error))
+    throw new Error(error instanceof Error ? error.message : String(error), { cause: error })
   }
 }

@@ -165,7 +165,7 @@ export function resolveLivenessTarget(event: {
 
 function normalizeSchemaToken(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const tail = value.toLowerCase().split(/[\/#]/).pop()?.replace(/[^a-z]/g, '') ?? ''
+  const tail = value.toLowerCase().split(/[/#]/).pop()?.replace(/[^a-z]/g, '') ?? ''
   return tail || null
 }
 

@@ -33,7 +33,7 @@ const CACHE = `ba-events-${hashString(PRECACHE.join('\n'))}`;
 function hashString(input: string): string {
 	let hash = 0;
 	for (let i = 0; i < input.length; i++) {
-		hash = (Math.imul(31, hash) + input.charCodeAt(i)) | 0;
+		hash = (Math.imul(31, hash) + input.codePointAt(i)) | 0;
 	}
 	return Math.abs(hash).toString(36);
 }
@@ -48,7 +48,7 @@ self.addEventListener('install', (event) => {
 			await cache.addAll(PRECACHE);
 		})()
 	);
-	self.skipWaiting();
+	event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => {
@@ -59,7 +59,7 @@ self.addEventListener('activate', (event) => {
 			}
 		})()
 	);
-	self.clients.claim();
+	event.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('fetch', (event) => {
@@ -73,8 +73,7 @@ self.addEventListener('fetch', (event) => {
 	// legacy workbox runtimeCaching config.
 	if (url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com') {
 		event.respondWith(staleWhileRevalidate(request));
-		return;
-	}
+		}
 
 	// Serve precached build/static assets cache-first (workbox precache
 	// behavior). These are content-hashed and safe to reuse across deploys.
@@ -87,7 +86,6 @@ self.addEventListener('fetch', (event) => {
 				return fetch(request);
 			})()
 		);
-		return;
 	}
 
 	// Do not cache SSR navigation documents. Their language varies by locale

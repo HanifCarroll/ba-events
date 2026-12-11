@@ -3,6 +3,7 @@ import type { EventColumn } from '#shared/lib/db/event-columns.ts'
 import { baLocal } from './format.ts'
 
 export const eventId = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+// oxlint-disable-next-line no-control-regex -- intentional control-character rejection
 export const line = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\x00-\x1f\x7f]+$/u)
 export const fixFields = ['description_display_es', 'description_display_en', 'description_summary_es', 'description_summary_en',
   'name', 'starts_at', 'price', 'is_free', 'status', 'ends_at'] as const satisfies readonly EventColumn[]

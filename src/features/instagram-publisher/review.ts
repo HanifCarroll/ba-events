@@ -59,6 +59,7 @@ export const allOk = ({ post, events }: ReviewOutput) => post.verdict === 'ok' &
 export function validateReview<T extends ReviewOutput>(input: ReviewInput, result: T): T {
   const expected = new Set(input.events.map(event => event.id))
   const valid = (item: Verdict) => {
+    // oxlint-disable-next-line no-control-regex -- intentional control-character rejection
     const line = (text: string | null, max: number) => text !== null && text.length <= max && text.trim() !== '' && !/[\r\n\x00-\x1f\x7f]/u.test(text)
     if (item.verdict === 'ok') return item.field === null && item.reason === null && item.question === null
     if (item.verdict === 'wrong') return line(item.field, 40) && line(item.reason, 300) && item.question === null

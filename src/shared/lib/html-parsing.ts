@@ -36,7 +36,7 @@ export function extractJsonLd(html: string): unknown[] {
  * Find JSON-LD data matching a Schema.org type
  * Handles both direct objects and @graph arrays
  */
-export function findJsonLdByType(html: string, schemaType: string): unknown | null {
+export function findJsonLdByType(html: string, schemaType: string): unknown {
   const allData = extractJsonLd(html)
 
   for (const data of allData) {
@@ -63,7 +63,7 @@ export function findJsonLdByType(html: string, schemaType: string): unknown | nu
  * Extract __NEXT_DATA__ from Next.js pages
  * Returns the parsed JSON object from the #__NEXT_DATA__ script tag
  */
-export function extractNextData(html: string): unknown | null {
+export function extractNextData(html: string): unknown {
   const match = html.match(
     /<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i
   )

@@ -33,6 +33,6 @@ export const CachePresets = {
   long: { 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
 } as const
 
-export function withCache(headers: HeadersInit, preset: keyof typeof CachePresets): HeadersInit {
+export function withCache(headers: Record<string, string>, preset: keyof typeof CachePresets): Record<string, string> {
   return { ...headers, ...CachePresets[preset] }
 }

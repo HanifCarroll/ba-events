@@ -113,7 +113,7 @@ export async function categorizeEventWithResult(
         isRateLimitError(err) || NoObjectGeneratedError.isInstance(err)
 
       if (isRetryable && attempt < MAX_RETRIES - 1) {
-        const backoffMs = INITIAL_BACKOFF_MS * Math.pow(2, attempt) // 2s, 4s, 8s
+        const backoffMs = INITIAL_BACKOFF_MS * 2 ** attempt // 2s, 4s, 8s
         console.warn(
           `[ai-categorizer] Retryable error (${err instanceof Error ? err.message : String(err)}), waiting ${backoffMs}ms before retry ${attempt + 2}/${MAX_RETRIES}`
         )

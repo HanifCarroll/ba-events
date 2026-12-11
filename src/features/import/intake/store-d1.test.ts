@@ -48,7 +48,7 @@ beforeEach(async () => {
 let n = 0
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
-const fails = async (effect: Effect.Effect<unknown, { message: string }>) => (await run(Effect.flip(effect))).message
+const fails = async <A>(effect: Effect.Effect<A, { message: string }>) => (await run(Effect.flip(effect))).message
 const HOUR = 3_600_000, DAY = 24 * HOUR
 const utc = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 const baToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
@@ -214,7 +214,7 @@ describe.skipIf(bun)('submit_intake_candidate on D1', () => {
 
 describe.skipIf(bun)('commit_intake_plan on D1', () => {
   const body = (venueId: string, fields: Record<string, unknown> = {}) => ({ name: 'Synthetic Jazz', starts_at: '2026-11-21T00:00:00Z', time_tba: false,
-    venue_id: venueId, categories: ['music'], source: 'instagram', status: 'scheduled', is_free: false, embedding: Array(1536).fill(0.1),
+    venue_id: venueId, categories: ['music'], source: 'instagram', status: 'scheduled', is_free: false, embedding: new Array(1536).fill(0.1),
     search_document: 'Synthetic Jazz', embedding_version: 2, enrichment_status: 'skipped', description_unavailable: true, ...fields })
   const plan = async (candidate: string, revision: number, action: 'create' | 'update' | 'link', eventId: string, payload: object,
     evidence: object[]) => {
@@ -272,7 +272,7 @@ describe.skipIf(bun)('commit_intake_plan on D1', () => {
     await run(store.submitCandidate(candidate, 0, { name: 'Synthetic Jazz' } as never))
     const cited = [{ observation_id: post, fields: ['venue'] }]
     const unprepared = await plan(candidate, 1, 'update', event, body(venueId, { embedding: undefined, search_document: undefined }), cited)
-    const embed = vi.fn(async () => ({ searchDocument: 'Synthetic Jazz. Venue: PrivateVenueToken', embedding: Array(1536).fill(0.9) }))
+    const embed = vi.fn(async () => ({ searchDocument: 'Synthetic Jazz. Venue: PrivateVenueToken', embedding: new Array(1536).fill(0.9) }))
     const presentation = vi.fn(async () => ({ description_display_es: null, description_display_en: null,
       description_summary_es: null, description_summary_en: null }))
     const reason = 'Intake cannot attach a venue to a hidden-location event'
@@ -406,7 +406,7 @@ describe.skipIf(bun)('commit_intake_plan on D1', () => {
     await run(store.submitCandidate(candidate, 1, { name: 'B' } as never))
     const corrected = { name: 'New Title', search_document: 'New search document' }
     const titlePlan = await plan(candidate, 2, 'update', event,
-      body(venueId, { ...corrected, embedding: Array(1536).fill(0.4) }), [{ observation_id: post }])
+      body(venueId, { ...corrected, embedding: new Array(1536).fill(0.4) }), [{ observation_id: post }])
     if (succeeded) {
       const stale = await vectors.index.getByIds([event])
       expect(await run(store.commitPlan(titlePlan))).toMatchObject({ action: 'update' })
@@ -456,7 +456,7 @@ describe.skipIf(bun)('commit_intake_plan on D1', () => {
     await run(store.commitPlan(first))
     await run(store.submitCandidate(candidate, 1, { name: 'B' } as never))
     const correction = await plan(candidate, 2, 'update', event, body(venueId, { name: 'Synthetic Jazz Corrected',
-      search_document: 'Synthetic Jazz Corrected', embedding: Array(1536).fill(0.3) }), [{ observation_id: post }])
+      search_document: 'Synthetic Jazz Corrected', embedding: new Array(1536).fill(0.3) }), [{ observation_id: post }])
     await run(store.commitPlan(correction))
     expect(vectors.vectors.get(event)?.values[0]).toBeCloseTo(0.3)
     expect(await run(commitPlanEffect(store, first))).toMatchObject({ plan_id: first, event_id: event })
@@ -471,7 +471,7 @@ describe.skipIf(bun)('the operator flow on D1', () => {
     price_kind: 'unknown', price_ars: null, price_note: null, ticket_url: null, artwork_media_id: null, artwork_note: 'No suitable retained image', issues: [], notes: '',
     evidence: [{ observation_id: post, fields: ['name', 'date', 'time', 'venue'], excerpt: 'Synthetic Jazz 20/11 21:00 Synthetic Venue', media_id: null }], ...fields })
   const publishers = {
-    embed: async () => ({ embedding: Array(1536).fill(0.2), searchDocument: 'Synthetic Jazz | Synthetic Venue' }),
+    embed: async () => ({ embedding: new Array(1536).fill(0.2), searchDocument: 'Synthetic Jazz | Synthetic Venue' }),
     presentation: async () => ({ description_display_es: null, description_display_en: null, description_summary_es: null, description_summary_en: null }),
   }
 
@@ -652,7 +652,7 @@ describe.skipIf(bun)('the operator flow on D1', () => {
     await run(submitCandidateEffect(store, revised))
     const next = await run(previewCandidateEffect(store, candidate))
     await run(commitPlanEffect(store, next.id, {
-      embed: async ({ description_es }) => ({ embedding: Array(1536).fill(0.3), searchDocument: `${description_es} | Synthetic Venue` }),
+      embed: async ({ description_es }) => ({ embedding: new Array(1536).fill(0.3), searchDocument: `${description_es} | Synthetic Venue` }),
       presentation: async ({ description_es }) => ({ description_summary_es: `${description_es} resumido`, description_summary_en: null,
         description_display_es: description_es ?? null, description_display_en: null }),
     }))

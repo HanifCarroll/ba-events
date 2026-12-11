@@ -17,11 +17,11 @@ export const Empty: Story = {
 	play: async ({ canvas, userEvent, args }) => {
 		const input = canvas.getByRole('textbox', { name: m.chat_input_label() });
 		const send = canvas.getByRole('button', { name: m.chat_send() });
-		expect(send).toBeDisabled();
+		await expect(send).toBeDisabled();
 		await userEvent.type(input, '   ');
-		expect(send).toBeDisabled();
+		await expect(send).toBeDisabled();
 		await userEvent.keyboard('{Enter}');
-		expect(args.onSend).not.toHaveBeenCalled();
+		await expect(args.onSend).not.toHaveBeenCalled();
 		await userEvent.clear(input);
 	}
 };
@@ -29,9 +29,9 @@ export const PopulatedMultiline: Story = {
 	play: async ({ canvas, userEvent, args }) => {
 		const input = canvas.getByRole('textbox', { name: m.chat_input_label() });
 		await userEvent.type(input, 'Jazz{Shift>}{Enter}{/Shift}San Telmo');
-		expect(input).toHaveValue('Jazz\nSan Telmo');
-		expect(canvas.getByRole('button', { name: m.chat_send() })).toBeEnabled();
-		expect(args.onSend).not.toHaveBeenCalled();
+		await expect(input).toHaveValue('Jazz\nSan Telmo');
+		await expect(canvas.getByRole('button', { name: m.chat_send() })).toBeEnabled();
+		await expect(args.onSend).not.toHaveBeenCalled();
 	}
 };
 export const EnterSubmits: Story = {
@@ -39,11 +39,11 @@ export const EnterSubmits: Story = {
 		const input = canvas.getByRole('textbox', { name: m.chat_input_label() });
 		await userEvent.type(input, '  Jazz en San Telmo  ');
 		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
-		expect(args.onSend).not.toHaveBeenCalled();
+		await expect(args.onSend).not.toHaveBeenCalled();
 		await userEvent.keyboard('{Enter}');
-		expect(args.onSend).toHaveBeenCalledTimes(1);
-		expect(args.onSend).toHaveBeenCalledWith('Jazz en San Telmo');
-		expect(input).toHaveValue('');
+		await expect(args.onSend).toHaveBeenCalledTimes(1);
+		await expect(args.onSend).toHaveBeenCalledWith('Jazz en San Telmo');
+		await expect(input).toHaveValue('');
 	}
 };
 export const ButtonSubmits: Story = {
@@ -51,43 +51,43 @@ export const ButtonSubmits: Story = {
 		const input = canvas.getByRole('textbox', { name: m.chat_input_label() });
 		await userEvent.type(input, '  Jazz  ');
 		await userEvent.click(canvas.getByRole('button', { name: m.chat_send() }));
-		expect(args.onSend).toHaveBeenCalledTimes(1);
-		expect(args.onSend).toHaveBeenCalledWith('Jazz');
-		expect(input).toHaveValue('');
+		await expect(args.onSend).toHaveBeenCalledTimes(1);
+		await expect(args.onSend).toHaveBeenCalledWith('Jazz');
+		await expect(input).toHaveValue('');
 	}
 };
 export const Disabled: Story = {
 	args: { disabled: true },
 	play: async ({ canvas, userEvent, args }) => {
 		const input = canvas.getByRole('textbox', { name: m.chat_input_label() });
-		expect(input).toBeDisabled();
+		await expect(input).toBeDisabled();
 		await userEvent.type(input, 'Jazz{Enter}');
-		expect(input).toHaveValue('');
-		expect(canvas.getByRole('button', { name: m.chat_send() })).toBeDisabled();
-		expect(args.onSend).not.toHaveBeenCalled();
+		await expect(input).toHaveValue('');
+		await expect(canvas.getByRole('button', { name: m.chat_send() })).toBeDisabled();
+		await expect(args.onSend).not.toHaveBeenCalled();
 	}
 };
 export const StopAvailable: Story = {
 	args: { disabled: true, canStop: true },
 	play: async ({ canvas, userEvent, args }) => {
-		expect(canvas.queryByRole('button', { name: m.chat_send() })).toBeNull();
+		await expect(canvas.queryByRole('button', { name: m.chat_send() })).toBeNull();
 		await userEvent.click(canvas.getByRole('button', { name: m.chat_stop_response() }));
-		expect(args.onStop).toHaveBeenCalledTimes(1);
-		expect(args.onSend).not.toHaveBeenCalled();
+		await expect(args.onStop).toHaveBeenCalledTimes(1);
+		await expect(args.onSend).not.toHaveBeenCalled();
 	}
 };
 export const Emphasized: Story = {
 	args: { emphasized: true },
 	play: async ({ canvas }) => {
-		expect(canvas.getByText(m.home_composer_label())).toBeVisible();
-		expect(canvas.getByRole('textbox', { name: m.chat_input_label() })).toBeVisible();
+		await expect(canvas.getByText(m.home_composer_label())).toBeVisible();
+		await expect(canvas.getByRole('textbox', { name: m.chat_input_label() })).toBeVisible();
 	}
 };
 export const UnsupportedDictation: Story = {
 	play: async ({ canvas }) => {
 		const microphone = canvas.getByRole('button', { name: m.chat_dictate() });
-		expect(microphone).toBeDisabled();
-		expect(microphone).toHaveAttribute('title', m.chat_dictate_unsupported());
+		await expect(microphone).toBeDisabled();
+		await expect(microphone).toHaveAttribute('title', m.chat_dictate_unsupported());
 	}
 };
 
@@ -100,7 +100,7 @@ export const DictationPreparationCancelled: Story = {
 		await userEvent.click(canvas.getByRole('button', { name: m.chat_dictate() }));
 		await userEvent.click(await canvas.findByRole('button', { name: m.chat_stop_dictating() }));
 		await waitFor(() => expect(canvas.getByRole('button', { name: m.chat_dictate() })).toHaveAttribute('aria-pressed', 'false'));
-		expect(createSpeechRecognition).not.toHaveBeenCalled();
+		await expect(createSpeechRecognition).not.toHaveBeenCalled();
 	}
 };
 
@@ -116,15 +116,15 @@ export const DictationFinalResultAndStop: Story = {
 		const input = canvas.getByRole('textbox', { name: m.chat_input_label() });
 		await userEvent.type(input, 'Tonight');
 		await userEvent.click(canvas.getByRole('button', { name: m.chat_dictate() }));
-		await waitFor(() => expect(createSpeechRecognition).toHaveBeenCalledOnce());
+		await waitFor(async () => { await expect(createSpeechRecognition).toHaveBeenCalledOnce(); });
 		const recognition = createSpeechRecognition.mock.results[0].value!;
 		await userEvent.click(canvas.getByRole('button', { name: m.chat_stop_dictating() }));
-		expect(recognition.stop).toHaveBeenCalledOnce();
+		await expect(recognition.stop).toHaveBeenCalledOnce();
 		recognition.onresult!({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'jazz' } }] });
 		recognition.onend!();
-		await waitFor(() => expect(input).toHaveValue('Tonight jazz'));
+		await waitFor(async () => { await expect(input).toHaveValue('Tonight jazz'); });
 		await userEvent.click(canvas.getByRole('button', { name: m.chat_send() }));
-		expect(args.onSend).toHaveBeenCalledWith('Tonight jazz');
-		expect(recognition.abort).toHaveBeenCalledOnce();
+		await expect(args.onSend).toHaveBeenCalledWith('Tonight jazz');
+		await expect(recognition.abort).toHaveBeenCalledOnce();
 	}
 };

@@ -46,7 +46,7 @@ export async function extractBATourismVenueName(link: string): Promise<string | 
           .trim()
           .replace(/&nbsp;/g, ' ')
           .replace(/&amp;/g, '&')
-          .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code)))
+          .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number.parseInt(code, 10)))
 
         // Validate it looks like a venue name (not HTML or short garbage)
         if (venueName.length >= 3 && !venueName.startsWith('<') && !venueName.includes('=')) {

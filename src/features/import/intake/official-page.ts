@@ -189,7 +189,7 @@ function calendarPerformances($: CheerioAPI, url: URL): Performance[] | undefine
 function staticHeadings($: CheerioAPI): Heading[] {
   return $('h1').toArray().map(element => {
     const text = $(element).text().replace(/\s+/g, ' ').trim()
-    const parts = $(element).contents().toArray().map(node => ({ text: $(node).text().trim(), element: node.type === 'tag' })).filter(part => part.text)
+    const parts = $(element).contents().toArray().map(node => ({ text: $(node).text().trim(), element: String(node.type) === 'tag' })).filter(part => part.text)
     const withoutRating: string[] = []
     if (parts.length > 1) {
       for (const index of [0, parts.length - 1]) {
@@ -218,7 +218,7 @@ function matchesBrand(suffix: string, brand: string): boolean {
   if (brandKey(suffix) === brand) return true
   // One mark among initials can stand in for a letter. Require at least three exact letters around it.
   if (!/^\p{L}(?: \p{L})* \p{S} \p{L}(?: \p{L})*$/u.test(suffix)) return false
-  const styled = [...suffix.replaceAll(' ', '')], plain = [...brand]
+  const styled = Array.from(suffix.replaceAll(' ', '')), plain = Array.from(brand)
   return styled.length >= 4 && styled.length === plain.length && styled.every((letter, i) =>
     letter === plain[i] || /\p{S}/u.test(letter) && /\p{L}/u.test(plain[i]))
 }
@@ -324,7 +324,7 @@ function prepareVisibleDom($: CheerioAPI) {
   $('[style]').filter((_, element) => /display\s*:\s*none|visibility\s*:\s*hidden|(?:^|;)\s*opacity\s*:\s*0(?:\.0+)?(?=\s|;|!|$)/i.test($(element).attr('style') ?? '')).remove()
   // Source formatting is not a visible line break. Preserve spaces between adjacent inline elements.
   $('*').add($.root()).contents().each((_, node) => {
-    if (node.type === 'text') node.data = node.data.replace(/[\r\n]+/g, ' ')
+    if (String(node.type) === 'text' && 'data' in node && typeof node.data === 'string') node.data = node.data.replace(/[\r\n]+/g, ' ')
   })
   $('*').each((_, element) => { $(element).prepend(' ').append(' ') })
   $(LINE_ELEMENTS).before('\n').after('\n')
@@ -691,7 +691,7 @@ export const verifyOfficialPagesEffect = (evidence: readonly Evidence[], facts: 
     }
   }
   const groups = new Map<string, Array<{ index: number; quoted: RegExp; check: (page: PageRead) => string | null }>>()
-  const reasons: Array<string | undefined> = Array(pages.length)
+  const reasons: Array<string | undefined> = new Array(pages.length)
   for (const [index, page] of pages.entries()) {
     if (!publicPageUrl(page.url)) { reasons[index] = `Official page must be a public HTTPS address: ${page.url}`; continue }
     if (!officialPageAllowed(page.url, sites)) {

@@ -14,7 +14,7 @@
 import { runConcierge } from '../lib/run-agent.ts'
 import { mapWithConcurrency } from '../lib/checks.ts'
 import { openStagingCatalog } from '../lib/staging-catalog.ts'
-import { printReport, type CaseResult } from '../lib/report.ts'
+import { printReport } from '../lib/report.ts'
 import { CONCIERGE_CASES } from './cases.ts'
 
 import { scoreCase } from "./score.ts"

@@ -47,6 +47,7 @@ function plain(value: string, max = 500): string {
     .replace(/<[^>]*>/g, '')
     .replace(/[\\*_`~#[\]>]/g, '')
     .replace(/\r\n?/g, '\n')
+    // oxlint-disable-next-line no-control-regex -- intentional control-character strip
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())

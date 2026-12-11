@@ -33,7 +33,7 @@ describe('effective hard constraints on search retries', () => {
   it('rejects removing each hard constraint and increasing budget or attendee age', () => {
     for (const key of ['neighborhoodIds', 'venueIds', 'categories', 'isFree', 'maxPrice', 'attendeeAge', 'startsAfter', 'startsBefore'] as const) {
       const next = structuredClone(original)
-      delete next.must[key]
+      Reflect.deleteProperty(next.must, key)
       expect(widenedSearchConstraints(original, next).length).toBeGreaterThan(0)
     }
     const next = structuredClone(original)

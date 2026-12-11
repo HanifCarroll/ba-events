@@ -27,7 +27,6 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { portablePath } from './portable-path.ts'
 
-type Grade = 0 | 1 | 2 | 3
 
 // ============================================================================
 // CLI

@@ -64,7 +64,7 @@ export function createBetterAuth(origin: string, env: BetterAuthEnv, googleTest?
 			ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
 		},
 		socialProviders: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-			? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, requireEmailVerification: true, ...googleTest } }
+			? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, requireEmailVerification: true, ...(googleTest as Record<string, unknown> | undefined) } }
 			: {},
 		plugins: [
 			magicLink({

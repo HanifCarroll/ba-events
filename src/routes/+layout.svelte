@@ -127,7 +127,7 @@
 				syncPageAnalytics(page.url.pathname, page.status)
 				notifyPosthogReady()
 			}
-		})
+		}).catch(() => { /* Analytics init is optional. */ })
 
 		return () => {
 			cancelled = true

@@ -13,7 +13,7 @@ const WORD = /[\p{L}\p{N}]+/gu
 export function trigrams(text: string): Set<string> {
   const result = new Set<string>()
   for (const word of text.toLowerCase().match(WORD) ?? []) {
-    const padded = [' ', ' ', ...word, ' ']
+    const padded = [' ', ' ', ...Array.from(word), ' ']
     for (let index = 0; index + 3 <= padded.length; index++) result.add(padded.slice(index, index + 3).join(''))
   }
   return result

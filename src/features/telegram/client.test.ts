@@ -168,7 +168,7 @@ describe('Telegram Bot API client', () => {
     const client = createTelegramClient({
       token: '123:secret',
       fetch: (async (_input, init) => {
-        transportSignal = init?.signal as AbortSignal
+        transportSignal = init!.signal!
         if (phase === 'request') {
           started()
           await stalled

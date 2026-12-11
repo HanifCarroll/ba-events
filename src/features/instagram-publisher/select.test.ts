@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, baInstant } from './format.ts'
 import { FORMATS, runWindow } from './formats.ts'
-import { qualifies } from './select.ts'
-import { accountIsVenue, selectEvents, stripVenueSuffix, toPostEvent, type CatalogEvent } from './select.ts'
+import { qualifies,accountIsVenue,selectEvents,stripVenueSuffix,toPostEvent,type CatalogEvent } from './select.ts'
 
 let seq = 0
 const event = (overrides: Partial<CatalogEvent> = {}): CatalogEvent => ({

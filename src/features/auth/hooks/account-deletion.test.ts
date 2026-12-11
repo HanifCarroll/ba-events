@@ -18,6 +18,7 @@ function until(
 	predicate: (snapshot: AccountDeletionSnapshot) => boolean
 ) {
 	return new Promise<void>((resolve) => {
+		// oxlint-disable-next-line prefer-const -- assigned synchronously by subscribe return
 		let unsubscribe: (() => void) | undefined
 		let done = false
 		unsubscribe = controller.subscribe(userId, (snapshot) => {

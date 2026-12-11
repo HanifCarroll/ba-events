@@ -10,22 +10,22 @@ const meta = {
 	},
 	play: async ({ canvasElement, args }) => {
 		const image = canvasElement.querySelector('img')!;
-		await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
-		expect(image.complete).toBe(true);
-		expect(image.alt).toBe(args.alt);
-		expect(getComputedStyle(image).objectFit).toBe('contain');
+		await waitFor(async () => { await expect(image.naturalWidth).toBeGreaterThan(0); });
+		await expect(image.complete).toBe(true);
+		await expect(image.alt).toBe(args.alt);
+		await expect(getComputedStyle(image).objectFit).toBe('contain');
 		const container = image.closest('div')!;
 		const expectedRatio = args.aspectRatio ?? (
 			args.imageWidth && args.imageHeight ? `${args.imageWidth} / ${args.imageHeight}` : 'auto'
 		);
-		expect(getComputedStyle(container).aspectRatio).toBe(expectedRatio);
+		await expect(getComputedStyle(container).aspectRatio).toBe(expectedRatio);
 		const bounds = image.getBoundingClientRect();
 		const frame = container.getBoundingClientRect();
-		expect(bounds.width).toBeLessThanOrEqual(frame.width + 1);
-		expect(bounds.height).toBeLessThanOrEqual(frame.height + 1);
+		await expect(bounds.width).toBeLessThanOrEqual(frame.width + 1);
+		await expect(bounds.height).toBeLessThanOrEqual(frame.height + 1);
 		// object-contain preserves the poster inside its box even when the box is square.
 		if (!args.aspectRatio) {
-			expect(bounds.width / bounds.height).toBeCloseTo(image.naturalWidth / image.naturalHeight, 2);
+			await expect(bounds.width / bounds.height).toBeCloseTo(image.naturalWidth / image.naturalHeight, 2);
 		}
 	}
 } satisfies Meta<typeof EventArtwork>;
@@ -44,11 +44,11 @@ export const CroppedFlyer: Story = {
 	play: async ({ canvasElement }) => {
 		const image = canvasElement.querySelector('img')!;
 		await image.decode();
-		expect(getComputedStyle(image).objectFit).toBe('cover');
-		expect(image.getAttribute('width')).toBe('320');
-		expect(image.getAttribute('height')).toBe('400');
+		await expect(getComputedStyle(image).objectFit).toBe('cover');
+		await expect(image.getAttribute('width')).toBe('320');
+		await expect(image.getAttribute('height')).toBe('400');
 		const { width, height } = image.getBoundingClientRect();
-		expect(width / height).toBeCloseTo(4 / 5, 2);
+		await expect(width / height).toBeCloseTo(4 / 5, 2);
 	}
 };
 
@@ -60,9 +60,9 @@ export const SmallOriginal: Story = {
 	play: async ({ canvasElement }) => {
 		const image = canvasElement.querySelector('img')!;
 		await image.decode();
-		expect(image.naturalWidth).toBe(100);
-		expect(image.getBoundingClientRect().width).toBe(100);
-		expect(image.getBoundingClientRect().height).toBe(100);
+		await expect(image.naturalWidth).toBe(100);
+		await expect(image.getBoundingClientRect().width).toBe(100);
+		await expect(image.getBoundingClientRect().height).toBe(100);
 	}
 };
 
@@ -74,7 +74,7 @@ export const CachedSmallSource: Story = {
 	play: async ({ canvasElement }) => {
 		const image = canvasElement.querySelector('img')!;
 		const frame = image.closest('div')!;
-		await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
+		await waitFor(async () => { await expect(image.naturalWidth).toBeGreaterThan(0); });
 		const frameBefore = frame.getBoundingClientRect();
 		const bounds: DOMRect[] = [];
 		const naturalWidths: number[] = [];
@@ -87,15 +87,15 @@ export const CachedSmallSource: Story = {
 			bounds.push(image.getBoundingClientRect());
 			naturalWidths.push(image.naturalWidth);
 		}
-		expect(naturalWidths[1]).toBeLessThan(frameBefore.height);
-		expect(naturalWidths[1]).toBeLessThan(naturalWidths[0]);
-		expect(bounds[1].width).toBeCloseTo(bounds[0].width, 0);
-		expect(bounds[1].height).toBeCloseTo(bounds[0].height, 0);
+		await expect(naturalWidths[1]).toBeLessThan(frameBefore.height);
+		await expect(naturalWidths[1]).toBeLessThan(naturalWidths[0]);
+		await expect(bounds[1].width).toBeCloseTo(bounds[0].width, 0);
+		await expect(bounds[1].height).toBeCloseTo(bounds[0].height, 0);
 		for (const box of bounds) {
-			expect(box.width).toBeCloseTo(frameBefore.width, 0);
-			expect(box.height).toBeCloseTo(frameBefore.height, 0);
+			await expect(box.width).toBeCloseTo(frameBefore.width, 0);
+			await expect(box.height).toBeCloseTo(frameBefore.height, 0);
 		}
-		expect(getComputedStyle(image).objectFit).toBe('contain');
-		expect(frame.getBoundingClientRect().height).toBeCloseTo(frameBefore.height, 0);
+		await expect(getComputedStyle(image).objectFit).toBe('contain');
+		await expect(frame.getBoundingClientRect().height).toBeCloseTo(frameBefore.height, 0);
 	}
 };

@@ -90,8 +90,8 @@ export function extractExternalIds<T>(
       for (const t of transformed) {
         if (t.external_id) ids.push(t.external_id)
       }
-    } else {
-      if (transformed.external_id) ids.push(transformed.external_id)
+    } else if (transformed.external_id) {
+      ids.push(transformed.external_id)
     }
   }
 

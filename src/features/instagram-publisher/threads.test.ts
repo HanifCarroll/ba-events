@@ -35,8 +35,8 @@ describe('Threads text fitting', () => {
   it('counts Unicode code points, not UTF-16 units, including the entire footer', () => {
     const sample = { ...pick, title: 'Cine 𠮷' }
     const short = threadsText('hoy', [sample, sample])!
-    const atLimit = threadsText('hoy', [{ ...sample, title: sample.title + '𠮷'.repeat(500 - [...short].length) }, sample])!
-    expect([...atLimit]).toHaveLength(500)
+    const atLimit = threadsText('hoy', [{ ...sample, title: sample.title + '𠮷'.repeat(500 - Array.from(short).length) }, sample])!
+    expect(Array.from(atLimit)).toHaveLength(500)
     expect(atLimit.length).toBeGreaterThan(500)
     expect(atLimit).not.toContain('…')
     expect(atLimit.endsWith('Toda la agenda de hoy: baeventos.com')).toBe(true)
@@ -50,7 +50,7 @@ describe('Threads text fitting', () => {
     })
     const text = threadsText('finde', picks)!
     expect(text).toContain('4 planes')
-    expect([...text].length).toBeLessThanOrEqual(500)
+    expect(Array.from(text).length).toBeLessThanOrEqual(500)
     expect(text.match(/^(Vie|Sáb|Dom) \d\d:\d\d · Muestra \d/gm)).toEqual([
       'Vie 19:00 · Muestra 1', 'Vie 20:00 · Muestra 2', 'Sáb 19:00 · Muestra 3', 'Dom 19:00 · Muestra 5',
     ])
@@ -66,7 +66,7 @@ describe('Threads text fitting', () => {
         venue, title: `Muestra ${i + 1}: ${'Una noche de teatro, música y lecturas. '.repeat(3)}` }
     })
     const text = threadsText('gratis', picks)!
-    expect([...text].length).toBeLessThanOrEqual(500)
+    expect(Array.from(text).length).toBeLessThanOrEqual(500)
     expect(text).toContain(`${remaining} planes`)
     const titles = Array.from(text.matchAll(/^[^·]+ · (Muestra .*?…) · /gm), match => match[1]!)
     expect(titles).toEqual(picks.slice(0, remaining).map(({ title }) => `${title.slice(0, 39).trimEnd()}…`))

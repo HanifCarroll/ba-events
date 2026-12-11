@@ -67,7 +67,7 @@ export async function flushLangfuse(): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      (await runtime).processor.forceFlush(),
+      runtime.then((resolved) => resolved.processor.forceFlush()),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('Trace export timed out')), 3_000)
       }),

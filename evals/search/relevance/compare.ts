@@ -657,7 +657,7 @@ for (const s of slices) {
     console.log(
       `${label.padEnd(9)} ${f3(m.aMean).padStart(7)} ${f3(m.bMean).padStart(7)} ` +
         `${diffStr(m.diffMean).padStart(8)} ${ciStr(m.ciLo, m.ciHi).padStart(17)} ` +
-        `${fmtP(m.signFlipP).padStart(12)}`
+        fmtP(m.signFlipP).padStart(12)
     )
   }
 
@@ -683,7 +683,7 @@ for (const s of slices) {
     const label = key === 'ndcgK' ? 'ndcg@dl' : key
     console.log(
       `${label.padEnd(9)} ${String(m.wins).padStart(6)} ${String(m.ties).padStart(6)} ` +
-        `${String(m.losses).padStart(7)}`
+        String(m.losses).padStart(7)
     )
   }
 }
@@ -712,7 +712,7 @@ for (const f of FLAG_NAMES) {
   console.log(
     `${f.padEnd(16)} ${String(flagSummary.overall[f]).padStart(8)} ` +
       `${String(flagSummary.subjectiveTrue[f]).padStart(16)} ` +
-      `${String(flagSummary.subjectiveFalse[f]).padStart(17)}`
+      String(flagSummary.subjectiveFalse[f]).padStart(17)
   )
 }
 

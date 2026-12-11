@@ -41,7 +41,7 @@ export function normalizeDescription(desc: string | null): string | null {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&#x27;/g, "'")
-    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(parseInt(num, 10)))
+    .replace(/&#(\d+);/g, (_, num) => String.fromCodePoint(parseInt(num, 10)))
 
   // Normalize while preserving paragraph separation.
   const normalized = decoded
@@ -121,7 +121,7 @@ export function normalizePrice(price: number | string | null): number | null {
   // Handle string input
   if (typeof price === 'string') {
     // Remove currency symbols and whitespace
-    const cleaned = price.replace(/[^\d.,\-]/g, '').trim()
+    const cleaned = price.replace(/[^\d.,-]/g, '').trim()
 
     if (cleaned.length === 0) return null
 

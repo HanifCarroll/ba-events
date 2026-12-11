@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createActor, SimulatedClock, waitFor, type Actor, type AnyActorLogic } from 'xstate'
-import type { AuthUser as User } from '#shared/lib/types.ts'
-import type { Profile } from '#shared/lib/types.ts'
+import type { AuthUser as User,Profile } from '#shared/lib/types.ts'
 import { createAuthMachine } from './auth.machine.ts'
 import { createSignInMachine } from './sign-in.machine.ts'
 import { createAccountDeletionMachine, createProfileFormMachine } from './profile.machine.ts'

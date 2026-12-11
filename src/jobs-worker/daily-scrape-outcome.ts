@@ -277,7 +277,7 @@ export async function finalizeScrapeRun(
       events_skipped: totals.skipped,
       venues_auto_created: totals.venuesCreated,
       metadata: {
-        ...((metadata as object | null) ?? {}),
+        ...(metadata as object | null),
         results,
         sourceHealth,
         enrichmentTriggered,
@@ -286,7 +286,7 @@ export async function finalizeScrapeRun(
       },
     })
   } catch (error) {
-    throw new Error(`Failed to finalize scrape run: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`Failed to finalize scrape run: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
   }
 }
 

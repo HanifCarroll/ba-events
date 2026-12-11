@@ -39,7 +39,7 @@ const relativeDurationPrefix = /\b(?:de|en|con|hasta|las ultimas)$/u
 const relativeDurationSuffix = /^\.? *(?:antes\b|despues\b|de (?:anticipacion|antelacion)\b|previ[oa]s? a(?:l)?\b)/u
 const ageCutoff = /\b(?:mayor|menor)(?:es)? de$/u
 
-const captionDecoration = /[\p{Extended_Pictographic}\uFE0F\u200D \t]*$/u
+const captionDecoration = /(?:\p{Extended_Pictographic}|\uFE0F|\u200D|[ \t])*$/u
 
 function clockLexemes(source: string, caption: boolean) {
   return [...source.matchAll(clock)].flatMap(({ 0: token, index, groups }) => {
@@ -108,7 +108,7 @@ export function* clockTokens(source: string, caption = false) {
     token && /^(?:[,;|&+]|y|o|e|u)$/u.test(gap ?? '') && (token.standalone || token.listHour && !token.possibleSlashMonth)
   const ranges = tokens.map((left, index) => {
     const right = tokens[index + 1]
-    if (!right) return
+    if (!right) return undefined
     const gap = gaps[index]
     // Two ascending whole hours with a shared h/hs are a range only when the slash is compact.
     if (gap === '/' && left.end === left.start + 2 && right.start === left.end + 1 && left.sharedStart &&
@@ -117,12 +117,12 @@ export function* clockTokens(source: string, caption = false) {
         !listNeighbor(gaps[index - 1], tokens[index - 1]) && !listNeighbor(gaps[index + 1], tokens[index + 2])) {
       return left.nonClock || right.nonClock ? 'non-clock' : 'slash-clock'
     }
-    if (left.listOnly || right.listOnly) return
+    if (left.listOnly || right.listOnly) return undefined
     // `a la(s)` and `hasta la(s)` mark a closing clock only in an explicitly opened span.
     const articleJoin = left.opensRange && /^(?:a|hasta)\s+las?$/u.test(gap)
     const wordJoin = gap === 'a' || gap === 'hasta' || articleJoin
     const dashJoin = gap === '-' || gap === '–'
-    if (!wordJoin && !dashJoin) return
+    if (!wordJoin && !dashJoin) return undefined
     const bareStart = left.sharedStart && (wordJoin || !left.hasDayPrefix)
     // A caption's explicit opener lets a spaced `hrs` establish the range, not a standalone clock.
     const captionHrs = caption && wordJoin && left.opensRange && right.sharedHrs && !right.sharedEnd
@@ -133,6 +133,7 @@ export function* clockTokens(source: string, caption = false) {
     if (captionHrs && (bareStart || left.standalone)) return 'caption-hrs'
     if (left.standalone && rightClock || bareStart && (right.sharedEnd || openedWordRange && left.opensWithArticle && !right.meridiem)) return 'clock'
     if (openedWordRange || bareStart && right.standalone && right.meridiem) return 'closing-only'
+    return undefined
   })
   const listEnds: (number | undefined)[] = []
   for (let index = tokens.length - 2; index >= 0; index--) {

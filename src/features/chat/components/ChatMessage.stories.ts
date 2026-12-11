@@ -26,7 +26,7 @@ export const UserMessage: Story = {
 export const AssistantMarkdown: Story = {
 	play: async ({ canvas, globals }) => {
 		await waitFor(() => expect(canvas.getByText(globals.locale === 'en' ? 'Live jazz' : 'Jazz en vivo')).toBeVisible());
-		expect(canvas.getAllByRole('listitem')).toHaveLength(2);
+		await expect(canvas.getAllByRole('listitem')).toHaveLength(2);
 	}
 };
 export const StreamingText: Story = {
@@ -38,7 +38,7 @@ export const StreamingText: Story = {
 export const EmptyStreamingMessage: Story = {
 	args: { message: makeMessage({ content: '', isStreaming: true }) },
 	play: async ({ canvasElement }) => {
-		expect(canvasElement.querySelector('[data-message-id]')).toBeNull();
+		await expect(canvasElement.querySelector('[data-message-id]')).toBeNull();
 	}
 };
 export const SingleEvent: Story = {
@@ -52,13 +52,13 @@ export const MultipleEvents: Story = {
 		makeEvent(), makeEvent({ id: '00000000-0000-4000-8000-000000000002', name: 'Jazz en Palermo', venue_name: 'Club del Norte', venue_neighborhood: 'Palermo' })
 	] }) },
 	play: async ({ canvas }) => {
-		expect(canvas.getAllByRole('heading', { level: 3 })).toHaveLength(2);
+		await expect(canvas.getAllByRole('heading', { level: 3 })).toHaveLength(2);
 	}
 };
 export const ClarificationQuestions: Story = {
 	args: { message: makeMessage({ content: '', clarificationQuestions: [clarificationFixture] }) },
 	play: async ({ canvas, globals }) => {
-		expect(canvas.getAllByText(localizeText(clarificationFixture.label, fixtureLocale(globals.locale)))).toHaveLength(1);
+		await expect(canvas.getAllByText(localizeText(clarificationFixture.label, fixtureLocale(globals.locale)))).toHaveLength(1);
 	}
 };
 export const ClarificationAlreadyInContent: Story = {
@@ -84,23 +84,23 @@ export const Suggestions: Story = {
 	play: async ({ canvas, userEvent, args, globals }) => {
 		const locale = fixtureLocale(globals.locale);
 		await userEvent.click(canvas.getByRole('button', { name: localizeText(suggestionFixture.label, locale) }));
-		expect(args.onSuggestionSelect).toHaveBeenCalledTimes(1);
-		expect(args.onSuggestionSelect).toHaveBeenCalledWith(localizeText(suggestionFixture.prompt, locale));
+		await expect(args.onSuggestionSelect).toHaveBeenCalledTimes(1);
+		await expect(args.onSuggestionSelect).toHaveBeenCalledWith(localizeText(suggestionFixture.prompt, locale));
 	}
 };
 export const DisabledSuggestions: Story = {
 	args: { message: makeMessage({ suggestions: [suggestionFixture] }), suggestionsDisabled: true },
 	play: async ({ canvas, userEvent, args, globals }) => {
 		const button = canvas.getByRole('button', { name: localizeText(suggestionFixture.label, fixtureLocale(globals.locale)) });
-		expect(button).toBeDisabled();
+		await expect(button).toBeDisabled();
 		await userEvent.click(button);
-		expect(args.onSuggestionSelect).not.toHaveBeenCalled();
+		await expect(args.onSuggestionSelect).not.toHaveBeenCalled();
 	}
 };
 export const UnsafeMarkdown: Story = {
 	args: { message: makeMessage({ content: '**Jazz** <script>window.__storybookUnsafe=true</script><a href="javascript:alert(1)">unsafe link</a><span onclick="alert(1)">unsafe handler</span>' }) },
 	play: async ({ canvasElement, canvas }) => {
 		await waitFor(() => expect(canvas.getByText('Jazz')).toBeVisible());
-		expect(canvasElement.querySelector('script, [onclick], [href^="javascript:"]')).toBeNull();
+		await expect(canvasElement.querySelector('script, [onclick], [href^="javascript:"]')).toBeNull();
 	}
 };

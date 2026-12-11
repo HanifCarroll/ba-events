@@ -73,6 +73,11 @@ export function useAuthContext(): AuthContextValue { return get() }
 
 /** Browser mutation helpers share the actor; server render callers use context. */
 export function getAuthState(): AuthState {
-	if (!browser) return get() as AuthState
-	return browserAuthState ??= new AuthState()
+	if (!browser) {
+		const state = get()
+		if (state instanceof AuthState) return state
+		throw new Error('AuthState not initialized in server context')
+	}
+	if (!browserAuthState) browserAuthState = new AuthState()
+	return browserAuthState
 }

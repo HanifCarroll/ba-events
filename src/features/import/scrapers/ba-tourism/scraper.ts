@@ -67,7 +67,7 @@ function extractCoordinates(url: string | undefined): Coordinates | null {
  */
 function parseCategoryHeading(text: string): { category: string; isFree: boolean } {
   // Remove brackets and extra whitespace, then split by |
-  const cleaned = text.replace(/[\[\]]/g, '').trim()
+  const cleaned = text.replace(/[[\]]/g, '').trim()
   const parts = cleaned.split('|').map((p) => p.trim())
 
   const category = parts[0] || 'Evento'

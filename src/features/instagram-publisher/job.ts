@@ -371,7 +371,7 @@ export class Job {
     const checks = readRecordedChecks(this.s.stateDir, draft, ids, this.s.now().getTime(), false)
     const saved = readJson(join(location(this.s.stateDir, { id: draft.id, revision }), 'evidence.json')) as
       { events?: Array<{ id: string; source?: ReviewResources }> } | null
-    const savedSources = new Map(saved?.events?.map(event => [event.id, event.source]) ?? [])
+    const savedSources = new Map(saved?.events?.map(event => [event.id, event.source]))
     const citations = (resources?: ReviewResources) => sourceReadings(resources).map(({ url, quote }) => ({ url, quote: quote ?? '' }))
     const sources = (fix: FixReceipt) => {
       const records = Object.values(review.questionResolution ?? {}).flatMap(stage => questionRecord(stage, fix.id) ?? [])
@@ -1273,7 +1273,7 @@ export class Job {
     const pending = draft.pendingReviewReplies
     if (!pending?.length) return
     const blocked = new Set<string>()
-    for (const delivery of [...pending]) {
+    for (const delivery of pending.slice()) {
       let threadKey = delivery.threadTs ? `${delivery.channel}:${delivery.threadTs}` : undefined
       if (threadKey && blocked.has(threadKey)) continue
       try {
@@ -1439,7 +1439,7 @@ export class Job {
       await this.s.slackPost(notify.text, notify.threadTs, notify.channel ?? previewChannel(draft))
     } catch (error) {
       const failure = alerts.describeFailure(error)
-      this.s.log(`${draft.id}: Slack reply failed: ${error}`)
+      this.s.log(`${draft.id}: Slack reply failed: ${String(error)}`)
       notify.failures = (notify.failures ?? 0) + 1
       this.save(draft)
       if (notify.failures >= alerts.ALERT_FAILURES) {
@@ -1756,7 +1756,7 @@ export class Job {
         try {
           if (!await this.sendReviewFix(draft, fix)) pending.push(fix)
         } catch (error) {
-          this.s.log(`${draft.id}: could not deliver review fix details: ${error}`)
+          this.s.log(`${draft.id}: could not deliver review fix details: ${String(error)}`)
           pending.push(fix)
         }
       }
@@ -1853,7 +1853,8 @@ export class Job {
     let client: Promise<ThreadsApi> | undefined
     const api = () => {
       if (!token.accessToken) throw new Error('No valid Threads token')
-      return client ??= this.s.threads(token.accessToken)
+      if (!client) client = this.s.threads(token.accessToken)
+      return client
     }
     for (const id of this.draftIds()) {
       const draft = this.loadDraft(id)

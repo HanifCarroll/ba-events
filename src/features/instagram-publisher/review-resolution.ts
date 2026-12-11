@@ -58,7 +58,7 @@ const normalizeBarrio = (name: string) => name.normalize('NFD').replace(/\p{M}/g
 export async function adjudicateReviewQuestions(input: ReviewInput, questions: ReviewQuestion[], askModel: QuestionResolver,
   lookupAddress: (address: VenueAddress) => Promise<ReviewBarrioLookup | null>): Promise<QuestionResolution> {
   const model = await askModel(input, questions)
-  const selections = await Promise.all(questions.map(question => {
+  const selections = await Promise.all(questions.map(async question => {
     const selected = model.selections?.find(item => item.id === question.id) ?? emptySelection(question)
     return selected.address && !selected.conflictingAddresses ? lookupAddress(selected.address).then(lookup => ({ ...selected, lookup })) : selected
   }))

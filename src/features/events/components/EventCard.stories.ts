@@ -25,7 +25,7 @@ const meta = {
 		const details = canvas.getByRole('link', {
 			name: args.variant === 'hero' ? m.concierge_event_details() : m.event_details_short()
 		});
-		expect(details).toHaveAttribute('href', args.source === 'chat'
+		await expect(details).toHaveAttribute('href', args.source === 'chat'
 			? `/chat/fixture?event=${args.event.id}` : `/events/${args.event.id}`);
 	}
 } satisfies Meta<typeof EventCard>;
@@ -36,9 +36,9 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
 	play: async (context) => {
 		await meta.play(context);
-		expect(context.canvas.getAllByText('Club del Sur').some((node) => node.checkVisibility())).toBe(true);
+		await expect(context.canvas.getAllByText('Club del Sur').some((node) => node.checkVisibility())).toBe(true);
 		const source = context.canvas.getByRole('link', { name: /Eventbrite/ });
-		expect(source).toHaveAttribute('href', context.args.event.ticket_url!);
+		await expect(source).toHaveAttribute('href', context.args.event.ticket_url!);
 	}
 };
 export const Hero: Story = {
@@ -49,8 +49,8 @@ export const Hero: Story = {
 	play: async (context) => {
 		await meta.play(context);
 		const locale = fixtureLocale(context.globals.locale);
-		expect(context.canvas.getByText(localizeText(context.args.commentary!, locale))).toBeVisible();
-		expect(context.canvas.getByText(localizeText(context.args.tips![0], locale))).toBeVisible();
+		await expect(context.canvas.getByText(localizeText(context.args.commentary!, locale))).toBeVisible();
+		await expect(context.canvas.getByText(localizeText(context.args.tips![0], locale))).toBeVisible();
 	}
 };
 export const LongTitle: Story = {
@@ -60,14 +60,14 @@ export const MissingArtwork: Story = {
 	args: { event: makeEvent({ image_url: null, image_width: null, image_height: null }), variant: 'hero' },
 	play: async (context) => {
 		await meta.play(context);
-		expect(context.canvasElement.querySelector('img')).toBeNull();
+		await expect(context.canvasElement.querySelector('img')).toBeNull();
 	}
 };
 export const FreeAdmission: Story = {
 	args: { event: makeEvent({ price: 0, is_free: true }) },
 	play: async (context) => {
 		await meta.play(context);
-		expect(context.canvas.getAllByText(m.event_free()).some((node) => node.checkVisibility())).toBe(true);
+		await expect(context.canvas.getAllByText(m.event_free()).some((node) => node.checkVisibility())).toBe(true);
 	}
 };
 export const UnknownDetails: Story = {
@@ -75,15 +75,15 @@ export const UnknownDetails: Story = {
 	play: async (context) => {
 		await meta.play(context);
 		for (const label of [m.event_price_tba(), m.concierge_time_tba(), m.concierge_location_tba()]) {
-			expect(context.canvas.getAllByText(label).some((node) => node.checkVisibility())).toBe(true);
+			await expect(context.canvas.getAllByText(label).some((node) => node.checkVisibility())).toBe(true);
 		}
 	}
 };
 export const Guest: Story = {
 	play: async (context) => {
 		await meta.play(context);
-		expect(context.canvas.getByRole('link', { name: m.event_sign_in_to_save() })).toHaveAttribute('href', '/login');
-		expect(isEventSaved).not.toHaveBeenCalled();
+		await expect(context.canvas.getByRole('link', { name: m.event_sign_in_to_save() })).toHaveAttribute('href', '/login');
+		await expect(isEventSaved).not.toHaveBeenCalled();
 	}
 };
 export const SignedInSaveAndUnsave: Story = {
@@ -91,15 +91,15 @@ export const SignedInSaveAndUnsave: Story = {
 	play: async (context) => {
 		await meta.play(context);
 		const button = context.canvas.getByRole('button', { name: m.event_save() });
-		await waitFor(() => expect(isEventSaved).toHaveBeenCalledWith(context.args.event.id, fixtureUser.id));
-		expect(button).toHaveAttribute('aria-pressed', 'false');
+		await waitFor(async () => { await expect(isEventSaved).toHaveBeenCalledWith(context.args.event.id, fixtureUser.id); });
+		await expect(button).toHaveAttribute('aria-pressed', 'false');
 		await context.userEvent.click(button);
-		await waitFor(() => expect(saveEvent).toHaveBeenCalledWith(context.args.event.id, fixtureUser.id));
-		await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'true'));
-		await waitFor(() => expect(button).toBeEnabled());
+		await waitFor(async () => { await expect(saveEvent).toHaveBeenCalledWith(context.args.event.id, fixtureUser.id); });
+		await waitFor(async () => { await expect(button).toHaveAttribute('aria-pressed', 'true'); });
+		await waitFor(async () => { await expect(button).toBeEnabled(); });
 		await context.userEvent.click(button);
-		await waitFor(() => expect(unsaveEvent).toHaveBeenCalledWith(context.args.event.id, fixtureUser.id));
-		await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'false'));
+		await waitFor(async () => { await expect(unsaveEvent).toHaveBeenCalledWith(context.args.event.id, fixtureUser.id); });
+		await waitFor(async () => { await expect(button).toHaveAttribute('aria-pressed', 'false'); });
 	}
 };
 export const AlreadySaved: Story = {

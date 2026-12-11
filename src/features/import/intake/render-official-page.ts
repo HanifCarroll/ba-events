@@ -48,7 +48,7 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
         const context = page.context()
         // Only the original page has the per-hop CDP guard. Reject popup traffic before its first request.
         await context.route('**/*', (route, request) => {
-          try { if (request.frame().page() === page) return route.continue() } catch {} // The first popup request can precede its frame.
+          try { if (request.frame().page() === page) return route.continue() } catch { /* The first popup request can precede its frame. */ }
           return route.abort('blockedbyclient')
         })
         const cdp = await context.newCDPSession(page)

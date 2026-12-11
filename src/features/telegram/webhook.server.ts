@@ -257,7 +257,6 @@ export function handleTelegramWebhookEffect(
         durationMs: Math.round(performance.now() - dispatchStarted),
         outcome: 'success',
       })
-      return
     })
 
     const dispatchResult = yield* settle(dispatch)

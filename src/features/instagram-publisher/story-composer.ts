@@ -237,7 +237,7 @@ export async function selectMentionResult(tab: Pick<StoryCDP, 'evaluateExpressio
     row.click()
     return true
   }
-  const expression = `(${select})(${selector},${JSON.stringify(username)},${exactMentionOption})`
+  const expression = `(${select.toString()})(${selector},${JSON.stringify(username)},${exactMentionOption.toString()})`
   const end = Date.now() + MENTION_LOOKUP_MS
   do {
     if (await tab.evaluateExpression<boolean>(expression)) return true
@@ -299,9 +299,10 @@ async function capturePreviews(tab: StoryCDP, dir: string, count: number) {
   let previous = ''
   for (let index = 0; index < count; index++) {
     await click(tab, thumbnail(index))
+    const prevSrc = previous
     const loaded = await until(async () => {
       const image = single(await inspect(tab, preview))
-      return image?.src && image.src !== previous ? image : undefined
+      return image?.src && image.src !== prevSrc ? image : undefined
     })
     previous = loaded.src
     const container = parent(preview, 2)

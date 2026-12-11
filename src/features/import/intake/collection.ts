@@ -157,7 +157,7 @@ export async function fetchInstagramImage(url: string, fetcher: typeof fetch = f
     if (isTimeout(reason) || CONNECTION_ERRORS.has(errorCode(error) ?? errorCode(cause) ?? '')) {
       throw new InstagramConnectionError(downloadReason(reason))
     }
-    throw new Error(downloadReason(error))
+    throw new Error(downloadReason(error), { cause: error })
   }
   if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); throw new Error('redirected') }
   if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error(`answered ${response.status}`) }
@@ -169,7 +169,7 @@ export async function fetchInstagramImage(url: string, fetcher: typeof fetch = f
       length += value.byteLength; if (length > MAX_IMAGE_BYTES) throw new Error('over 10 MB')
       chunks.push(value)
     }
-  } catch (error) { throw new Error(downloadReason(error)) } finally { await reader.cancel().catch(() => {}) }
+  } catch (error) { throw new Error(downloadReason(error), { cause: error }) } finally { await reader.cancel().catch(() => {}) }
   const bytes = new Uint8Array(length); let offset = 0
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length }
   try { return await describeImage(bytes) } catch {
@@ -186,8 +186,8 @@ const downloadReason = (error: unknown) => {
 export async function describeImage(bytes: Uint8Array<ArrayBuffer>) {
   if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('Image exceeds limit')
   const type = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'jpeg' :
-    bytes[0] === 137 && String.fromCharCode(...bytes.slice(1, 4)) === 'PNG' ? 'png' :
-    String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP' ? 'webp' : null
+    bytes[0] === 137 && String.fromCodePoint(...bytes.slice(1, 4)) === 'PNG' ? 'png' :
+    String.fromCodePoint(...bytes.slice(0, 4)) === 'RIFF' && String.fromCodePoint(...bytes.slice(8, 12)) === 'WEBP' ? 'webp' : null
   if (!type) throw new Error('Unsupported image bytes')
   const hash = sha256(bytes)
   return { bytes, content_type: `image/${type}`, sha256: hash, object_key: `${hash}.${type === 'jpeg' ? 'jpg' : type}` }
@@ -535,25 +535,12 @@ export const collectInstagramEffect = Effect.fn('intake.collect')(function*(stor
     items.push(...page); if (page.length < 500) break
   }
   const isProfileRun = actor === 'apify~instagram-profile-scraper'
-  let pollUpdates: readonly SourcePollUpdate[] | undefined
-  let observationIds: Set<string>
-  let mediaFailed: FailedMedia[]
-  let serverFetched: MediaPosition[]
-  let result: { posts: number; changed: number; unchanged: number; failures: string[]; coverage: ReturnType<typeof sourceCoverage> }
-  if (isProfileRun) {
-    const retained = yield* retainProfilesEffect(store, reservation.id, items, reservation.input.usernames ?? [], reservation.source_states ?? [], fetcher)
-    observationIds = retained.observationIds
-    mediaFailed = retained.mediaFailed
-    serverFetched = retained.serverFetched
-    pollUpdates = retained.pollUpdates
-    result = { posts: retained.posts, changed: retained.changed, unchanged: retained.unchanged, failures: retained.failures, coverage: retained.coverage }
-  } else {
-    const retained = yield* retainPostsEffect(store, reservation.id, items, reservation.input.username ?? [], Number(reservation.input.resultsLimit ?? 20), fetcher)
-    observationIds = retained.observationIds
-    mediaFailed = retained.mediaFailed
-    serverFetched = retained.serverFetched
-    result = { posts: retained.posts, changed: retained.changed, unchanged: retained.unchanged, failures: retained.failures, coverage: retained.coverage }
-  }
+  const retained = isProfileRun
+    ? yield* retainProfilesEffect(store, reservation.id, items, reservation.input.usernames ?? [], reservation.source_states ?? [], fetcher)
+    : yield* retainPostsEffect(store, reservation.id, items, reservation.input.username ?? [], Number(reservation.input.resultsLimit ?? 20), fetcher)
+  const pollUpdates = isProfileRun && "pollUpdates" in retained ? (retained as { pollUpdates?: readonly SourcePollUpdate[] }).pollUpdates : undefined
+  const { observationIds, mediaFailed, serverFetched } = retained
+  const result = { posts: retained.posts, changed: retained.changed, unchanged: retained.unchanged, failures: retained.failures, coverage: retained.coverage }
   const charged_usd = run.usageTotalUsd ?? null
   const month = yield* store.updateRun(reservation.id, { state: 'succeeded', charged_usd, completed_at: new Date().toISOString() })
   if (pollUpdates?.length && store.recordSourcePolls) {

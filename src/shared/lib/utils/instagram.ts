@@ -44,7 +44,7 @@ function extractSegmentFromUrlString(raw: string): string | null {
     return null
   }
   if (!INSTAGRAM_URL_HOST_RE.test(parsed.hostname)) return null
-  const firstSegment = parsed.pathname.split('/').filter(Boolean)[0]
+  const firstSegment = parsed.pathname.split('/').find(Boolean)
   return firstSegment ?? null
 }
 

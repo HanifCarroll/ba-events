@@ -158,8 +158,8 @@ function turnFailureFromCause(cause: unknown, fallbackMessage: string) {
   )
 }
 
-function effectFromDependency<A>(
-  effectRun: (() => Effect.Effect<A, unknown>) | undefined,
+function effectFromDependency<A, E>(
+  effectRun: (() => Effect.Effect<A, E>) | undefined,
   promiseRun: () => Promise<A>,
   fallbackMessage: string,
 ): Effect.Effect<A, TelegramTurnError> {

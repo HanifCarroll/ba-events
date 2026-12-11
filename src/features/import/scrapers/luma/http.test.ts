@@ -82,17 +82,55 @@ describe('Luma guests-only events in the listing', () => {
 
 describe('Luma event detail API', () => {
   it('reads the description and public venue, and omits obfuscated venues', async () => {
-    const detail = (geo: unknown) => respond(200, {
-      api_id: 'evt-abc',
-      ...{
-        event: { geo_address_info: geo, coordinate: { latitude: -34.6, longitude: -58.4 } },
-        description_mirror: { type: 'doc', content: [
-          { type: 'heading', content: [{ type: 'text', text: 'Título' }] },
-          { type: 'paragraph', content: [{ type: 'text', text: 'Uno' }, { type: 'hard_break' }, { type: 'text', text: 'dos' }] },
-          { type: 'bullet_list', content: [{ type: 'list_item', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ítem' }] }] }] },
-        ] },
-      },
-    })
+    const detail = (geo: unknown) => respond(200, ({
+	api_id: 'evt-abc',
+	event: {
+		geo_address_info: geo,
+		coordinate: {
+			latitude: -34.6,
+			longitude: -58.4
+		}
+	},
+	description_mirror: {
+		type: 'doc',
+		content: [
+			{
+				type: 'heading',
+				content: [{
+					type: 'text',
+					text: 'Título'
+				}]
+			},
+			{
+				type: 'paragraph',
+				content: [
+					{
+						type: 'text',
+						text: 'Uno'
+					},
+					{ type: 'hard_break' },
+					{
+						type: 'text',
+						text: 'dos'
+					}
+				]
+			},
+			{
+				type: 'bullet_list',
+				content: [{
+					type: 'list_item',
+					content: [{
+						type: 'paragraph',
+						content: [{
+							type: 'text',
+							text: 'Ítem'
+						}]
+					}]
+				}]
+			}
+		]
+	}
+}))
     const open = await fetchLumaEventDetail('https://luma.com/abc123', detail({ mode: 'shown', address: 'Paseo La Plaza', full_address: 'Paseo La Plaza, Av. Corrientes 1660' }))
     expect(open).toEqual({
       description: 'Título\n\nUno\ndos\n\nÍtem',

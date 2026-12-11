@@ -123,7 +123,7 @@ async function main(argv: string[]) {
     case 'render-frames': {
       const [html, out, height] = args
       const count = await renderFramesInProcess(html!, out!, Number(height))
-      return void console.log(`${count} frames`)
+      return  console.log(`${count} frames`)
     }
     default: throw new Error(USAGE)
   }

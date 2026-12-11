@@ -16,6 +16,7 @@ const REASON_MARKER = /^REASON_(\d+)\s*:/i
 const BULLET = /^(?:[-*•]|\d+[.)])\s*/
 const DIGIT = /\d/
 const CURRENCY = /[$€£¥]|\b(?:ARS|USD)\b/i
+// oxlint-disable-next-line no-control-regex -- intentional control-character strip
 const CONTROL = /[\u0000-\u001F\u007F]/
 
 export function warmRecommendationFallback(locale: 'en' | 'es', count: number): RecommendationFraming {
@@ -114,7 +115,7 @@ export function extractRecommendationResponse(
 }
 
 /** Parses exactly one deterministic reason per supplied event, for pick follow-ups. */
-export function extractRecommendationReasons(text: string, events: ReadonlyArray<{ name: string }>, venueNames: string[] = []): string[] | null {
+export function extractRecommendationReasons(text: string, events: ReadonlyArray<{ name: string }>, _venueNames: string[] = []): string[] | null {
   const lines = text.replace(/\r\n?/g, '\n').split('\n').filter((line) => line.trim())
   if (lines.length !== events.length) return null
   const reasons: string[] = []

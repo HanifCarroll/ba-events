@@ -11,7 +11,7 @@ export function isResponsiveArtworkUrl(eventId: string, url: string): boolean {
 /** Version invalidates the derived URL when a catalog artwork URL changes; not an authorization token. */
 export function artworkVersion(url: string): string {
   let hash = 2166136261
-  for (const char of url) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+  for (const char of url) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16777619)
   return (hash >>> 0).toString(36)
 }
 

@@ -15,6 +15,7 @@ for (const [name, method, handler] of [['events-read', 'GET', events.GET], ['eve
     method, headers: { Authorization: 'Bearer test-only-key', 'content-type': 'application/json' },
     ...(method === 'POST' ? { body: 'not-json' } : {}),
   }), getClientAddress: () => '203.0.113.1',
+    // oxlint-disable-next-line no-loop-func -- sequential smoke loop checking downstream guard
     get locals() { downstream++; throw new Error('Downstream work must not start') },
   } as unknown as RequestEvent
   const response = await handler(event)

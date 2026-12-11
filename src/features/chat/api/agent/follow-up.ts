@@ -249,6 +249,7 @@ export function parseDataResponseHint(data: unknown): DataResponseHint | null {
 /** Strip control characters, collapse whitespace, and cap a string. */
 export function sanitizeText(value: string, max = MAX_NAME_STRING): string {
   const cleaned = value
+    // oxlint-disable-next-line no-control-regex -- intentional control-character strip
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -417,7 +418,7 @@ export function buildPriorContext(
   let bounded = groups.slice(-MAX_PRIOR_GROUPS)
 
   // Bound total events: drop oldest events (front of oldest group first).
-  let total = bounded.reduce((n, g) => n + g.events.length, 0)
+  const total = bounded.reduce((n, g) => n + g.events.length, 0)
   if (total > MAX_PRIOR_EVENTS) {
     let toDrop = total - MAX_PRIOR_EVENTS
     for (const g of bounded) {
@@ -434,11 +435,7 @@ export function buildPriorContext(
   // unavailable result leaves saved unknown (null).
   for (const g of bounded) {
     for (const ev of g.events) {
-      ev.saved = completeSavedIds
-        ? completeSavedIds.has(ev.eventId)
-          ? true
-          : false
-        : null
+      ev.saved = completeSavedIds ? completeSavedIds.has(ev.eventId) : null
     }
   }
 

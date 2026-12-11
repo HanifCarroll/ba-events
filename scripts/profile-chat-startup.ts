@@ -18,6 +18,7 @@ async function trial(early: boolean) {
   const id = { turnId: crypto.randomUUID(), attemptId: crypto.randomUUID(), token: 'f'.repeat(64) }
   const name = `${id.turnId}:${id.attemptId}`
   const canonical = adaptStoredMessageToCanonical({ id: 'fixture-answer', content: 'Fixture answer' })
+  // oxlint-disable-next-line prefer-const -- assigned later in setup callback
   let object!: ChatDelivery
   const control = async (stage: 'generate' | 'commit') => object.fetch(await workflowRequest('fixture-secret', name, 'run', stage))
   const env: ChatDeliveryEnv = {

@@ -73,7 +73,7 @@ export function scoreEnrichmentCase(test: EnrichmentCase, output: unknown): stri
   }
   if (typeof output !== 'string' || !output.trim()) return ['missing generated text']
   const normalized = output.toLocaleLowerCase()
-  const numericTokens = new Set(output.match(/\d+(?:[.,]\d+)*/g) ?? [])
+  const numericTokens = new Set(output.match(/\d+(?:[.,]\d+)*/g))
   const failures: string[] = []
   for (const alternatives of test.expected.required ?? []) if (!alternatives.some(term => /^\d+$/.test(term) ? numericTokens.has(term) : normalized.includes(term.toLocaleLowerCase()))) failures.push(`missing source control: ${alternatives.join(' / ')}`)
   for (const term of test.expected.forbidden ?? []) if (normalized.includes(term.toLocaleLowerCase())) failures.push(`forbidden source control: ${term}`)

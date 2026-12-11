@@ -1,4 +1,4 @@
-import { createHash } from 'crypto'
+import { createHash } from 'node:crypto'
 import { requireD1 } from '#shared/lib/db/d1-binding.server.ts'
 import { checkRateLimitD1 } from '#shared/lib/db/rate-limit-d1.server.ts'
 

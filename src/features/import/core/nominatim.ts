@@ -69,7 +69,7 @@ export const delayEffect = (ms: number) => Effect.tryPromise({
   catch: (error) => new NominatimRequestError(error instanceof Error ? error.message : String(error)),
 })
 
-class NominatimRequestError extends Error {
+export class NominatimRequestError extends Error {
   readonly _tag = 'NominatimRequestError'
   constructor(message: string, readonly timeoutLike = false) {
     super(message)
@@ -77,7 +77,7 @@ class NominatimRequestError extends Error {
   }
 }
 
-class NominatimApiError extends Error {
+export class NominatimApiError extends Error {
   readonly _tag = 'NominatimApiError'
 }
 

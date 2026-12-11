@@ -31,14 +31,17 @@ let accountDeletionController: ReturnType<typeof createAccountDeletionController
 /** Browser lifetime, per account. Page subscriptions never own deletion cleanup. */
 export function getAccountDeletionController() {
 	if (!browser) throw new Error('Account deletion is only available in the browser')
-	return accountDeletionController ??= createAccountDeletionController({
-		remove: (userId) => deleteAccountRemote({ userId }),
-		signOut: signOutOnClient,
-		currentUserId: () => getAuthState().user?.id ?? null,
-		completed: () => {
-			// The controller already fences a replacement account. Do not move a
-			// user who left the profile page while the server request was running.
-			if (page.route.id === '/profile') void goto('/')
-		}
-	})
+	if (!accountDeletionController) {
+		accountDeletionController = createAccountDeletionController({
+			remove: (userId) => deleteAccountRemote({ userId }),
+			signOut: signOutOnClient,
+			currentUserId: () => getAuthState().user?.id ?? null,
+			completed: () => {
+				// The controller already fences a replacement account. Do not move a
+				// user who left the profile page while the server request was running.
+				if (page.route.id === '/profile') void goto('/')
+			}
+		})
+	}
+	return accountDeletionController
 }

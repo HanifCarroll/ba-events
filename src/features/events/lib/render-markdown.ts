@@ -15,6 +15,7 @@ function escapeHtml(value: string): string {
 function safeUrl(raw: string | null | undefined, allowMailto: boolean): string | null {
 	if (!raw) return null
 	// Strip ASCII control characters and surrounding whitespace before URL parsing.
+	// oxlint-disable-next-line no-control-regex -- intentional control-character strip
 	const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim()
 	if (!cleaned) return null
 	try {

@@ -82,7 +82,7 @@ export async function readArtworkBody(response: Response): Promise<Buffer> {
 
 export async function loadSharp(load: () => Promise<typeof import('sharp')> = () => import('sharp')) {
   try { return (await load()).default }
-  catch (error) { throw new Error(`The image library sharp did not load (${error instanceof Error ? error.message : String(error)}). Run \`bun install\` in the ba-events checkout.`) }
+  catch (error) { throw new Error(`The image library sharp did not load (${error instanceof Error ? error.message : String(error)}). Run \`bun install\` in the ba-events checkout.`, { cause: error }) }
 }
 
 export async function rasterJpeg(sharp: Awaited<ReturnType<typeof loadSharp>>, bytes: Buffer) {

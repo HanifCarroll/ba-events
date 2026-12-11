@@ -25,7 +25,7 @@ function shouldInsertSpace(left: string, right: string): boolean {
 function normalizeBoundaries(text: string): string {
   return text
     .replace(/\s+([,.;!?])/g, '$1')
-    .replace(/([(\[{])\s+/g, '$1')
+    .replace(/([([{])\s+/g, '$1')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n[ \t]+/g, '\n')
 }

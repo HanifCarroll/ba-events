@@ -37,7 +37,7 @@ const idInput = Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String }))
 
 export const listConversations = query(
 	listInput,
-	async (params: { limit?: number; offset?: number } = {}) =>
+	async (params: { limit?: number; offset?: number }) =>
 		Effect.runPromise(conversations.listConversationsEffect(getRequestEvent(), params))
 )
 

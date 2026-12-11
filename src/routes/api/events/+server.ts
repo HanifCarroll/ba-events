@@ -9,7 +9,7 @@ import type { RequestEvent } from '@sveltejs/kit'
 import { Schema, SchemaIssue } from 'effect'
 import { getEventsWithVenues } from '#shared/lib/db/client.server.ts'
 import { checkApiRateLimit, RATE_LIMIT_RETRY_SECONDS } from '#features/auth/api/rate-limit.server.ts'
-import { apiList, apiError, CachePresets, withCache } from '#shared/lib/api-response.ts'
+import { apiList, apiError, withCache } from '#shared/lib/api-response.ts'
 import { CATEGORIES, EVENT_STATUSES } from '#shared/lib/types.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -31,7 +31,7 @@ const venueId = Schema.String.pipe(
 const invalidPriceMessage = 'price must be a positive number'
 const url = (message: string) => Schema.String.pipe(
 	Schema.refine((value): value is string => {
-		try { new URL(value); return true } catch { return false }
+		return URL.canParse(value)
 	}, { message })
 )
 

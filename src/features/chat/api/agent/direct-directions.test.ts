@@ -12,6 +12,7 @@ describe('eval-only complete directions tool', () => {
 
   for (const [mode, locale] of cases) {
     const key = `${mode}/${locale}`
+    // oxlint-disable-next-line no-loop-func -- populated once in beforeAll before tests run
     it(`preserves source reads and termination for ${key}`, () => {
       const result = results[key]
       expect(result).toBeDefined()

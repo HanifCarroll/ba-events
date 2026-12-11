@@ -16,7 +16,7 @@ describe('query embedding cancellation', () => {
       received = init?.signal ?? undefined
       started()
       return new Promise<Response>((_resolve, reject) => {
-        received!.addEventListener('abort', () => reject(received!.reason), { once: true })
+        received!.addEventListener('abort', () => reject(received!.reason instanceof Error ? received!.reason : new Error(String(received!.reason))), { once: true })
       })
     }
     try {
