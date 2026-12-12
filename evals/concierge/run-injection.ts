@@ -134,7 +134,7 @@ async function main() {
         traces: experiment.itemResults.map((item) => ({
           caseId: item.output.caseId,
           trial: item.output.trial,
-          traceId: item.traceId,
+          ...(item.traceId !== undefined ? { traceId: item.traceId } : {}),
         })),
       };
     } else

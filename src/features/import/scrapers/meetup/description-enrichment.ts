@@ -21,7 +21,7 @@ import { fetchMeetupEventDetail } from "./detail.ts";
 export interface MeetupDescriptionResult {
   eventId: string;
   description: string | null;
-  error?: string;
+  error?: string | undefined;
 }
 
 /**

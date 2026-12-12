@@ -1212,7 +1212,7 @@ describe("intake failure and retry orchestration", () => {
       },
     });
     const publishers = {
-      embed: async (input: { is_free?: boolean }) => {
+      embed: async (input: { is_free?: boolean | undefined }) => {
         expect(input.is_free).toBeUndefined();
         return {
           embedding: new Array(1536).fill(0.1),

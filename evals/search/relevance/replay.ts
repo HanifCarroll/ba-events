@@ -317,16 +317,24 @@ function frozenToRerankDoc(e: FrozenEvent): RerankDocumentEvent {
     venue_name: e.venue_name,
     venue_neighborhood: e.venue_neighborhood,
     categories: e.categories,
-    facets: {
-      genres: asStringArray(e.facets.genres),
-      vibes: asStringArray(e.facets.vibes) ?? asStringArray(e.facets.vibe),
-      activities:
-        asStringArray(e.facets.activities) ?? asStringArray(e.facets.activity),
-      audience:
-        asStringArray(e.facets.audience) ?? asStringArray(e.facets.audiences),
-      setting:
-        asStringArray(e.facets.setting) ?? asStringArray(e.facets.settings),
-    },
+    facets: (() => {
+      const genres = asStringArray(e.facets.genres);
+      const vibes =
+        asStringArray(e.facets.vibes) ?? asStringArray(e.facets.vibe);
+      const activities =
+        asStringArray(e.facets.activities) ?? asStringArray(e.facets.activity);
+      const audience =
+        asStringArray(e.facets.audience) ?? asStringArray(e.facets.audiences);
+      const setting =
+        asStringArray(e.facets.setting) ?? asStringArray(e.facets.settings);
+      return {
+        ...(genres !== undefined ? { genres } : {}),
+        ...(vibes !== undefined ? { vibes } : {}),
+        ...(activities !== undefined ? { activities } : {}),
+        ...(audience !== undefined ? { audience } : {}),
+        ...(setting !== undefined ? { setting } : {}),
+      };
+    })(),
     starts_at: e.starts_at,
     is_free: e.is_free,
     price: e.price,

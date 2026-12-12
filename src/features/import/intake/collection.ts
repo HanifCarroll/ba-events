@@ -103,10 +103,10 @@ const extractHandle = (username?: string, inputUrl?: string, url?: string) =>
 export function computeNextPoll(input: {
   username: string;
   now: Date;
-  prev?: SourcePollState;
+  prev?: SourcePollState | undefined;
   timestamps: readonly string[];
-  dead?: boolean;
-  overflowed?: boolean;
+  dead?: boolean | undefined;
+  overflowed?: boolean | undefined;
 }): SourcePollUpdate {
   const {
     username,

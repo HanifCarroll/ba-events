@@ -749,7 +749,7 @@ describe("/api/saved", () => {
       requestEvent(cookie, {
         method: handler,
         path: init.path ?? "/api/saved",
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       }) as never
     );
     return {

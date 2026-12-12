@@ -98,13 +98,13 @@ export function detectMultiProviderFilmAgreement(
 export const DEFAULT_MAX_SNIPPETS = 2;
 
 export interface RetrieveBackgroundOptions {
-  fetchFn?: FetchLike;
-  abortSignal?: AbortSignal;
-  serperApiKey?: string;
-  exaApiKey?: string;
-  tmdbApiKey?: string;
-  googleBooksApiKey?: string;
-  maxSnippets?: number;
+  fetchFn?: FetchLike | undefined;
+  abortSignal?: AbortSignal | undefined;
+  serperApiKey?: string | undefined;
+  exaApiKey?: string | undefined;
+  tmdbApiKey?: string | undefined;
+  googleBooksApiKey?: string | undefined;
+  maxSnippets?: number | undefined;
 }
 
 export interface RetrievedBackgroundResult {

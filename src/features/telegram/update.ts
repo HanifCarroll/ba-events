@@ -96,7 +96,11 @@ const START_COMMAND = new RegExp(
 );
 const COMMAND = new RegExp(`^/(help|new|privacy|delete)${BOT_SUFFIX}$`);
 
-type RawTelegramUser = { id: number; is_bot: false; language_code?: string };
+type RawTelegramUser = {
+  id: number;
+  is_bot: false;
+  language_code?: string | undefined;
+};
 
 function mapUser(value: RawTelegramUser) {
   return {

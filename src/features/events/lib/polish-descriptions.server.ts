@@ -28,15 +28,15 @@ interface PolishCandidateRow {
 }
 
 export interface PolishDescriptionsOptions {
-  limit?: number;
-  afterId?: string;
-  eventIds?: readonly string[];
-  now?: Date;
-  concurrency?: number;
-  abortSignal?: AbortSignal;
-  formatParagraphs?: typeof formatDescriptionParagraphs;
-  translate?: typeof translateText;
-  generateSummary?: typeof generateDescriptionSummary;
+  limit?: number | undefined;
+  afterId?: string | undefined;
+  eventIds?: readonly string[] | undefined;
+  now?: Date | undefined;
+  concurrency?: number | undefined;
+  abortSignal?: AbortSignal | undefined;
+  formatParagraphs?: typeof formatDescriptionParagraphs | undefined;
+  translate?: typeof translateText | undefined;
+  generateSummary?: typeof generateDescriptionSummary | undefined;
 }
 
 export interface PolishDescriptionsResult {

@@ -14,7 +14,7 @@ const MAX_WEBHOOK_ERROR_DATE = 4_102_444_800;
 export interface TelegramWebhookInfo {
   url: string;
   pending_update_count: number;
-  last_error_date?: number;
+  last_error_date?: number | undefined;
 }
 
 class TelegramHealthError extends Data.TaggedError("TelegramHealthError")<{

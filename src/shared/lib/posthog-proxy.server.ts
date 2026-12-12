@@ -63,7 +63,7 @@ export async function proxyPosthogRequest(
   const proxied = await fetcher(upstream, {
     method: request.method,
     headers: buildUpstreamHeaders(request.headers, url),
-    body: hasBody ? request.body : undefined,
+    ...(hasBody ? { body: request.body } : {}),
     redirect: "manual",
   });
   const responseHeaders = new Headers(proxied.headers);

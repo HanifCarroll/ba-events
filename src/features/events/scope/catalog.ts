@@ -33,8 +33,8 @@ export async function readScopePage(
   from: string,
   limit: number,
   options: {
-    after?: Pick<ScopeRow, "starts_at" | "id">;
-    recentSince?: string;
+    after?: Pick<ScopeRow, "starts_at" | "id"> | undefined;
+    recentSince?: string | undefined;
   } = {}
 ): Promise<ScopeRow[]> {
   const { after, recentSince } = options;

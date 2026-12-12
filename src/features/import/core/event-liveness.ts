@@ -370,7 +370,10 @@ async function probeLumaApi(
 
 export async function probeLivenessTarget(
   target: LivenessTarget,
-  options: { fetchFn?: FetchLike; abortSignal?: AbortSignal } = {}
+  options: {
+    fetchFn?: FetchLike | undefined;
+    abortSignal?: AbortSignal | undefined;
+  } = {}
 ): Promise<LivenessProbeResult> {
   const fetchFn = options.fetchFn ?? fetch;
   try {

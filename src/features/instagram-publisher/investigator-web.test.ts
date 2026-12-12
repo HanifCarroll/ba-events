@@ -54,7 +54,7 @@ const respond = (statusCode: number, html = "") => {
     queueMicrotask(() => receive(response));
     return Object.assign(new EventEmitter(), {
       end(body?: string) {
-        record.body = body;
+        if (body !== undefined) record.body = body;
       },
     });
   });

@@ -241,7 +241,7 @@ async function main() {
         return {
           caseId: identity.caseId,
           trial: identity.trial,
-          traceId: item.traceId,
+          ...(item.traceId !== undefined ? { traceId: item.traceId } : {}),
         };
       }),
     };

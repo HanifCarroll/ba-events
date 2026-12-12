@@ -100,10 +100,12 @@ export interface TurnResult {
   message: string;
   pass: boolean;
   failures: string[];
-  run?: AgentRun;
+  run?: AgentRun | undefined;
   durationMs: number;
-  modelUsage?: { steps: ModelStepUsage[]; inputOutputComplete: boolean };
-  modelConfiguration?: ModelRunConfiguration;
+  modelUsage?:
+    | { steps: ModelStepUsage[]; inputOutputComplete: boolean }
+    | undefined;
+  modelConfiguration?: ModelRunConfiguration | undefined;
 }
 export interface ConversationResult {
   caseId: string;

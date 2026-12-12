@@ -93,15 +93,15 @@ export interface ReviewSelection extends ReviewSubject {
 export interface QuestionEvidence extends ReviewSelection {
   state: "complete" | "unavailable";
   sources: ReturnType<typeof sourceReadings>;
-  conclusion?: Resolution;
-  history?: RecordedCheck[];
+  conclusion?: Resolution | undefined;
+  history?: RecordedCheck[] | undefined;
 }
 export interface QuestionResolution {
   model: string | null;
   resolved: Resolution[];
-  selections?: ReviewSelection[];
-  incomplete?: string[];
-  records?: QuestionEvidence[];
+  selections?: ReviewSelection[] | undefined;
+  incomplete?: string[] | undefined;
+  records?: QuestionEvidence[] | undefined;
 }
 export type QuestionEvidenceStage = "quick" | "fallback" | "rechecked";
 export interface QuestionEvidenceRef {

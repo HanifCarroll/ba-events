@@ -1,6 +1,6 @@
 # Effect 4 architecture and service standard
 
-BA Eventos runs on the pinned `effect@4.2.1` release and companion `@effect/*` packages installed in `node_modules/effect/`. Its `node_modules/effect/AGENTS.md`, `ai-docs/`, and `src/` (plus `~/projects/.refs/effect` when needed) are the version-matched source of truth. `@effect/language-service@0.87.5` (`--strict`) and `@effect/tsgo@0.76.2` enforce Effect diagnostics and lint rules in `bun run check`.
+BA Eventos runs on the pinned `effect@4.2.1` release and companion `@effect/*` packages installed in `node_modules/effect/`, plus `@effect/ui`, `@effect/ui-kit`, and `@effect/ui-devtools`. Read `node_modules/effect/AGENTS.md` and `node_modules/@effect/ui/AGENTS.md` (and reference `~/projects/.refs/effect` and `~/projects/.refs/effect-ui` when installed types leave a detail unclear) as the version-matched source of truth. `@effect/language-service@0.87.5` (`--strict`) and `@effect/tsgo@0.76.2` enforce Effect diagnostics and lint rules in `bun run check`, with `strict` and `exactOptionalPropertyTypes` enabled in `tsconfig.json`.
 
 ## Service-Driven Effect standard
 
@@ -22,7 +22,7 @@ Application capabilities, external integrations, and infrastructure bindings are
 Cloudflare platform primitives remain the durability authority:
 
 - **Workflows & Queues:** Do not wrap Cloudflare Workflow `step.do` callbacks or Queue consumers in `Effect.retry(...)` or `Schedule` repeat loops; let errors surface so Cloudflare owns durable step retries, backoff, and checkpoints. Use bounded `Effect.retry` / `HttpClient.retryTransient` only on proven-idempotent request-scoped HTTP leaves.
-- **Durable Objects & XState:** DO storage, alarms, and request fences own server-side persistence. XState v6 owns pure transition specs and client component actors without introducing a second Effect runtime in UI components.
+- **Durable Objects & Effect UI target architecture:** DO storage, alarms, and request fences own server-side persistence, while pure transition helpers model explicit state machines without a competing effect runtime. On the frontend, BA Eventos targets `@effect/ui`, `@effect/ui-kit`, and `@effect/ui-devtools` (replacing Svelte 5 runes and XState v6 client actors route-by-route): components declare `Schema`-backed props, Model, messages, and events with pure `init`/`update`/`view`, side effects run as `Command.Service` / `Query.Service` layers, HTTP/RPC boundaries use `effect/http-api` and `effect/rpc`, SSR/hydration runs via `HtmlServerVite` + `HtmlServerHttp`, and behavior is verified with Story/Scene/Play tests (`@effect/ui/testing` and `@effect/ui/html/testing`).
 
 ## Unstable-module allowlist
 
@@ -33,6 +33,7 @@ Cloudflare platform primitives remain the durability authority:
 | `traits.ts` (root dev config) | `@effect/ai-openrouter` | Dev-only Traits MCP model configuration; not bundled into Cloudflare Workers. |
 | `src/shared/lib/effect/db.ts` | `@effect/sql-d1` (`D1Client`) | Adapter boundary wrapping Cloudflare D1 bindings into the `Db` service + `batch` helper. |
 | `src/shared/lib/effect/{http,background,telegram,concierge,do-runtime,worker-runtime}.ts` | `effect/http` (`HttpClient`, `FetchHttpClient`) | Adapter boundary routing all server HTTP through Effect `HttpClient` with Fiber cancellation and `testHttpClientLayer` injection. |
+| `src/effect-ui/**`, `tests/effect-ui/**`, `alchemy.run.ts` | `@effect/ui`, `@effect/ui-kit`, `@effect/ui-devtools`, `effect/http-api`, `effect/rpc`, `alchemy` | Wave 4+ Effect UI shell, SSR/hydration, HTTP API, RPC boundary, and Alchemy Cloudflare IaC stack (allowlisted in `oxlint.config.ts`). |
 
 ## Verification commands
 

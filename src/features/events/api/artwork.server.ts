@@ -45,14 +45,14 @@ type Options = {
   request: Request;
   id: string;
   variant: string;
-  images?: ArtworkImages;
-  cache?: PublicCache;
-  retain?: (task: Promise<unknown>) => void;
+  images?: ArtworkImages | undefined;
+  cache?: PublicCache | undefined;
+  retain?: ((task: Promise<unknown>) => void) | undefined;
   lookup: (id: string, signal: AbortSignal) => Promise<CatalogArtwork>;
-  fetchImage?: typeof fetch;
-  ownedStorageOrigin?: string;
+  fetchImage?: typeof fetch | undefined;
+  ownedStorageOrigin?: string | undefined;
   /** Bound only on a Worker that binds D1 (staging until the cutover), where artwork lives in R2. */
-  bucket?: ArtworkBucket;
+  bucket?: ArtworkBucket | undefined;
 };
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PIXELS = 40_000_000;

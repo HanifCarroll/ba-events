@@ -201,7 +201,7 @@ export const createLookupBackgroundTool = (
       const ctx: BackgroundQueryContext = {
         subject: input.subject.trim(),
         kind: input.kind,
-        workType: input.workType,
+        ...(input.workType !== undefined ? { workType: input.workType } : {}),
         creator: input.creator?.trim() || null,
         locale,
         venueName: input.venueName?.trim() || null,

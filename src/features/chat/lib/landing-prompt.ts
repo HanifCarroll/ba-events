@@ -1,8 +1,8 @@
 import type { PinnedEventAction } from "#shared/lib/types.ts";
 
 export type LandingPromptHints = {
-  eventId?: string;
-  pinnedAction?: PinnedEventAction;
+  eventId?: string | undefined;
+  pinnedAction?: PinnedEventAction | undefined;
   happeningSoonEventIds: string[];
 };
 

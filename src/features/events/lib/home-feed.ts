@@ -24,7 +24,7 @@ export type HomeEventCard = Pick<
 export type HomeAgendaEvent = HomeEventCard & {
   image_url: string;
   ends_at: string | null;
-  doors_at?: string | null;
+  doors_at?: string | null | undefined;
   venue_id: string | null;
   is_all_day: boolean;
   location_hidden: boolean;
@@ -326,8 +326,8 @@ export function toCompactHomeCard(event: HomeAgendaEvent): HomeEventCard {
     starts_at,
     time_tba,
     image_url,
-    image_width,
-    image_height,
+    image_width: image_width ?? null,
+    image_height: image_height ?? null,
     venue_name,
     venue_neighborhood,
     price,

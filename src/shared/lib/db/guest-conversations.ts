@@ -53,8 +53,8 @@ export interface GuestTurn {
   content: string;
   status: "pending" | "running" | "completed" | "failed" | "interrupted";
   claim_id: string | null;
-  claimed_until?: number;
-  last_error?: string;
+  claimed_until?: number | undefined;
+  last_error?: string | undefined;
 }
 
 export function effectiveGuestTurnStatus(

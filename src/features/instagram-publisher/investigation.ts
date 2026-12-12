@@ -142,7 +142,7 @@ export function askAll(
       event.id,
       {
         verdict: "ask",
-        proseLanguage,
+        ...(proseLanguage !== undefined ? { proseLanguage } : {}),
         question:
           event.question ??
           `Should we publish “${event.title}” as shown? ${event.reason ?? ""}`.trim(),
@@ -205,7 +205,7 @@ const recordedResult = Schema.Struct({ at: Schema.Finite, finding });
 export type RecordedCheck = {
   revision: number;
   finding: Finding;
-  fixEvidence?: string[];
+  fixEvidence?: string[] | undefined;
 };
 
 export function recordedEvidenceNotes(

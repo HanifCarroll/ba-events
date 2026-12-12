@@ -187,21 +187,22 @@ export interface VenueSettlementResult {
     | "coordinates"
     | "address"
     | "name-only"
-    | "direct";
+    | "direct"
+    | undefined;
   venueName: string;
-  neighborhood?: Neighborhood | null;
+  neighborhood?: Neighborhood | null | undefined;
   /** True if the venue name/address was detected as a placeholder (e.g., "Register to See Address") */
-  isPlaceholder?: boolean;
+  isPlaceholder?: boolean | undefined;
 }
 
 export interface VenueReviewQueueEntry {
   source: string;
   source_venue_name: string;
-  source_address?: string | null;
-  source_coordinates?: { lat: number; lng: number } | null;
-  best_match_venue_id?: string | null;
+  source_address?: string | null | undefined;
+  source_coordinates?: { lat: number; lng: number } | null | undefined;
+  best_match_venue_id?: string | null | undefined;
   match_confidence: number;
-  source_event_ids?: string[];
+  source_event_ids?: string[] | undefined;
 }
 
 export interface VenueSettlementStats {
@@ -319,8 +320,8 @@ export function settleVenueEffect(
   input: VenueSettlementInput,
   options: {
     source: string;
-    scrapeRunId?: string | null;
-    eventIds?: string[];
+    scrapeRunId?: string | null | undefined;
+    eventIds?: string[] | undefined;
   }
 ): Effect.Effect<VenueSettlementResult, VenueSettlementError> {
   return Effect.gen(function* () {
@@ -658,7 +659,7 @@ export function settleVenuesEffect(
   venues: VenueSettlementInput[],
   options: {
     source: string;
-    scrapeRunId?: string | null;
+    scrapeRunId?: string | null | undefined;
   }
 ): Effect.Effect<
   {

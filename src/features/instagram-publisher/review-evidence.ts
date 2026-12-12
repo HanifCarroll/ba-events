@@ -30,7 +30,7 @@ export interface ReviewResources {
   officialPages: Array<Excerpt & { url: string }>;
 }
 export interface SourceEvidence extends ReviewResources {
-  flyer?: string;
+  flyer?: string | undefined;
 }
 
 /** Return all linked text. Keep the original rank-1 observation and image rules for the one flyer. */

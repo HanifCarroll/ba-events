@@ -40,9 +40,9 @@ import { textModel, NO_THINKING } from "./providers.ts";
 
 export interface ExtractFacetsInput {
   name: string;
-  description_es?: string | null;
-  description_en?: string | null;
-  categories?: string[] | null;
+  description_es?: string | null | undefined;
+  description_en?: string | null | undefined;
+  categories?: string[] | null | undefined;
 }
 
 // The failure fallback is the LITERAL empty object `{}` — NOT the parsed

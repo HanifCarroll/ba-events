@@ -336,10 +336,10 @@ function isSkippableVenueName(name: string): boolean {
 export async function discoverVenueInstagramFromSerper(
   venue: VenueInstagramCandidate,
   options: {
-    fetchFn?: FetchLike;
-    abortSignal?: AbortSignal;
-    serperApiKey?: string;
-    verifyFn?: VerifyVenueInstagramFn;
+    fetchFn?: FetchLike | undefined;
+    abortSignal?: AbortSignal | undefined;
+    serperApiKey?: string | undefined;
+    verifyFn?: VerifyVenueInstagramFn | undefined;
   } = {}
 ): Promise<{ handle: string | null; serperExhausted?: boolean }> {
   const apiKey = options.serperApiKey?.trim();
@@ -431,7 +431,9 @@ export async function discoverVenueInstagramFromSerper(
   const verified = await verifyFn({
     venue,
     candidates,
-    abortSignal: options.abortSignal,
+    ...(options.abortSignal !== undefined
+      ? { abortSignal: options.abortSignal }
+      : {}),
   });
   if (!verified.confident || !verified.handle) {
     return { handle: null };
@@ -449,18 +451,18 @@ export async function discoverVenueInstagramHandle(
   db: D1Database,
   venue: VenueInstagramCandidate,
   options: {
-    venueSourceUsernames?: ReadonlySet<string>;
-    fetchFn?: FetchLike;
-    abortSignal?: AbortSignal;
-    serperApiKey?: string;
-    skipSerper?: boolean;
-    verifyFn?: VerifyVenueInstagramFn;
+    venueSourceUsernames?: ReadonlySet<string> | undefined;
+    fetchFn?: FetchLike | undefined;
+    abortSignal?: AbortSignal | undefined;
+    serperApiKey?: string | undefined;
+    skipSerper?: boolean | undefined;
+    verifyFn?: VerifyVenueInstagramFn | undefined;
   } = {}
 ): Promise<{
   handle: string | null;
   source: "d1" | "website" | "serper" | null;
-  skippedAddress?: boolean;
-  serperExhausted?: boolean;
+  skippedAddress?: boolean | undefined;
+  serperExhausted?: boolean | undefined;
 }> {
   options.abortSignal?.throwIfAborted();
   const skippable = isSkippableVenueName(venue.name);
@@ -580,15 +582,15 @@ export interface BatchVenueInstagramResult {
 export async function enrichVenueInstagramsBatch(
   db: D1Database,
   options: {
-    limit?: number;
-    scope?: "active" | "in_scope" | "all";
-    afterId?: string;
-    skipSerper?: boolean;
-    serperApiKey?: string;
-    fetchFn?: FetchLike;
-    verifyFn?: VerifyVenueInstagramFn;
-    nowMs?: number;
-    abortSignal?: AbortSignal;
+    limit?: number | undefined;
+    scope?: "active" | "in_scope" | "all" | undefined;
+    afterId?: string | undefined;
+    skipSerper?: boolean | undefined;
+    serperApiKey?: string | undefined;
+    fetchFn?: FetchLike | undefined;
+    verifyFn?: VerifyVenueInstagramFn | undefined;
+    nowMs?: number | undefined;
+    abortSignal?: AbortSignal | undefined;
   } = {}
 ): Promise<BatchVenueInstagramResult> {
   if (isReadOnly(process.env)) {

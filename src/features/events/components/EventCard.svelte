@@ -47,17 +47,17 @@
 		tips
 	}: {
 		event: EventCardItem;
-		responseId?: string;
+		responseId?: string | undefined;
 		/** Position in the list (0-indexed) for analytics */
-		position?: number;
+		position?: number | undefined;
 		/** Source context for analytics */
-		source?: 'chat' | 'saved_page';
+		source?: 'chat' | 'saved_page' | undefined;
 		/** Card variant - hero is larger, always expanded, for single recommendations */
-		variant?: 'default' | 'hero';
+		variant?: 'default' | 'hero' | undefined;
 		/** Personalized commentary about why this event fits */
-		commentary?: string;
+		commentary?: string | undefined;
 		/** Practical tips like "get there around 10pm" (hero variant) */
-		tips?: string[];
+		tips?: string[] | undefined;
 	} = $props();
 
 	const locale = getLocale() as 'en' | 'es';

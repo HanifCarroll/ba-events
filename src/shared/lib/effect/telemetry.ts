@@ -9,7 +9,7 @@ import { logger } from "#shared/lib/logger.ts";
 export interface TelemetryEvent {
   readonly level: "debug" | "info" | "warn" | "error";
   readonly message: string;
-  readonly meta?: Record<string, unknown>;
+  readonly meta?: Record<string, unknown> | undefined;
 }
 
 export interface TelemetryInterface {

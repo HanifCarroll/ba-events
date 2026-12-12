@@ -37,7 +37,10 @@ afterEach(() => useD1Binding(undefined));
 const event = (id?: string, signal?: AbortSignal) =>
   ({
     locals: { user: id ? { id } : null },
-    request: new Request("https://example.test", { signal }),
+    request: new Request(
+      "https://example.test",
+      signal ? { signal } : undefined
+    ),
   }) as RequestEvent;
 
 describe("conversation request boundary", () => {

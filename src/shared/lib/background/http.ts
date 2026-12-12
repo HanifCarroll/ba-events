@@ -262,12 +262,12 @@ export async function fetchSafePublicUrl(
     init?: RequestInit
   ) => Promise<Response>,
   options: {
-    allowAnyDomain?: boolean;
-    isAllowedDomain?: (domain: string) => boolean;
-    timeoutMs?: number;
-    maxRedirects?: number;
-    headers?: Record<string, string>;
-    abortSignal?: AbortSignal;
+    allowAnyDomain?: boolean | undefined;
+    isAllowedDomain?: ((domain: string) => boolean) | undefined;
+    timeoutMs?: number | undefined;
+    maxRedirects?: number | undefined;
+    headers?: Record<string, string> | undefined;
+    abortSignal?: AbortSignal | undefined;
   } = {}
 ): Promise<{ response: Response; finalUrl: URL; domain: string } | null> {
   const initial = parseSafePublicHttpsUrl(rawUrl);
@@ -286,7 +286,7 @@ export async function fetchSafePublicUrl(
     const response = await fetchFn(currentUrl.toString(), {
       method: "GET",
       redirect: "manual",
-      headers: options.headers,
+      ...(options.headers !== undefined ? { headers: options.headers } : {}),
       signal: combineSignals(options.abortSignal, options.timeoutMs ?? 3_000),
     });
 

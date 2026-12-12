@@ -68,13 +68,13 @@ async function safeGenerateSummary(
  */
 export async function buildDescriptionPresentationFields(
   input: {
-    description_es?: string | null;
-    description_en?: string | null;
+    description_es?: string | null | undefined;
+    description_en?: string | null | undefined;
   },
   dependencies: {
-    generateSummary?: typeof generateDescriptionSummary;
-    translate?: typeof translateText;
-    formatParagraphs?: typeof formatDescriptionParagraphs;
+    generateSummary?: typeof generateDescriptionSummary | undefined;
+    translate?: typeof translateText | undefined;
+    formatParagraphs?: typeof formatDescriptionParagraphs | undefined;
   } = {}
 ): Promise<DescriptionPresentationFields> {
   const generateSummary =

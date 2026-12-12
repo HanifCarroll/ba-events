@@ -16,9 +16,9 @@ import type { EnrichmentProvenance } from "./enrichment-provenance.ts";
 
 /** Columns an import or enrichment writes to `events`. `embedding` is stored in Vectorize. */
 export type EventWrite = {
-  [K in keyof EventInsert]?: EventInsert[K] | null;
+  [K in keyof EventInsert]?: EventInsert[K] | null | undefined;
 } & {
-  enrichment_provenance?: EnrichmentProvenance | null;
+  enrichment_provenance?: EnrichmentProvenance | null | undefined;
 };
 
 export interface VenueWrite {
@@ -35,9 +35,9 @@ export interface VenueReviewWrite {
   scrape_run_id: string | null;
   source: string;
   source_venue_name: string;
-  source_address?: string | null;
-  source_coordinates?: { lat: number; lng: number } | null;
-  best_match_venue_id?: string | null;
+  source_address?: string | null | undefined;
+  source_coordinates?: { lat: number; lng: number } | null | undefined;
+  best_match_venue_id?: string | null | undefined;
   match_confidence: number;
   source_event_ids: string[];
   status: "pending";

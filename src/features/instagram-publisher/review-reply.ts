@@ -313,9 +313,9 @@ export interface ReviewEventReply {
   title: string;
   detail: string;
   flag: ReviewEvidenceFlag;
-  citations?: ReviewCitation[];
-  record?: QuestionEvidence;
-  card?: PostEvent;
+  citations?: ReviewCitation[] | undefined;
+  record?: QuestionEvidence | undefined;
+  card?: PostEvent | undefined;
 }
 
 export function sourceReadings(
@@ -325,7 +325,11 @@ export function sourceReadings(
 ) {
   const sources = new Map<
     string,
-    { label: string; caption?: string; excerpt?: string }
+    {
+      label: string;
+      caption?: string | undefined;
+      excerpt?: string | undefined;
+    }
   >();
   for (const observation of evidence?.observations ?? []) {
     if (!publicReviewUrl(observation.postUrl)) continue;

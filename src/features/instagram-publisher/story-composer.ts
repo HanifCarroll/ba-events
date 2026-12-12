@@ -33,11 +33,11 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Rule = {
   css: string;
-  name?: string;
-  pattern?: string;
-  flags?: string;
-  index?: number;
-  up?: number;
+  name?: string | undefined;
+  pattern?: string | undefined;
+  flags?: string | undefined;
+  index?: number | undefined;
+  up?: number | undefined;
 };
 type Query = Rule[];
 type Point = { x: number; y: number };

@@ -39,17 +39,21 @@ interface TmdbMovieDetails {
   original_language?: string | null;
   genres?: Array<{ name?: string }>;
   production_countries?: Array<{ iso_3166_1?: string; name?: string }>;
-  credits?: {
-    crew?: Array<{ job?: string; name?: string }>;
-  };
-  videos?: {
-    results?: Array<{
-      site?: string;
-      type?: string;
-      key?: string;
-      official?: boolean;
-    }>;
-  };
+  credits?:
+    | {
+        crew?: Array<{ job?: string; name?: string }>;
+      }
+    | undefined;
+  videos?:
+    | {
+        results?: Array<{
+          site?: string;
+          type?: string;
+          key?: string;
+          official?: boolean;
+        }>;
+      }
+    | undefined;
 }
 
 function buildTmdbRequest(

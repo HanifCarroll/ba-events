@@ -358,24 +358,24 @@ const CLARIFICATION_LABELS: Record<
 
 export type RawToolOutput = {
   success: boolean;
-  searchRetryBoundary?: SearchRetryBoundary;
-  searchAnchor?: string;
-  events?: ChatEventPayload[];
-  directions?: DirectionsData | null;
-  venue?: VenueDetailsData | null;
-  background?: BackgroundLookupData | null;
+  searchRetryBoundary?: SearchRetryBoundary | undefined;
+  searchAnchor?: string | undefined;
+  events?: ChatEventPayload[] | undefined;
+  directions?: DirectionsData | null | undefined;
+  venue?: VenueDetailsData | null | undefined;
+  background?: BackgroundLookupData | null | undefined;
   formatted: string;
-  error?: string;
-  metadata?: Record<string, unknown>;
+  error?: string | undefined;
+  metadata?: Record<string, unknown> | undefined;
 };
 type PublicToolOutput = {
   success: boolean;
-  events?: Array<Record<string, unknown>>;
-  directions?: Record<string, unknown> | null;
-  venue?: Record<string, unknown> | null;
-  background?: BackgroundLookupData | null;
-  error?: string;
-  metadata?: Record<string, unknown>;
+  events?: Array<Record<string, unknown>> | undefined;
+  directions?: Record<string, unknown> | null | undefined;
+  venue?: Record<string, unknown> | null | undefined;
+  background?: BackgroundLookupData | null | undefined;
+  error?: string | undefined;
+  metadata?: Record<string, unknown> | undefined;
 };
 type RefRecord = { eventId?: string; venueId?: string };
 type LedgerRecord = {
@@ -385,9 +385,9 @@ type LedgerRecord = {
   raw: RawToolOutput;
 };
 type AgentStep = {
-  finishReason?: string;
-  toolCalls?: Array<Record<string, unknown>>;
-  toolResults?: Array<Record<string, unknown>>;
+  finishReason?: string | undefined;
+  toolCalls?: Array<Record<string, unknown>> | undefined;
+  toolResults?: Array<Record<string, unknown>> | undefined;
 };
 
 export type ChatThinkingMode = "adaptive" | "disabled";
@@ -405,17 +405,17 @@ export interface AgentRun {
   text: string;
   steps: AgentStep[];
   responseId: string | null;
-  configuration?: ModelRunConfiguration;
-  completedDirections?: true;
+  configuration?: ModelRunConfiguration | undefined;
+  completedDirections?: true | undefined;
 }
 export interface AgentInput extends ConciergeTraceContext {
   messages: ModelMessage[];
   instructions: string;
   tools: ToolSet;
-  repeatSearch?: boolean;
-  disableThinking?: boolean;
-  abortSignal?: AbortSignal;
-  onText?: (text: string) => void;
+  repeatSearch?: boolean | undefined;
+  disableThinking?: boolean | undefined;
+  abortSignal?: AbortSignal | undefined;
+  onText?: ((text: string) => void) | undefined;
 }
 export type AgentRunner = (input: AgentInput) => Promise<AgentRun>;
 
@@ -453,22 +453,24 @@ export interface OrchestrateInput extends ConciergeTraceContext {
   originalQuery: string;
   priorDisplayedEvents: PriorDisplayGroup[];
   /** All bounded history hints, not just the groups kept for model references. */
-  shownEventIds?: ReadonlySet<string>;
-  venueByEventId?: Map<string, VenueFact>;
-  lastSearch?: LastSearchContext | null;
-  currentDateInBA?: string;
-  pin?: PinResolution;
-  pinFacts?: PinFacts | null;
-  pinnedAction?: PinnedEventAction;
-  recentMessages?: Array<{ role: "user" | "assistant"; content: string }>;
-  runAgentFn?: AgentRunner;
-  readExecutors?: ReadExecutors;
-  onSearchStart?: (detail?: string) => void;
-  onLookupStart?: () => void;
-  onTrustedSearchProgress?: () => void;
+  shownEventIds?: ReadonlySet<string> | undefined;
+  venueByEventId?: Map<string, VenueFact> | undefined;
+  lastSearch?: LastSearchContext | null | undefined;
+  currentDateInBA?: string | undefined;
+  pin?: PinResolution | undefined;
+  pinFacts?: PinFacts | null | undefined;
+  pinnedAction?: PinnedEventAction | undefined;
+  recentMessages?:
+    | Array<{ role: "user" | "assistant"; content: string }>
+    | undefined;
+  runAgentFn?: AgentRunner | undefined;
+  readExecutors?: ReadExecutors | undefined;
+  onSearchStart?: ((detail?: string) => void) | undefined;
+  onLookupStart?: (() => void) | undefined;
+  onTrustedSearchProgress?: (() => void) | undefined;
   /** Provisional server-assembled snapshots, never completion or persistence authority. */
-  onProgress?: (response: CanonicalChatResponse) => void;
-  abortSignal?: AbortSignal;
+  onProgress?: ((response: CanonicalChatResponse) => void) | undefined;
+  abortSignal?: AbortSignal | undefined;
 }
 
 export interface OrchestrateResult {
@@ -913,7 +915,7 @@ function buildPinnedSimilarSearchInput(
 }
 
 function buildTools(
-  ctx: ToolExecutionContext & { pinnedEventId?: string },
+  ctx: ToolExecutionContext & { pinnedEventId?: string | undefined },
   refs: Map<string, RefRecord>,
   ledger: Map<string, LedgerRecord>,
   calls: { count: number },
@@ -1106,7 +1108,7 @@ function buildTools(
               ) as Promise<RawToolOutput>);
           return runDirections(
             {
-              ...(eventId ? { eventId } : { venueId: venueId ?? undefined }),
+              ...(eventId ? { eventId } : venueId ? { venueId } : {}),
               ...(input.origin ? { origin: input.origin } : {}),
             },
             readContext
@@ -1152,7 +1154,11 @@ function buildTools(
                 context
               ) as Promise<RawToolOutput>)
           )(
-            venueId ? { venueId } : { venueName: input.venueName },
+            venueId
+              ? { venueId }
+              : input.venueName !== undefined
+                ? { venueName: input.venueName }
+                : {},
             readContext
           );
         }),
@@ -1581,7 +1587,7 @@ async function generateToolLoop(
   }
   const agent = new ToolLoopAgent({
     model,
-    telemetry,
+    ...(telemetry !== undefined ? { telemetry } : {}),
     onStepEnd: (step) =>
       logger.info("[chat] agent model step", {
         requestId: input.requestId,
@@ -1690,7 +1696,9 @@ async function generateToolLoop(
   if (input.onText) {
     const result = await agent.stream({
       messages: input.messages,
-      abortSignal: input.abortSignal,
+      ...(input.abortSignal !== undefined
+        ? { abortSignal: input.abortSignal }
+        : {}),
     });
     let text = "";
     let lastTextAt = 0;
@@ -1720,7 +1728,9 @@ async function generateToolLoop(
   }
   const result = await agent.generate({
     messages: input.messages,
-    abortSignal: input.abortSignal,
+    ...(input.abortSignal !== undefined
+      ? { abortSignal: input.abortSignal }
+      : {}),
   });
   return {
     text: result.text,
@@ -2190,10 +2200,16 @@ export function orchestrateEffect(
         query,
         search.timeFilter
       );
+      const { query: _q, timeFilter: _tf, ...searchRest } = search;
+      const effectiveQuery = query !== search.query ? query : search.query;
+      const effectiveTimeFilter =
+        timeFilter !== search.timeFilter ? timeFilter : search.timeFilter;
       return {
-        ...search,
-        ...(query !== search.query ? { query } : {}),
-        ...(timeFilter !== search.timeFilter ? { timeFilter } : {}),
+        ...searchRest,
+        ...(effectiveQuery !== undefined ? { query: effectiveQuery } : {}),
+        ...(effectiveTimeFilter !== undefined
+          ? { timeFilter: effectiveTimeFilter }
+          : {}),
         ...(repeatSearch
           ? { objective: "search", limit: proposed.limit ?? 3 }
           : {}),

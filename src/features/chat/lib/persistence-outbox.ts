@@ -35,7 +35,7 @@ export interface MessagePersistencePayload {
 
 export interface MessagePersistenceResult {
   status: "persisted" | "queued";
-  messageId?: string;
+  messageId?: string | undefined;
 }
 
 export type PersistMessageFn = (

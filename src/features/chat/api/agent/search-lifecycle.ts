@@ -74,7 +74,12 @@ export function createSearchLifecycle() {
       } as const;
     },
     complete(attempt: number, found: boolean, boundary?: SearchRetryBoundary) {
-      send({ type: "RESULT", attempt, found, boundary });
+      send({
+        type: "RESULT",
+        attempt,
+        found,
+        ...(boundary !== undefined ? { boundary } : {}),
+      });
     },
     fail(attempt: number) {
       send({ type: "FAILED", attempt });

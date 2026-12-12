@@ -122,10 +122,10 @@ const workFolder = () =>
 const EXPORT_CONCURRENCY = 8;
 
 type ExportOptions = {
-  limit?: number;
-  excludeIds?: ReadonlySet<string>;
-  includeIds?: ReadonlySet<string>;
-  outPath?: string;
+  limit?: number | undefined;
+  excludeIds?: ReadonlySet<string> | undefined;
+  includeIds?: ReadonlySet<string> | undefined;
+  outPath?: string | undefined;
 };
 
 async function readIdFile(filePath: string): Promise<Set<string>> {

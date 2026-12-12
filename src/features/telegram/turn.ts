@@ -66,24 +66,34 @@ interface TelegramOutgoingMessage {
 
 export interface TelegramTurnDependencies {
   getEnvelopeKey: typeof getTelegramUpdateEnvelopeKey;
-  getEnvelopeKeyEffect?: typeof getTelegramUpdateEnvelopeKeyEffect;
+  getEnvelopeKeyEffect?: typeof getTelegramUpdateEnvelopeKeyEffect | undefined;
   getConversation: typeof getExternalConversation;
-  getConversationEffect?: typeof getExternalConversationEffect;
+  getConversationEffect?: typeof getExternalConversationEffect | undefined;
   loadMessages: typeof loadExternalConversationMessages;
-  loadMessagesEffect?: typeof loadExternalConversationMessagesEffect;
+  loadMessagesEffect?:
+    | typeof loadExternalConversationMessagesEffect
+    | undefined;
   insertMessage: typeof insertExternalConversationMessage;
-  insertMessageEffect?: typeof insertExternalConversationMessageEffect;
+  insertMessageEffect?:
+    | typeof insertExternalConversationMessageEffect
+    | undefined;
   updateMetadata: typeof updateExternalConversationMetadata;
-  updateMetadataEffect?: typeof updateExternalConversationMetadataEffect;
+  updateMetadataEffect?:
+    | typeof updateExternalConversationMetadataEffect
+    | undefined;
   clearMessages: typeof clearExternalConversationMessages;
-  clearMessagesEffect?: typeof clearExternalConversationMessagesEffect;
+  clearMessagesEffect?:
+    | typeof clearExternalConversationMessagesEffect
+    | undefined;
   deleteConversation: typeof hardDeleteExternalConversation;
-  deleteConversationEffect?: typeof hardDeleteExternalConversationEffect;
+  deleteConversationEffect?:
+    | typeof hardDeleteExternalConversationEffect
+    | undefined;
   redactClaims: typeof redactTelegramIdentityClaims;
-  redactClaimsEffect?: typeof redactTelegramIdentityClaimsEffect;
+  redactClaimsEffect?: typeof redactTelegramIdentityClaimsEffect | undefined;
   /** Promise callback retained for the channel-neutral compatibility seam. */
   runTurn: typeof runSharedChatTurn;
-  runTurnEffect?: typeof runSharedChatTurnEffect;
+  runTurnEffect?: typeof runSharedChatTurnEffect | undefined;
   render: typeof renderTelegramMessage;
   sendMessage: (
     chatId: string,
@@ -103,9 +113,9 @@ export interface TelegramTurnDependencies {
     signal?: AbortSignal
   ) => Promise<unknown>;
   markCompleted: typeof markTelegramUpdateCompleted;
-  markCompletedEffect?: typeof markTelegramUpdateCompletedEffect;
+  markCompletedEffect?: typeof markTelegramUpdateCompletedEffect | undefined;
   markFailed: typeof markTelegramUpdateFailed;
-  markFailedEffect?: typeof markTelegramUpdateFailedEffect;
+  markFailedEffect?: typeof markTelegramUpdateFailedEffect | undefined;
 }
 
 export class TelegramTurnError extends Data.TaggedError("TelegramTurnError")<{

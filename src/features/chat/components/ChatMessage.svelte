@@ -19,9 +19,9 @@
 		isLast = false
 	}: {
 		message: ChatMessageType
-		onSuggestionSelect?: (prompt: string) => void
-		suggestionsDisabled?: boolean
-		isLast?: boolean
+		onSuggestionSelect?: ((prompt: string) => void) | undefined
+		suggestionsDisabled?: boolean | undefined
+		isLast?: boolean | undefined
 	} = $props()
 
 	const isUser = $derived(message.role === 'user')

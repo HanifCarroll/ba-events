@@ -50,8 +50,8 @@ export interface EnrichmentProvenance {
 export function enrichmentStageRecord(
   sourceMode: EnrichmentStageRecord["sourceMode"],
   observation: {
-    sourceObservedAt?: string | null;
-    sourceValidatedAt?: string | null;
+    sourceObservedAt?: string | null | undefined;
+    sourceValidatedAt?: string | null | undefined;
   },
   embedded: boolean
 ): EnrichmentStageRecord {

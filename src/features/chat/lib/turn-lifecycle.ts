@@ -183,7 +183,7 @@ export function createTurnLifecycle(
             isAbort,
             isError,
             isDisconnect,
-            finishReason,
+            ...(finishReason !== undefined ? { finishReason } : {}),
             messages: [message],
           })
         );

@@ -65,14 +65,14 @@ import {
 } from "#shared/lib/effect/worker-runtime.ts";
 
 export interface IntakeApiEnv {
-  DB?: D1Database;
-  VECTORIZE?: Vectorize;
-  INTAKE_EVIDENCE?: R2Bucket;
-  INTAKE_ARTWORK?: R2Bucket;
-  INTAKE_API_TOKEN?: string;
-  OPENAI_API_KEY?: string;
-  DEEPSEEK_API_KEY?: string;
-  DB_READ_ONLY?: string;
+  DB?: D1Database | undefined;
+  VECTORIZE?: Vectorize | undefined;
+  INTAKE_EVIDENCE?: R2Bucket | undefined;
+  INTAKE_ARTWORK?: R2Bucket | undefined;
+  INTAKE_API_TOKEN?: string | undefined;
+  OPENAI_API_KEY?: string | undefined;
+  DEEPSEEK_API_KEY?: string | undefined;
+  DB_READ_ONLY?: string | undefined;
 }
 
 class BadRequest extends Error {}
@@ -383,7 +383,7 @@ const OPERATIONS: Record<string, Handler> = {
         env.DEEPSEEK_API_KEY
           ? triagePendingEffect(store, {
               limit: limit ?? DEFAULT_TRIAGE_LIMIT,
-              after,
+              ...(after !== undefined ? { after } : {}),
             })
           : Effect.succeed({
               evaluated: 0,

@@ -80,7 +80,11 @@ const UUID_RE =
 /** Effect-native list program. Promise adapters belong at framework roots. */
 export function listConversationsEffect(
   event: RequestEvent,
-  data: { limit?: number; offset?: number; search?: string } = {}
+  data: {
+    limit?: number | undefined;
+    offset?: number | undefined;
+    search?: string | undefined;
+  } = {}
 ) {
   const userId = event.locals?.user?.id;
   if (!userId)
@@ -117,7 +121,7 @@ export function listConversations(
 /** Effect-native search program. */
 export function searchConversationsEffect(
   event: RequestEvent,
-  data: { query: string; limit?: number }
+  data: { query: string; limit?: number | undefined }
 ) {
   const userId = event.locals?.user?.id;
   if (!userId) return Effect.succeed([] as ConversationListItem[]);

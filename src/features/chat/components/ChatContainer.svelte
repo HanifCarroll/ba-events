@@ -83,7 +83,7 @@
 		landing
 	}: {
 		conversationId?: string | null
-		onConversationChange?: (id: string) => Promise<void>
+		onConversationChange?: ((id: string) => Promise<void>) | undefined
 		preloadedConversation?: ConversationWithMessages | null
 		pendingTurns?: Array<{
 			id: string
@@ -92,7 +92,7 @@
 			user_client_message_id: string
 			assistant_client_message_id: string
 		}>
-		landing?: Snippet<[LandingPromptHandler]>
+		landing?: Snippet<[LandingPromptHandler]> | undefined
 	} = $props()
 
 
@@ -300,14 +300,14 @@
 
 	async function handleSendMessage(
 		content: string,
-		options?: Partial<LandingPromptHints> & {
-			conversationId?: string
-			userClientMessageId?: string
-			assistantClientMessageId?: string
-			turnId?: string
-			retry?: boolean
-			delivery?: ClientDelivery
-		}
+		options?: (Partial<LandingPromptHints> & {
+			conversationId?: string | undefined
+			userClientMessageId?: string | undefined
+			assistantClientMessageId?: string | undefined
+			turnId?: string | undefined
+			retry?: boolean | undefined
+			delivery?: ClientDelivery | undefined
+		}) | undefined
 	) {
 		const retry = options?.retry === true
 		const resuming = options?.delivery

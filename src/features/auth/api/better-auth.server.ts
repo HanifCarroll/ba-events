@@ -183,9 +183,22 @@ export function forwardAuthCookies(
   )) {
     // A lost cache cookie only costs the next request a D1 read.
     try {
+      const options = toCookieOptions(attributes);
       event.cookies.set(name, attributes.value, {
-        ...toCookieOptions(attributes),
         path: attributes.path || "/",
+        ...(options.maxAge !== undefined ? { maxAge: options.maxAge } : {}),
+        ...(options.expires !== undefined ? { expires: options.expires } : {}),
+        ...(options.domain !== undefined ? { domain: options.domain } : {}),
+        ...(options.secure !== undefined ? { secure: options.secure } : {}),
+        ...(options.httpOnly !== undefined
+          ? { httpOnly: options.httpOnly }
+          : {}),
+        ...(options.partitioned !== undefined
+          ? { partitioned: options.partitioned }
+          : {}),
+        ...(options.sameSite !== undefined
+          ? { sameSite: options.sameSite }
+          : {}),
       });
     } catch {
       /* response already sent */

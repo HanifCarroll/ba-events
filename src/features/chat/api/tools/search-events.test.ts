@@ -1430,7 +1430,12 @@ describe("happening-now free-status authority", () => {
         })
       );
       const result = await searchEventsTool.execute(
-        { timeFilter: "now", isFree, objective: "search", limit: 5 },
+        {
+          timeFilter: "now",
+          ...(isFree !== undefined ? { isFree } : {}),
+          objective: "search",
+          limit: 5,
+        },
         context
       );
       const expected = NOW_FIXTURES.filter(

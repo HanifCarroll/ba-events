@@ -130,11 +130,15 @@ class World {
   reactions: Array<{ name: string; users?: string[] }> = [];
   /** Reactions on the Reel's preview; `reactions` covers every other preview. */
   reelReactions: Array<{ name: string; users?: string[] }> = [];
-  slackPosts: Array<{ text: string; threadTs?: string }> = [];
+  slackPosts: Array<{ text: string; threadTs?: string | undefined }> = [];
   /** Fail this many Slack replies whose text starts with the prefix. */
   slackFails = 0;
   slackFailPrefix = "";
-  alerts: Array<{ key: string; text: string; fingerprint?: string }> = [];
+  alerts: Array<{
+    key: string;
+    text: string;
+    fingerprint?: string | undefined;
+  }> = [];
   openAlerts = new Map<string, string | undefined>();
   resolved: string[] = [];
   logs: string[] = [];
@@ -511,11 +515,10 @@ describe("tick: draft review", () => {
       const job = w.job(),
         review = w.reviewer,
         alert = job.s.alert;
-      w.reviewer = async (input) => ({
-        ...(await review(input)),
-        post: postWrong,
-        proseLanguage: undefined,
-      });
+      w.reviewer = async (input) => {
+        const { proseLanguage: _lang, ...rest } = await review(input);
+        return { ...rest, post: postWrong };
+      };
       job.s.alert = async () => false;
       await job.tick();
       const draft = w.draft();
@@ -1316,10 +1319,10 @@ describe("tick: draft review", () => {
           }
         : OK;
     const review = w.reviewer;
-    w.reviewer = async (input) => ({
-      ...(await review(input)),
-      proseLanguage: undefined,
-    }); // A stored revision without an English contract.
+    w.reviewer = async (input) => {
+      const { proseLanguage: _lang, ...rest } = await review(input);
+      return rest;
+    }; // A stored revision without an English contract.
     const officialPages = [
       {
         url: "https://venue.example.org/event",
@@ -3676,7 +3679,7 @@ describe("tick: publisher investigation", () => {
         reason,
         hermes: `Correct the catalog venue per ${url}`,
         hermes_field: "venue",
-        checked,
+        ...(checked !== undefined ? { checked } : {}),
       });
       finish(ask, questionId);
       await w.job().tick();

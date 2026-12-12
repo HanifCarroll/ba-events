@@ -5,13 +5,13 @@ import type { ChatTiming } from "#features/chat/lib/timing.ts";
 import { redactingSpanProcessor } from "./trace-redaction.ts";
 
 export interface ConciergeTraceContext {
-  requestId?: string;
-  sessionId?: string;
-  channel?: "web" | "telegram" | "eval";
-  promptVersion?: string;
-  configurationId?: string;
-  retainTask?: (task: Promise<unknown>) => void;
-  timing?: ChatTiming;
+  requestId?: string | undefined;
+  sessionId?: string | undefined;
+  channel?: "web" | "telegram" | "eval" | undefined;
+  promptVersion?: string | undefined;
+  configurationId?: string | undefined;
+  retainTask?: ((task: Promise<unknown>) => void) | undefined;
+  timing?: ChatTiming | undefined;
 }
 
 type Runtime = {
@@ -49,11 +49,17 @@ export async function initializeLangfuse(): Promise<Runtime | undefined> {
       import("@langfuse/tracing"),
     ]);
     const processor = new LangfuseSpanProcessor({
-      publicKey: process.env.LANGFUSE_PUBLIC_KEY,
-      secretKey: process.env.LANGFUSE_SECRET_KEY,
+      ...(process.env.LANGFUSE_PUBLIC_KEY !== undefined
+        ? { publicKey: process.env.LANGFUSE_PUBLIC_KEY }
+        : {}),
+      ...(process.env.LANGFUSE_SECRET_KEY !== undefined
+        ? { secretKey: process.env.LANGFUSE_SECRET_KEY }
+        : {}),
       baseUrl: process.env.LANGFUSE_BASE_URL ?? "https://us.cloud.langfuse.com",
       environment: process.env.LANGFUSE_TRACING_ENVIRONMENT ?? "development",
-      release: process.env.LANGFUSE_RELEASE,
+      ...(process.env.LANGFUSE_RELEASE !== undefined
+        ? { release: process.env.LANGFUSE_RELEASE }
+        : {}),
       timeout: 2,
       mediaUploadEnabled: false,
       additionalHeaders: { "x-langfuse-ingestion-version": "4" },
@@ -134,7 +140,9 @@ async function traceConciergeRun<T extends { text: string; steps: unknown[] }>(
   try {
     return await propagateAttributes(
       {
-        sessionId: input.sessionId,
+        ...(input.sessionId !== undefined
+          ? { sessionId: input.sessionId }
+          : {}),
         tags: ["concierge", input.channel ?? "web"],
         metadata: {
           requestId: input.requestId ?? "unknown",

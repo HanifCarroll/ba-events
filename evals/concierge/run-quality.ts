@@ -145,7 +145,7 @@ async function main() {
         id: gradingCompleteId,
         name: `provisional_turn_${item.index + 1}_gradingComplete`,
         value: Number(complete),
-        traceId: item.traceId,
+        ...(item.traceId !== undefined ? { traceId: item.traceId } : {}),
         comment: `${QUALITY_RUBRIC_VERSION}; uncalibrated; quality run ${runId}`,
         metadata: {
           qualityRunId: runId,
@@ -166,7 +166,7 @@ async function main() {
           id,
           name: `provisional_turn_${item.index + 1}_${name}`,
           value,
-          traceId: item.traceId,
+          ...(item.traceId !== undefined ? { traceId: item.traceId } : {}),
           comment: `${QUALITY_RUBRIC_VERSION}; uncalibrated; quality run ${runId}`,
           metadata: {
             qualityRunId: runId,

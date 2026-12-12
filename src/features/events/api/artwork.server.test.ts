@@ -220,7 +220,7 @@ describe("R2 artwork (a Worker that binds D1)", () => {
     expect(response.headers.get("Cache-Control")).toBe(
       "public, max-age=31536000, immutable"
     );
-    expect(options.bucket.get).toHaveBeenCalledWith(key);
+    expect(options.bucket?.get).toHaveBeenCalledWith(key);
   });
 
   it.each([
@@ -245,11 +245,11 @@ describe("R2 artwork (a Worker that binds D1)", () => {
       (await serveArtwork({ ...options, variant: `${"b".repeat(64)}.jpg` }))
         .status
     ).toBe(404);
-    expect(options.bucket.get).not.toHaveBeenCalled();
+    expect(options.bucket?.get).not.toHaveBeenCalled();
     const response = await serveArtwork(options);
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("jpeg");
-    expect(options.bucket.get).toHaveBeenCalledWith(key);
+    expect(options.bucket?.get).toHaveBeenCalledWith(key);
   });
 
   it("serves only the current artwork of that displayable event", async () => {

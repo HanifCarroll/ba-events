@@ -197,14 +197,14 @@ export interface DescriptionEnrichProgress {
   total: number;
   eventName: string;
   success: boolean;
-  error?: string;
+  error?: string | undefined;
 }
 
 export interface DescriptionEnrichComplete {
   type: "complete";
   enriched: number;
   total: number;
-  errors?: Array<{ id: string; error: string }>;
+  errors?: Array<{ id: string; error: string }> | undefined;
 }
 
 export type DescriptionEnrichUpdate =

@@ -8,19 +8,23 @@
 import type { MessageExecutionStep, Json } from "#shared/lib/types.ts";
 
 export type RawStep = {
-  stepNumber?: number;
-  finishReason?: string;
-  toolCalls?: Array<{
-    toolCallId?: string;
-    toolName?: string;
-    input?: unknown;
-  }>;
-  toolResults?: Array<{
-    toolCallId?: string;
-    toolName?: string;
-    input?: unknown;
-    output?: unknown;
-  }>;
+  stepNumber?: number | undefined;
+  finishReason?: string | undefined;
+  toolCalls?:
+    | Array<{
+        toolCallId?: string | undefined;
+        toolName?: string | undefined;
+        input?: unknown;
+      }>
+    | undefined;
+  toolResults?:
+    | Array<{
+        toolCallId?: string | undefined;
+        toolName?: string | undefined;
+        input?: unknown;
+        output?: unknown;
+      }>
+    | undefined;
 };
 
 export function toJsonSafe(value: unknown): Json | null {

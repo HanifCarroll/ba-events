@@ -70,3 +70,7 @@ cover.jpg
 
 # Tear failures
 .tear-failures/
+
+src/effect-ui/dist
+
+.alchemy/

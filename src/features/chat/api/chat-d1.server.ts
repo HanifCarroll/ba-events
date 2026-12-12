@@ -163,12 +163,12 @@ export type MessageWrite = {
   conversationId: string;
   role: MessageRole;
   content: string;
-  visibleContent?: string;
-  executionTrace?: unknown[];
+  visibleContent?: string | undefined;
+  executionTrace?: unknown[] | undefined;
   responseContractVersion: number;
   attachedData?: unknown;
-  clientMessageId?: string | null;
-  parentId?: string | null;
+  clientMessageId?: string | null | undefined;
+  parentId?: string | null | undefined;
 };
 
 /**

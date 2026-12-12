@@ -16,12 +16,12 @@
 		placeholder = undefined
 	}: {
 		onSend: (message: string) => void
-		onStop?: () => void
-		canStop?: boolean
-		disabled?: boolean
-		emphasized?: boolean
-		initialValue?: string
-		placeholder?: string
+		onStop?: (() => void) | undefined
+		canStop?: boolean | undefined
+		disabled?: boolean | undefined
+		emphasized?: boolean | undefined
+		initialValue?: string | undefined
+		placeholder?: string | undefined
 	} = $props()
 
 	let value = $state(untrack(() => initialValue))

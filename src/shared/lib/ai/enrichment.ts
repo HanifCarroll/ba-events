@@ -475,7 +475,7 @@ export async function enrichEventDescriptionBilingual(
 ): Promise<BilingualDescription | null> {
   // Delegate to enrichEventFull without venue extraction
   const result = await enrichEventFull(url, {
-    knownLanguage,
+    ...(knownLanguage !== undefined ? { knownLanguage } : {}),
     extractVenue: false,
   });
   if (!result) return null;
@@ -506,8 +506,8 @@ export interface FullEnrichmentResult {
 export async function enrichEventFull(
   url: string,
   options?: {
-    knownLanguage?: "spanish" | "english";
-    extractVenue?: boolean;
+    knownLanguage?: "spanish" | "english" | undefined;
+    extractVenue?: boolean | undefined;
   }
 ): Promise<FullEnrichmentResult | null> {
   const { knownLanguage, extractVenue = true } = options ?? {};

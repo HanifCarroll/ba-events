@@ -14,14 +14,14 @@ import * as d1 from "./chat-d1.server.ts";
 
 export type AddMessageInput = {
   conversationId: string;
-  parentMessageId?: string | null;
+  parentMessageId?: string | null | undefined;
   role: "user" | "assistant" | "system";
-  clientMessageId?: string;
+  clientMessageId?: string | undefined;
   content: string;
-  visibleContent?: string;
-  executionTrace?: MessageExecutionStep[];
-  responseContractVersion?: number;
-  attachedData?: MessageAttachedData;
+  visibleContent?: string | undefined;
+  executionTrace?: MessageExecutionStep[] | undefined;
+  responseContractVersion?: number | undefined;
+  attachedData?: MessageAttachedData | undefined;
 };
 
 class MessagePersistenceError extends Data.TaggedError(

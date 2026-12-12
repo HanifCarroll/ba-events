@@ -17,8 +17,8 @@ export interface FeedbackMailer {
 }
 
 export interface FeedbackAlertConfig {
-  mailer?: FeedbackMailer;
-  to?: string;
+  mailer?: FeedbackMailer | undefined;
+  to?: string | undefined;
 }
 
 export interface FeedbackAlertResult {

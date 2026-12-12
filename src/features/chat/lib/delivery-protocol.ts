@@ -50,7 +50,7 @@ export type ExecutionStage = "generate" | "commit" | "fail";
 export type RecoveryCheckpoint = {
   canonical: CanonicalChatResponse;
   executionTrace: MessageExecutionStep[];
-  providerRequestId?: string;
+  providerRequestId?: string | undefined;
 };
 
 const encoder = new TextEncoder();

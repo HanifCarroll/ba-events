@@ -264,8 +264,8 @@ export function processBATourismImportEffect(
     const eventsToProcess: Array<{
       transformed: EventInsert;
       sourceEvent: BATourismEvent;
-      existing?: ExistingEventData;
-      updateKind?: ScraperUpdateKind;
+      existing?: ExistingEventData | undefined;
+      updateKind?: ScraperUpdateKind | undefined;
     }> = [];
     for (const transformed of transformedEvents) {
       const sourceEvent = eventSourceMap.get(transformed)!;

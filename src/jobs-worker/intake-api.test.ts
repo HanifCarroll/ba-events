@@ -82,7 +82,9 @@ const call = (
         authorization: `Bearer ${TOKEN}`,
         "content-type": "application/json",
       },
-      body: "{}",
+      ...(init.method === "GET" || init.method === "HEAD"
+        ? {}
+        : { body: "{}" }),
       ...init,
     }),
     target
@@ -247,9 +249,7 @@ describe("intake API boundary", () => {
       )
     ).toMatchObject({ status: 400 });
     expect(await error(await call("nope"))).toMatchObject({ status: 404 });
-    expect(
-      (await call("media/x.jpg", { method: "GET", body: undefined })).status
-    ).toBe(400);
+    expect((await call("media/x.jpg", { method: "GET" })).status).toBe(400);
     expect(
       (
         await call(

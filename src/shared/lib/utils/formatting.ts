@@ -75,7 +75,11 @@ export function formatDoorsTime(
 }
 
 export function formatEventCardTime(
-  event: { starts_at: string; time_tba: boolean; doors_at?: string | null },
+  event: {
+    starts_at: string;
+    time_tba: boolean;
+    doors_at?: string | null | undefined;
+  },
   locale = getLocale()
 ): string {
   const doors = event.doors_at

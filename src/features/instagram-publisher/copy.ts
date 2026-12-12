@@ -142,10 +142,10 @@ type InstagramPreview =
   | "threads-only";
 interface PreviewOptions {
   instagram: InstagramPreview;
-  threads?: ThreadsPreview;
-  previousThreads?: boolean;
-  track?: { title: string; artist: string };
-  reviewWait?: string;
+  threads?: ThreadsPreview | undefined;
+  previousThreads?: boolean | undefined;
+  track?: { title: string; artist: string } | undefined;
+  reviewWait?: string | undefined;
 }
 
 function previewDates(format: FormatKey, window: RunWindow) {

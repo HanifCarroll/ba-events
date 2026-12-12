@@ -45,8 +45,8 @@ export interface FrozenRank {
 
 export interface FrozenVoyage {
   status: string;
-  model?: string;
-  ranks?: Record<string, FrozenRank>;
+  model?: string | undefined;
+  ranks?: Record<string, FrozenRank> | undefined;
 }
 
 export interface FrozenQuery {
@@ -67,10 +67,10 @@ export interface FrozenQuery {
 
 export interface CaptureFile {
   meta: {
-    suiteVersion?: string;
-    queryFileSha256?: string;
-    diagnosticQueryIds?: string[];
-    complete?: boolean;
+    suiteVersion?: string | undefined;
+    queryFileSha256?: string | undefined;
+    diagnosticQueryIds?: string[] | undefined;
+    complete?: boolean | undefined;
     capturedAt: string;
     nowBA: string;
     queries: number;

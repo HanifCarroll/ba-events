@@ -17,17 +17,17 @@
 		class: className = ''
 	}: {
 		imageUrl: string
-		eventId?: string
-		sizes?: string
-		imageWidth?: number | null
-		imageHeight?: number | null
-		aspectRatio?: string | null
-		crop?: boolean
-		blurFill?: boolean
-		alt?: string
-		loading?: 'lazy' | 'eager'
-		fetchpriority?: 'high' | 'low' | 'auto'
-		class?: string
+		eventId?: string | undefined
+		sizes?: string | undefined
+		imageWidth?: number | null | undefined
+		imageHeight?: number | null | undefined
+		aspectRatio?: string | null | undefined
+		crop?: boolean | undefined
+		blurFill?: boolean | undefined
+		alt?: string | undefined
+		loading?: 'lazy' | 'eager' | undefined
+		fetchpriority?: 'high' | 'low' | 'auto' | undefined
+		class?: string | undefined
 	} = $props()
 
 	let failedUrl = $state<string | null>(null)
