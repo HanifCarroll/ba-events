@@ -224,6 +224,7 @@ function makeWave5bLayer(config: TestHarnessConfig) {
         getLocale: Effect.succeed(locale),
         isEventSaved: () => Effect.succeed(false),
         setEventSaved: ({ saved }) => Effect.succeed(saved),
+        reportEventIssue: () => Effect.void,
         submitFeedback: () => Effect.void,
         signOut: Effect.void,
         updateLocalePreference: ({ locale: next }) =>

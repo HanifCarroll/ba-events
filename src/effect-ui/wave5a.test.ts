@@ -220,6 +220,7 @@ function makeWave5aLayer(url: string, signedIn = false) {
             saved = next;
             return saved;
           }),
+        reportEventIssue: () => Effect.void,
         submitFeedback: () => Effect.void,
         signOut: Effect.void,
         updateLocalePreference: () => Effect.void,

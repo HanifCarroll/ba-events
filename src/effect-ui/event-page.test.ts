@@ -34,6 +34,7 @@ import { PwaController } from "./services/PwaInstall.ts";
 const asOf = "2026-11-27T22:00:00.000Z";
 const soon = "2026-11-27T23:00:00.000Z";
 const started = "2026-11-27T21:00:00.000Z";
+const past = "2026-11-26T20:00:00.000Z";
 
 let fixture: Awaited<ReturnType<typeof freshD1>>;
 
@@ -52,9 +53,10 @@ beforeAll(async () => {
        VALUES
         ('upcoming', 'Recital Futuro', 'passline', 'v-1', ?, ?, 'scheduled', 'in', 'Descripción del recital.', 'Concert description.', 1),
         ('ongoing', 'Ciclo en Curso', 'passline', 'v-1', ?, '2026-11-28T06:00:00.000Z', 'scheduled', 'in', 'Ya empezó.', 'Already started.', 0),
-        ('hidden-loc', 'Fiesta Secreta', 'luma', 'v-1', ?, NULL, 'scheduled', 'in', 'Lugar al inscribirse.', 'Location after registration.', 0)`
+        ('hidden-loc', 'Fiesta Secreta', 'luma', 'v-1', ?, NULL, 'scheduled', 'in', 'Lugar al inscribirse.', 'Location after registration.', 0),
+        ('past', 'Show Pasado', 'passline', 'v-1', ?, '2026-11-26T22:00:00.000Z', 'past', 'in', 'Ya pasó.', 'Already ended.', 0)`
       )
-      .bind(soon, "2026-11-28T01:00:00.000Z", started, soon),
+      .bind(soon, "2026-11-28T01:00:00.000Z", started, soon, past),
     fixture.db.prepare(
       `UPDATE events SET location_hidden = 1 WHERE id = 'hidden-loc'`
     ),
@@ -148,5 +150,18 @@ describe("Effect UI EventDetailPage SSR", () => {
     const res = await renderEventDetail("hidden-loc", "es");
     expect(res.html).toContain("Fiesta Secreta");
     expect(res.html).not.toContain("Honduras 4800");
+  });
+
+  it("renders bilingual report-issue trigger on upcoming standalone pages and omits it on ended pages", async () => {
+    const resEs = await renderEventDetail("upcoming", "es");
+    expect(resEs.html).toContain('data-section="report-event-issue"');
+    expect(resEs.html).toContain("Reportar un cambio o cancelación");
+
+    const resEn = await renderEventDetail("upcoming", "en");
+    expect(resEn.html).toContain('data-section="report-event-issue"');
+    expect(resEn.html).toContain("Report a change or cancellation");
+
+    const resEnded = await renderEventDetail("past", "es");
+    expect(resEnded.html).not.toContain('data-section="report-event-issue"');
   });
 });

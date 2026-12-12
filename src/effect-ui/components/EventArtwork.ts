@@ -70,7 +70,7 @@ export const EventArtwork = Html.component({
               h.source.attrs({
                 type: "image/webp",
                 srcset: responsive,
-                sizes,
+                sizes: decorative ? "160px" : sizes,
               }),
             ]
           : []),
@@ -78,9 +78,9 @@ export const EventArtwork = Html.component({
           .attrs({
             src: props.imageUrl,
             alt: decorative ? "" : alt,
-            loading,
+            loading: decorative ? "lazy" : loading,
             decoding: "async",
-            fetchpriority,
+            fetchpriority: decorative ? "low" : fetchpriority,
             ...(decorative ? { "aria-hidden": "true" } : {}),
             ...(imageWidth ? { width: String(imageWidth) } : {}),
             ...(imageHeight ? { height: String(imageHeight) } : {}),

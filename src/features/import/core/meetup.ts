@@ -548,6 +548,28 @@ export function processMeetupImportEffect(
       updated: result.eventsUpdated,
       skipped: result.eventsSkipped,
     });
+    if (store.reconcileMissingEvents) {
+      const seenIds = allEvents
+        .flatMap((event) =>
+          transformMeetupEventWithExpansion(event, null, expandRecurringWeeks)
+        )
+        .map((transformed) => transformed.external_id)
+        .filter((id): id is string => Boolean(id));
+      yield* meetupTry("meetup.reconcile-missing", () =>
+        store.reconcileMissingEvents!({
+          source: "meetup",
+          seenExternalIds: seenIds,
+          windowStartIso: new Date(`${startDate}T00:00:00-03:00`).toISOString(),
+          windowEndIso: new Date(`${endDate}T23:59:59.999-03:00`).toISOString(),
+          minHealthyCount: 5,
+        }).catch((error: unknown) => {
+          logger.warn("[meetup] Missing-catalog reconciliation failed", {
+            error: String(error),
+          });
+          return { enqueued: 0 };
+        })
+      );
+    }
     return result;
   });
 }

@@ -35,6 +35,7 @@ import {
   IconUsersRound,
 } from "../components/Icons.ts";
 import { renderMarkdownView } from "../components/MarkdownContent.ts";
+import { ReportEventIssue } from "../components/ReportEventIssue.ts";
 import { SaveEventButton } from "../components/SaveEventButton.ts";
 import {
   formatCategoryLabelForLocale,
@@ -615,7 +616,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                           props: {
                             eventId: event.id,
                             sizes:
-                              "(min-width: 1280px) 464px, (min-width: 1024px) 400px, 100vw",
+                              "(min-width: 1280px) 464px, (min-width: 1024px) 400px, calc(100vw - 32px)",
                             imageUrl: resolveSiteUrl(event.image_url),
                             imageWidth: event.image_width ?? null,
                             imageHeight: event.image_height ?? null,
@@ -954,7 +955,12 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                 eventName: event.name,
                                 locale,
                               })
-                            )
+                            ),
+                        !followUp.ended &&
+                          ReportEventIssue(h, {
+                            key: `report-${event.id}-${locale}`,
+                            props: { eventId: event.id, locale },
+                          })
                       )
                   ),
                 followUp.ended && renderRelated(),

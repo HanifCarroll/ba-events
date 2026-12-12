@@ -25,6 +25,7 @@ export type IntakePolicy = {
   collector_actor?: CollectorActor;
   profile_actor_build?: string;
   max_sources_per_run?: number;
+  imminent_slots_per_run?: number;
 };
 export type SourcePollState = {
   username: string;
@@ -32,6 +33,7 @@ export type SourcePollState = {
   last_polled_at: string | null;
   last_post_at: string | null;
   consecutive_empty_polls: number;
+  priority_imminent?: boolean;
 };
 export type SourcePollUpdate = {
   username: string;

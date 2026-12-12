@@ -18,7 +18,9 @@ import {
   type CompactEvent,
   type DiscoveryAgendaPayload,
   type FullEventDetailPayload,
+  ReportIssueTypeSchema,
   type HomeAgendaPayload,
+  type ReportIssueType,
   type SessionUser,
 } from "../api/BaEventosApi.ts";
 
@@ -77,6 +79,13 @@ export interface CatalogFeedService {
     readonly userId: string;
     readonly saved: boolean;
   }) => Effect.Effect<boolean, SavedMutationError>;
+  readonly reportEventIssue: (args: {
+    readonly eventId: string;
+    readonly issueType: ReportIssueType;
+    readonly note?: string | undefined;
+    readonly locale?: "es" | "en" | undefined;
+    readonly website?: string | undefined;
+  }) => Effect.Effect<void, FeedbackFailedError>;
   readonly submitFeedback: (args: {
     readonly message: string;
   }) => Effect.Effect<void, FeedbackFailedError>;
@@ -204,6 +213,7 @@ export class CatalogFeed extends Context.Service<
       getLocale: Effect.succeed("es"),
       isEventSaved: () => Effect.succeed(false),
       setEventSaved: ({ saved }) => Effect.succeed(saved),
+      reportEventIssue: () => Effect.void,
       submitFeedback: () => Effect.void,
       signOut: Effect.void,
       updateLocalePreference: () => Effect.void,
@@ -366,6 +376,37 @@ export class CatalogFeed extends Context.Service<
               Effect.fail(
                 new SavedMutationError({
                   message: "Saved-event request failed",
+                })
+              )
+            )
+          );
+        },
+
+        reportEventIssue: ({ eventId, issueType, note, locale, website }) => {
+          const req = HttpClientRequest.post(
+            `/api/events/${encodeURIComponent(eventId)}/report`
+          ).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              issueType,
+              ...(note !== undefined ? { note } : {}),
+              ...(locale !== undefined ? { locale } : {}),
+              ...(website !== undefined ? { website } : {}),
+            })
+          );
+          return client.execute(req).pipe(
+            Effect.flatMap((res) =>
+              res.status >= 200 && res.status < 300
+                ? Effect.void
+                : Effect.fail(
+                    new FeedbackFailedError({
+                      message: "Event issue report failed",
+                    })
+                  )
+            ),
+            Effect.catchTag("HttpClientError", () =>
+              Effect.fail(
+                new FeedbackFailedError({
+                  message: "Event issue report failed",
                 })
               )
             )
@@ -596,6 +637,40 @@ export class EventSavedQuery extends Query.Service<EventSavedQuery>()(
   );
 }
 
+export const ReportEventIssueResult = Schema.Union([
+  Schema.TaggedStruct("ReportIssueSucceeded", {}),
+  Schema.TaggedStruct("ReportIssueFailed", { message: Schema.String }),
+]);
+
+export class ReportEventIssueCommand extends Command.Service<ReportEventIssueCommand>()(
+  "ba-events/ReportEventIssue",
+  {
+    args: {
+      eventId: Schema.String,
+      issueType: ReportIssueTypeSchema,
+      note: Schema.optional(Schema.String),
+      locale: Schema.optional(Schema.Literals(["es", "en"])),
+      website: Schema.optional(Schema.String),
+    },
+    success: ReportEventIssueResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync(
+      (feed) => (args) =>
+        feed.reportEventIssue(args).pipe(
+          Effect.match({
+            onSuccess: () => ({ _tag: "ReportIssueSucceeded" as const }),
+            onFailure: (error) => ({
+              _tag: "ReportIssueFailed" as const,
+              message: error.message,
+            }),
+          })
+        )
+    )
+  );
+}
+
 export const SubmitFeedbackResult = Schema.Union([
   Schema.TaggedStruct("FeedbackSucceeded", {}),
   Schema.TaggedStruct("FeedbackFailed", { message: Schema.String }),
@@ -704,6 +779,7 @@ export const CatalogQueriesLayer = Layer.mergeAll(
   LocalePreferenceQuery.layer,
   SessionStatusQuery.layer,
   EventSavedQuery.layer,
+  ReportEventIssueCommand.layer,
   SubmitFeedback.layer,
   ToggleSaved.layer,
   SignOutCommand.layer,

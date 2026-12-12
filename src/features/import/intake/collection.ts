@@ -147,6 +147,26 @@ export function computeNextPoll(input: {
     };
   }
 
+  const prevPolledMs = prev?.last_polled_at
+    ? Date.parse(prev.last_polled_at)
+    : Number.NaN;
+  const hasNewPostSincePoll = Number.isFinite(prevPolledMs)
+    ? parsedMs.some((ms) => ms > prevPolledMs)
+    : parsedMs.length > 0;
+  if (prev?.priority_imminent && !overflowed && !hasNewPostSincePoll) {
+    // Early imminent-show check with no new posts: keep the long-term poll interval and empty count intact.
+    return {
+      username,
+      poll_interval_days: prevInterval,
+      last_polled_at: nowIso,
+      last_post_at,
+      next_poll_at: new Date(
+        nowMs + prevInterval * DAY - 2 * HOUR
+      ).toISOString(),
+      consecutive_empty_polls: prevEmpty,
+    };
+  }
+
   const postsIn7d = parsedMs.filter((ms) => ms >= nowMs - 7 * DAY).length;
   const postsIn14d = parsedMs.filter((ms) => ms >= nowMs - 14 * DAY).length;
   let interval: number;

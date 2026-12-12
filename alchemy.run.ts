@@ -126,6 +126,9 @@ export default Alchemy.Stack(
         PUBLIC_POSTHOG_HOST: isProduction
           ? (process.env.PUBLIC_POSTHOG_HOST ?? "")
           : "",
+        PUBLIC_CF_BEACON_TOKEN: isProduction
+          ? (process.env.PUBLIC_CF_BEACON_TOKEN ?? "")
+          : "",
         AUTH_SECRET: secret("AUTH_SECRET"),
         CHAT_DELIVERY_SECRET: secret("CHAT_DELIVERY_SECRET"),
         DEEPSEEK_API_KEY: secret("DEEPSEEK_API_KEY"),

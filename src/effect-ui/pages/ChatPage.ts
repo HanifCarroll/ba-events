@@ -24,6 +24,7 @@ import type {
   Message,
   PinnedEventAction,
 } from "#shared/lib/types.ts";
+import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import { SessionUserSchema } from "../api/BaEventosApi.ts";
 import { ChatInput } from "../components/chat/ChatInput.ts";
@@ -873,6 +874,14 @@ export const ChatPageNoDeps = Html.component({
         : `${t(props.locale, "home_chat_heading")} | BA Eventos`
     ),
     HtmlHead.meta({ name: "robots", content: "noindex, nofollow" }),
+    HtmlHead.link({
+      rel: "canonical",
+      href: resolveSiteUrl(
+        props.conversationId
+          ? `/chat/${encodeURIComponent(props.conversationId)}`
+          : "/chat"
+      ),
+    }),
   ],
 
   view: (h, model) => {

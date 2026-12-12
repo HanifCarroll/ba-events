@@ -29,6 +29,7 @@ import type {
   EnrichmentRow,
   ScrapeRunPatch,
 } from "./catalog-store.ts";
+import { reconcileMissingCatalogEvents } from "./freshness-queue.ts";
 import { venueNameKey } from "./venue-identity.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -559,6 +560,10 @@ export function d1Catalog(db: D1Database, vectors: Vectorize): CatalogStore {
           )
           .bind(...values, id)
           .run();
+    },
+
+    reconcileMissingEvents(input) {
+      return reconcileMissingCatalogEvents(db, input);
     },
   };
 }

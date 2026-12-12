@@ -391,6 +391,24 @@ export function processLumaImportEffect(
     console.log(
       `[luma] Import complete: ${result.eventsInserted} inserted, ${result.eventsUpdated} updated, ${result.eventsSkipped} skipped`
     );
+    if (catalog.reconcileMissingEvents) {
+      const nowMs = Date.now();
+      const seenIds = allEvents
+        .map((e) => e.api_id)
+        .filter((id): id is string => Boolean(id));
+      yield* lumaTry("luma.reconcile-missing", () =>
+        catalog.reconcileMissingEvents!({
+          source: "luma",
+          seenExternalIds: seenIds,
+          windowStartIso: new Date(nowMs).toISOString(),
+          windowEndIso: new Date(nowMs + 14 * 86_400_000).toISOString(),
+          minHealthyCount: 5,
+        }).catch((error: unknown) => {
+          console.warn("[luma] Missing-catalog reconciliation failed:", error);
+          return { enqueued: 0 };
+        })
+      );
+    }
     return result;
   });
 }

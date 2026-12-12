@@ -768,3 +768,74 @@ export async function polishEventDescriptionFields(
     throw error;
   }
 }
+
+/**
+ * Transition a scheduled event to `canceled` or `postponed` from a verbatim-verified
+ * Tier 1 liveness check. Overrides `event_intake_protection` (verified external status)
+ * while always honoring `publisher_field_lock` and syncing Vectorize metadata.
+ */
+export async function applyVerifiedLivenessStatus(
+  db: D1Database,
+  vectors: Vectorize | null,
+  eventId: string,
+  status: "canceled" | "postponed"
+): Promise<{ applied: boolean; kept: boolean; vectorUpdated: boolean }> {
+  const session = db.withSession("first-primary");
+  for (let attempt = 0; ; attempt++) {
+    const previous = await session
+      .prepare(
+        `SELECT status, ${publisherFields} AS publisher_fields FROM events WHERE id = ? AND status = 'scheduled'`
+      )
+      .bind(eventId)
+      .first<Row & { status: string; publisher_fields: string | null }>();
+    if (!previous) return { applied: false, kept: false, vectorUpdated: false };
+
+    const locked = publisherSet(previous);
+    if (locked.has("status")) {
+      return { applied: false, kept: true, vectorUpdated: false };
+    }
+
+    const vector = planVectorWrite(db, eventId, {
+      source: "catalog",
+      patch: { status },
+      documentChanged: false,
+    });
+    const check = batchAssert(
+      db,
+      staleWrite,
+      `EXISTS (SELECT 1 FROM events WHERE id = ? AND status = 'scheduled' AND ${publisherFields} IS ?)`,
+      eventId,
+      previous.publisher_fields
+    );
+    const writes = [
+      update(db, eventId, [["status", status]]),
+      ...(vector.queue ? [vector.queue] : []),
+    ];
+    let queued = false;
+    try {
+      const result = await session.batch(
+        withProtectionOverride(db, [check], writes)
+      );
+      queued = !!vector.queue && !!result[result.length - 2]?.results.length;
+    } catch (error) {
+      if (
+        attempt === 2 ||
+        !(
+          error instanceof Error &&
+          error.message.includes(`${staleWrite}: SQLITE_CONSTRAINT`)
+        )
+      )
+        throw error;
+      continue;
+    }
+    try {
+      return {
+        applied: true,
+        kept: false,
+        vectorUpdated: vectors ? await vector.settle(vectors, queued) : false,
+      };
+    } catch {
+      return { applied: true, kept: false, vectorUpdated: false };
+    }
+  }
+}

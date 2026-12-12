@@ -88,6 +88,21 @@ describe("Stories: Events/EventArtwork", () => {
           }).pipe(Effect.provide(storyEnv));
           expect(cropped.html).toContain("object-cover");
           expect(cropped.html).toContain("aspect-ratio:4 / 5");
+
+          const blurFill = yield* ssr(EventArtwork, {
+            eventId: "evt-blur-1",
+            imageUrl: "https://imagenes.passline.com/eventos/test.jpg",
+            imageWidth: 480,
+            imageHeight: 720,
+            sizes: "(min-width: 1280px) 464px, calc(100vw - 32px)",
+            blurFill: true,
+            loading: "eager",
+            fetchpriority: "high",
+            alt: "Featured flyer",
+          }).pipe(Effect.provide(storyEnv));
+          expect(blurFill.html).toContain('sizes="160px"');
+          expect(blurFill.html).toContain('loading="lazy"');
+          expect(blurFill.html).toContain('fetchpriority="low"');
         })
       )
     ));

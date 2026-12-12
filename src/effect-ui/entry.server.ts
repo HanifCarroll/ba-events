@@ -7,6 +7,7 @@ import { document } from "virtual:@effect/ui/document";
 
 import { discoveryLocale } from "#features/discovery/lib/discovery-locale.ts";
 import { HOME_FEED_HEADERS } from "#features/events/lib/home-feed.ts";
+import { renderCloudflareBeaconTag } from "#shared/lib/cf-web-analytics.ts";
 
 import { App } from "./App.ts";
 import type { AppLocale } from "./i18n.ts";
@@ -180,8 +181,15 @@ const PagesLayer = HttpRouter.use(
         const hasNotFoundFailure = rendered.failures.length > 0;
         const status = notFound || hasNotFoundFailure ? 404 : 200;
         const headers = responseHeadersForRoute(route, Boolean(session));
+        const cfBeaconToken = isStaticPrerender
+          ? undefined
+          : yield* backend.getCfBeaconToken;
+        const cfBeaconTag = renderCloudflareBeaconTag(cfBeaconToken);
+        const renderedWithAnalytics = cfBeaconTag
+          ? { ...rendered, head: `${rendered.head}${cfBeaconTag}` }
+          : rendered;
 
-        return HttpServerResponse.text(document(rendered), {
+        return HttpServerResponse.text(document(renderedWithAnalytics), {
           status,
           contentType: "text/html",
           headers,

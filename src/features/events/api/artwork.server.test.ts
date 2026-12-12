@@ -89,7 +89,9 @@ describe("catalog artwork delivery", () => {
       put: vi.fn(async () => {}),
     };
     const response = await serveArtwork({ ...options, cache });
-    expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
+    expect(response.headers.get("Cache-Control")).toBe(
+      "public, max-age=31536000, immutable"
+    );
     expect(cache.put).toHaveBeenCalledOnce();
     expect(options.output).toHaveBeenCalledWith({
       format: "image/webp",

@@ -13,6 +13,12 @@ import { ChatBackend } from "./services/ChatRuntime.ts";
 import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
 
+for (const link of document.querySelectorAll<HTMLLinkElement>(
+  "link[data-deferred-fonts]"
+)) {
+  link.media = "all";
+}
+
 const Main = Layer.effectDiscard(
   Effect.gen(function* () {
     const appElement = document.getElementById("app");

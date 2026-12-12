@@ -498,3 +498,12 @@ export const IconXCircle: IconSvg = (h, cls = "size-4") =>
     h.path.attr("d", "m15 9-6 6"),
     h.path.attr("d", "m9 9 6 6"),
   ]);
+
+export const IconFlag: IconSvg = (h, cls = "size-4") =>
+  svgChildren(h, cls, [
+    h.path.attr(
+      "d",
+      "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+    ),
+    h.line.attrs({ x1: "4", x2: "4", y1: "22", y2: "15" }),
+  ]);

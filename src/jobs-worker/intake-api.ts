@@ -23,6 +23,11 @@ import {
   ImportOperationError,
 } from "#features/import/core/effect-utils.ts";
 import {
+  claimPendingTier1Checks,
+  MAX_TIER1_CLAIM_LIMIT,
+  verifyTier1Snapshot,
+} from "#features/import/core/freshness-verifier.ts";
+import {
   describeImage,
   fetchInstagramImage,
   MAX_IMAGE_BYTES,
@@ -73,6 +78,7 @@ export interface IntakeApiEnv {
   OPENAI_API_KEY?: string | undefined;
   DEEPSEEK_API_KEY?: string | undefined;
   DB_READ_ONLY?: string | undefined;
+  FRESHNESS_AUTO_APPLY?: string | undefined;
 }
 
 class BadRequest extends Error {}
@@ -232,6 +238,32 @@ const TriageBody = Schema.Struct({
     )
   ),
   after: Schema.optional(Schema.Struct({ observed_at: Iso, id: Uuid })),
+});
+const FreshnessPendingBody = Schema.Struct({
+  limit: Schema.optional(
+    Schema.Int.pipe(
+      Schema.check(
+        Schema.isGreaterThanOrEqualTo(1),
+        Schema.isLessThanOrEqualTo(MAX_TIER1_CLAIM_LIMIT)
+      )
+    )
+  ),
+});
+const FreshnessVerifyBody = Schema.Struct({
+  event_id: Uuid,
+  checked_url: Text(2048).pipe(Schema.check(Schema.isMinLength(8))),
+  final_url: Schema.optional(Schema.NullOr(Text(2048))),
+  http_status: Schema.NullOr(
+    Schema.Int.pipe(
+      Schema.check(
+        Schema.isGreaterThanOrEqualTo(0),
+        Schema.isLessThanOrEqualTo(599)
+      )
+    )
+  ),
+  page_title: Schema.optional(Schema.NullOr(Text(500))),
+  visible_text: Text(65_536),
+  force_verify: Schema.optional(Schema.Boolean),
 });
 const SourceImport = Schema.Struct({
   sources: Schema.Array(
@@ -454,6 +486,38 @@ const OPERATIONS: Record<string, Handler> = {
         store.recordSourcePolls ? store.recordSourcePolls(updates) : Effect.void
       ),
       Effect.as({ ok: true })
+    ),
+  "freshness/pending": (_store, body, _env, db) =>
+    fromBadRequest(() => strict(FreshnessPendingBody, body)).pipe(
+      Effect.flatMap(({ limit }) =>
+        importTry("intake.freshness", () =>
+          claimPendingTier1Checks(db, { limit })
+        )
+      )
+    ),
+  "freshness/verify": (_store, body, env, db) =>
+    fromBadRequest(() => strict(FreshnessVerifyBody, body)).pipe(
+      Effect.flatMap((input) =>
+        importTry("intake.freshness", () =>
+          verifyTier1Snapshot(
+            db,
+            env.VECTORIZE ?? null,
+            {
+              eventId: input.event_id,
+              checkedUrl: input.checked_url,
+              finalUrl: input.final_url,
+              httpStatus: input.http_status,
+              pageTitle: input.page_title,
+              visibleText: input.visible_text,
+              forceVerify: input.force_verify,
+            },
+            {
+              autoApply: env.FRESHNESS_AUTO_APPLY === "1",
+              apiKey: env.DEEPSEEK_API_KEY,
+            }
+          )
+        )
+      )
     ),
 };
 

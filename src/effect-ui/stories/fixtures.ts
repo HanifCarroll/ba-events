@@ -135,6 +135,7 @@ export function makeStoryLayer(
             options.onSavedChange?.(next);
             return saved;
           }),
+        reportEventIssue: () => Effect.void,
         submitFeedback: () => Effect.void,
         signOut: Effect.void,
         updateLocalePreference: () => Effect.void,

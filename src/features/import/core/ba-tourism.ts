@@ -447,6 +447,34 @@ export function processBATourismImportEffect(
     console.log(
       `[ba-tourism] Import complete: ${result.eventsInserted} inserted, ${result.eventsUpdated} updated, ${result.eventsSkipped} skipped`
     );
+    if (catalog.reconcileMissingEvents) {
+      const seenIds = allEvents
+        .flatMap((event) =>
+          transformBATourismEvent(event, weekContext, null, referenceDate)
+        )
+        .map((transformed) => transformed.external_id)
+        .filter((id): id is string => Boolean(id));
+      const windowStartIso =
+        weekContext.startDate?.toISOString() ?? referenceDate.toISOString();
+      const windowEndIso =
+        weekContext.endDate?.toISOString() ??
+        new Date(referenceDate.getTime() + 14 * 86_400_000).toISOString();
+      yield* baTourismTry("ba-tourism.reconcile-missing", () =>
+        catalog.reconcileMissingEvents!({
+          source: "ba-tourism",
+          seenExternalIds: seenIds,
+          windowStartIso,
+          windowEndIso,
+          minHealthyCount: 3,
+        }).catch((error: unknown) => {
+          console.warn(
+            "[ba-tourism] Missing-catalog reconciliation failed:",
+            error
+          );
+          return { enqueued: 0 };
+        })
+      );
+    }
     return result;
   });
 }

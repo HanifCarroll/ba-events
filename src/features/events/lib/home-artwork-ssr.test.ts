@@ -118,6 +118,7 @@ async function renderAgenda(
         getLocale: Effect.succeed(locale),
         isEventSaved: () => Effect.succeed(false),
         setEventSaved: () => Effect.succeed(true),
+        reportEventIssue: () => Effect.void,
         submitFeedback: () => Effect.void,
         signOut: Effect.void,
         updateLocalePreference: () => Effect.void,

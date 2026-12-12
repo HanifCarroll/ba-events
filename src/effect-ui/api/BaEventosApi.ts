@@ -292,6 +292,31 @@ export const SavedMutationResponseSchema = Schema.Struct({
   saved: Schema.Boolean,
 });
 
+export const ReportIssueTypeSchema = Schema.Literals([
+  "canceled",
+  "wrong_time",
+  "wrong_venue",
+  "sold_out",
+  "other",
+]);
+export type ReportIssueType = typeof ReportIssueTypeSchema.Type;
+
+export const ReportEventIssueBodySchema = Schema.Struct({
+  issueType: ReportIssueTypeSchema,
+  note: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+  locale: Schema.optional(Schema.Literals(["es", "en"])),
+  website: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+});
+export type ReportEventIssueBody = typeof ReportEventIssueBodySchema.Type;
+
+export const ReportEventIssueResponseSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  duplicate: Schema.optional(Schema.Literal(true)),
+  queuedCheck: Schema.optional(Schema.Boolean),
+});
+export type ReportEventIssueResponse =
+  typeof ReportEventIssueResponseSchema.Type;
+
 export const FeedbackBodySchema = Schema.Struct({
   message: Schema.optional(Schema.String),
 });
@@ -387,6 +412,21 @@ export class BaEventosApi extends HttpApi.make("ba-events")
           },
           success: FullEventDetailPayloadSchema,
           error: [ApiNotFoundError.pipe(HttpApiSchema.status(404))],
+        })
+      )
+      .add(
+        HttpApiEndpoint.post("reportIssue", "/api/events/:id/report", {
+          params: {
+            id: Schema.String,
+          },
+          payload: ReportEventIssueBodySchema,
+          success: ReportEventIssueResponseSchema,
+          error: [
+            ApiValidationError.pipe(HttpApiSchema.status(400)),
+            ApiNotFoundError.pipe(HttpApiSchema.status(404)),
+            ApiRateLimitError.pipe(HttpApiSchema.status(429)),
+            ApiUnavailableError.pipe(HttpApiSchema.status(503)),
+          ],
         })
       )
   )

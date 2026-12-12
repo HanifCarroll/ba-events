@@ -923,7 +923,7 @@
       "title": "Nothing today",
       "route": "/?f=hoy",
       "description": "Today selected; the agenda offers events on later dates",
-      "notes": "Today\u2019s fixture listings start as past; later listings are still scheduled.",
+      "notes": "Today’s fixture listings start as past; later listings are still scheduled.",
       "viewport": "desktop",
       "area": "agenda",
       "phone": {
@@ -2286,7 +2286,7 @@
       "id": "login-link-invalid",
       "title": "Invalid sign-in link",
       "route": "/auth/callback?error=INVALID_TOKEN",
-      "description": "Reusing the consumed link opens the app\u2019s callback error",
+      "description": "Reusing the consumed link opens the app’s callback error",
       "notes": "",
       "viewport": "desktop",
       "area": "account",
@@ -3285,7 +3285,7 @@
       "title": "iPhone installation entry",
       "route": "/",
       "description": "Second homepage visit at both widths; the install hint appears only on the phone.",
-      "notes": "Both views simulate an iPhone user agent in Chromium to show the app\u2019s manual install UI, not Safari chrome.",
+      "notes": "Both views simulate an iPhone user agent in Chromium to show the app’s manual install UI, not Safari chrome.",
       "viewport": "desktop",
       "area": "help",
       "phone": {
@@ -3351,7 +3351,7 @@
       "title": "Install instructions on iPhone",
       "route": "/ (phone), /chat (laptop)",
       "description": "Add to Home Screen help dialog",
-      "notes": "Open Add to Home Screen help from the returning homepage hint on phone or the /chat header menu\u2019s Instalar app button at laptop width.",
+      "notes": "Open Add to Home Screen help from the returning homepage hint on phone or the /chat header menu’s Instalar app button at laptop width.",
       "viewport": "desktop",
       "area": "help",
       "phone": {
@@ -3704,9 +3704,9 @@
     },
     {
       "id": "agenda-today-page",
-      "title": "Today\u2019s public agenda",
+      "title": "Today’s public agenda",
       "route": "/agenda/hoy",
-      "description": "Spanish date agenda with today\u2019s listings.",
+      "description": "Spanish date agenda with today’s listings.",
       "image": "shots/desktop/agenda-today-page.png",
       "viewport": "desktop",
       "phone": {
@@ -4032,7 +4032,7 @@
       "id": "agenda-neighborhood-page",
       "title": "Neighborhood agenda",
       "route": "/agenda/barrio/almagro",
-      "description": "Current Almagro listings after following a finished event\u2019s barrio agenda link.",
+      "description": "Current Almagro listings after following a finished event’s barrio agenda link.",
       "image": "shots/desktop/agenda-neighborhood-page.png",
       "viewport": "desktop",
       "phone": {
@@ -4332,7 +4332,7 @@
       "steps": [
         {
           "from": "home",
-          "action": "Taps Hoy to see today\u2019s events",
+          "action": "Taps Hoy to see today’s events",
           "to": "home-hoy"
         },
         {
@@ -4347,7 +4347,7 @@
         },
         {
           "from": "home-gratis",
-          "action": "Taps M\u00fasica to switch to live music",
+          "action": "Taps Música to switch to live music",
           "to": "home-musica"
         },
         {
@@ -4381,7 +4381,7 @@
         },
         {
           "from": "home-paging",
-          "action": "Taps Ver m\u00e1s to load the remaining events",
+          "action": "Taps Ver más to load the remaining events",
           "to": "home-paging-expanded",
           "kind": "alt"
         },
@@ -4425,7 +4425,7 @@
       "steps": [
         {
           "from": "event-past",
-          "action": "Taps Ver qu\u00e9 hay en <barrio> beside the finished notice",
+          "action": "Taps Ver qué hay en <barrio> beside the finished notice",
           "to": "agenda-neighborhood-page"
         },
         {
@@ -4532,7 +4532,7 @@
         },
         {
           "from": "login",
-          "action": "Enters an email address and taps Enviar enlace m\u00e1gico",
+          "action": "Enters an email address and taps Enviar enlace mágico",
           "to": "login-link-sent"
         },
         {
@@ -4637,7 +4637,7 @@
         },
         {
           "from": "saved-past",
-          "action": "Returns to Pr\u00f3ximos and removes the only upcoming bookmark",
+          "action": "Returns to Próximos and removes the only upcoming bookmark",
           "to": "saved-upcoming-empty",
           "kind": "empty"
         },
@@ -4673,7 +4673,7 @@
         },
         {
           "from": "profile-updated",
-          "action": "Opens the menu and taps Cerrar sesi\u00f3n",
+          "action": "Opens the menu and taps Cerrar sesión",
           "to": "home-signed-out"
         }
       ],
@@ -4750,7 +4750,7 @@
       "steps": [
         {
           "from": "home",
-          "action": "Scrolls down to Segu\u00ed la agenda and the footer",
+          "action": "Scrolls down to Seguí la agenda and the footer",
           "to": "home-follow"
         },
         {
@@ -4830,7 +4830,7 @@
         },
         {
           "from": "agenda-neighborhood-page",
-          "action": "Opens the venue\u2019s own BA Eventos URL",
+          "action": "Opens the venue’s own BA Eventos URL",
           "to": "venue-page",
           "kind": "alt"
         },

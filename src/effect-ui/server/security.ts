@@ -9,7 +9,7 @@ import { readOnlyResponse } from "#shared/lib/db/read-only.ts";
  */
 export const EFFECT_UI_CSP = [
   "default-src self",
-  "script-src self",
+  "script-src self https://static.cloudflareinsights.com",
   "style-src self unsafe-inline https://fonts.googleapis.com",
   "img-src self data: https:",
   "font-src self data: https://fonts.gstatic.com",

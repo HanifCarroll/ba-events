@@ -55,6 +55,7 @@ import {
   homeFeedOptions,
   readHomeFeed,
 } from "#features/events/api/home-feed.server.ts";
+import { submitEventIssueReport } from "#features/events/api/report-issue.server.ts";
 import {
   nextHomeViewChange,
   pageHomeView,
@@ -94,6 +95,8 @@ import {
   type EventDetail,
   type FullEventDetailPayload,
   type HomeAgendaPayload,
+  type ReportEventIssueBody,
+  type ReportEventIssueResponse,
 } from "../api/BaEventosApi.ts";
 import {
   BaEventosRpc,
@@ -171,6 +174,15 @@ export interface BaEventosBackendService {
     userId: string,
     eventId: string
   ) => Effect.Effect<void>;
+  readonly getCfBeaconToken: Effect.Effect<string | undefined>;
+  readonly reportEventIssue: (input: {
+    readonly eventId: string;
+    readonly ip: string;
+    readonly payload: ReportEventIssueBody;
+  }) => Effect.Effect<
+    | { readonly status: 200; readonly body: ReportEventIssueResponse }
+    | { readonly status: 400 | 404 | 429 | 503; readonly error: string }
+  >;
   readonly submitFeedback: (input: {
     readonly ip: string;
     readonly userId: string | null;
@@ -369,6 +381,12 @@ export class BaEventosBackend extends Context.Service<
         listSaved: () => Effect.succeed({ events: [] }),
         saveEvent: () => Effect.succeed("saved"),
         unsaveEvent: () => Effect.void,
+        getCfBeaconToken: Effect.undefined,
+        reportEventIssue: () =>
+          Effect.succeed({
+            status: 200,
+            body: { ok: true, queuedCheck: false },
+          }),
         submitFeedback: () => Effect.succeed("ok"),
         updateDisplayName: () => Effect.succeed(false),
         updateLocale: () => Effect.succeed(false),
@@ -466,6 +484,7 @@ interface WorkerBindingsEnv {
   readonly CANONICAL_HOST?: string;
   readonly CHAT_DELIVERY?: unknown;
   readonly CHAT_DELIVERY_SECRET?: string;
+  readonly PUBLIC_CF_BEACON_TOKEN?: string;
 }
 
 function toPureJson<T>(value: T): T {
@@ -523,6 +542,15 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
     BaEventosBackend,
     BaEventosBackend.of({
       readOnly: () => isReadOnly(getTestEnv()),
+      getCfBeaconToken: Effect.tryPromise({
+        try: async () => {
+          const env = await getWorkerEnv();
+          return (
+            env?.PUBLIC_CF_BEACON_TOKEN ?? process.env.PUBLIC_CF_BEACON_TOKEN
+          );
+        },
+        catch: () => process.env.PUBLIC_CF_BEACON_TOKEN,
+      }).pipe(Effect.orElseSucceed(() => process.env.PUBLIC_CF_BEACON_TOKEN)),
       currentSession: Effect.fn("BaEventosBackend.currentSession")(
         function* (request) {
           return yield* Effect.tryPromise({
@@ -818,6 +846,54 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
             try: () => d1UserStore(db).unsave(userId, eventId),
             catch: () => undefined,
           }).pipe(Effect.orElseSucceed(() => undefined));
+        }
+      ),
+
+      reportEventIssue: Effect.fn("BaEventosBackend.reportEventIssue")(
+        function* ({ eventId, ip, payload }) {
+          const env = yield* Effect.promise(() => getWorkerEnv());
+          const limit = yield* Effect.tryPromise({
+            try: () => checkApiRateLimit(ip),
+            catch: () => null,
+          }).pipe(Effect.orElseSucceed(() => null));
+          if (!limit) {
+            return {
+              status: 503 as const,
+              error: "Issue reports are temporarily unavailable.",
+            };
+          }
+          if (!limit.success) {
+            return {
+              status: 429 as const,
+              error: "Too many issue reports. Try again shortly.",
+            };
+          }
+          const db = boundD1();
+          if (!db) {
+            return {
+              status: 503 as const,
+              error: "Issue reports are temporarily unavailable.",
+            };
+          }
+          const outcome = yield* Effect.tryPromise({
+            try: () =>
+              submitEventIssueReport(db, eventId, payload, {
+                ip,
+                alertConfig: feedbackAlertConfig(
+                  env as Parameters<typeof feedbackAlertConfig>[0]
+                ),
+              }),
+            catch: () => null,
+          }).pipe(
+            Effect.orElseSucceed(() => ({
+              status: 503 as const,
+              body: { error: "Issue reports are temporarily unavailable." },
+            }))
+          );
+          if (outcome.status === 200) {
+            return { status: 200 as const, body: outcome.body };
+          }
+          return { status: outcome.status, error: outcome.body.error };
         }
       ),
 
@@ -1391,6 +1467,33 @@ const EventsHandlers = HttpApiBuilder.group(
             () => new ApiNotFoundError({ error: "Event not found" })
           )
         )
+      )
+      .handle("reportIssue", ({ params, payload, request }) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const ip =
+            webRequest.headers.get("cf-connecting-ip") ??
+            webRequest.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+            "127.0.0.1";
+          const outcome = yield* backend.reportEventIssue({
+            eventId: params.id,
+            ip,
+            payload,
+          });
+          if (outcome.status === 200) return outcome.body;
+          if (outcome.status === 400) {
+            return yield* new ApiValidationError({ error: outcome.error });
+          }
+          if (outcome.status === 404) {
+            return yield* new ApiNotFoundError({ error: outcome.error });
+          }
+          if (outcome.status === 429) {
+            return yield* new ApiRateLimitError({ error: outcome.error });
+          }
+          return yield* new ApiUnavailableError({ error: outcome.error });
+        })
       );
   })
 );
@@ -1826,6 +1929,22 @@ export function makeRequestCatalogFeedLayer(
                 )
               )
           : backend.unsaveEvent(userId, eventId).pipe(Effect.as(false)),
+      reportEventIssue: ({ eventId, ...payload }) =>
+        backend
+          .reportEventIssue({
+            eventId,
+            ip: options.request.headers.get("cf-connecting-ip") ?? "127.0.0.1",
+            payload,
+          })
+          .pipe(
+            Effect.flatMap((outcome) =>
+              outcome.status === 200
+                ? Effect.void
+                : Effect.fail(
+                    new FeedbackFailedError({ message: outcome.error })
+                  )
+            )
+          ),
       submitFeedback: ({ message }) =>
         backend
           .submitFeedback({
