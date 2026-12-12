@@ -3,10 +3,10 @@ import type { Html } from "@effect/ui/html";
 
 type IconSvg = <M>(h: Html.H<M>, className?: string) => View.Content<M>;
 
-function svgIcon<M>(
+function svgChildren<M>(
   h: Html.H<M>,
   className: string,
-  paths: ReadonlyArray<string>,
+  children: ReadonlyArray<View.Content<M>>,
   filled = false
 ): View.Content<M> {
   return h.svg
@@ -20,7 +20,21 @@ function svgIcon<M>(
       "stroke-linejoin": "round",
       "aria-hidden": "true",
     })
-    .children(paths.map((d) => h.path.attr("d", d)));
+    .children(...children);
+}
+
+function svgIcon<M>(
+  h: Html.H<M>,
+  className: string,
+  paths: ReadonlyArray<string>,
+  filled = false
+): View.Content<M> {
+  return svgChildren(
+    h,
+    className,
+    paths.map((d) => h.path.attr("d", d)),
+    filled
+  );
 }
 
 export const IconMenu: IconSvg = (h, cls = "size-5") =>
@@ -433,4 +447,54 @@ export const IconList: IconSvg = (h, cls = "size-4") =>
     "M8 12h13",
     "M8 18h13",
     "M8 6h13",
+  ]);
+
+export const IconGlobe: IconSvg = (h, cls = "size-4") =>
+  svgChildren(h, cls, [
+    h.circle.attrs({ cx: "12", cy: "12", r: "10" }),
+    h.path.attr("d", "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"),
+    h.path.attr("d", "M2 12h20"),
+  ]);
+
+export const IconAtSign: IconSvg = (h, cls = "size-4") =>
+  svgChildren(h, cls, [
+    h.circle.attrs({ cx: "12", cy: "12", r: "4" }),
+    h.path.attr("d", "M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"),
+  ]);
+
+export const IconSquare: IconSvg = (h, cls = "size-4") =>
+  svgChildren(h, cls, [
+    h.rect.attrs({ width: "18", height: "18", x: "3", y: "3", rx: "2" }),
+  ]);
+
+export const IconUser: IconSvg = (h, cls = "size-4") =>
+  svgChildren(h, cls, [
+    h.path.attr("d", "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"),
+    h.circle.attrs({ cx: "12", cy: "7", r: "4" }),
+  ]);
+
+export const IconMail: IconSvg = (h, cls = "size-4") =>
+  svgChildren(h, cls, [
+    h.rect.attrs({ width: "20", height: "16", x: "2", y: "4", rx: "2" }),
+    h.path.attr("d", "m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"),
+  ]);
+
+export const IconAlertTriangle: IconSvg = (h, cls = "size-4") =>
+  svgIcon(h, cls, [
+    "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+    "M12 9v4",
+    "M12 17h.01",
+  ]);
+
+export const IconCheckCircle2: IconSvg = (h, cls = "size-4") =>
+  svgChildren(h, cls, [
+    h.circle.attrs({ cx: "12", cy: "12", r: "10" }),
+    h.path.attr("d", "m9 12 2 2 4-4"),
+  ]);
+
+export const IconXCircle: IconSvg = (h, cls = "size-4") =>
+  svgChildren(h, cls, [
+    h.circle.attrs({ cx: "12", cy: "12", r: "10" }),
+    h.path.attr("d", "m15 9-6 6"),
+    h.path.attr("d", "m9 9 6 6"),
   ]);

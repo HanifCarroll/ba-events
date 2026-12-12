@@ -16,10 +16,15 @@ import {
   BaEventosBackendLive,
   BaEventosSecurityMiddleware,
   BaEventosServerRoutes,
+  makeRequestAuthFeedLayer,
   makeRequestCatalogFeedLayer,
+  makeRequestChatBackendLayer,
   type SessionActor,
 } from "./server/BaEventosServerLive.ts";
+import { AuthFeed } from "./services/AuthClient.ts";
 import { CatalogFeed } from "./services/CatalogFeed.ts";
+import { ChatBackend } from "./services/ChatRuntime.ts";
+import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
 
 const cookieLocale = (request: Request): AppLocale | null => {
@@ -125,6 +130,17 @@ const PagesLayer = HttpRouter.use(
             ? null
             : yield* backend.currentSession(webRequest);
 
+        if (
+          !isStaticPrerender &&
+          !session &&
+          (route._tag === "Profile" || route._tag === "Saved")
+        ) {
+          return HttpServerResponse.redirect(
+            `/login?redirect=${encodeURIComponent(url.pathname + url.search)}`,
+            { status: 302 }
+          );
+        }
+
         const locale = resolveRequestLocale(webRequest, url.pathname, session);
 
         const feedLayer = isStaticPrerender
@@ -149,6 +165,13 @@ const PagesLayer = HttpRouter.use(
                 url: `${url.pathname}${url.search}`,
               }),
               feedLayer,
+              isStaticPrerender
+                ? AuthFeed.layerSample
+                : makeRequestAuthFeedLayer(backend, session),
+              isStaticPrerender
+                ? ChatBackend.layerSample
+                : makeRequestChatBackendLayer(backend, session),
+              GuestChatStore.layerSample,
               PwaController.layerSample
             )
           )

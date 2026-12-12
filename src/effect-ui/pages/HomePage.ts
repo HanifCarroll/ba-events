@@ -152,12 +152,9 @@ export const HomePageNoDeps = HomePageDef.make({
         ).pipe(Command.asNoop)
       ),
 
-    ClickedAskEvent: ($, { event }) => {
-      const prompt = t($.props.locale, "home_happening_soon_prompt", {
-        name: event.name,
-      });
-      return $.emit(
-        HomePageEvents.SelectedPrompt({ prompt, pinnedEvent: event })
+    ClickedAskEvent: ($, { event }) =>
+      $.emit(
+        HomePageEvents.SelectedPrompt({ prompt: "", pinnedEvent: event })
       ).run(
         TrackAgendaCard.make({
           eventId: event.id,
@@ -167,14 +164,10 @@ export const HomePageNoDeps = HomePageDef.make({
         Router.push(
           AppRoute,
           AppRoute.Chat({
-            search: {
-              q: prompt,
-              ...($.props.locale === "en" ? { lang: "en" } : {}),
-            },
+            search: $.props.locale === "en" ? { lang: "en" } : {},
           })
         ).pipe(Command.asNoop)
-      );
-    },
+      ),
 
     ClickedMore: ($, { nextCount }) =>
       $.run(

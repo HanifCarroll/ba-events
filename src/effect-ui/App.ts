@@ -9,9 +9,14 @@ import { MainLayoutChrome } from "./components/MainLayout.ts";
 import { t, type AppLocale } from "./i18n.ts";
 import { AboutPage } from "./pages/AboutPage.ts";
 import { AgendaPage } from "./pages/AgendaPage.ts";
+import { AuthCallbackPage } from "./pages/AuthCallbackPage.ts";
 import { BarrioIndexPage } from "./pages/BarrioIndexPage.ts";
+import { ChatPage } from "./pages/ChatPage.ts";
 import { EventDetailPage } from "./pages/EventDetailPage.ts";
 import { HomePage } from "./pages/HomePage.ts";
+import { LoginPage } from "./pages/LoginPage.ts";
+import { ProfilePage } from "./pages/ProfilePage.ts";
+import { SavedPage } from "./pages/SavedPage.ts";
 import { McpPage, NotFoundPage, PrivacyPage } from "./pages/StaticPages.ts";
 import {
   AppRoute,
@@ -30,11 +35,15 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   DismissedToast: { id: Schema.String },
   RequestedStartNewChat: {},
+  SelectedHomePrompt: { pinnedEvent: Schema.NullOr(Schema.Unknown) },
+  ClearedPinnedEvent: {},
 });
 export type AppMessage = typeof AppMessage.Type;
 
 export const AppModel = Schema.Struct({
   route: AppRoute,
+  pinnedEvent: Schema.NullOr(Schema.Unknown),
+  chatResetKey: Schema.Finite,
 });
 export type AppModel = typeof AppModel.Type;
 
@@ -59,38 +68,23 @@ const AppDef = Html.component({
   },
 });
 
-const renderWave5bPlaceholder = <M>(
-  h: Html.H<M>,
-  title: string,
-  subtitle: string
-) =>
-  h.section
-    .class("mx-auto max-w-3xl space-y-3 px-4 py-12 text-[#eeeeef] sm:px-8")
-    .children(
-      h.h1
-        .class("font-display text-3xl font-semibold tracking-tight")
-        .children(title),
-      h.p.class("text-sm text-[#ccccd4]").children(subtitle),
-      h.a
-        .attr("href", "/")
-        .class(
-          "inline-flex min-h-11 items-center text-sm font-medium text-[#d0ff36] underline underline-offset-4"
-        )
-        .children("BA Eventos")
-    );
-
 export const AppNoDeps = AppDef.make({
-  init: ($) => ({ route: $.props.route }),
+  init: ($) => ({ route: $.props.route, pinnedEvent: null, chatResetKey: 0 }),
 
   update: {
     ChangedRoute: ($, { route }) => $.evolve({ route }),
     DismissedToast: ($) => $.model,
     RequestedStartNewChat: ($) =>
-      $.run(
+      $.evolve({
+        pinnedEvent: null,
+        chatResetKey: (n) => n + 1,
+      }).run(
         Router.push(AppRoute, AppRoute.Chat({ search: {} })).pipe(
           Command.asNoop
         )
       ),
+    SelectedHomePrompt: ($, { pinnedEvent }) => $.evolve({ pinnedEvent }),
+    ClearedPinnedEvent: ($) => $.evolve({ pinnedEvent: null }),
   },
 
   subscriptions: ({ model }) => [
@@ -135,6 +129,12 @@ export const AppNoDeps = AppDef.make({
               locale,
               ...(search.lang ? { langParam: search.lang } : {}),
               user,
+            },
+            onEmit: {
+              SelectedPrompt: ({ pinnedEvent }) =>
+                AppMessage.SelectedHomePrompt({
+                  pinnedEvent: pinnedEvent ?? null,
+                }),
             },
           }),
 
@@ -345,24 +345,62 @@ export const AppNoDeps = AppDef.make({
             );
         },
 
-        Login: () =>
-          renderWave5bPlaceholder(
-            h,
-            t(locale, "login_welcome"),
-            t(locale, "login_subtitle")
-          ),
-        AuthCallback: () =>
-          renderWave5bPlaceholder(
-            h,
-            t(locale, "auth_sign_in"),
-            "Auth callback"
-          ),
+        Login: ({ search }) =>
+          LoginPage(h, {
+            key: `login-${locale}`,
+            props: {
+              locale,
+              ...(search.redirect ? { redirectTo: search.redirect } : {}),
+            },
+          }),
+        AuthCallback: ({ search }) =>
+          AuthCallbackPage(h, {
+            key: `auth-callback-${locale}`,
+            props: {
+              locale,
+              ...(search.error ? { error: search.error } : {}),
+            },
+          }),
         Profile: () =>
-          renderWave5bPlaceholder(h, t(locale, "nav_settings"), ""),
-        Saved: () => renderWave5bPlaceholder(h, t(locale, "nav_saved"), ""),
-        Chat: () => renderWave5bPlaceholder(h, t(locale, "nav_ask_chat"), ""),
-        ChatConversation: () =>
-          renderWave5bPlaceholder(h, t(locale, "nav_ask_chat"), ""),
+          ProfilePage(h, {
+            key: `profile-${user?.id ?? "anon"}-${locale}`,
+            props: { user, locale },
+          }),
+        Saved: () =>
+          SavedPage(h, {
+            key: `saved-${user?.id ?? "anon"}-${locale}`,
+            props: { user, locale },
+          }),
+        Chat: ({ search }) =>
+          ChatPage(h, {
+            key: `chat-${model.chatResetKey}`,
+            props: {
+              conversationId: null,
+              initialQuery: search.q ?? null,
+              pinnedEvent: model.pinnedEvent,
+              user,
+              locale,
+              resetKey: model.chatResetKey,
+            },
+            onEmit: {
+              ClearedPinnedEvent: () => AppMessage.ClearedPinnedEvent(),
+            },
+          }),
+        ChatConversation: ({ params }) =>
+          ChatPage(h, {
+            key: `chat-${model.chatResetKey}`,
+            props: {
+              conversationId: params.conversationId,
+              initialQuery: null,
+              pinnedEvent: model.pinnedEvent,
+              user,
+              locale,
+              resetKey: model.chatResetKey,
+            },
+            onEmit: {
+              ClearedPinnedEvent: () => AppMessage.ClearedPinnedEvent(),
+            },
+          }),
 
         NotFound: () =>
           NotFoundPage(h, {

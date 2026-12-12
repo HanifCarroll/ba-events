@@ -1,5 +1,5 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Stream } from "effect";
 import {
   HttpRouter,
   HttpServer,
@@ -11,6 +11,7 @@ import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { checkApiRateLimit } from "#features/auth/api/rate-limit.server.ts";
 import { d1UserStore } from "#features/auth/api/user-store.server.ts";
+import { normalizeChatTurn } from "#features/chat/api/agent/shared-turn.server.ts";
 import {
   createConversationEffect,
   deleteConversationEffect,
@@ -19,8 +20,20 @@ import {
   searchConversationsEffect,
   updateConversationEffect,
 } from "#features/chat/api/conversations.server.ts";
+import { forwardChatDeliveryEffect } from "#features/chat/api/delivery.server.ts";
+import { POST as executeChat } from "#features/chat/api/execute.server.ts";
 import { generateAndSaveTitle } from "#features/chat/api/generate-title.server.ts";
+import { parseMainChatRequest } from "#features/chat/api/main-request.ts";
 import { addMessageEffect } from "#features/chat/api/messages.server.ts";
+import { parseChatTurnBootstrapInput } from "#features/chat/api/turn-authority.ts";
+import {
+  bootstrapChatTurnEffect,
+  getConversationTurnsEffect,
+} from "#features/chat/api/turns.server.ts";
+import {
+  parseDeliveryIdentity,
+  verifyChatExecution,
+} from "#features/chat/lib/delivery-protocol.ts";
 import { loadAboutPage } from "#features/discovery/api/about-page.server.ts";
 import { loadAgendaPage } from "#features/discovery/api/agenda-page.server.ts";
 import {
@@ -64,7 +77,7 @@ import {
   feedbackAlertConfig,
   sendFeedbackAlert,
 } from "#shared/lib/feedback/alert.server.ts";
-import type { Neighborhood } from "#shared/lib/types.ts";
+import type { EventWithVenue, Neighborhood } from "#shared/lib/types.ts";
 
 import {
   ApiConflictError,
@@ -87,6 +100,7 @@ import {
   type RpcDomainError,
   type UserProfile,
 } from "../api/BaEventosRpc.ts";
+import { AuthActionError, AuthFeed } from "../services/AuthClient.ts";
 import {
   CatalogFeed,
   CatalogNotFoundError,
@@ -94,6 +108,7 @@ import {
   FeedbackFailedError,
   SavedMutationError,
 } from "../services/CatalogFeed.ts";
+import { ChatBackend, ChatBackendError } from "../services/ChatRuntime.ts";
 import {
   checkRequestSecurity,
   SECURITY_HEADERS_RECORD,
@@ -145,6 +160,7 @@ export interface BaEventosBackendService {
     readonly ids?: ReadonlyArray<string> | undefined;
   }) => Effect.Effect<{
     readonly events?: ReadonlyArray<CompactEvent> | undefined;
+    readonly richEvents?: ReadonlyArray<Record<string, unknown>> | undefined;
     readonly savedIds?: ReadonlyArray<string> | undefined;
   }>;
   readonly saveEvent: (
@@ -260,8 +276,12 @@ export interface BaEventosBackendService {
       readonly conversationId: string;
       readonly role: "user" | "assistant" | "system";
       readonly content: string;
+      readonly visibleContent?: string | undefined;
       readonly clientMessageId?: string | undefined;
       readonly parentMessageId?: string | undefined;
+      readonly executionTrace?: ReadonlyArray<unknown> | undefined;
+      readonly responseContractVersion?: number | undefined;
+      readonly attachedData?: Readonly<Record<string, unknown>> | undefined;
     }
   ) => Effect.Effect<
     {
@@ -444,6 +464,8 @@ interface WorkerBindingsEnv {
   readonly VECTORIZE?: unknown;
   readonly DB_READ_ONLY?: string;
   readonly CANONICAL_HOST?: string;
+  readonly CHAT_DELIVERY?: unknown;
+  readonly CHAT_DELIVERY_SECRET?: string;
 }
 
 async function getWorkerEnv(): Promise<WorkerBindingsEnv | undefined> {
@@ -747,6 +769,9 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
             isFree: Boolean(event.is_free),
             artworkUrl: event.image_url ?? null,
           })),
+          richEvents: events as unknown as ReadonlyArray<
+            Record<string, unknown>
+          >,
         };
       }),
 
@@ -900,32 +925,61 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         ),
 
       getConversation: (user, id) =>
-        Effect.promise(() => getWorkerEnv()).pipe(
-          Effect.flatMap(() =>
-            getConversationEffect(toMinimalEvent(user), { id })
-          ),
-          Effect.map((detail) =>
-            detail
-              ? {
-                  conversation: {
-                    id: detail.id,
-                    user_id: detail.user_id ?? user.id,
-                    title: detail.title,
-                    created_at: detail.created_at,
-                    updated_at: detail.updated_at,
-                  },
-                  messages: detail.messages.map((message) => ({
-                    id: message.id,
-                    conversation_id: message.conversation_id,
-                    role: message.role,
-                    content: message.content,
-                    created_at: message.created_at,
-                  })),
-                }
-              : null
-          ),
-          Effect.mapError((error) => rpcInternal(error.message))
-        ),
+        Effect.gen(function* () {
+          yield* Effect.promise(() => getWorkerEnv());
+          const minimal = toMinimalEvent(user);
+          const detail = yield* getConversationEffect(minimal, { id });
+          if (!detail) return null;
+          const turns = yield* getConversationTurnsEffect(minimal, id).pipe(
+            Effect.orElseSucceed(() => [])
+          );
+          return {
+            conversation: {
+              id: detail.id,
+              user_id: detail.user_id ?? user.id,
+              title: detail.title,
+              created_at: detail.created_at,
+              updated_at: detail.updated_at,
+            },
+            messages: detail.messages.map((message) => ({
+              id: message.id,
+              conversation_id: message.conversation_id,
+              role: message.role,
+              content: message.content,
+              created_at: message.created_at,
+              ...(message.client_message_id !== undefined
+                ? { client_message_id: message.client_message_id }
+                : {}),
+              ...(message.visible_content !== undefined
+                ? { visible_content: message.visible_content }
+                : {}),
+              ...(message.execution_trace !== undefined
+                ? { execution_trace: message.execution_trace }
+                : {}),
+              ...(message.attached_data !== undefined
+                ? {
+                    attached_data: message.attached_data as Record<
+                      string,
+                      unknown
+                    > | null,
+                  }
+                : {}),
+              ...(message.response_contract_version !== undefined
+                ? {
+                    response_contract_version:
+                      message.response_contract_version,
+                  }
+                : {}),
+            })),
+            turns: turns.map((turn) => ({
+              id: turn.id,
+              status: turn.status,
+              content: turn.content,
+              user_client_message_id: turn.user_client_message_id,
+              assistant_client_message_id: turn.assistant_client_message_id,
+            })),
+          };
+        }).pipe(Effect.mapError((error) => rpcInternal(error.message))),
 
       createConversation: (user, input) =>
         Effect.promise(() => getWorkerEnv()).pipe(
@@ -974,7 +1028,12 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       addMessage: (user, input) =>
         Effect.promise(() => getWorkerEnv()).pipe(
-          Effect.flatMap(() => addMessageEffect(toMinimalEvent(user), input)),
+          Effect.flatMap(() =>
+            addMessageEffect(
+              toMinimalEvent(user),
+              input as Parameters<typeof addMessageEffect>[1]
+            )
+          ),
           Effect.map((message) => ({
             id: message.id,
             conversation_id: message.conversation_id,
@@ -1024,15 +1083,179 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         }
       ),
 
-      passthroughChat: (_request, action) =>
-        Effect.succeed(
-          new Response(
-            JSON.stringify({
-              error: `Chat ${action} requires Worker CHAT_DELIVERY binding`,
-            }),
-            { status: 503, headers: { "content-type": "application/json" } }
-          )
-        ),
+      passthroughChat: Effect.fn("BaEventosBackend.passthroughChat")(
+        function* (request, action, turnId) {
+          return yield* Effect.gen(function* () {
+            const env = yield* Effect.tryPromise({
+              try: () => getWorkerEnv(),
+              catch: () =>
+                new ApiUnavailableError({ error: "Missing worker env" }),
+            });
+            const auth = yield* Effect.tryPromise({
+              try: () => loadWorkerBetterAuth(request),
+              catch: () => null,
+            }).pipe(Effect.orElseSucceed(() => null));
+            let sessionActor: SessionActor | null = null;
+            if (auth) {
+              const session = yield* Effect.tryPromise({
+                try: () => auth.api.getSession({ headers: request.headers }),
+                catch: () => null,
+              }).pipe(Effect.orElseSucceed(() => null));
+              if (session?.user) {
+                const rawLocale = (session.user as { locale?: unknown }).locale;
+                sessionActor = {
+                  id: session.user.id,
+                  name: session.user.name,
+                  email: session.user.email,
+                  image: session.user.image ?? null,
+                  locale: rawLocale === "en" ? "en" : "es",
+                  isAdmin: false,
+                };
+              }
+            }
+            const minimalEvent = {
+              request,
+              url: new URL(request.url),
+              params: turnId ? { turnId } : {},
+              locals: { user: sessionActor, session: null },
+              platform: { env },
+              getClientAddress: () =>
+                request.headers.get("cf-connecting-ip") ??
+                request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+                "127.0.0.1",
+            } as unknown as Parameters<typeof forwardChatDeliveryEffect>[0];
+
+            if (action === "bootstrap") {
+              if (!sessionActor) {
+                return Response.json(
+                  { error: "Not authenticated" },
+                  { status: 401 }
+                );
+              }
+              const body = yield* Effect.tryPromise({
+                try: () => request.json(),
+                catch: () => null,
+              }).pipe(Effect.orElseSucceed(() => null));
+              if (!body || typeof body !== "object") {
+                return Response.json(
+                  { error: "Invalid request" },
+                  { status: 400 }
+                );
+              }
+              const input = parseChatTurnBootstrapInput(body);
+              if (!input) {
+                return Response.json(
+                  { error: "Invalid request" },
+                  { status: 400 }
+                );
+              }
+              const normalized = normalizeChatTurn(input.content, input.locale);
+              if (!normalized.originalQuery) {
+                return Response.json(
+                  { error: "Invalid request" },
+                  { status: 400 }
+                );
+              }
+              return yield* bootstrapChatTurnEffect(minimalEvent, {
+                conversationId: input.conversationId,
+                turnId: input.turnId,
+                userClientMessageId: input.userClientMessageId,
+                assistantClientMessageId: input.assistantClientMessageId,
+                content: normalized.originalQuery,
+                locale: normalized.locale,
+              }).pipe(
+                Effect.map((turn) => Response.json({ turn })),
+                Effect.orElseSucceed(() =>
+                  Response.json(
+                    { error: "Unable to save chat turn" },
+                    { status: 409 }
+                  )
+                )
+              );
+            }
+
+            if (action === "execute") {
+              const verified = yield* Effect.tryPromise({
+                try: () =>
+                  verifyChatExecution(
+                    request.headers,
+                    env?.CHAT_DELIVERY_SECRET
+                  ),
+                catch: () => false,
+              }).pipe(Effect.orElseSucceed(() => false));
+              if (!verified) {
+                return new Response(null, { status: 404 });
+              }
+              return yield* Effect.tryPromise({
+                try: () => executeChat(minimalEvent),
+                catch: () =>
+                  new ApiUnavailableError({ error: "Chat execution failed" }),
+              });
+            }
+
+            if (action === "start") {
+              const uuidRe =
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+              const text = yield* Effect.tryPromise({
+                try: () => request.text(),
+                catch: () => "",
+              });
+              if (new TextEncoder().encode(text).byteLength > 128 * 1024) {
+                return new Response(null, { status: 413 });
+              }
+              const parsedBody = yield* Effect.try({
+                try: () => parseMainChatRequest(JSON.parse(text)),
+                catch: () =>
+                  new ApiValidationError({ error: "Invalid JSON payload" }),
+              }).pipe(Effect.orElseSucceed(() => null));
+              const identity = parseDeliveryIdentity(
+                parsedBody?.turnId,
+                request.headers
+              );
+              if (
+                !identity ||
+                !parsedBody ||
+                ![
+                  parsedBody.conversationId,
+                  parsedBody.userClientMessageId,
+                  parsedBody.assistantClientMessageId,
+                ].every(
+                  (value) => typeof value === "string" && uuidRe.test(value)
+                )
+              ) {
+                return new Response(null, { status: 400 });
+              }
+              return yield* forwardChatDeliveryEffect(
+                minimalEvent,
+                identity,
+                "start",
+                text
+              );
+            }
+
+            const identity = parseDeliveryIdentity(turnId, request.headers);
+            if (!identity) {
+              return new Response(null, { status: 400 });
+            }
+            return yield* forwardChatDeliveryEffect(
+              minimalEvent,
+              identity,
+              action
+            );
+          }).pipe(
+            Effect.orElseSucceed(
+              () =>
+                new Response(
+                  JSON.stringify({ error: "Chat delivery unavailable" }),
+                  {
+                    status: 503,
+                    headers: { "content-type": "application/json" },
+                  }
+                )
+            )
+          );
+        }
+      ),
 
       passthroughArtwork: Effect.fn("BaEventosBackend.passthroughArtwork")(
         function* (request, id, variant) {
@@ -1604,6 +1827,115 @@ export function makeRequestCatalogFeedLayer(
         options.session
           ? backend.updateLocale(options.session.id, locale).pipe(Effect.asVoid)
           : Effect.void,
+    })
+  );
+}
+
+export function makeRequestAuthFeedLayer(
+  backend: BaEventosBackendService,
+  session: SessionActor | null
+): Layer.Layer<AuthFeed> {
+  if (!session) return AuthFeed.layerSample;
+  return Layer.succeed(
+    AuthFeed,
+    AuthFeed.of({
+      sendMagicLink: () =>
+        Effect.fail(new AuthActionError({ message: "Browser only" })),
+      signInWithGoogle: () =>
+        Effect.fail(new AuthActionError({ message: "Browser only" })),
+      updateDisplayName: () =>
+        Effect.fail(new AuthActionError({ message: "Browser only" })),
+      deleteAccount: Effect.fail(
+        new AuthActionError({ message: "Browser only" })
+      ),
+      signOut: Effect.void,
+      listSavedEvents: backend.listSaved({ userId: session.id }).pipe(
+        Effect.map(
+          (res) =>
+            (res.richEvents ?? []) as unknown as ReadonlyArray<EventWithVenue>
+        ),
+        Effect.mapError(
+          () => new AuthActionError({ message: "Unable to load saved events" })
+        )
+      ),
+    })
+  );
+}
+
+export function makeRequestChatBackendLayer(
+  backend: BaEventosBackendService,
+  session: SessionActor | null
+): Layer.Layer<ChatBackend> {
+  if (!session) return ChatBackend.layerSample;
+  return Layer.succeed(
+    ChatBackend,
+    ChatBackend.of({
+      listConversations: (limit) =>
+        backend.listConversations(session, limit).pipe(
+          Effect.mapError(
+            () =>
+              new ChatBackendError({
+                message: "Unable to load conversations",
+              })
+          )
+        ),
+      getConversation: (id) =>
+        backend
+          .getConversation(session, id)
+          .pipe(
+            Effect.mapError(
+              () =>
+                new ChatBackendError({ message: "Unable to load conversation" })
+            )
+          ),
+      deleteConversation: (id) =>
+        backend.deleteConversation(session, id).pipe(
+          Effect.mapError(
+            () =>
+              new ChatBackendError({
+                message: "Unable to delete conversation",
+              })
+          )
+        ),
+      addMessage: (input) =>
+        backend
+          .addMessage(session, {
+            conversationId: input.conversationId,
+            role: input.role,
+            content: input.content,
+            ...(input.visibleContent !== undefined
+              ? { visibleContent: input.visibleContent }
+              : {}),
+            ...(input.clientMessageId !== undefined
+              ? { clientMessageId: input.clientMessageId }
+              : {}),
+            ...(input.parentMessageId !== undefined &&
+            input.parentMessageId !== null
+              ? { parentMessageId: input.parentMessageId }
+              : {}),
+            ...(input.executionTrace !== undefined
+              ? { executionTrace: [...input.executionTrace] }
+              : {}),
+            ...(input.responseContractVersion !== undefined
+              ? { responseContractVersion: input.responseContractVersion }
+              : {}),
+            ...(input.attachedData !== undefined
+              ? { attachedData: input.attachedData }
+              : {}),
+          })
+          .pipe(
+            Effect.asVoid,
+            Effect.mapError(
+              () => new ChatBackendError({ message: "Unable to add message" })
+            )
+          ),
+      generateTitle: () =>
+        Effect.fail(new ChatBackendError({ message: "Browser only" })),
+      bootstrapTurn: () =>
+        Effect.fail(new ChatBackendError({ message: "Browser only" })),
+      stopTurn: () =>
+        Effect.fail(new ChatBackendError({ message: "Browser only" })),
+      streamTurn: () => Stream.empty,
     })
   );
 }
