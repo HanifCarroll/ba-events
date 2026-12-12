@@ -398,7 +398,7 @@
 				<div class="lg:sticky lg:top-8">
 					<EventArtwork
 						eventId={event.id}
-						sizes="(min-width: 1280px) 464px, (min-width: 1024px) 400px, 100vw"
+						sizes="(min-width: 1280px) 464px, (min-width: 1024px) 400px, calc(100vw - 32px)"
 						imageUrl={resolveSiteUrl(event.image_url)}
 						imageWidth={event.image_width}
 						imageHeight={event.image_height}

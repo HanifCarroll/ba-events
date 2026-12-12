@@ -38,14 +38,14 @@
 
 {#snippet artwork(decorative: boolean)}
 	<picture class="contents" aria-hidden={decorative || undefined}>
-		{#if sources}<source type="image/webp" srcset={sources} {sizes} />{/if}
+		{#if sources}<source type="image/webp" srcset={sources} sizes={decorative ? '160px' : sizes} />{/if}
 		<img
 			src={imageUrl}
 			alt={decorative ? '' : alt}
 			width={crop ? 320 : imageWidth ?? undefined}
 			height={crop ? 400 : imageHeight ?? undefined}
-			{loading}
-			fetchpriority={decorative ? undefined : fetchpriority}
+			loading={decorative ? 'lazy' : loading}
+			fetchpriority={decorative ? 'low' : fetchpriority}
 			decoding="async"
 			onerror={() => { failedUrl = imageUrl }}
 			style:max-width={!decorative && !crop && ratio && imageWidth ? `min(100%, ${imageWidth}px)` : undefined}

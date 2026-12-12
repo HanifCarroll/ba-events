@@ -105,7 +105,7 @@ export async function serveArtwork(options: Options): Promise<Response> {
       .transform({ width: targetWidth, fit: 'scale-down' })
       .output({ format: 'image/webp', quality: 75, anim: false })
     const response = transformed.response({ headers: {
-      'Cache-Control': 'public, max-age=86400',
+      'Cache-Control': 'public, max-age=31536000, immutable',
       'Content-Type': 'image/webp',
       'X-Content-Type-Options': 'nosniff',
       'X-Artwork-Width': String(targetWidth),

@@ -201,7 +201,7 @@
 		: SEO[locale])
 	const siteUrl = getSiteUrl()
 	const homeFilter = $derived(isLandingPage && parseHomeFilter((page.shallow?.url ?? page.url).searchParams.get('f')))
-	const canonicalUrl = $derived(homeFilter ? `${siteUrl}/?f=${homeFilter}` : siteUrl)
+	const canonicalUrl = $derived(isLandingPage ? (homeFilter ? `${siteUrl}/?f=${homeFilter}` : siteUrl) : `${siteUrl}${page.url.pathname}`)
 	const ogImageUrl = `${siteUrl}/og-image-2026.jpg`
 	const ogLocale = locale === 'es' ? 'es_AR' : 'en_US'
 	const ogAlternateLocale = locale === 'es' ? 'en_US' : 'es_AR'
