@@ -118,8 +118,14 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
       const active = `SELECT * FROM intake_runs WHERE local_date = ? AND NOT (${RELEASED_RUN})`
       const loadSourceStates = async (usernames: readonly string[]) => {
         if (!usernames.length) return [] as SourcePollState[]
-        return (await db.prepare(`SELECT username, poll_interval_days, last_polled_at, last_post_at, consecutive_empty_polls
-          FROM instagram_sources WHERE username IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(usernames)).all<SourcePollState>()).results
+        const rows = (await db.prepare(`SELECT username, poll_interval_days, last_polled_at, last_post_at, consecutive_empty_polls,
+            (next_poll_at IS NOT NULL AND next_poll_at > ?) AS priority_imminent
+          FROM instagram_sources WHERE username IN (SELECT value FROM json_each(?))`).bind(atIso, JSON.stringify(usernames))
+          .all<Omit<SourcePollState, 'priority_imminent'> & { priority_imminent: number }>()).results
+        return rows.map(({ priority_imminent, ...row }) => ({
+          ...row,
+          ...(priority_imminent ? { priority_imminent: true } : {}),
+        }))
       }
       const found = await first<Reservation>(db.prepare(active).bind(day))
       if (found) {
@@ -137,11 +143,70 @@ export function d1Intake({ db, evidence, artwork, vectors }: IntakeBindings): In
       let source_states: SourcePollState[] | undefined
 
       if (actor === 'apify~instagram-profile-scraper') {
-        const due = (await db.prepare(`SELECT username, poll_interval_days, last_polled_at, last_post_at, consecutive_empty_polls
-          FROM instagram_sources
-          WHERE enabled = 1 AND (next_poll_at IS NULL OR next_poll_at <= ?)
-          ORDER BY CASE WHEN next_poll_at IS NULL THEN 0 ELSE 1 END, next_poll_at ASC, last_polled_at ASC, username ASC
-          LIMIT ?`).bind(atIso, policy.max_sources_per_run ?? 250).all<SourcePollState>()).results
+        const maxSources = policy.max_sources_per_run ?? 250
+        const imminentCap = Math.min(policy.imminent_slots_per_run ?? 60, maxSources)
+        const imminentWindowEnd = new Date(at.getTime() + 48 * HOUR).toISOString()
+        const recentPollCutoff = new Date(at.getTime() - 18 * HOUR).toISOString()
+
+        const imminent: SourcePollState[] = imminentCap > 0
+          ? (await db.prepare(`SELECT s.username, s.poll_interval_days, s.last_polled_at, s.last_post_at, s.consecutive_empty_polls,
+                MIN(CASE WHEN coalesce(trim(upcoming.ticket_url), '') = '' THEN 0 ELSE 1 END) AS has_ticket_url,
+                MIN(upcoming.starts_at) AS earliest_starts_at
+              FROM instagram_sources s
+              JOIN (
+                SELECT DISTINCT o.source_username AS username, e.id AS event_id, e.starts_at, e.ticket_url
+                FROM event_source_evidence ese
+                JOIN intake_observations o ON o.id = ese.observation_id
+                JOIN events e ON e.id = ese.event_id
+                WHERE e.status = 'scheduled'
+                  AND e.scope = 'in'
+                  AND e.starts_at >= ?
+                  AND e.starts_at <= ?
+                UNION
+                SELECT DISTINCT lower(ltrim(trim(v.instagram_handle), '@')) AS username, e.id AS event_id, e.starts_at, e.ticket_url
+                FROM events e
+                JOIN venues v ON v.id = e.venue_id
+                WHERE e.status = 'scheduled'
+                  AND e.scope = 'in'
+                  AND e.starts_at >= ?
+                  AND e.starts_at <= ?
+                  AND coalesce(trim(v.instagram_handle), '') != ''
+              ) upcoming ON upcoming.username = s.username
+              WHERE s.enabled = 1
+                AND (s.last_polled_at IS NULL OR s.last_polled_at <= ?)
+              GROUP BY s.username
+              ORDER BY has_ticket_url ASC,
+                       earliest_starts_at ASC,
+                       CASE WHEN s.last_polled_at IS NULL THEN 0 ELSE 1 END,
+                       s.last_polled_at ASC,
+                       s.username ASC
+              LIMIT ?`)
+              .bind(atIso, imminentWindowEnd, atIso, imminentWindowEnd, recentPollCutoff, imminentCap)
+              .all<SourcePollState>()).results.map(row => ({
+                username: row.username,
+                poll_interval_days: row.poll_interval_days,
+                last_polled_at: row.last_polled_at,
+                last_post_at: row.last_post_at,
+                consecutive_empty_polls: row.consecutive_empty_polls,
+                priority_imminent: true,
+              }))
+          : []
+
+        const remainingCap = Math.max(0, maxSources - imminent.length)
+        const imminentNames = imminent.map(row => row.username)
+        const standard: SourcePollState[] = remainingCap > 0
+          ? (await db.prepare(`SELECT username, poll_interval_days, last_polled_at, last_post_at, consecutive_empty_polls
+              FROM instagram_sources
+              WHERE enabled = 1
+                AND (next_poll_at IS NULL OR next_poll_at <= ?)
+                ${imminentNames.length ? 'AND username NOT IN (SELECT value FROM json_each(?))' : ''}
+              ORDER BY CASE WHEN next_poll_at IS NULL THEN 0 ELSE 1 END, next_poll_at ASC, last_polled_at ASC, username ASC
+              LIMIT ?`)
+              .bind(...(imminentNames.length ? [atIso, JSON.stringify(imminentNames), remainingCap] : [atIso, remainingCap]))
+              .all<SourcePollState>()).results
+          : []
+
+        const due = [...imminent, ...standard]
         if (!due.length) {
           return { id: '', fresh: false, no_due_sources: true, apify_run_id: null, reserved_usd: 0, created_at: atIso,
             actor, input: { usernames: [] } } as Reservation

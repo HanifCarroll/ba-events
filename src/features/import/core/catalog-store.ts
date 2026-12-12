@@ -113,6 +113,13 @@ export interface CatalogStore {
   /** The run's metadata, or undefined when the run doesn't exist. */
   scrapeRunMetadata(id: string): Promise<unknown>
   updateScrapeRun(id: string, patch: ScrapeRunPatch): Promise<void>
+  reconcileMissingEvents?(input: {
+    source: 'luma' | 'meetup' | 'ba-tourism'
+    seenExternalIds: readonly string[]
+    windowStartIso: string
+    windowEndIso: string
+    minHealthyCount: number
+  }): Promise<{ enqueued: number; skipped?: 'read_only' | 'below_healthy_floor' }>
 }
 
 /** The D1 catalog env: the `DB` binding (d1.server.ts) plus the `VECTORIZE` index the event vectors live in. */
