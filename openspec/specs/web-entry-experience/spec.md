@@ -224,6 +224,13 @@ The navigation label, dialog, and its submission states SHALL use the active lan
 - **WHEN** a person opens **Comentarios** and the submission fails
 - **THEN** the dialog shows the failure in Spanish and keeps the draft available to retry
 
+### Requirement: Upcoming standalone event pages accept localized change reports
+Upcoming standalone `/events/[id]` pages SHALL render a compact localized disclosure trigger (`[data-section="report-event-issue"]`) allowing visitors to report cancellations, schedule or venue errors, sold-out status, or other issues via `POST /api/events/[id]/report` without exposing the control on ended event pages or chat overlays.
+
+#### Scenario: Visitor submits an event change report
+- **WHEN** a visitor opens `[data-section="report-event-issue"]` on an upcoming event page in Spanish or English and submits an issue
+- **THEN** interactive controls use the active language and at least 44-pixel tap targets, include a hidden honeypot field, keep user notes on failure, and confirm submission inline when accepted
+
 ### Requirement: Card artwork preserves complete posters with a subtle background
 Event artwork SHALL preserve the full image without cropping inside a softly tinted container. The container SHALL remain visually quieter than the card content when artwork dimensions leave unused space.
 
@@ -285,7 +292,7 @@ The PWA installation prompt and pull-to-refresh gesture SHALL each have explicit
 - **AND** repeated releases during refresh do not start concurrent refreshes
 
 ## Verification
-- Implementation: `messages/en.json`, `messages/es.json`, `src/routes/(chat)/HomePage.svelte`, `src/features/events/components/HomeAgenda.svelte`, `src/shared/ui/MainLayout.svelte`, `src/features/events/components/EventArtwork.svelte`, `src/routes/mcp/+page.svelte`, `src/shared/lib/utils/formatting.ts`
+- Implementation: `messages/en.json`, `messages/es.json`, `src/routes/(chat)/HomePage.svelte`, `src/features/events/components/HomeAgenda.svelte`, `src/features/events/components/ReportEventIssue.svelte`, `src/shared/ui/MainLayout.svelte`, `src/features/events/components/EventArtwork.svelte`, `src/routes/mcp/+page.svelte`, `src/shared/lib/utils/formatting.ts`
 - Browser checks: render the real components in English and Spanish at desktop and mobile widths; verify homepage alignment at 320, 390, and 1440 CSS pixels, both session states, the second-visit install hint, and its dismissal. Verify app header alignment, menu keyboard access, navigation icon geometry, wrapped labels, Telegram link attributes, and Claude and ChatGPT setup instructions. Verify the phone list, desktop grid, centered composer, and pagination.
 - Install hint persistence: `src/shared/lib/pwa/install-hint.test.ts`.
 - Sitemap: `src/routes/sitemap.xml/sitemap.server.test.ts`, `src/features/sitemap/lib/sitemap-xml.test.ts`.

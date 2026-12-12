@@ -16,6 +16,7 @@
 	import SaveEventButton from '#features/events/components/SaveEventButton.svelte';
 	import EventArtwork from '#features/events/components/EventArtwork.svelte';
 	import EventBackgroundCard from '#features/events/components/EventBackgroundCard.svelte';
+	import ReportEventIssue from '#features/events/components/ReportEventIssue.svelte';
 	import { renderMarkdownToHtml } from '#features/events/lib/render-markdown.ts';
 	import { Button } from '#shared/ui/button/index.ts';
 	import { Badge } from '#shared/ui/badge/index.ts';
@@ -588,6 +589,10 @@
 					<div class={hasDescription ? 'mt-9' : 'mt-7'}>
 						<EventBackgroundCard {background} eventName={event.name} {locale} />
 					</div>
+				{/if}
+
+				{#if !isChatOverlay && !followUp?.ended}
+					<ReportEventIssue eventId={event.id} {locale} />
 				{/if}
 			</section>
 		</div>

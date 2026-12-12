@@ -342,4 +342,20 @@ describe('standalone event detail', () => {
     }
   })
 
+  it('renders bilingual report-issue trigger on upcoming standalone pages and omits it on ended pages and overlays', async () => {
+    const $es = await detail('upcoming', 'es')
+    expect($es('[data-section="report-event-issue"]')).toHaveLength(1)
+    expect($es('[data-section="report-event-issue"]').text()).toContain('Reportar un cambio o cancelación')
+
+    const $en = await detail('upcoming', 'en')
+    expect($en('[data-section="report-event-issue"]')).toHaveLength(1)
+    expect($en('[data-section="report-event-issue"]').text()).toContain('Report a change or cancellation')
+
+    const $ended = await detail('past', 'es')
+    expect($ended('[data-section="report-event-issue"]')).toHaveLength(0)
+
+    const $overlay = await detail('upcoming', 'es', { overlay: true })
+    expect($overlay('[data-section="report-event-issue"]')).toHaveLength(0)
+  })
+
 })
