@@ -3,49 +3,61 @@
  * Enriches active venues once and caches profiles for 90 days.
  */
 
-import type { D1Database } from '@cloudflare/workers-types'
-import { isReadOnly } from '#shared/lib/db/read-only.ts'
-import { FAILED_RETRY_COOLDOWN_MS } from './enrich-event.ts'
-import { retrieveBackground } from './retrieve.ts'
-import { VENUE_PROFILE_VERSION, readVenueProfile, upsertVenueProfile } from './store.server.ts'
-import { synthesizeVenueProfile, type SynthesizeVenueFn } from './synthesize.ts'
-import type { BackgroundSourceRef, FetchLike } from './types.ts'
+import type { D1Database } from "@cloudflare/workers-types";
+
+import { isReadOnly } from "#shared/lib/db/read-only.ts";
+
+import { FAILED_RETRY_COOLDOWN_MS } from "./enrich-event.ts";
+import { retrieveBackground } from "./retrieve.ts";
+import {
+  VENUE_PROFILE_VERSION,
+  readVenueProfile,
+  upsertVenueProfile,
+} from "./store.server.ts";
+import {
+  synthesizeVenueProfile,
+  type SynthesizeVenueFn,
+} from "./synthesize.ts";
+import type { BackgroundSourceRef, FetchLike } from "./types.ts";
 import {
   discoverVenueInstagramHandle,
   persistVenueInstagramIfEmpty,
   type VerifyVenueInstagramFn,
-} from './venue-instagram.ts'
+} from "./venue-instagram.ts";
 
 export interface VenueProfileCandidate {
-  id: string
-  name: string
-  neighborhood: string | null
-  address: string | null
-  website: string | null
-  instagram_handle?: string | null
+  id: string;
+  name: string;
+  neighborhood: string | null;
+  address: string | null;
+  website: string | null;
+  instagram_handle?: string | null;
 }
 
 export interface EnrichVenueProfileOptions {
-  fetchFn?: FetchLike
-  synthesize?: SynthesizeVenueFn
-  verifyInstagram?: VerifyVenueInstagramFn
-  serperApiKey?: string
-  exaApiKey?: string
-  nowMs?: number
-  abortSignal?: AbortSignal
+  fetchFn?: FetchLike;
+  synthesize?: SynthesizeVenueFn;
+  verifyInstagram?: VerifyVenueInstagramFn;
+  serperApiKey?: string;
+  exaApiKey?: string;
+  nowMs?: number;
+  abortSignal?: AbortSignal;
 }
 
 export async function enrichSingleVenueProfile(
   db: D1Database,
   venue: VenueProfileCandidate,
   options: EnrichVenueProfileOptions = {}
-): Promise<{ venueId: string; status: 'completed' | 'no_match' | 'failed' | 'unchanged' }> {
+): Promise<{
+  venueId: string;
+  status: "completed" | "no_match" | "failed" | "unchanged";
+}> {
   if (isReadOnly(process.env)) {
-    return { venueId: venue.id, status: 'unchanged' }
+    return { venueId: venue.id, status: "unchanged" };
   }
 
-  options.abortSignal?.throwIfAborted()
-  const nowMs = options.nowMs ?? Date.now()
+  options.abortSignal?.throwIfAborted();
+  const nowMs = options.nowMs ?? Date.now();
   if (!venue.instagram_handle?.trim()) {
     try {
       const igFound = await discoverVenueInstagramHandle(db, venue, {
@@ -53,27 +65,27 @@ export async function enrichSingleVenueProfile(
         serperApiKey: options.serperApiKey,
         verifyFn: options.verifyInstagram,
         abortSignal: options.abortSignal,
-      })
+      });
       if (igFound.handle) {
-        await persistVenueInstagramIfEmpty(db, venue.id, igFound.handle, nowMs)
+        await persistVenueInstagramIfEmpty(db, venue.id, igFound.handle, nowMs);
       }
     } catch {
-      options.abortSignal?.throwIfAborted()
+      options.abortSignal?.throwIfAborted();
     }
   }
 
-  const existing = await readVenueProfile(db, venue.id, nowMs)
-  if (existing && existing.status !== 'failed') {
-    return { venueId: venue.id, status: 'unchanged' }
+  const existing = await readVenueProfile(db, venue.id, nowMs);
+  if (existing && existing.status !== "failed") {
+    return { venueId: venue.id, status: "unchanged" };
   }
 
   try {
     const retrieved = await retrieveBackground(
       {
         subject: venue.name,
-        kind: 'venue',
+        kind: "venue",
         creator: null,
-        locale: 'es',
+        locale: "es",
         venueName: venue.name,
         ticketUrl: null,
         websiteUrl: venue.website,
@@ -84,14 +96,14 @@ export async function enrichSingleVenueProfile(
         serperApiKey: options.serperApiKey,
         exaApiKey: options.exaApiKey,
       }
-    )
+    );
 
     if (retrieved.snippets.length === 0) {
       await upsertVenueProfile(
         db,
         {
           venueId: venue.id,
-          status: 'no_match',
+          status: "no_match",
           summaryEs: null,
           summaryEn: null,
           spaceType: null,
@@ -99,8 +111,8 @@ export async function enrichSingleVenueProfile(
           sources: [],
         },
         nowMs
-      )
-      return { venueId: venue.id, status: 'no_match' }
+      );
+      return { venueId: venue.id, status: "no_match" };
     }
 
     const synthesized = await synthesizeVenueProfile(
@@ -113,10 +125,10 @@ export async function enrichSingleVenueProfile(
       },
       options.synthesize,
       options.abortSignal
-    )
+    );
 
-    if (!synthesized || synthesized.status === 'no_match') {
-      const status = synthesized?.status === 'no_match' ? 'no_match' : 'failed'
+    if (!synthesized || synthesized.status === "no_match") {
+      const status = synthesized?.status === "no_match" ? "no_match" : "failed";
       await upsertVenueProfile(
         db,
         {
@@ -129,21 +141,21 @@ export async function enrichSingleVenueProfile(
           sources: [],
         },
         nowMs
-      )
-      return { venueId: venue.id, status }
+      );
+      return { venueId: venue.id, status };
     }
 
     const sources: BackgroundSourceRef[] = retrieved.snippets.map((s) => ({
       title: s.sourceTitle,
       domain: s.sourceDomain,
       url: s.sourceUrl,
-    }))
+    }));
 
     await upsertVenueProfile(
       db,
       {
         venueId: venue.id,
-        status: 'completed',
+        status: "completed",
         summaryEs: synthesized.summaryEs,
         summaryEn: synthesized.summaryEn,
         spaceType: synthesized.spaceType,
@@ -151,16 +163,16 @@ export async function enrichSingleVenueProfile(
         sources,
       },
       nowMs
-    )
+    );
 
-    return { venueId: venue.id, status: 'completed' }
+    return { venueId: venue.id, status: "completed" };
   } catch {
-    options.abortSignal?.throwIfAborted()
+    options.abortSignal?.throwIfAborted();
     await upsertVenueProfile(
       db,
       {
         venueId: venue.id,
-        status: 'failed',
+        status: "failed",
         summaryEs: null,
         summaryEn: null,
         spaceType: null,
@@ -168,28 +180,33 @@ export async function enrichSingleVenueProfile(
         sources: [],
       },
       nowMs
-    ).catch(() => {})
-    return { venueId: venue.id, status: 'failed' }
+    ).catch(() => {});
+    return { venueId: venue.id, status: "failed" };
   }
 }
 
 export interface BatchVenueProfileResult {
-  selected: number
-  completed: number
-  noMatch: number
-  failed: number
-  unchanged: number
+  selected: number;
+  completed: number;
+  noMatch: number;
+  failed: number;
+  unchanged: number;
 }
 
 export async function enrichVenueProfilesBatch(
   db: D1Database,
-  options: EnrichVenueProfileOptions & { limit?: number; startsAfter?: string } = {}
+  options: EnrichVenueProfileOptions & {
+    limit?: number;
+    startsAfter?: string;
+  } = {}
 ): Promise<BatchVenueProfileResult> {
-  const nowMs = options.nowMs ?? Date.now()
-  const nowIso = new Date(nowMs).toISOString()
-  const startsAfter = options.startsAfter ?? nowIso
-  const retryBeforeIso = new Date(nowMs - FAILED_RETRY_COOLDOWN_MS).toISOString()
-  const limit = Math.max(1, Math.min(options.limit ?? 15, 50))
+  const nowMs = options.nowMs ?? Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const startsAfter = options.startsAfter ?? nowIso;
+  const retryBeforeIso = new Date(
+    nowMs - FAILED_RETRY_COOLDOWN_MS
+  ).toISOString();
+  const limit = Math.max(1, Math.min(options.limit ?? 15, 50));
 
   const { results } = await db
     .prepare(
@@ -217,8 +234,15 @@ export async function enrichVenueProfilesBatch(
                 v.name ASC
        LIMIT ?`
     )
-    .bind(startsAfter, nowIso, VENUE_PROFILE_VERSION, retryBeforeIso, VENUE_PROFILE_VERSION, limit)
-    .all<VenueProfileCandidate & { upcoming_count: number }>()
+    .bind(
+      startsAfter,
+      nowIso,
+      VENUE_PROFILE_VERSION,
+      retryBeforeIso,
+      VENUE_PROFILE_VERSION,
+      limit
+    )
+    .all<VenueProfileCandidate & { upcoming_count: number }>();
 
   const summary: BatchVenueProfileResult = {
     selected: results.length,
@@ -226,19 +250,19 @@ export async function enrichVenueProfilesBatch(
     noMatch: 0,
     failed: 0,
     unchanged: 0,
-  }
+  };
 
-  const concurrency = 3
+  const concurrency = 3;
   for (let i = 0; i < results.length; i += concurrency) {
-    if (options.abortSignal?.aborted) break
-    const chunk = results.slice(i, i + concurrency)
+    if (options.abortSignal?.aborted) break;
+    const chunk = results.slice(i, i + concurrency);
     const outcomes = await Promise.all(
       chunk.map((row) => enrichSingleVenueProfile(db, row, options))
-    )
+    );
     for (const outcome of outcomes) {
-      summary[outcome.status === 'no_match' ? 'noMatch' : outcome.status]++
+      summary[outcome.status === "no_match" ? "noMatch" : outcome.status]++;
     }
   }
 
-  return summary
+  return summary;
 }

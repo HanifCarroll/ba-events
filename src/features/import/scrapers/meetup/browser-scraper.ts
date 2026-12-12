@@ -1,4 +1,4 @@
-import { reuseCatalogAcquisition, withOwnedBrowser, type CatalogAcquisition, type OpenBrowser } from '../../acquisition/run.ts'
+import type { Browser, Page } from "@cloudflare/playwright";
 /**
  * Meetup Browser Scraper
  *
@@ -8,38 +8,43 @@ import { reuseCatalogAcquisition, withOwnedBrowser, type CatalogAcquisition, typ
  * Runs in the jobs Worker against Cloudflare Browser Rendering; the caller
  * supplies the browser opener.
  */
+import { parseISO, eachDayOfInterval } from "date-fns";
+import { fromZonedTime } from "date-fns-tz";
 
-import type { Browser, Page } from '@cloudflare/playwright'
-import { parseISO, eachDayOfInterval } from 'date-fns'
-import { fromZonedTime } from 'date-fns-tz'
-import type { MeetupEvent, MeetupGraphQLEvent } from './types.ts'
-import { extractRecurrencePattern, isRecurringEvent } from './date-parser.ts'
-import { BA_TIMEZONE } from '#shared/lib/constants.ts'
-import { sanitizeError } from '#shared/lib/security.ts'
-import { logger } from '#shared/lib/logger.ts'
+import { BA_TIMEZONE } from "#shared/lib/constants.ts";
+import { logger } from "#shared/lib/logger.ts";
+import { sanitizeError } from "#shared/lib/security.ts";
 
-const MEETUP_BASE_URL = 'https://www.meetup.com/find/'
+import {
+  reuseCatalogAcquisition,
+  withOwnedBrowser,
+  type CatalogAcquisition,
+  type OpenBrowser,
+} from "../../acquisition/run.ts";
+import { extractRecurrencePattern, isRecurringEvent } from "./date-parser.ts";
+import type { MeetupEvent, MeetupGraphQLEvent } from "./types.ts";
+
+const MEETUP_BASE_URL = "https://www.meetup.com/find/";
 
 // Retry constants for frame detachment handling
-const MAX_PAGE_RETRIES = 3
-const RETRY_DELAY_MS = 2000
-
+const MAX_PAGE_RETRIES = 3;
+const RETRY_DELAY_MS = 2000;
 
 /**
  * Check if an error is a frame detachment error
  * These errors occur when the browser frame becomes invalid during navigation
  */
 function isFrameDetachmentError(error: unknown): boolean {
-  if (!error) return false
-  const message = error instanceof Error ? error.message : String(error)
+  if (!error) return false;
+  const message = error instanceof Error ? error.message : String(error);
   return (
-    message.includes('frame was detached') ||
-    message.includes('detached Frame') ||
-    message.includes('Frame has been detached') ||
-    message.includes('Navigating frame was detached') ||
-    message.includes('Target closed') ||
-    message.includes('Session closed')
-  )
+    message.includes("frame was detached") ||
+    message.includes("detached Frame") ||
+    message.includes("Frame has been detached") ||
+    message.includes("Navigating frame was detached") ||
+    message.includes("Target closed") ||
+    message.includes("Session closed")
+  );
 }
 
 /**
@@ -48,39 +53,39 @@ function isFrameDetachmentError(error: unknown): boolean {
  */
 function buildMeetupUrlForDate(date: Date): string {
   // Start of day in Buenos Aires timezone (UTC-3)
-  const startOfDay = new Date(date)
-  startOfDay.setHours(0, 0, 0, 0)
+  const startOfDay = new Date(date);
+  startOfDay.setHours(0, 0, 0, 0);
 
   // End of day
-  const endOfDay = new Date(date)
-  endOfDay.setHours(23, 59, 59, 999)
+  const endOfDay = new Date(date);
+  endOfDay.setHours(23, 59, 59, 999);
 
   // Format as ISO string with timezone offset
   const formatWithOffset = (d: Date): string => {
-    const year = d.getFullYear()
-    const month = String(d.getMonth() + 1).padStart(2, '0')
-    const day = String(d.getDate()).padStart(2, '0')
-    const hours = String(d.getHours()).padStart(2, '0')
-    const minutes = String(d.getMinutes()).padStart(2, '0')
-    const seconds = String(d.getSeconds()).padStart(2, '0')
-    return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}-03:00`
-  }
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    const hours = String(d.getHours()).padStart(2, "0");
+    const minutes = String(d.getMinutes()).padStart(2, "0");
+    const seconds = String(d.getSeconds()).padStart(2, "0");
+    return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}-03:00`;
+  };
 
   // Buenos Aires center coordinates
-  const BA_LAT = '-34.6037'
-  const BA_LON = '-58.3816'
+  const BA_LAT = "-34.6037";
+  const BA_LON = "-58.3816";
 
   const params = new URLSearchParams({
     customStartDate: formatWithOffset(startOfDay),
     customEndDate: formatWithOffset(endOfDay),
-    source: 'EVENTS',
-    eventType: 'inPerson',
-    distance: 'tenMiles',
+    source: "EVENTS",
+    eventType: "inPerson",
+    distance: "tenMiles",
     lat: BA_LAT,
     lon: BA_LON,
-  })
+  });
 
-  return `${MEETUP_BASE_URL}?${params.toString()}`
+  return `${MEETUP_BASE_URL}?${params.toString()}`;
 }
 
 /**
@@ -88,9 +93,9 @@ function buildMeetupUrlForDate(date: Date): string {
  */
 function getDateRange(startDateStr: string, endDateStr: string): Date[] {
   // parseISO correctly handles YYYY-MM-DD as local time
-  const start = parseISO(startDateStr)
-  const end = parseISO(endDateStr)
-  return eachDayOfInterval({ start, end })
+  const start = parseISO(startDateStr);
+  const end = parseISO(endDateStr);
+  return eachDayOfInterval({ start, end });
 }
 
 /**
@@ -98,71 +103,82 @@ function getDateRange(startDateStr: string, endDateStr: string): Date[] {
  * The structure varies based on the query, so we try multiple paths
  */
 function parseGraphQLResponse(data: unknown): MeetupEvent[] {
-  if (!data || typeof data !== 'object') return []
+  if (!data || typeof data !== "object") return [];
 
-  const events: MeetupEvent[] = []
+  const events: MeetupEvent[] = [];
 
   // Helper to recursively find event arrays
   const findEvents = (obj: unknown, depth: number = 0): void => {
-    if (depth > 10 || !obj || typeof obj !== 'object') return
+    if (depth > 10 || !obj || typeof obj !== "object") return;
 
     // Check if this is an event object
     if (isEventLike(obj)) {
-      const event = transformGraphQLEvent(obj as MeetupGraphQLEvent)
-      if (event) events.push(event)
-      return
+      const event = transformGraphQLEvent(obj as MeetupGraphQLEvent);
+      if (event) events.push(event);
+      return;
     }
 
     // Check arrays
     if (Array.isArray(obj)) {
       for (const item of obj) {
-        findEvents(item, depth + 1)
+        findEvents(item, depth + 1);
       }
-      return
+      return;
     }
 
     // Check object properties
     for (const value of Object.values(obj)) {
-      findEvents(value, depth + 1)
+      findEvents(value, depth + 1);
     }
-  }
+  };
 
-  findEvents(data)
-  return events
+  findEvents(data);
+  return events;
 }
 
 /**
  * Check if an object looks like a Meetup event
  */
 function isEventLike(obj: unknown): boolean {
-  if (!obj || typeof obj !== 'object') return false
-  const o = obj as Record<string, unknown>
+  if (!obj || typeof obj !== "object") return false;
+  const o = obj as Record<string, unknown>;
 
   // Must have title or name and dateTime
-  const hasTitle = typeof o.title === 'string' || typeof o.name === 'string'
-  const hasDateTime = typeof o.dateTime === 'string' || typeof o.startDateTime === 'string'
-  const hasEventUrl = typeof o.eventUrl === 'string' || typeof o.link === 'string'
+  const hasTitle = typeof o.title === "string" || typeof o.name === "string";
+  const hasDateTime =
+    typeof o.dateTime === "string" || typeof o.startDateTime === "string";
+  const hasEventUrl =
+    typeof o.eventUrl === "string" || typeof o.link === "string";
 
-  return hasTitle && hasDateTime && hasEventUrl
+  return hasTitle && hasDateTime && hasEventUrl;
 }
 
 /**
  * Transform GraphQL event data to our MeetupEvent format
  */
-function transformGraphQLEvent(gqlEvent: MeetupGraphQLEvent): MeetupEvent | null {
-  if (!gqlEvent.title && !gqlEvent.id) return null
+function transformGraphQLEvent(
+  gqlEvent: MeetupGraphQLEvent
+): MeetupEvent | null {
+  if (!gqlEvent.title && !gqlEvent.id) return null;
 
   // GraphQL may use either dateTime or startDateTime
-  const dateTimeStr = gqlEvent.dateTime || (gqlEvent as unknown as { startDateTime?: string }).startDateTime || ''
+  const dateTimeStr =
+    gqlEvent.dateTime ||
+    (gqlEvent as unknown as { startDateTime?: string }).startDateTime ||
+    "";
   if (!dateTimeStr) {
-    console.warn(`[Meetup] Event missing dateTime: ${gqlEvent.title || gqlEvent.id}`)
-    return null
+    console.warn(
+      `[Meetup] Event missing dateTime: ${gqlEvent.title || gqlEvent.id}`
+    );
+    return null;
   }
-  const isRecurring = isRecurringEvent(dateTimeStr)
-  const recurrencePattern = isRecurring ? extractRecurrencePattern(dateTimeStr) : null
+  const isRecurring = isRecurringEvent(dateTimeStr);
+  const recurrencePattern = isRecurring
+    ? extractRecurrencePattern(dateTimeStr)
+    : null;
 
   // Get venue from GraphQL data if available
-  const venue: MeetupEvent['venue'] = gqlEvent.venue
+  const venue: MeetupEvent["venue"] = gqlEvent.venue
     ? {
         name: gqlEvent.venue.name,
         address: gqlEvent.venue.address || null,
@@ -170,10 +186,12 @@ function transformGraphQLEvent(gqlEvent: MeetupGraphQLEvent): MeetupEvent | null
         lat: gqlEvent.venue.lat || null,
         lng: gqlEvent.venue.lng || null,
       }
-    : null
+    : null;
 
   return {
-    id: gqlEvent.id || `meetup-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    id:
+      gqlEvent.id ||
+      `meetup-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     name: gqlEvent.title,
     description: gqlEvent.description || null,
     dateTime: dateTimeStr,
@@ -182,11 +200,11 @@ function transformGraphQLEvent(gqlEvent: MeetupGraphQLEvent): MeetupEvent | null
     eventUrl: gqlEvent.eventUrl,
     imageUrl: gqlEvent.imageUrl || null,
     isOnline: gqlEvent.isOnline ?? false,
-    status: 'scheduled',
+    status: "scheduled",
     venue,
     group: {
-      name: gqlEvent.group?.name || 'Unknown Group',
-      urlname: gqlEvent.group?.urlname || '',
+      name: gqlEvent.group?.name || "Unknown Group",
+      urlname: gqlEvent.group?.urlname || "",
       rating: gqlEvent.group?.rating || null,
     },
     attendeeCount: gqlEvent.going || 0,
@@ -195,22 +213,22 @@ function transformGraphQLEvent(gqlEvent: MeetupGraphQLEvent): MeetupEvent | null
     recurrencePattern,
     price: gqlEvent.feeSettings?.amount || null,
     currency: gqlEvent.feeSettings?.currency || null,
-  }
+  };
 }
 
 /** Type for the DOM extraction script result */
 interface DOMExtractionResult {
-  id: string
-  name: string
-  dateTime: string
-  eventUrl: string
-  imageUrl: string | null
-  venueName: string | null
-  groupName: string
-  groupRating: number | null
-  attendeeCount: number
-  isOnline: boolean
-  category: string | null
+  id: string;
+  name: string;
+  dateTime: string;
+  eventUrl: string;
+  imageUrl: string | null;
+  venueName: string | null;
+  groupName: string;
+  groupRating: number | null;
+  attendeeCount: number;
+  isOnline: boolean;
+  category: string | null;
 }
 
 /**
@@ -316,7 +334,7 @@ const domExtractionScript = `(() => {
   })
 
   return events
-})()`
+})()`;
 
 /**
  * Auto-scroll to load more events
@@ -324,18 +342,18 @@ const domExtractionScript = `(() => {
 async function autoScroll(page: Page, maxScrolls: number = 5): Promise<void> {
   for (let i = 0; i < maxScrolls; i++) {
     await page.evaluate(() => {
-      window.scrollBy(0, window.innerHeight)
-    })
+      window.scrollBy(0, window.innerHeight);
+    });
     // Wait for content to load
-    await page.waitForTimeout(1500)
+    await page.waitForTimeout(1500);
   }
   // Scroll back to top
-  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 export interface ScraperOptions {
-  startDate: string
-  endDate: string
+  startDate: string;
+  endDate: string;
 }
 
 /**
@@ -348,59 +366,67 @@ async function scrapePageForEvents(
   collectedEvents: MeetupEvent[]
 ): Promise<void> {
   // Set up GraphQL interception for this page
-  const attemptedSeen = new Set(seenIds)
-  const pageEvents: MeetupEvent[] = []
+  const attemptedSeen = new Set(seenIds);
+  const pageEvents: MeetupEvent[] = [];
 
-  const responseHandler = async (response: { url: () => string; json: () => Promise<unknown> }) => {
-    const responseUrl = response.url()
-    if (responseUrl.includes('graphql') || responseUrl.includes('gql-')) {
+  const responseHandler = async (response: {
+    url: () => string;
+    json: () => Promise<unknown>;
+  }) => {
+    const responseUrl = response.url();
+    if (responseUrl.includes("graphql") || responseUrl.includes("gql-")) {
       try {
-        const json = await response.json()
-        const events = parseGraphQLResponse(json)
+        const json = await response.json();
+        const events = parseGraphQLResponse(json);
         for (const event of events) {
           if (!attemptedSeen.has(event.id)) {
-            attemptedSeen.add(event.id)
-            pageEvents.push(event)
+            attemptedSeen.add(event.id);
+            pageEvents.push(event);
           }
         }
       } catch {
         // Not JSON or parsing failed
       }
     }
-  }
+  };
 
-  page.on('response', responseHandler)
+  page.on("response", responseHandler);
 
   try {
     const navigation = await page.goto(url, {
-      waitUntil: 'domcontentloaded',
+      waitUntil: "domcontentloaded",
       timeout: 60000,
-    })
+    });
 
-    if (navigation && !navigation.ok()) throw new Error(`Meetup discovery HTTP ${navigation.status()}`)
+    if (navigation && !navigation.ok())
+      throw new Error(`Meetup discovery HTTP ${navigation.status()}`);
 
     // Wait for content to load
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(3000);
 
     // Wait for event links
-    await page.waitForSelector('a[href*="/events/"]', {
-      timeout: 15000,
-    }).catch(() => {
-      // No events for this day
-    })
+    await page
+      .waitForSelector('a[href*="/events/"]', {
+        timeout: 15000,
+      })
+      .catch(() => {
+        // No events for this day
+      });
 
     // Scroll to load more
-    await autoScroll(page, 3)
+    await autoScroll(page, 3);
 
     // Wait for pending requests
-    await page.waitForTimeout(2000)
+    await page.waitForTimeout(2000);
 
     // DOM fallback if GraphQL didn't capture events
     if (pageEvents.length < 3) {
-      const domEvents = (await page.evaluate(domExtractionScript)) as DOMExtractionResult[]
+      const domEvents = (await page.evaluate(
+        domExtractionScript
+      )) as DOMExtractionResult[];
       for (const domEvent of domEvents) {
         if (!attemptedSeen.has(domEvent.id)) {
-          attemptedSeen.add(domEvent.id)
+          attemptedSeen.add(domEvent.id);
           pageEvents.push({
             id: domEvent.id,
             name: domEvent.name,
@@ -411,7 +437,7 @@ async function scrapePageForEvents(
             eventUrl: domEvent.eventUrl,
             imageUrl: domEvent.imageUrl,
             isOnline: domEvent.isOnline,
-            status: 'scheduled',
+            status: "scheduled",
             venue: domEvent.venueName
               ? {
                   name: domEvent.venueName,
@@ -423,7 +449,7 @@ async function scrapePageForEvents(
               : null,
             group: {
               name: domEvent.groupName,
-              urlname: '',
+              urlname: "",
               rating: domEvent.groupRating,
             },
             attendeeCount: domEvent.attendeeCount,
@@ -432,19 +458,24 @@ async function scrapePageForEvents(
             recurrencePattern: extractRecurrencePattern(domEvent.dateTime),
             price: null,
             currency: null,
-          })
+          });
         }
       }
     }
 
-    if (!pageEvents.length && /<title[^>]*>\s*(Just a moment|Access denied)|verify you are human|cf-chl-/i.test(await page.content())) {
-      throw new Error('Meetup discovery blocked by a challenge')
+    if (
+      !pageEvents.length &&
+      /<title[^>]*>\s*(Just a moment|Access denied)|verify you are human|cf-chl-/i.test(
+        await page.content()
+      )
+    ) {
+      throw new Error("Meetup discovery blocked by a challenge");
     }
     // Add to main collection
-    collectedEvents.push(...pageEvents)
-    for (const event of pageEvents) seenIds.add(event.id)
+    collectedEvents.push(...pageEvents);
+    for (const event of pageEvents) seenIds.add(event.id);
   } finally {
-    page.off('response', responseHandler)
+    page.off("response", responseHandler);
   }
 }
 
@@ -456,8 +487,8 @@ async function scrapeWithBrowserInstance(
   browser: Browser,
   options: ScraperOptions
 ): Promise<MeetupEvent[]> {
-  const collectedEvents: MeetupEvent[] = []
-  const seenIds = new Set<string>()
+  const collectedEvents: MeetupEvent[] = [];
+  const seenIds = new Set<string>();
 
   // Create context with Buenos Aires geolocation to ensure Meetup returns BA events
   // This is critical because the browser may run on US servers, and Meetup uses
@@ -467,66 +498,92 @@ async function scrapeWithBrowserInstance(
       latitude: -34.6037,
       longitude: -58.3816,
     },
-    permissions: ['geolocation'],
-    locale: 'es-AR',
-    timezoneId: 'America/Argentina/Buenos_Aires',
-  })
+    permissions: ["geolocation"],
+    locale: "es-AR",
+    timezoneId: "America/Argentina/Buenos_Aires",
+  });
 
-  let page = await context.newPage()
+  let page = await context.newPage();
 
-  const dates = getDateRange(options.startDate, options.endDate)
-  logger.info(`[Meetup] Scraping ${dates.length} days`, { startDate: options.startDate, endDate: options.endDate, daysCount: dates.length })
+  const dates = getDateRange(options.startDate, options.endDate);
+  logger.info(`[Meetup] Scraping ${dates.length} days`, {
+    startDate: options.startDate,
+    endDate: options.endDate,
+    daysCount: dates.length,
+  });
 
   try {
-  for (let i = 0; i < dates.length; i++) {
-    const date = dates[i]
-    const url = buildMeetupUrlForDate(date)
-    const dateStr = date.toISOString().split('T')[0]
+    for (let i = 0; i < dates.length; i++) {
+      const date = dates[i];
+      const url = buildMeetupUrlForDate(date);
+      const dateStr = date.toISOString().split("T")[0];
 
-    logger.debug(`[Meetup] Scraping day ${i + 1}/${dates.length}`, { date: dateStr })
+      logger.debug(`[Meetup] Scraping day ${i + 1}/${dates.length}`, {
+        date: dateStr,
+      });
 
-    // Retry logic with page recreation for frame detachment errors
-    let success = false
-    for (let retry = 0; retry < MAX_PAGE_RETRIES && !success; retry++) {
-      try {
-        await scrapePageForEvents(page, url, seenIds, collectedEvents)
-        success = true
-      } catch (error) {
-        if (isFrameDetachmentError(error) && retry < MAX_PAGE_RETRIES - 1) {
-          console.warn(
-            `[Meetup] Frame detached for ${dateStr}, recreating page (attempt ${retry + 2}/${MAX_PAGE_RETRIES})`
-          )
-          // Close old page and create fresh one from the same context
-          await page.close().catch(() => {})
-          await new Promise((r) => setTimeout(r, RETRY_DELAY_MS))
-          page = await context.newPage()
-        } else {
-          logger.error(`[Meetup] Incomplete discovery date`, { date: dateStr, error: sanitizeError(error) })
-          throw error
+      // Retry logic with page recreation for frame detachment errors
+      let success = false;
+      for (let retry = 0; retry < MAX_PAGE_RETRIES && !success; retry++) {
+        try {
+          await scrapePageForEvents(page, url, seenIds, collectedEvents);
+          success = true;
+        } catch (error) {
+          if (isFrameDetachmentError(error) && retry < MAX_PAGE_RETRIES - 1) {
+            console.warn(
+              `[Meetup] Frame detached for ${dateStr}, recreating page (attempt ${retry + 2}/${MAX_PAGE_RETRIES})`
+            );
+            // Close old page and create fresh one from the same context
+            await page.close().catch(() => {});
+            await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+            page = await context.newPage();
+          } else {
+            logger.error(`[Meetup] Incomplete discovery date`, {
+              date: dateStr,
+              error: sanitizeError(error),
+            });
+            throw error;
+          }
         }
+      }
+
+      logger.debug(`[Meetup] Total events so far`, {
+        count: collectedEvents.length,
+      });
+
+      // Small delay between days to avoid rate limiting
+      if (i < dates.length - 1) {
+        await page.waitForTimeout(1000);
       }
     }
 
-    logger.debug(`[Meetup] Total events so far`, { count: collectedEvents.length })
-
-    // Small delay between days to avoid rate limiting
-    if (i < dates.length - 1) {
-      await page.waitForTimeout(1000)
-    }
+    logger.info(`[Meetup] Finished scraping`, {
+      totalEvents: collectedEvents.length,
+    });
+    return collectedEvents;
+  } finally {
+    await context.close().catch(() => {});
   }
-
-  logger.info(`[Meetup] Finished scraping`, { totalEvents: collectedEvents.length })
-  return collectedEvents
-  } finally { await context.close().catch(() => {}) }
 }
 
-export async function scrapeMeetupEvents(options: ScraperOptions, openBrowser: OpenBrowser): Promise<MeetupEvent[]> {
-  return (await scrapeMeetupCatalog(options, openBrowser)).events
+export async function scrapeMeetupEvents(
+  options: ScraperOptions,
+  openBrowser: OpenBrowser
+): Promise<MeetupEvent[]> {
+  return (await scrapeMeetupCatalog(options, openBrowser)).events;
 }
 
-export async function scrapeMeetupCatalog(options: ScraperOptions, openBrowser: OpenBrowser): Promise<CatalogAcquisition<MeetupEvent>> {
-  return reuseCatalogAcquisition(`meetup:catalog:v1:${options.startDate}:${options.endDate}`, () =>
-    withOwnedBrowser('meetup:cloudflare', openBrowser, browser => scrapeWithBrowserInstance(browser, options)))
+export async function scrapeMeetupCatalog(
+  options: ScraperOptions,
+  openBrowser: OpenBrowser
+): Promise<CatalogAcquisition<MeetupEvent>> {
+  return reuseCatalogAcquisition(
+    `meetup:catalog:v1:${options.startDate}:${options.endDate}`,
+    () =>
+      withOwnedBrowser("meetup:cloudflare", openBrowser, (browser) =>
+        scrapeWithBrowserInstance(browser, options)
+      )
+  );
 }
 
 /**
@@ -534,7 +591,7 @@ export async function scrapeMeetupCatalog(options: ScraperOptions, openBrowser: 
  * Note: In list view, venue data may not be available, so we only filter by isOnline flag
  */
 export function filterInPersonEvents(events: MeetupEvent[]): MeetupEvent[] {
-  return events.filter((event) => !event.isOnline)
+  return events.filter((event) => !event.isOnline);
 }
 
 /**
@@ -545,13 +602,13 @@ export function filterByDateRange(
   startDate: string,
   endDate: string
 ): MeetupEvent[] {
-  const start = fromZonedTime(`${startDate}T00:00:00`, BA_TIMEZONE)
-  const end = fromZonedTime(`${endDate}T23:59:59.999`, BA_TIMEZONE)
+  const start = fromZonedTime(`${startDate}T00:00:00`, BA_TIMEZONE);
+  const end = fromZonedTime(`${endDate}T23:59:59.999`, BA_TIMEZONE);
 
   return events.filter((event) => {
-    const eventDate = new Date(event.dateTime)
-    return eventDate >= start && eventDate <= end
-  })
+    const eventDate = new Date(event.dateTime);
+    return eventDate >= start && eventDate <= end;
+  });
 }
 
 /**
@@ -559,5 +616,5 @@ export function filterByDateRange(
  * Returns the script as a string to be executed in browser
  */
 export function getExtractionScript(): string {
-  return domExtractionScript
+  return domExtractionScript;
 }

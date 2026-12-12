@@ -9,29 +9,32 @@
  * supplies the browser opener.
  */
 
-import type { Browser } from '@cloudflare/playwright'
-import { withOwnedBrowser, type OpenBrowser } from '../../acquisition/run.ts'
-import type { BATourismEvent, WeekContext } from './types.ts'
-import { parseWeekContext } from './date-parser.ts'
-import { logger } from '#shared/lib/logger.ts'
+import type { Browser } from "@cloudflare/playwright";
 
-const BA_TOURISM_URL = 'https://turismo.buenosaires.gob.ar/es/article/que-hacer-esta-semana'
+import { logger } from "#shared/lib/logger.ts";
+
+import { withOwnedBrowser, type OpenBrowser } from "../../acquisition/run.ts";
+import { parseWeekContext } from "./date-parser.ts";
+import type { BATourismEvent, WeekContext } from "./types.ts";
+
+const BA_TOURISM_URL =
+  "https://turismo.buenosaires.gob.ar/es/article/que-hacer-esta-semana";
 
 /** Type for the extraction script result */
 interface ExtractionResult {
   events: Array<{
-    name: string
-    category: string
-    isFree: boolean
-    whenText: string
-    venueName: string
-    neighborhood: string
-    address: string | null
-    coordinates: { lat: number; lng: number } | null
-    description: string
-    moreInfoUrl: string
-  }>
-  weekContextText: string
+    name: string;
+    category: string;
+    isFree: boolean;
+    whenText: string;
+    venueName: string;
+    neighborhood: string;
+    address: string | null;
+    coordinates: { lat: number; lng: number } | null;
+    description: string;
+    moreInfoUrl: string;
+  }>;
+  weekContextText: string;
 }
 
 /**
@@ -42,7 +45,7 @@ interface ExtractionResult {
  * When passed as a function reference, esbuild adds __name helpers that
  * don't exist in the browser context, causing "ReferenceError: __name is not defined"
  */
-const extractionScript = `(() => {
+const extractionScript = String.raw`(() => {
   const events = []
 
   const cards = document.querySelectorAll('.card-landing')
@@ -171,61 +174,78 @@ const extractionScript = `(() => {
   }
 
   return { events, weekContextText }
-})()`
+})()`;
 
 async function scrapeWithBrowser(browser: Browser): Promise<{
-  events: BATourismEvent[]
-  weekContext: WeekContext
+  events: BATourismEvent[];
+  weekContext: WeekContext;
 }> {
-  const page = await browser.newPage()
+  const page = await browser.newPage();
   try {
-    logger.info('[BA Tourism] Navigating to page')
+    logger.info("[BA Tourism] Navigating to page");
     await page.goto(BA_TOURISM_URL, {
-      waitUntil: 'networkidle',
+      waitUntil: "networkidle",
       timeout: 90000,
-    })
+    });
 
     // Wait for event cards with actual content (h2 inside card-landing)
     // This ensures the dynamic content has been rendered
-    logger.debug('[BA Tourism] Waiting for cards to load')
-    await page.waitForSelector('.card-landing h2', { timeout: 60000, state: 'attached' })
+    logger.debug("[BA Tourism] Waiting for cards to load");
+    await page.waitForSelector(".card-landing h2", {
+      timeout: 60000,
+      state: "attached",
+    });
 
     // Wait for multiple cards to appear (site loads ~28 events)
     // Poll until we have at least 10 cards or timeout after 30 seconds
-    logger.debug('[BA Tourism] Waiting for all cards to render')
-    await page.waitForFunction(
-      () => document.querySelectorAll('.card-landing').length >= 10,
-      { timeout: 30000 }
-    ).catch(() => {
-      logger.warn('[BA Tourism] Timeout waiting for 10+ cards, proceeding with available cards')
-    })
+    logger.debug("[BA Tourism] Waiting for all cards to render");
+    await page
+      .waitForFunction(
+        () => document.querySelectorAll(".card-landing").length >= 10,
+        { timeout: 30000 }
+      )
+      .catch(() => {
+        logger.warn(
+          "[BA Tourism] Timeout waiting for 10+ cards, proceeding with available cards"
+        );
+      });
 
     // Additional delay to ensure all content is rendered
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(3000);
 
     // Debug: Count cards before extraction
-    const cardCount = await page.evaluate(() => document.querySelectorAll('.card-landing').length)
-    logger.info('[BA Tourism] Found cards on page', { cardCount })
+    const cardCount = await page.evaluate(
+      () => document.querySelectorAll(".card-landing").length
+    );
+    logger.info("[BA Tourism] Found cards on page", { cardCount });
 
     // Execute extraction script in browser context
-    logger.debug('[BA Tourism] Running extraction script')
-    const result = (await page.evaluate(extractionScript)) as ExtractionResult
-    logger.info('[BA Tourism] Extracted events', { count: result.events.length })
+    logger.debug("[BA Tourism] Running extraction script");
+    const result = (await page.evaluate(extractionScript)) as ExtractionResult;
+    logger.info("[BA Tourism] Extracted events", {
+      count: result.events.length,
+    });
 
-    const weekContext = parseWeekContext(result.weekContextText)
+    const weekContext = parseWeekContext(result.weekContextText);
 
     return {
       events: result.events as BATourismEvent[],
       weekContext,
-    }
+    };
   } finally {
-    await page.close().catch(() => {})
+    await page.close().catch(() => {});
   }
 }
 
-export async function scrapeBATourismEventsWithBrowser(openBrowser: OpenBrowser): Promise<{
-  events: BATourismEvent[]
-  weekContext: WeekContext
+export async function scrapeBATourismEventsWithBrowser(
+  openBrowser: OpenBrowser
+): Promise<{
+  events: BATourismEvent[];
+  weekContext: WeekContext;
 }> {
-  return withOwnedBrowser('ba-tourism:cloudflare', openBrowser, scrapeWithBrowser)
+  return withOwnedBrowser(
+    "ba-tourism:cloudflare",
+    openBrowser,
+    scrapeWithBrowser
+  );
 }

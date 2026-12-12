@@ -8,84 +8,103 @@
  * server write is recovered without ever duplicating a message.
  */
 
-import type { RequestEvent } from '@sveltejs/kit'
-import { Data, Effect } from 'effect'
-import { addMessageEffect } from '../messages.server.ts'
-import { CHAT_CONTRACT_VERSION, type CanonicalChatResponse, type MessageExecutionStep } from '#shared/lib/types.ts'
-import { requireD1 } from '#shared/lib/db/d1-binding.server.ts'
-import { findOwnMessageId } from '../chat-d1.server.ts'
+import type { RequestEvent } from "@sveltejs/kit";
+import { Data, Effect } from "effect";
+
+import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import {
+  CHAT_CONTRACT_VERSION,
+  type CanonicalChatResponse,
+  type MessageExecutionStep,
+} from "#shared/lib/types.ts";
+
+import { findOwnMessageId } from "../chat-d1.server.ts";
+import { addMessageEffect } from "../messages.server.ts";
 
 export interface PersistAssistantInput {
-  event: RequestEvent
-  conversationId: string
-  assistantClientMessageId: string
-  userClientMessageId?: string | null
-  canonical: CanonicalChatResponse
-  executionTrace: MessageExecutionStep[]
+  event: RequestEvent;
+  conversationId: string;
+  assistantClientMessageId: string;
+  userClientMessageId?: string | null;
+  canonical: CanonicalChatResponse;
+  executionTrace: MessageExecutionStep[];
 }
 
 export interface PersistAssistantResult {
-  persisted: boolean
-  messageId?: string
+  persisted: boolean;
+  messageId?: string;
 }
 
-class AssistantPersistenceError extends Data.TaggedError('AssistantPersistenceError')<{
-  readonly message: string
+class AssistantPersistenceError extends Data.TaggedError(
+  "AssistantPersistenceError"
+)<{
+  readonly message: string;
 }> {}
 
-const persistenceFailure = (message: string) => new AssistantPersistenceError({ message })
+const persistenceFailure = (message: string) =>
+  new AssistantPersistenceError({ message });
 
 /** Effect-native assistant persistence program. It deliberately fails open. */
 export function persistAssistantMessageV4Effect(
   input: PersistAssistantInput
 ): Effect.Effect<PersistAssistantResult, AssistantPersistenceError> {
   const program = Effect.gen(function* () {
-    const user = input.event.locals?.user
-    if (!user) return { persisted: false } satisfies PersistAssistantResult
+    const user = input.event.locals?.user;
+    if (!user) return { persisted: false } satisfies PersistAssistantResult;
 
-    let parentMessageId: string | null = null
+    let parentMessageId: string | null = null;
     if (input.userClientMessageId) {
-      const userClientMessageId = input.userClientMessageId
+      const userClientMessageId = input.userClientMessageId;
       const id = yield* Effect.tryPromise({
-        try: () => findOwnMessageId(requireD1(), user.id, input.conversationId, userClientMessageId),
-        catch: () => persistenceFailure('Failed to find triggering user message'),
-      })
+        try: () =>
+          findOwnMessageId(
+            requireD1(),
+            user.id,
+            input.conversationId,
+            userClientMessageId
+          ),
+        catch: () =>
+          persistenceFailure("Failed to find triggering user message"),
+      });
       if (id) {
-        parentMessageId = id
+        parentMessageId = id;
       } else {
         // The triggering user message could not be resolved. Inserting an
         // assistant against a stale/previous turn is worse than not inserting
         // at all — fail open and let the client outbox retry against the same
         // idempotency key once the user message lands.
-        return { persisted: false } satisfies PersistAssistantResult
+        return { persisted: false } satisfies PersistAssistantResult;
       }
     }
 
     const message = yield* addMessageEffect(input.event, {
       conversationId: input.conversationId,
       parentMessageId,
-      role: 'assistant',
+      role: "assistant",
       clientMessageId: input.assistantClientMessageId,
       content: input.canonical.text,
       visibleContent: input.canonical.text,
       executionTrace: input.executionTrace,
       responseContractVersion: CHAT_CONTRACT_VERSION,
       attachedData: { canonical: input.canonical },
-    })
+    });
 
-    return { persisted: true, messageId: message.id } satisfies PersistAssistantResult
-  })
+    return {
+      persisted: true,
+      messageId: message.id,
+    } satisfies PersistAssistantResult;
+  });
 
   return Effect.match(program, {
     onFailure: (error) => {
-      console.error('[persist] server assistant persistence failed:', error)
-      return { persisted: false } satisfies PersistAssistantResult
+      console.error("[persist] server assistant persistence failed:", error);
+      return { persisted: false } satisfies PersistAssistantResult;
     },
     onSuccess: (result) => result,
-  })
+  });
 }
 
 /** Promise compatibility adapter for the SvelteKit chat route. */
 export function persistAssistantMessageV4(input: PersistAssistantInput) {
-  return Effect.runPromise(persistAssistantMessageV4Effect(input))
+  return Effect.runPromise(persistAssistantMessageV4Effect(input));
 }

@@ -1,6 +1,7 @@
-import { createDeepSeek } from '@ai-sdk/deepseek'
-import { createOpenAI } from '@ai-sdk/openai'
-import { AI_BASE_URL, AI_MODEL, EMBEDDING_MODEL } from './constants.ts'
+import { createDeepSeek } from "@ai-sdk/deepseek";
+import { createOpenAI } from "@ai-sdk/openai";
+
+import { AI_BASE_URL, AI_MODEL, EMBEDDING_MODEL } from "./constants.ts";
 
 /**
  * AI SDK providers.
@@ -15,26 +16,32 @@ export const deepseek = createDeepSeek({
     process.env.DEEPSEEK_API_KEY ??
     process.env.ANTHROPIC_API_KEY,
   ...(AI_BASE_URL ? { baseURL: AI_BASE_URL } : {}),
-})
+});
 
-export const textModel = deepseek(AI_MODEL)
+export const textModel = deepseek(AI_MODEL);
 
-const DEEPSEEK_FLASH_MODEL = 'deepseek-flash'
+const DEEPSEEK_FLASH_MODEL = "deepseek-flash";
 
-export function shouldUseDeepSeekFlashCanary(requestId: string, percentage = Number(process.env.DEEPSEEK_FLASH_CANARY_PERCENT ?? 0)): boolean {
-  if (!Number.isFinite(percentage) || percentage <= 0) return false
-  if (percentage >= 100) return true
-  let hash = 0
-  for (const character of requestId) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
-  return hash % 100 < percentage
+export function shouldUseDeepSeekFlashCanary(
+  requestId: string,
+  percentage = Number(process.env.DEEPSEEK_FLASH_CANARY_PERCENT ?? 0)
+): boolean {
+  if (!Number.isFinite(percentage) || percentage <= 0) return false;
+  if (percentage >= 100) return true;
+  let hash = 0;
+  for (const character of requestId)
+    hash = (hash * 31 + (character.codePointAt(0) ?? 0)) >>> 0;
+  return hash % 100 < percentage;
 }
 
 export function textModelForRequest(requestId: string) {
-  return shouldUseDeepSeekFlashCanary(requestId) ? deepseek(DEEPSEEK_FLASH_MODEL) : textModel
+  return shouldUseDeepSeekFlashCanary(requestId)
+    ? deepseek(DEEPSEEK_FLASH_MODEL)
+    : textModel;
 }
 
-export const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY })
-export const embeddingModel = openai.textEmbeddingModel(EMBEDDING_MODEL)
+export const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
+export const embeddingModel = openai.textEmbeddingModel(EMBEDDING_MODEL);
 
 /**
  * Spread into generateText/generateObject to disable DeepSeek's thinking
@@ -42,8 +49,8 @@ export const embeddingModel = openai.textEmbeddingModel(EMBEDDING_MODEL)
  * that force a search. Ordinary concierge turns use CHAT_THINKING.
  */
 export const NO_THINKING = {
-  providerOptions: { deepseek: { thinking: { type: 'disabled' } } },
-} as const
+  providerOptions: { deepseek: { thinking: { type: "disabled" } } },
+} as const;
 
 /**
  * Default for ordinary concierge turns. The installed SDK maps the legacy
@@ -51,5 +58,5 @@ export const NO_THINKING = {
  * default unless explicitly evaluated.
  */
 export const CHAT_THINKING = {
-  providerOptions: { deepseek: { thinking: { type: 'adaptive' } } },
-} as const
+  providerOptions: { deepseek: { thinking: { type: "adaptive" } } },
+} as const;

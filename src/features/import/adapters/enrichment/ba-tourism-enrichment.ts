@@ -13,15 +13,16 @@
  * Language: Always Spanish (es)
  */
 
+import { enrichEventFull } from "#shared/lib/ai/enrichment.ts";
+
 import type {
   EnrichmentAdapter,
   ServerEnrichmentResult,
   ServerEnrichmentOptions,
-} from '../enrichment-types.ts'
-import { enrichEventFull } from '#shared/lib/ai/enrichment.ts'
+} from "../enrichment-types.ts";
 
 export const baTourismEnrichmentAdapter: EnrichmentAdapter = {
-  source: 'ba-tourism',
+  source: "ba-tourism",
 
   capabilities: {
     descriptions: true,
@@ -30,8 +31,8 @@ export const baTourismEnrichmentAdapter: EnrichmentAdapter = {
 
   config: {
     requiresClientSide: false,
-    strategyReason: 'Server-side Jina + Haiku; known Spanish language',
-    knownLanguage: 'es',
+    strategyReason: "Server-side Jina + Haiku; known Spanish language",
+    knownLanguage: "es",
     concurrency: 2,
     delayMs: 1500, // Higher delay for rate limiting
   },
@@ -47,12 +48,12 @@ export const baTourismEnrichmentAdapter: EnrichmentAdapter = {
     try {
       // Use the shared enrichment pipeline with known Spanish language
       const result = await enrichEventFull(link, {
-        knownLanguage: 'spanish',
+        knownLanguage: "spanish",
         extractVenue: options?.extractVenue ?? true,
-      })
+      });
 
       if (!result) {
-        return null
+        return null;
       }
 
       return {
@@ -60,10 +61,10 @@ export const baTourismEnrichmentAdapter: EnrichmentAdapter = {
         sourceObservedAt: result.sourceObservedAt ?? null,
         description_en: result.description_en,
         venue_name: result.venue_name,
-      }
+      };
     } catch (error) {
-      console.error('[BA Tourism Enrichment] Error:', error)
-      return null
+      console.error("[BA Tourism Enrichment] Error:", error);
+      return null;
     }
   },
-}
+};

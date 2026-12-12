@@ -5,12 +5,12 @@
  */
 
 /** How far below the top of the scroll viewport the start of a finished assistant response should land. */
-export const ASSISTANT_RESPONSE_TOP_PADDING = 24
+export const ASSISTANT_RESPONSE_TOP_PADDING = 24;
 
 export interface ScrollGeometry {
-	getBoundingClientRect: () => Pick<DOMRect, 'top'>
-	scrollTop: number
-	scrollTo: (options: ScrollToOptions) => void
+  getBoundingClientRect: () => Pick<DOMRect, "top">;
+  scrollTop: number;
+  scrollTo: (options: ScrollToOptions) => void;
 }
 
 /**
@@ -18,28 +18,28 @@ export interface ScrollGeometry {
  * `ASSISTANT_RESPONSE_TOP_PADDING` px below the container's top edge.
  */
 export function scrollAssistantToTop(
-	container: ScrollGeometry,
-	messageElement: Pick<ScrollGeometry, 'getBoundingClientRect'>
+  container: ScrollGeometry,
+  messageElement: Pick<ScrollGeometry, "getBoundingClientRect">
 ): void {
-	const isTouchDevice =
-		typeof window !== 'undefined' &&
-		('ontouchstart' in window || navigator.maxTouchPoints > 0)
-	const top =
-		messageElement.getBoundingClientRect().top -
-		container.getBoundingClientRect().top +
-		container.scrollTop -
-		ASSISTANT_RESPONSE_TOP_PADDING
-	container.scrollTo({
-		top,
-		behavior: isTouchDevice ? 'instant' : 'smooth'
-	})
+  const isTouchDevice =
+    typeof window !== "undefined" &&
+    ("ontouchstart" in window || navigator.maxTouchPoints > 0);
+  const top =
+    messageElement.getBoundingClientRect().top -
+    container.getBoundingClientRect().top +
+    container.scrollTop -
+    ASSISTANT_RESPONSE_TOP_PADDING;
+  container.scrollTo({
+    top,
+    behavior: isTouchDevice ? "instant" : "smooth",
+  });
 }
 
 export interface AssistantTopScrollState {
-	/** Id of the assistant response to align once the in-flight request completes. */
-	pendingScrollAssistantId: string | null
-	/** Last assistant message id observed by the previous update. */
-	prevLastAssistantId: string | null
+  /** Id of the assistant response to align once the in-flight request completes. */
+  pendingScrollAssistantId: string | null;
+  /** Last assistant message id observed by the previous update. */
+  prevLastAssistantId: string | null;
 }
 
 /**
@@ -55,29 +55,35 @@ export interface AssistantTopScrollState {
  *   requests (no assistant message) never trigger a scroll.
  */
 export function updateAssistantTopScroll(
-	state: AssistantTopScrollState,
-	isLoading: boolean,
-	lastAssistantId: string | null
+  state: AssistantTopScrollState,
+  isLoading: boolean,
+  lastAssistantId: string | null
 ): { state: AssistantTopScrollState; scrollToAssistantId: string | null } {
-	const { pendingScrollAssistantId, prevLastAssistantId } = state
+  const { pendingScrollAssistantId, prevLastAssistantId } = state;
 
-	if (isLoading) {
-		const nextPending =
-			lastAssistantId && lastAssistantId !== prevLastAssistantId
-				? lastAssistantId
-				: pendingScrollAssistantId
-		return {
-			state: { pendingScrollAssistantId: nextPending, prevLastAssistantId: lastAssistantId },
-			scrollToAssistantId: null
-		}
-	}
+  if (isLoading) {
+    const nextPending =
+      lastAssistantId && lastAssistantId !== prevLastAssistantId
+        ? lastAssistantId
+        : pendingScrollAssistantId;
+    return {
+      state: {
+        pendingScrollAssistantId: nextPending,
+        prevLastAssistantId: lastAssistantId,
+      },
+      scrollToAssistantId: null,
+    };
+  }
 
-	const scrollToAssistantId =
-		pendingScrollAssistantId && pendingScrollAssistantId === lastAssistantId
-			? pendingScrollAssistantId
-			: null
-	return {
-		state: { pendingScrollAssistantId: null, prevLastAssistantId: lastAssistantId },
-		scrollToAssistantId
-	}
+  const scrollToAssistantId =
+    pendingScrollAssistantId && pendingScrollAssistantId === lastAssistantId
+      ? pendingScrollAssistantId
+      : null;
+  return {
+    state: {
+      pendingScrollAssistantId: null,
+      prevLastAssistantId: lastAssistantId,
+    },
+    scrollToAssistantId,
+  };
 }

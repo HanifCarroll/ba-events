@@ -1,10 +1,11 @@
-import { requireAuth } from '#features/auth/api/session.server.ts';
-import type { PageServerLoad } from './$types';
+import { requireAuth } from "#features/auth/api/session.server.ts";
+
+import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async (event) => {
-	const session = await requireAuth(event, '/saved');
+  const session = await requireAuth(event, "/saved");
 
-	return {
-		user: session.user
-	};
+  return {
+    user: session.user,
+  };
 };

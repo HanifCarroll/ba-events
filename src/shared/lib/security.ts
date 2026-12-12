@@ -16,17 +16,17 @@ const SENSITIVE_PATTERNS = [
   /\b[a-zA-Z0-9_-]{32,}\b/g,
   // URLs with auth credentials (user:pass@host)
   /:\/\/[^:]+:[^@]+@/g,
-]
+];
 
 /**
  * Replacement placeholders for sanitized content
  */
 const SANITIZE_REPLACEMENTS = {
-  token: '$1[REDACTED]',
-  wsUrl: 'wss://[WS_URL_REDACTED]',
-  longToken: '[TOKEN_REDACTED]',
-  urlAuth: '://[AUTH_REDACTED]@',
-}
+  token: "$1[REDACTED]",
+  wsUrl: "wss://[WS_URL_REDACTED]",
+  longToken: "[TOKEN_REDACTED]",
+  urlAuth: "://[AUTH_REDACTED]@",
+};
 
 /**
  * Sanitize sensitive data from error messages and strings
@@ -42,53 +42,53 @@ const SANITIZE_REPLACEMENTS = {
  */
 export function sanitizeError(input: unknown): string {
   // Handle different input types
-  let message: string
+  let message: string;
 
   if (input instanceof Error) {
-    message = input.message
+    message = input.message;
     // Also check the stack trace for sensitive data
     if (input.stack) {
       // Sanitize both message and stack trace
-      return `${sanitizeString(message)}\n${sanitizeString(input.stack)}`
+      return `${sanitizeString(message)}\n${sanitizeString(input.stack)}`;
     }
-  } else if (typeof input === 'string') {
-    message = input
-  } else if (input && typeof input === 'object') {
+  } else if (typeof input === "string") {
+    message = input;
+  } else if (input && typeof input === "object") {
     try {
-      message = JSON.stringify(input)
+      message = JSON.stringify(input);
     } catch {
-      message = String(input)
+      message = String(input);
     }
   } else {
-    message = String(input)
+    message = String(input);
   }
 
-  return sanitizeString(message)
+  return sanitizeString(message);
 }
 
 /**
  * Internal function to sanitize a string
  */
 function sanitizeString(str: string): string {
-  let result = str
+  let result = str;
 
   // Replace WebSocket URLs with tokens first (most specific)
-  result = result.replace(SENSITIVE_PATTERNS[1], SANITIZE_REPLACEMENTS.wsUrl)
+  result = result.replace(SENSITIVE_PATTERNS[1], SANITIZE_REPLACEMENTS.wsUrl);
 
   // Replace query parameter tokens
-  result = result.replace(SENSITIVE_PATTERNS[0], SANITIZE_REPLACEMENTS.token)
+  result = result.replace(SENSITIVE_PATTERNS[0], SANITIZE_REPLACEMENTS.token);
 
   // Replace URL auth credentials
-  result = result.replace(SENSITIVE_PATTERNS[3], SANITIZE_REPLACEMENTS.urlAuth)
+  result = result.replace(SENSITIVE_PATTERNS[3], SANITIZE_REPLACEMENTS.urlAuth);
 
   // Replace remaining long token-like strings (be careful not to replace too much)
   // Only apply this to strings that look like they contain tokens after URLs
   result = result.replace(
     /(?:token|key|secret|password|auth)[:=]\s*['"]?([a-zA-Z0-9_-]{32,})['"]?/gi,
-    (match, token) => match.replace(token, '[REDACTED]')
-  )
+    (match, token) => match.replace(token, "[REDACTED]")
+  );
 
-  return result
+  return result;
 }
 
 /**
@@ -100,10 +100,10 @@ function sanitizeString(str: string): string {
  */
 export function safeErrorMessage(error: unknown): string {
   if (error instanceof Error) {
-    return sanitizeError(error.message)
+    return sanitizeError(error.message);
   }
-  if (typeof error === 'string') {
-    return sanitizeError(error)
+  if (typeof error === "string") {
+    return sanitizeError(error);
   }
-  return 'Unknown error'
+  return "Unknown error";
 }

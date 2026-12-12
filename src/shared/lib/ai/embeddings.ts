@@ -1,35 +1,38 @@
-import { embed } from 'ai'
-import { createHash } from 'crypto'
-import type { Event, EventWithVenue, Neighborhood } from '../types.ts'
-import { embeddingModel } from './providers.ts'
-import type { EventFacets } from '#shared/lib/search-facets.ts'
-import { EMPTY_FACETS } from '#shared/lib/search-facets.ts'
+import { createHash } from "node:crypto";
+
+import { embed } from "ai";
+
+import type { EventFacets } from "#shared/lib/search-facets.ts";
+import { EMPTY_FACETS } from "#shared/lib/search-facets.ts";
+
+import type { Event, EventWithVenue } from "../types.ts";
+import { embeddingModel } from "./providers.ts";
 
 // Version of the search-document schema this code produces. Bump it whenever
 // `buildSearchDocument` changes in a way that changes the embedding/text, then
 // re-embed stale rows (scripts/reembed-stale.ts targets rows below this).
-export const CURRENT_EMBEDDING_VERSION = 2
+export const CURRENT_EMBEDDING_VERSION = 2;
 
 type CachedEmbedding = {
-  embedding: number[]
-  expiresAt: number
-}
+  embedding: number[];
+  expiresAt: number;
+};
 
-const embeddingCache = new Map<string, CachedEmbedding>()
-const EMBEDDING_CACHE_TTL_MS = 60 * 60 * 1000
-const MAX_EMBEDDING_CACHE_ENTRIES = 500
+const embeddingCache = new Map<string, CachedEmbedding>();
+const EMBEDDING_CACHE_TTL_MS = 60 * 60 * 1000;
+const MAX_EMBEDDING_CACHE_ENTRIES = 500;
 
 function pruneEmbeddingCache(now: number) {
   for (const [key, entry] of embeddingCache.entries()) {
     if (entry.expiresAt <= now) {
-      embeddingCache.delete(key)
+      embeddingCache.delete(key);
     }
   }
 
   while (embeddingCache.size >= MAX_EMBEDDING_CACHE_ENTRIES) {
-    const oldestKey = embeddingCache.keys().next().value
-    if (!oldestKey) break
-    embeddingCache.delete(oldestKey)
+    const oldestKey = embeddingCache.keys().next().value;
+    if (!oldestKey) break;
+    embeddingCache.delete(oldestKey);
   }
 }
 
@@ -37,49 +40,49 @@ function pruneEmbeddingCache(now: number) {
 // Extends the core fields so callers can pass venue, price, facets and an
 // English description when they have them.
 export interface EmbeddingEventData {
-  name: string
-  description_es?: string | null
-  description_en?: string | null
-  categories?: string[] | null
-  venue_name?: string | null
-  venue_neighborhood?: Neighborhood | string | null
-  price?: number | null
-  is_free?: boolean
-  facets?: EventFacets
+  name: string;
+  description_es?: string | null;
+  description_en?: string | null;
+  categories?: string[] | null;
+  venue_name?: string | null;
+  venue_neighborhood?: string | null;
+  price?: number | null;
+  is_free?: boolean;
+  facets?: EventFacets;
 }
 
 const ARRAY_FACET_KEYS = [
-  'eventType',
-  'genres',
-  'activities',
-  'vibes',
-  'audience',
-  'setting',
-] as const
+  "eventType",
+  "genres",
+  "activities",
+  "vibes",
+  "audience",
+  "setting",
+] as const;
 const FACET_LABELS: Record<(typeof ARRAY_FACET_KEYS)[number], string> = {
-  eventType: 'Event type',
-  genres: 'Genres',
-  activities: 'Activities',
-  vibes: 'Vibes',
-  audience: 'Audience',
-  setting: 'Setting',
-}
+  eventType: "Event type",
+  genres: "Genres",
+  activities: "Activities",
+  vibes: "Vibes",
+  audience: "Audience",
+  setting: "Setting",
+};
 
 function facetValueList(facets: EventFacets): string[] {
-  const sections: string[] = []
+  const sections: string[] = [];
   for (const key of ARRAY_FACET_KEYS) {
-    const values = facets[key] as unknown as string[]
+    const values = facets[key] as unknown as string[];
     if (values && values.length > 0) {
-      sections.push(`${FACET_LABELS[key]}: ${values.join(', ')}`)
+      sections.push(`${FACET_LABELS[key]}: ${values.join(", ")}`);
     }
   }
   if (facets.energy) {
-    sections.push(`Energy: ${facets.energy}`)
+    sections.push(`Energy: ${facets.energy}`);
   }
   if (facets.socialInteraction) {
-    sections.push(`Social interaction: ${facets.socialInteraction}`)
+    sections.push(`Social interaction: ${facets.socialInteraction}`);
   }
-  return sections
+  return sections;
 }
 
 /**
@@ -96,68 +99,68 @@ function facetValueList(facets: EventFacets): string[] {
  * venue is settled.
  */
 export interface SearchDocumentOptions {
-  backgroundText?: string | null
+  backgroundText?: string | null;
 }
 
 export function buildSearchDocument(
   event: Event | EventWithVenue | EmbeddingEventData,
   options?: SearchDocumentOptions
 ): string {
-  const parts: string[] = []
+  const parts: string[] = [];
 
   // Title and both descriptions (Spanish primary, English for cross-lingual).
-  parts.push(event.name)
+  parts.push(event.name);
   if (event.description_es) {
-    parts.push(event.description_es)
+    parts.push(event.description_es);
   }
   if (event.description_en) {
-    parts.push(event.description_en)
+    parts.push(event.description_en);
   }
 
   // Confirmed cultural background context (supplied out-of-band so event column reads stay unchanged).
   if (options?.backgroundText?.trim()) {
-    parts.push(options.backgroundText.trim())
+    parts.push(options.backgroundText.trim());
   }
 
   // Categories as natural language.
   if (event.categories && event.categories.length > 0) {
-    parts.push(`Categories: ${event.categories.join(', ')}`)
+    parts.push(`Categories: ${event.categories.join(", ")}`);
   }
 
   // Structured facets as readable phrases (empty facets are safe — the corpus
   // before enrichment has `{}`, and that produces no sections).
   const facets =
-    'facets' in event && event.facets ? event.facets : EMPTY_FACETS
-  parts.push(...facetValueList(facets))
+    "facets" in event && event.facets ? event.facets : EMPTY_FACETS;
+  parts.push(...facetValueList(facets));
 
   // Venue context.
-  const venueName =
-    'venue_name' in event ? event.venue_name : undefined
+  const venueName = "venue_name" in event ? event.venue_name : undefined;
   if (venueName) {
-    const venueParts = [venueName]
-    const neighborhood = 'venue_neighborhood' in event ? event.venue_neighborhood : undefined
+    const venueParts = [venueName];
+    const neighborhood =
+      "venue_neighborhood" in event ? event.venue_neighborhood : undefined;
     if (neighborhood) {
-      venueParts.push(`in ${neighborhood}`)
+      venueParts.push(`in ${neighborhood}`);
     }
-    parts.push(`Venue: ${venueParts.join(' ')}`)
+    parts.push(`Venue: ${venueParts.join(" ")}`);
   }
 
   // Cost — only when the free/paid field is actually present (unknown stays
   // silent rather than mislabeling a paid event).
-  const isFree = 'is_free' in event ? event.is_free : undefined
-  const price = 'price' in event ? event.price : undefined
-  if (typeof isFree === 'boolean') {
+  const isFree = "is_free" in event ? event.is_free : undefined;
+  const price = "price" in event ? event.price : undefined;
+  if (typeof isFree === "boolean") {
     if (isFree) {
-      parts.push('free event')
+      parts.push("free event");
     } else if (price) {
-      parts.push(`Price: ${price} ARS`)
+      parts.push(`Price: ${price} ARS`);
     } else {
-      parts.push('paid event')
+      parts.push("paid event");
     }
   }
 
   // Event type (from facets when present) — kept as a readable phrase above.
-  return parts.filter(Boolean).join('. ')
+  return parts.filter(Boolean).join(". ");
 }
 
 // Build embedding text from event data. Thin wrapper over buildSearchDocument
@@ -165,24 +168,27 @@ export function buildSearchDocument(
 export function buildEmbeddingText(
   event: Event | EventWithVenue | EmbeddingEventData
 ): string {
-  return buildSearchDocument(event)
+  return buildSearchDocument(event);
 }
 
 // Generate embedding using OpenAI with caching
-export async function generateEmbedding(text: string, abortSignal?: AbortSignal): Promise<number[]> {
-  abortSignal?.throwIfAborted()
+export async function generateEmbedding(
+  text: string,
+  abortSignal?: AbortSignal
+): Promise<number[]> {
+  abortSignal?.throwIfAborted();
   // Create cache key from text hash
-  const cacheKey = `embedding:${createHash('sha256').update(text).digest('hex')}`
-  const now = Date.now()
-  const cached = embeddingCache.get(cacheKey)
+  const cacheKey = `embedding:${createHash("sha256").update(text).digest("hex")}`;
+  const now = Date.now();
+  const cached = embeddingCache.get(cacheKey);
 
   if (cached && cached.expiresAt > now) {
-    console.log('[Embeddings] Cache hit')
-    return cached.embedding
+    console.log("[Embeddings] Cache hit");
+    return cached.embedding;
   }
 
   if (cached && cached.expiresAt <= now) {
-    embeddingCache.delete(cacheKey)
+    embeddingCache.delete(cacheKey);
   }
 
   // Generate embedding
@@ -190,26 +196,26 @@ export async function generateEmbedding(text: string, abortSignal?: AbortSignal)
     model: embeddingModel,
     value: text,
     abortSignal,
-  })
+  });
 
-  abortSignal?.throwIfAborted()
+  abortSignal?.throwIfAborted();
 
-  pruneEmbeddingCache(now)
+  pruneEmbeddingCache(now);
   embeddingCache.set(cacheKey, {
     embedding,
     expiresAt: now + EMBEDDING_CACHE_TTL_MS,
-  })
-  console.log('[Embeddings] Cached new embedding')
+  });
+  console.log("[Embeddings] Cached new embedding");
 
-  return embedding
+  return embedding;
 }
 
 // Generate embedding for an event (accepts full Event or minimal data)
 export async function generateEventEmbedding(
   event: Event | EventWithVenue | EmbeddingEventData
 ): Promise<number[]> {
-  const text = buildEmbeddingText(event)
-  return generateEmbedding(text)
+  const text = buildEmbeddingText(event);
+  return generateEmbedding(text);
 }
 
 /**
@@ -222,7 +228,7 @@ export async function embedEventWithDocument(
   event: Event | EventWithVenue | EmbeddingEventData,
   options?: SearchDocumentOptions
 ): Promise<{ embedding: number[]; searchDocument: string }> {
-  const searchDocument = buildSearchDocument(event, options)
-  const embedding = await generateEmbedding(searchDocument)
-  return { embedding, searchDocument }
+  const searchDocument = buildSearchDocument(event, options);
+  const embedding = await generateEmbedding(searchDocument);
+  return { embedding, searchDocument };
 }

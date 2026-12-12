@@ -30,7 +30,8 @@ body {
 }
 
 code {
-  font-family: "JetBrains Mono", source-code-pro, Menlo, Monaco, Consolas, monospace;
+  font-family:
+    "JetBrains Mono", source-code-pro, Menlo, Monaco, Consolas, monospace;
 }
 
 @theme inline {
@@ -113,9 +114,9 @@ code {
   --field-accent: oklch(0.48 0.16 275);
   /* Chart colors - warm spectrum */
   --chart-1: oklch(0.62 0.2 25);
-  --chart-2: oklch(0.60 0.13 175);
+  --chart-2: oklch(0.6 0.13 175);
   --chart-3: oklch(0.65 0.15 75);
-  --chart-4: oklch(0.60 0.18 300);
+  --chart-4: oklch(0.6 0.18 300);
   --chart-5: oklch(0.55 0.15 140);
   --sidebar: #101012;
   --sidebar-foreground: #f6f6f7;
@@ -218,8 +219,13 @@ input:-webkit-autofill:focus {
 
 /* Animated gradient background */
 @keyframes gradient-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
 }
 
 .bg-gradient-animated {
@@ -235,8 +241,13 @@ input:-webkit-autofill:focus {
 
 /* Pulse animation for loading - GPU accelerated */
 @keyframes pulse-warm {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
 }
 
 .animate-pulse-warm {
@@ -267,17 +278,33 @@ input:-webkit-autofill:focus {
   animation: fade-in-up 0.4s ease-out forwards;
 }
 
-.stagger-children > *:nth-child(1) { animation-delay: 0.05s; }
-.stagger-children > *:nth-child(2) { animation-delay: 0.1s; }
-.stagger-children > *:nth-child(3) { animation-delay: 0.15s; }
-.stagger-children > *:nth-child(4) { animation-delay: 0.2s; }
-.stagger-children > *:nth-child(5) { animation-delay: 0.25s; }
-.stagger-children > *:nth-child(6) { animation-delay: 0.3s; }
+.stagger-children > *:nth-child(1) {
+  animation-delay: 0.05s;
+}
+.stagger-children > *:nth-child(2) {
+  animation-delay: 0.1s;
+}
+.stagger-children > *:nth-child(3) {
+  animation-delay: 0.15s;
+}
+.stagger-children > *:nth-child(4) {
+  animation-delay: 0.2s;
+}
+.stagger-children > *:nth-child(5) {
+  animation-delay: 0.25s;
+}
+.stagger-children > *:nth-child(6) {
+  animation-delay: 0.3s;
+}
 
 /* Shimmer animation for hero card accent */
 @keyframes shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .animate-shimmer {

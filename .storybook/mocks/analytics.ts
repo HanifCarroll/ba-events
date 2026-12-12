@@ -1,3 +1,3 @@
-import { fn } from 'storybook/test';
+import { fn } from "storybook/test";
 
 export const track = fn();
