@@ -8,17 +8,17 @@ export class HttpError extends Error {
     public readonly statusText: string,
     public readonly url: string
   ) {
-    super(`HTTP ${status} ${statusText} for ${url}`)
-    this.name = 'HttpError'
+    super(`HTTP ${status} ${statusText} for ${url}`);
+    this.name = "HttpError";
   }
 
   /** Returns true for 404 and 410 (event no longer exists) */
   get isNotFound(): boolean {
-    return this.status === 404 || this.status === 410
+    return this.status === 404 || this.status === 410;
   }
 
   /** Returns true for server errors (potentially retryable) */
   get isServerError(): boolean {
-    return this.status >= 500 && this.status < 600
+    return this.status >= 500 && this.status < 600;
   }
 }

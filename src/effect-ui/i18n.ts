@@ -1,0 +1,240 @@
+import type { ExternalActionKind } from "#features/events/lib/source-presentation.ts";
+import { BA_TIMEZONE } from "#shared/lib/constants.ts";
+import type { EventKind } from "#shared/lib/event-kind.ts";
+
+import enRaw from "../../messages/en.json" with { type: "json" };
+import esRaw from "../../messages/es.json" with { type: "json" };
+
+export type AppLocale = "es" | "en";
+
+type RawMessages = typeof enRaw;
+export type MessageKey = Exclude<keyof RawMessages, "$schema">;
+
+const dictionaries: Record<AppLocale, Readonly<Record<string, string>>> = {
+  en: enRaw,
+  es: esRaw,
+};
+
+/**
+ * Concurrency-safe bilingual message lookup with `{param}` substitution.
+ */
+export function t(
+  locale: AppLocale,
+  key: MessageKey,
+  params?: Readonly<Record<string, string | number>>
+): string {
+  const template = dictionaries[locale][key] ?? dictionaries.es[key] ?? key;
+  if (!params) return template;
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+    Object.hasOwn(params, name) ? String(params[name]) : match
+  );
+}
+
+export function getDictionaryKeys(): {
+  readonly es: ReadonlyArray<string>;
+  readonly en: ReadonlyArray<string>;
+} {
+  return {
+    es: Object.keys(esRaw)
+      .filter((key) => key !== "$schema")
+      .sort(),
+    en: Object.keys(enRaw)
+      .filter((key) => key !== "$schema")
+      .sort(),
+  };
+}
+
+export function formatShortDateForLocale(
+  date: Date | string,
+  locale: AppLocale
+): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toLocaleDateString(locale, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: BA_TIMEZONE,
+  });
+}
+
+export function formatTimeForLocale(
+  date: Date | string,
+  locale: AppLocale
+): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toLocaleTimeString(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: BA_TIMEZONE,
+  });
+}
+
+export function formatDoorsTimeForLocale(
+  date: string,
+  eventStartsAt: string,
+  locale: AppLocale
+): string {
+  const doors = new Date(date);
+  const time = doors.toLocaleTimeString(locale, {
+    hour: locale === "en" ? "numeric" : "2-digit",
+    minute: "2-digit",
+    hourCycle: locale === "en" ? "h12" : "h23",
+    timeZone: BA_TIMEZONE,
+  });
+  const label = t(locale, "event_doors", { time });
+  const day = (value: Date) =>
+    value.toLocaleDateString("en-CA", { timeZone: BA_TIMEZONE });
+  if (day(doors) === day(new Date(eventStartsAt))) return label;
+  return `${label} · ${doors.toLocaleDateString(locale, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: BA_TIMEZONE,
+  })}`;
+}
+
+export function formatEventCardTimeForLocale(
+  event: {
+    readonly starts_at: string;
+    readonly time_tba: boolean;
+    readonly doors_at?: string | null | undefined;
+  },
+  locale: AppLocale
+): string {
+  const doors = event.doors_at
+    ? formatDoorsTimeForLocale(event.doors_at, event.starts_at, locale)
+    : null;
+  if (event.time_tba) return doors ?? t(locale, "concierge_time_tba");
+  const start = formatTimeForLocale(event.starts_at, locale);
+  return doors ? `${start} · ${doors}` : start;
+}
+
+export function formatEventTimeRangeForLocale(
+  startsAt: string,
+  endsAt: string | null,
+  isAllDay: boolean,
+  timeTba: boolean,
+  locale: AppLocale,
+  doorsAt?: string | null
+): string {
+  const datePart = formatShortDateForLocale(startsAt, locale);
+  const doors = doorsAt
+    ? formatDoorsTimeForLocale(doorsAt, startsAt, locale)
+    : null;
+  if (timeTba) {
+    return `${datePart} · ${doors ?? t(locale, "concierge_time_tba")}`;
+  }
+  if (isAllDay) {
+    return `${datePart} · ${locale === "es" ? "Todo el día" : "All day"}`;
+  }
+  const startTime = formatTimeForLocale(startsAt, locale);
+  if (endsAt) {
+    const endTime = formatTimeForLocale(endsAt, locale);
+    const range = `${datePart} · ${startTime} - ${endTime}`;
+    return doors ? `${range} · ${doors}` : range;
+  }
+  return doors
+    ? `${datePart} · ${startTime} · ${doors}`
+    : `${datePart} · ${startTime}`;
+}
+
+export function formatPaidPriceForLocale(
+  price: number,
+  advance: boolean,
+  locale: AppLocale
+): string {
+  if (!advance || price <= 0) return `$${price.toLocaleString("es-AR")} ARS`;
+  const amount = `$${price.toLocaleString(locale === "en" ? "en-US" : "es-AR")}`;
+  return t(locale, "event_price_advance", { amount });
+}
+
+export function formatPriceForLocale(
+  price: number | null,
+  isFree: boolean,
+  advance: boolean,
+  locale: AppLocale
+): string {
+  if (isFree || price === 0) return t(locale, "event_free");
+  if (price === null) return t(locale, "event_price_tba");
+  return formatPaidPriceForLocale(price, advance, locale);
+}
+
+const KIND_KEYS: Record<EventKind, MessageKey> = {
+  music: "event_kind_music",
+  theater: "event_kind_theater",
+  exhibition: "event_kind_exhibition",
+  fair: "event_kind_fair",
+  workshop: "event_kind_workshop",
+  literature: "event_kind_literature",
+  film: "event_kind_film",
+  dance: "event_kind_dance",
+  talk: "event_kind_talk",
+  festival: "event_kind_festival",
+};
+
+const CATEGORY_KEYS: Record<string, MessageKey> = {
+  music: "event_category_music",
+  arts: "event_category_arts",
+  food: "event_category_food",
+  social: "event_category_social",
+  sports: "event_category_sports",
+  festival: "event_category_festival",
+};
+
+export function formatEventKindForLocale(
+  kind: EventKind,
+  locale: AppLocale
+): string {
+  return t(locale, KIND_KEYS[kind]);
+}
+
+export function formatCategoryLabelForLocale(
+  category: string,
+  locale: AppLocale
+): string {
+  const key = CATEGORY_KEYS[category.toLowerCase()];
+  if (key) return t(locale, key);
+  return category
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function getExternalActionLabelForLocale(
+  kind: ExternalActionKind,
+  sourceLabel: string | null,
+  locale: AppLocale
+): string {
+  switch (kind) {
+    case "tickets":
+      return sourceLabel
+        ? t(locale, "event_get_tickets_on", { source: sourceLabel })
+        : t(locale, "event_get_tickets");
+    case "rsvp":
+      return sourceLabel
+        ? t(locale, "event_rsvp_on", { source: sourceLabel })
+        : t(locale, "event_rsvp");
+    case "register":
+      return sourceLabel
+        ? t(locale, "event_register_on", { source: sourceLabel })
+        : t(locale, "event_register");
+    case "source":
+      return sourceLabel
+        ? t(locale, "event_view_on", { source: sourceLabel })
+        : t(locale, "event_open_event");
+  }
+}
+
+export function formatDateTimeForLocale(
+  date: Date | string,
+  locale: AppLocale
+): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toLocaleDateString(locale, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: BA_TIMEZONE,
+  });
+}

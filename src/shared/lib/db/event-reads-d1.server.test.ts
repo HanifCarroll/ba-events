@@ -1,11 +1,23 @@
+import type { D1Database } from "@cloudflare/workers-types";
+import { Effect } from "effect";
 /**
  * The public catalog reads on real Miniflare D1, through the same `client.server.ts` functions the routes call, with
  * the env's `DB` recorded by `useCloudflareBindings` as the SvelteKit hook and the MCP Worker do.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { D1Database } from '@cloudflare/workers-types'
-import { freshD1 } from '../../../../tests/support/d1.ts'
-import { useCloudflareBindings } from './search-bindings.server.ts'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { serveArtwork } from "#features/events/api/artwork.server.ts";
+import { getEventDetailDataEffect } from "#features/events/api/detail.server.ts";
+import { homeWindow, selectHomeView } from "#features/events/lib/home-feed.ts";
+import { runWindow } from "#features/instagram-publisher/formats.ts";
+import {
+  catalogSql,
+  toCatalogEvent,
+} from "#features/instagram-publisher/runtime.ts";
+
+import { freshD1 } from "../../../../tests/support/d1.ts";
+import { createWorkerHandler } from "../../../mcp-worker/index.ts";
+import { toPublicEvent } from "../../../mcp-worker/public.ts";
 import {
   getDisplayableEventById,
   getEventArtwork,
@@ -15,366 +27,818 @@ import {
   getEventWithVenue,
   getHomeAgendaEvents,
   getVenueById,
-} from './client.server.ts'
-import { createWorkerHandler } from '../../../mcp-worker/index.ts'
-import { toPublicEvent } from '../../../mcp-worker/public.ts'
-import { discoveryAgendaD1, eventsByIdsD1 } from './event-reads-d1.server.ts'
-import { intakePriceAdvance } from './intake-admission.ts'
-import { catalogSql, toCatalogEvent } from '#features/instagram-publisher/runtime.ts'
-import { runWindow } from '#features/instagram-publisher/formats.ts'
-import { homeWindow, selectHomeView } from '#features/events/lib/home-feed.ts'
-import { getEventDetailDataEffect } from '#features/events/api/detail.server.ts'
-import { serveArtwork } from '#features/events/api/artwork.server.ts'
-import { Effect } from 'effect'
+} from "./client.server.ts";
+import { discoveryAgendaD1, eventsByIdsD1 } from "./event-reads-d1.server.ts";
+import { intakePriceAdvance } from "./intake-admission.ts";
+import { useCloudflareBindings } from "./search-bindings.server.ts";
 
-let db: D1Database
-let dispose: () => Promise<void>
+let db: D1Database;
+let dispose: () => Promise<void>;
 beforeAll(async () => {
-  ({ db, dispose } = await freshD1())
-  useCloudflareBindings({ DB: db })
-}, 60_000)
+  ({ db, dispose } = await freshD1());
+  useCloudflareBindings({ DB: db });
+}, 60_000);
 afterAll(async () => {
-  useCloudflareBindings({})
-  await dispose()
-})
+  useCloudflareBindings({});
+  await dispose();
+});
 
-let counter = 0
-const id = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`
-const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
+let counter = 0;
+const id = () =>
+  `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
+const inDays = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString();
 
-async function venue(name: string, fields: { neighborhood?: string; address?: string } = {}) {
-  const venueId = id()
-  await db.prepare('INSERT INTO venues (id, name, neighborhood, address) VALUES (?, ?, ?, ?)')
-    .bind(venueId, name, fields.neighborhood ?? null, fields.address ?? null).run()
-  return venueId
+async function venue(
+  name: string,
+  fields: { neighborhood?: string; address?: string } = {}
+) {
+  const venueId = id();
+  await db
+    .prepare(
+      "INSERT INTO venues (id, name, neighborhood, address) VALUES (?, ?, ?, ?)"
+    )
+    .bind(venueId, name, fields.neighborhood ?? null, fields.address ?? null)
+    .run();
+  return venueId;
 }
 
-type EventFields = Partial<{ starts_at: string; ends_at: string; status: string; venue_id: string | null; image_url: string | null;
-  description_es: string; description_summary_es: string | null; location_tba: boolean; location_hidden: boolean; categories: string[];
-  price: number | null; is_free: boolean; ticket_url: string; facets: Record<string, unknown>; scope: 'in' | 'out' | null }>
+type EventFields = Partial<{
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  venue_id: string | null;
+  image_url: string | null;
+  description_es: string;
+  description_summary_es: string | null;
+  location_tba: boolean;
+  location_hidden: boolean;
+  categories: string[];
+  price: number | null;
+  is_free: boolean;
+  ticket_url: string;
+  facets: Record<string, unknown>;
+  scope: "in" | "out" | null;
+}>;
 async function event(name: string, fields: EventFields = {}) {
-  const eventId = id()
-  await db.prepare(`INSERT INTO events (id, name, starts_at, status, venue_id, image_url, image_width, image_height,
+  const eventId = id();
+  await db
+    .prepare(`INSERT INTO events (id, name, starts_at, status, venue_id, image_url, image_width, image_height,
       description_es, description_summary_es, location_tba, location_hidden, categories, is_free, price, facets, source, search_document, scope, ends_at, ticket_url)
-    VALUES (?, ?, ?, ?, ?, ?, 800, 600, ?, ?, ?, ?, ?, ?, ?, ?, 'luma', 'secreto', ?, ?, ?)`).bind(
-    eventId, name, fields.starts_at ?? inDays(2), fields.status ?? 'scheduled', fields.venue_id ?? null,
-    fields.image_url === undefined ? 'https://images.lumacdn.com/uploads/a.png' : fields.image_url,
-    fields.description_es ?? null,
-    fields.description_summary_es === undefined ? 'Una noche de jazz' : fields.description_summary_es,
-    fields.location_tba ? 1 : 0, fields.location_hidden ? 1 : 0, JSON.stringify(fields.categories ?? ['music']),
-    fields.is_free === false ? 0 : 1, fields.price ?? null, JSON.stringify(fields.facets ?? { genres: ['jazz'] }), fields.scope ?? null, fields.ends_at ?? null, fields.ticket_url ?? null).run()
-  return eventId
+    VALUES (?, ?, ?, ?, ?, ?, 800, 600, ?, ?, ?, ?, ?, ?, ?, ?, 'luma', 'secreto', ?, ?, ?)`)
+    .bind(
+      eventId,
+      name,
+      fields.starts_at ?? inDays(2),
+      fields.status ?? "scheduled",
+      fields.venue_id ?? null,
+      fields.image_url === undefined
+        ? "https://images.lumacdn.com/uploads/a.png"
+        : fields.image_url,
+      fields.description_es ?? null,
+      fields.description_summary_es === undefined
+        ? "Una noche de jazz"
+        : fields.description_summary_es,
+      fields.location_tba ? 1 : 0,
+      fields.location_hidden ? 1 : 0,
+      JSON.stringify(fields.categories ?? ["music"]),
+      fields.is_free === false ? 0 : 1,
+      fields.price ?? null,
+      JSON.stringify(fields.facets ?? { genres: ["jazz"] }),
+      fields.scope ?? null,
+      fields.ends_at ?? null,
+      fields.ticket_url ?? null
+    )
+    .run();
+  return eventId;
 }
 
 beforeEach(async () => {
-  await db.batch([db.prepare('DELETE FROM intake_plans'), db.prepare('DELETE FROM event_source_evidence'), db.prepare('DELETE FROM events'), db.prepare('DELETE FROM venues')])
-})
-
-async function linkIntakeEvidence(eventIds: string[], intent: 'create' | 'link' = 'create') {
   await db.batch([
-    db.prepare("INSERT OR IGNORE INTO instagram_sources (username, authority, qualification) VALUES ('fixture', 'venue', 'synthetic')"),
-    db.prepare("INSERT OR IGNORE INTO intake_runs (id, local_date, reserved_usd, input) VALUES ('run', '2026-11-01', 1, '{}')"),
-    db.prepare(`INSERT OR IGNORE INTO intake_observations (id, run_id, post_id, source_username, post_url, caption, content_hash)
-      VALUES ('post', 'run', 'post', 'fixture', 'https://www.instagram.com/p/fixture/', 'Synthetic post', ?)`).bind('0'.repeat(64)),
-    db.prepare("INSERT OR IGNORE INTO intake_candidates (id, revision, payload) VALUES ('candidate', 1, '{}')"),
-    db.prepare("INSERT OR IGNORE INTO intake_candidate_revisions (candidate_id, revision, payload) VALUES ('candidate', 1, ?)")
-      .bind(JSON.stringify({ intent, price_kind: 'conditional', price_note: 'A la gorra' })),
-    ...eventIds.map(eventId => db.prepare("INSERT INTO event_source_evidence VALUES (?, 'candidate', 'post', 1)").bind(eventId)),
-  ])
+    db.prepare("DELETE FROM intake_plans"),
+    db.prepare("DELETE FROM event_source_evidence"),
+    db.prepare("DELETE FROM events"),
+    db.prepare("DELETE FROM venues"),
+  ]);
+});
+
+async function linkIntakeEvidence(
+  eventIds: string[],
+  intent: "create" | "link" = "create"
+) {
+  await db.batch([
+    db.prepare(
+      "INSERT OR IGNORE INTO instagram_sources (username, authority, qualification) VALUES ('fixture', 'venue', 'synthetic')"
+    ),
+    db.prepare(
+      "INSERT OR IGNORE INTO intake_runs (id, local_date, reserved_usd, input) VALUES ('run', '2026-11-01', 1, '{}')"
+    ),
+    db
+      .prepare(`INSERT OR IGNORE INTO intake_observations (id, run_id, post_id, source_username, post_url, caption, content_hash)
+      VALUES ('post', 'run', 'post', 'fixture', 'https://www.instagram.com/p/fixture/', 'Synthetic post', ?)`)
+      .bind("0".repeat(64)),
+    db.prepare(
+      "INSERT OR IGNORE INTO intake_candidates (id, revision, payload) VALUES ('candidate', 1, '{}')"
+    ),
+    db
+      .prepare(
+        "INSERT OR IGNORE INTO intake_candidate_revisions (candidate_id, revision, payload) VALUES ('candidate', 1, ?)"
+      )
+      .bind(
+        JSON.stringify({
+          intent,
+          price_kind: "conditional",
+          price_note: "A la gorra",
+        })
+      ),
+    ...eventIds.map((eventId) =>
+      db
+        .prepare(
+          "INSERT INTO event_source_evidence VALUES (?, 'candidate', 'post', 1)"
+        )
+        .bind(eventId)
+    ),
+  ]);
 }
 
-describe('public event reads on D1', () => {
-  it('looks up the agenda price qualifier by event ID instead of scanning intake plans per event', async () => {
-    const { results } = await db.prepare(`EXPLAIN QUERY PLAN SELECT ${intakePriceAdvance('e')} FROM events e`).all<{ detail: string }>()
-    const steps = results.map(row => row.detail)
-    expect(steps).toContainEqual(expect.stringMatching(/^SEARCH (?:p|intake_plans) USING INDEX intake_plans_event_id \(event_id=\?\)$/u))
-    expect(steps).not.toContainEqual(expect.stringMatching(/^SCAN (?:p|intake_plans)\b/u))
-  })
+describe("public event reads on D1", () => {
+  it("looks up the agenda price qualifier by event ID instead of scanning intake plans per event", async () => {
+    const { results } = await db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT ${intakePriceAdvance("e")} FROM events e`
+      )
+      .all<{ detail: string }>();
+    const steps = results.map((row) => row.detail);
+    expect(steps).toContainEqual(
+      expect.stringMatching(
+        /^SEARCH (?:p|intake_plans) USING INDEX intake_plans_event_id \(event_id=\?\)$/u
+      )
+    );
+    expect(steps).not.toContainEqual(
+      expect.stringMatching(/^SCAN (?:p|intake_plans)\b/u)
+    );
+  });
 
   it.each([
-    { scenario: 'explicit link', linkIntent: 'link' },
-    { scenario: 'exact-match create proposal committed as a link', linkIntent: 'create' },
-  ])('qualifies only the current amount backed by committed advance price evidence: $scenario', async ({ linkIntent }) => {
-    const date = '2026-11-19'
-    const window = homeWindow(new Date(`${date}T08:00:00.000Z`))
-    const room = await venue('Sala Ficticia', { neighborhood: 'Palermo' })
-    const fields = { venue_id: room, starts_at: `${date}T23:00:00.000Z`, scope: 'in', is_free: false, price: 10000 } as const
-    const advance = await event('Anticipada respaldada', fields)
-    const legacy = await event('Nota sin señal', fields)
-    const changed = await event('Monto corregido', { ...fields, price: 12000 })
-    const replaced = await event('Precio general posterior', fields)
-    const linked = await event('Evidencia adjunta sin corrección', fields)
-    await linkIntakeEvidence([])
-    await db.prepare(`INSERT OR IGNORE INTO intake_observations (id, run_id, post_id, source_username, post_url, caption, content_hash)
+    { scenario: "explicit link", linkIntent: "link" },
+    {
+      scenario: "exact-match create proposal committed as a link",
+      linkIntent: "create",
+    },
+  ])(
+    "qualifies only the current amount backed by committed advance price evidence: $scenario",
+    async ({ linkIntent }) => {
+      const date = "2026-11-19";
+      const window = homeWindow(new Date(`${date}T08:00:00.000Z`));
+      const room = await venue("Sala Ficticia", { neighborhood: "Palermo" });
+      const fields = {
+        venue_id: room,
+        starts_at: `${date}T23:00:00.000Z`,
+        scope: "in",
+        is_free: false,
+        price: 10000,
+      } as const;
+      const advance = await event("Anticipada respaldada", fields);
+      const legacy = await event("Nota sin señal", fields);
+      const changed = await event("Monto corregido", {
+        ...fields,
+        price: 12000,
+      });
+      const replaced = await event("Precio general posterior", fields);
+      const linked = await event("Evidencia adjunta sin corrección", fields);
+      await linkIntakeEvidence([]);
+      await db
+        .prepare(`INSERT OR IGNORE INTO intake_observations (id, run_id, post_id, source_username, post_url, caption, content_hash)
       VALUES ('post-new', 'run', 'post-new', 'fixture', 'https://www.instagram.com/p/post-new/', 'Second synthetic post', ?)`)
-      .bind('1'.repeat(64)).run()
-    const fixed = { intent: 'update', price_kind: 'fixed', price_ars: 10000, price_note: 'Anticipada con reserva' }
-    const setPrices = async (eventId: string, payloads: Record<string, unknown>[], committed = payloads.length,
-      action: 'update' | 'link' = 'update') => {
-      const candidate = id()
-      const timestamp = (index: number) => `2026-11-${(action === 'link' ? 12 : 10) + index}T12:00:00.000Z`
-      await db.batch([
-        db.prepare('INSERT INTO intake_candidates (id, revision, payload) VALUES (?, ?, ?)').bind(candidate, payloads.length, JSON.stringify(payloads.at(-1))),
-        ...payloads.map((payload, index) => db.prepare(`INSERT INTO intake_candidate_revisions (candidate_id, revision, payload, created_at)
-          VALUES (?, ?, ?, ?)`).bind(candidate, index + 1, JSON.stringify(payload), timestamp(index))),
-        ...payloads.map((_, index) => db.prepare(`INSERT INTO intake_plans (id, candidate_id, revision, action, event_id, payload, evidence, reasons, receipt)
-          VALUES (?, ?, ?, ?, ?, '{}', '[]', '[]', ?)`).bind(id(), candidate, index + 1, action, eventId,
-          index < committed ? JSON.stringify({ committed_at: timestamp(index) }) : null)),
-        ...payloads.slice(0, committed).map((_, index) => db.prepare('INSERT INTO event_source_evidence VALUES (?, ?, ?, ?)')
-          .bind(eventId, candidate, index === 0 ? 'post' : 'post-new', index + 1)),
-      ])
+        .bind("1".repeat(64))
+        .run();
+      const fixed = {
+        intent: "update",
+        price_kind: "fixed",
+        price_ars: 10000,
+        price_note: "Anticipada con reserva",
+      };
+      const setPrices = async (
+        eventId: string,
+        payloads: Record<string, unknown>[],
+        committed = payloads.length,
+        action: "update" | "link" = "update"
+      ) => {
+        const candidate = id();
+        const timestamp = (index: number) =>
+          `2026-11-${(action === "link" ? 12 : 10) + index}T12:00:00.000Z`;
+        await db.batch([
+          db
+            .prepare(
+              "INSERT INTO intake_candidates (id, revision, payload) VALUES (?, ?, ?)"
+            )
+            .bind(candidate, payloads.length, JSON.stringify(payloads.at(-1))),
+          ...payloads.map((payload, index) =>
+            db
+              .prepare(`INSERT INTO intake_candidate_revisions (candidate_id, revision, payload, created_at)
+          VALUES (?, ?, ?, ?)`)
+              .bind(
+                candidate,
+                index + 1,
+                JSON.stringify(payload),
+                timestamp(index)
+              )
+          ),
+          ...payloads.map((_, index) =>
+            db
+              .prepare(`INSERT INTO intake_plans (id, candidate_id, revision, action, event_id, payload, evidence, reasons, receipt)
+          VALUES (?, ?, ?, ?, ?, '{}', '[]', '[]', ?)`)
+              .bind(
+                id(),
+                candidate,
+                index + 1,
+                action,
+                eventId,
+                index < committed
+                  ? JSON.stringify({ committed_at: timestamp(index) })
+                  : null
+              )
+          ),
+          ...payloads
+            .slice(0, committed)
+            .map((_, index) =>
+              db
+                .prepare(
+                  "INSERT INTO event_source_evidence VALUES (?, ?, ?, ?)"
+                )
+                .bind(
+                  eventId,
+                  candidate,
+                  index === 0 ? "post" : "post-new",
+                  index + 1
+                )
+            ),
+        ]);
+      };
+      const advancePrice = { ...fixed, price_advance: true };
+      await setPrices(advance, [advancePrice, fixed], 1);
+      await setPrices(advance, [{ ...fixed, intent: linkIntent }], 1, "link");
+      await setPrices(legacy, [fixed]);
+      await setPrices(changed, [advancePrice]);
+      await setPrices(replaced, [advancePrice, fixed]);
+      await setPrices(
+        linked,
+        [{ ...advancePrice, intent: linkIntent }],
+        1,
+        "link"
+      );
+      await db.prepare("UPDATE events SET scope = 'in'").run();
+      const qualifying = (
+        rows: Array<{ id: string; priceAdvance?: boolean }>
+      ) => rows.filter((row) => row.priceAdvance).map((row) => row.id);
+      const { results } = await db
+        .prepare(catalogSql(runWindow("hoy", date)))
+        .all();
+      expect(results).toHaveLength(5);
+      expect(qualifying(results.map(toCatalogEvent))).toEqual([advance]);
+      expect(qualifying(await getHomeAgendaEvents(window))).toEqual([advance]);
+      expect(qualifying(await discoveryAgendaD1(db, window))).toEqual([
+        advance,
+      ]);
+      for (const id of [advance, legacy, changed, replaced, linked]) {
+        const detail = await Effect.runPromise(getEventDetailDataEffect(id));
+        expect(detail.event.priceAdvance).toBe(id === advance);
+        expect(detail.meta.jsonLd.offers).toMatchObject({
+          price: id === changed ? 12000 : 10000,
+          priceCurrency: "ARS",
+        });
+      }
     }
-    const advancePrice = { ...fixed, price_advance: true }
-    await setPrices(advance, [advancePrice, fixed], 1)
-    await setPrices(advance, [{ ...fixed, intent: linkIntent }], 1, 'link')
-    await setPrices(legacy, [fixed])
-    await setPrices(changed, [advancePrice])
-    await setPrices(replaced, [advancePrice, fixed])
-    await setPrices(linked, [{ ...advancePrice, intent: linkIntent }], 1, 'link')
-    await db.prepare("UPDATE events SET scope = 'in'").run()
-    const qualifying = (rows: Array<{ id: string; priceAdvance?: boolean }>) => rows.filter(row => row.priceAdvance).map(row => row.id)
-    const { results } = await db.prepare(catalogSql(runWindow('hoy', date))).all()
-    expect(results).toHaveLength(5)
-    expect(qualifying(results.map(toCatalogEvent))).toEqual([advance])
-    expect(qualifying(await getHomeAgendaEvents(window))).toEqual([advance])
-    expect(qualifying(await discoveryAgendaD1(db, window))).toEqual([advance])
-    for (const id of [advance, legacy, changed, replaced, linked]) {
-      const detail = await Effect.runPromise(getEventDetailDataEffect(id))
-      expect(detail.event.priceAdvance).toBe(id === advance)
-      expect(detail.meta.jsonLd.offers).toMatchObject({ price: id === changed ? 12000 : 10000, priceCurrency: 'ARS' })
-    }
-  })
+  );
 
-  it('home agenda: only eligible events, including ongoing ones and complete fallback dates', async () => {
-    const window = homeWindow(new Date('2026-11-19T08:00:00.000Z'))
-    const bar = await venue('Bar Sintético', { neighborhood: 'Palermo', address: 'Calle Falsa 123' })
-    const exhibition = await event('Muestra de varios días', { starts_at: '2026-11-15T12:00:00.000Z', ends_at: window.tomorrow, venue_id: bar })
-    const finished = await event('Muestra cerrada', { starts_at: '2026-11-15T12:00:00.000Z', ends_at: window.start })
-    const older = await event('Ayer en Buenos Aires', { starts_at: '2026-11-19T02:59:59.999Z' })
-    const first = await event('Empieza hoy a medianoche', { starts_at: window.start })
-    const missingImage = await event('Sin foto', { starts_at: window.start, image_url: null })
-    const emptyImage = await event('Foto vacía', { starts_at: window.start, image_url: '' })
-    const laterMissingImage = await event('Sin foto después de la semana', { starts_at: window.end, image_url: null })
-    const linked = await event('Jazz a la gorra', { venue_id: bar, starts_at: window.tomorrow, is_free: false, facets: { eventType: ['concert'] } })
-    const hidden = await event('Lugar privado', { venue_id: bar, location_hidden: true, starts_at: '2026-11-21T20:00:00.000Z' })
-    const unconfirmed = await event('Lugar por confirmar', { venue_id: bar, location_tba: true, starts_at: '2026-11-22T20:00:00.000Z' })
-    const canceled = await event('Cancelado', { status: 'canceled', starts_at: window.start })
-    const out = await event('Fuera de alcance', { starts_at: window.start })
-    await event('Sin clasificar', { starts_at: window.start })
-    const tail = []
+  it("home agenda: only eligible events, including ongoing ones and complete fallback dates", async () => {
+    const window = homeWindow(new Date("2026-11-19T08:00:00.000Z"));
+    const bar = await venue("Bar Sintético", {
+      neighborhood: "Palermo",
+      address: "Calle Falsa 123",
+    });
+    const exhibition = await event("Muestra de varios días", {
+      starts_at: "2026-11-15T12:00:00.000Z",
+      ends_at: window.tomorrow,
+      venue_id: bar,
+    });
+    const finished = await event("Muestra cerrada", {
+      starts_at: "2026-11-15T12:00:00.000Z",
+      ends_at: window.start,
+    });
+    const older = await event("Ayer en Buenos Aires", {
+      starts_at: "2026-11-19T02:59:59.999Z",
+    });
+    const first = await event("Empieza hoy a medianoche", {
+      starts_at: window.start,
+    });
+    const missingImage = await event("Sin foto", {
+      starts_at: window.start,
+      image_url: null,
+    });
+    const emptyImage = await event("Foto vacía", {
+      starts_at: window.start,
+      image_url: "",
+    });
+    const laterMissingImage = await event("Sin foto después de la semana", {
+      starts_at: window.end,
+      image_url: null,
+    });
+    const linked = await event("Jazz a la gorra", {
+      venue_id: bar,
+      starts_at: window.tomorrow,
+      is_free: false,
+      facets: { eventType: ["concert"] },
+    });
+    const hidden = await event("Lugar privado", {
+      venue_id: bar,
+      location_hidden: true,
+      starts_at: "2026-11-21T20:00:00.000Z",
+    });
+    const unconfirmed = await event("Lugar por confirmar", {
+      venue_id: bar,
+      location_tba: true,
+      starts_at: "2026-11-22T20:00:00.000Z",
+    });
+    const canceled = await event("Cancelado", {
+      status: "canceled",
+      starts_at: window.start,
+    });
+    const out = await event("Fuera de alcance", { starts_at: window.start });
+    await event("Sin clasificar", { starts_at: window.start });
+    const tail = [];
     for (let day = 26; day <= 30; day++) {
-      tail.push(await event(`Próximo ${day}`, { starts_at: `2026-11-${day}T03:00:00.000Z` }))
+      tail.push(
+        await event(`Próximo ${day}`, {
+          starts_at: `2026-11-${day}T03:00:00.000Z`,
+        })
+      );
     }
-    const lateOnFourthDate = await event('Otro horario del cuarto día', { starts_at: '2026-11-30T02:59:59.999Z' })
-    await linkIntakeEvidence([linked, out])
+    const lateOnFourthDate = await event("Otro horario del cuarto día", {
+      starts_at: "2026-11-30T02:59:59.999Z",
+    });
+    await linkIntakeEvidence([linked, out]);
     await db.batch([
-      ...[exhibition, finished, older, first, linked, hidden, unconfirmed, canceled, missingImage, emptyImage, laterMissingImage, lateOnFourthDate, ...tail].map(eventId =>
-        db.prepare("UPDATE events SET scope = 'in' WHERE id = ?").bind(eventId)),
+      ...[
+        exhibition,
+        finished,
+        older,
+        first,
+        linked,
+        hidden,
+        unconfirmed,
+        canceled,
+        missingImage,
+        emptyImage,
+        laterMissingImage,
+        lateOnFourthDate,
+        ...tail,
+      ].map((eventId) =>
+        db.prepare("UPDATE events SET scope = 'in' WHERE id = ?").bind(eventId)
+      ),
       db.prepare("UPDATE events SET scope = 'out' WHERE id = ?").bind(out),
-    ])
+    ]);
 
-    const cards = await getHomeAgendaEvents(window)
-    expect(cards.map(card => card.id)).toEqual([exhibition, older, first, linked, hidden, unconfirmed, ...tail.slice(0, 4), lateOnFourthDate])
-    expect(cards[0]).toMatchObject({ ends_at: window.tomorrow, venue_id: bar, sourceUrl: null, music: false })
-    expect(selectHomeView({ window, events: cards, asOf: Date.parse('2026-11-19T08:00:00.000Z') }, 'hoy').events.map(({ id }) => id)).toEqual([exhibition])
-    expect(cards[3]).toMatchObject({ sourceUrl: 'https://www.instagram.com/p/fixture/', price: null, is_free: false,
-      payWhatYouCan: true, music: true, venue_name: 'Bar Sintético', venue_neighborhood: 'Palermo', venue_id: bar })
-    expect(cards[3]).not.toHaveProperty('venue_address')
-    expect(cards[4]).toMatchObject({ location_hidden: true, venue_name: null, venue_neighborhood: null, venue_id: null })
-    expect(cards[5]).toMatchObject({ location_tba: true, venue_name: null, venue_neighborhood: null, venue_id: null })
-  })
+    const cards = await getHomeAgendaEvents(window);
+    expect(cards.map((card) => card.id)).toEqual([
+      exhibition,
+      older,
+      first,
+      linked,
+      hidden,
+      unconfirmed,
+      ...tail.slice(0, 4),
+      lateOnFourthDate,
+    ]);
+    expect(cards[0]).toMatchObject({
+      ends_at: window.tomorrow,
+      venue_id: bar,
+      sourceUrl: null,
+      music: false,
+    });
+    expect(
+      selectHomeView(
+        { window, events: cards, asOf: Date.parse("2026-11-19T08:00:00.000Z") },
+        "hoy"
+      ).events.map(({ id }) => id)
+    ).toEqual([exhibition]);
+    expect(cards[3]).toMatchObject({
+      sourceUrl: "https://www.instagram.com/p/fixture/",
+      price: null,
+      is_free: false,
+      payWhatYouCan: true,
+      music: true,
+      venue_name: "Bar Sintético",
+      venue_neighborhood: "Palermo",
+      venue_id: bar,
+    });
+    expect(cards[3]).not.toHaveProperty("venue_address");
+    expect(cards[4]).toMatchObject({
+      location_hidden: true,
+      venue_name: null,
+      venue_neighborhood: null,
+      venue_id: null,
+    });
+    expect(cards[5]).toMatchObject({
+      location_tba: true,
+      venue_name: null,
+      venue_neighborhood: null,
+      venue_id: null,
+    });
+  });
 
-  it('projects catalog artwork as public URLs but authorizes the original with raw displayable rows', async () => {
-    const window = homeWindow(new Date('2026-11-19T08:00:00.000Z'))
-    const fields = { starts_at: window.start, scope: 'in' } as const
-    const key = `${'a'.repeat(64)}.png`
-    const reference = `r2:image/png:${key}`
-    const stored = await event('Imagen retenida', { ...fields, image_url: reference })
-    const legacy = await event('Imagen anterior', fields)
-    const external = 'https://images.lumacdn.com/uploads/flyer.png?sig=fixture'
-    const scraped = await event('Imagen del CDN', { ...fields, image_url: external })
-    const canceled = await event('No visible', { ...fields, status: 'canceled', image_url: reference })
-    const url = (id: string) => `https://baeventos.com/api/event-artwork/${id}/${key}`
-    await db.prepare('UPDATE events SET image_url = ? WHERE id = ?').bind(url(legacy), legacy).run()
-    const expected = [[stored, url(stored)], [legacy, url(legacy)], [scraped, external]]
-    expect((await getHomeAgendaEvents(window)).map(card => [card.id, card.image_url])).toEqual(expected)
+  it("projects catalog artwork as public URLs but authorizes the original with raw displayable rows", async () => {
+    const window = homeWindow(new Date("2026-11-19T08:00:00.000Z"));
+    const fields = { starts_at: window.start, scope: "in" } as const;
+    const key = `${"a".repeat(64)}.png`;
+    const reference = `r2:image/png:${key}`;
+    const stored = await event("Imagen retenida", {
+      ...fields,
+      image_url: reference,
+    });
+    const legacy = await event("Imagen anterior", fields);
+    const external = "https://images.lumacdn.com/uploads/flyer.png?sig=fixture";
+    const scraped = await event("Imagen del CDN", {
+      ...fields,
+      image_url: external,
+    });
+    const canceled = await event("No visible", {
+      ...fields,
+      status: "canceled",
+      image_url: reference,
+    });
+    const url = (id: string) =>
+      `https://baeventos.com/api/event-artwork/${id}/${key}`;
+    await db
+      .prepare("UPDATE events SET image_url = ? WHERE id = ?")
+      .bind(url(legacy), legacy)
+      .run();
+    const expected = [
+      [stored, url(stored)],
+      [legacy, url(legacy)],
+      [scraped, external],
+    ];
+    expect(
+      (await getHomeAgendaEvents(window)).map((card) => [
+        card.id,
+        card.image_url,
+      ])
+    ).toEqual(expected);
     for (const [id, imageUrl] of expected) {
-      const detail = await Effect.runPromise(getEventDetailDataEffect(id))
-      expect(detail.meta.imageUrl).toBe(imageUrl)
-      const [payload] = await eventsByIdsD1(db, [id])
-      expect(payload.image_url).toBe(imageUrl)
-      expect(toPublicEvent(payload).imageUrl).toBe(imageUrl)
+      const detail = await Effect.runPromise(getEventDetailDataEffect(id));
+      expect(detail.meta.imageUrl).toBe(imageUrl);
+      const [payload] = await eventsByIdsD1(db, [id]);
+      expect(payload.image_url).toBe(imageUrl);
+      expect(toPublicEvent(payload).imageUrl).toBe(imageUrl);
     }
-    expect(await getEventArtwork(stored)).toEqual({ image_url: reference })
-    const reads: string[] = []
-    const bucket = { get: async (key: string) => {
-      reads.push(key)
-      return { body: new Response('local artwork bytes').body!, httpMetadata: { contentType: 'image/png' } }
-    } }
-    const original = (id: string) => serveArtwork({ request: new Request(url(id)), id, variant: key, lookup: getEventArtwork, bucket })
-    expect((await original(canceled)).status).toBe(404)
-    expect(reads).toEqual([])
-    for (const id of [stored, legacy]) expect(await (await original(id)).text()).toBe('local artwork bytes')
-    expect(reads).toEqual([key, key])
-  })
+    expect(await getEventArtwork(stored)).toEqual({ image_url: reference });
+    const reads: string[] = [];
+    const bucket = {
+      get: async (key: string) => {
+        reads.push(key);
+        return {
+          body: new Response("local artwork bytes").body!,
+          httpMetadata: { contentType: "image/png" },
+        };
+      },
+    };
+    const original = (id: string) =>
+      serveArtwork({
+        request: new Request(url(id)),
+        id,
+        variant: key,
+        lookup: getEventArtwork,
+        bucket,
+      });
+    expect((await original(canceled)).status).toBe(404);
+    expect(reads).toEqual([]);
+    for (const id of [stored, legacy])
+      expect(await (await original(id)).text()).toBe("local artwork bytes");
+    expect(reads).toEqual([key, key]);
+  });
 
-  it('keeps pay-what-you-can events out of Gratis when D1 also marks them free', async () => {
-    const window = homeWindow(new Date('2026-11-19T08:00:00.000Z'))
-    const fields = { starts_at: window.start, scope: 'in', is_free: true } as const
-    const ticketUrl = 'https://tickets.example/cuerdas'
-    const fromNote = await event('Dúo de cuerdas', { ...fields, price: 0, ticket_url: ticketUrl })
-    const fromTitle = await event('Cuarteto — Á LA GÓRRA', fields)
-    const fromDescription = await event('Taller de grabado', { ...fields, description_es: 'Entrada a la go\u0301rra.' })
-    const free = await event('Muestra gratuita', fields)
-    await linkIntakeEvidence([fromNote], 'link')
-    await db.prepare("UPDATE events SET scope = 'in' WHERE id = ?").bind(fromNote).run()
+  it("keeps pay-what-you-can events out of Gratis when D1 also marks them free", async () => {
+    const window = homeWindow(new Date("2026-11-19T08:00:00.000Z"));
+    const fields = {
+      starts_at: window.start,
+      scope: "in",
+      is_free: true,
+    } as const;
+    const ticketUrl = "https://tickets.example/cuerdas";
+    const fromNote = await event("Dúo de cuerdas", {
+      ...fields,
+      price: 0,
+      ticket_url: ticketUrl,
+    });
+    const fromTitle = await event("Cuarteto — Á LA GÓRRA", fields);
+    const fromDescription = await event("Taller de grabado", {
+      ...fields,
+      description_es: "Entrada a la go\u0301rra.",
+    });
+    const free = await event("Muestra gratuita", fields);
+    await linkIntakeEvidence([fromNote], "link");
+    await db
+      .prepare("UPDATE events SET scope = 'in' WHERE id = ?")
+      .bind(fromNote)
+      .run();
 
-    const events = await getHomeAgendaEvents(window)
-    expect(events.map(({ id, is_free, payWhatYouCan }) => [id, is_free, payWhatYouCan])).toEqual([
-      [fromNote, true, true], [fromTitle, true, true], [fromDescription, true, true], [free, true, false],
-    ])
-    expect(events[2]).not.toHaveProperty('description_es')
-    expect(selectHomeView({ window, events, asOf: Date.parse(window.start) }, 'gratis').events.map(({ id }) => id)).toEqual([free])
-    const detail = await Effect.runPromise(getEventDetailDataEffect(fromNote))
-    expect(detail.meta.jsonLd.isAccessibleForFree).toBeUndefined()
-    expect(detail.meta.jsonLd.offers).toEqual({ '@type': 'Offer', url: ticketUrl })
-    expect(detail.event).not.toHaveProperty('priceNote')
-  })
+    const events = await getHomeAgendaEvents(window);
+    expect(
+      events.map(({ id, is_free, payWhatYouCan }) => [
+        id,
+        is_free,
+        payWhatYouCan,
+      ])
+    ).toEqual([
+      [fromNote, true, true],
+      [fromTitle, true, true],
+      [fromDescription, true, true],
+      [free, true, false],
+    ]);
+    expect(events[2]).not.toHaveProperty("description_es");
+    expect(
+      selectHomeView(
+        { window, events, asOf: Date.parse(window.start) },
+        "gratis"
+      ).events.map(({ id }) => id)
+    ).toEqual([free]);
+    const detail = await Effect.runPromise(getEventDetailDataEffect(fromNote));
+    expect(detail.meta.jsonLd.isAccessibleForFree).toBeUndefined();
+    expect(detail.meta.jsonLd.offers).toEqual({
+      "@type": "Offer",
+      url: ticketUrl,
+    });
+    expect(detail.event).not.toHaveProperty("priceNote");
+  });
 
-  it('event page and chat tools: any status, decoded like events_with_venues, missing ids throw', async () => {
-    const bar = await venue('Bar Sintético', { address: 'Calle Falsa 123' })
-    const past = await event('Ya pasó', { venue_id: bar, status: 'past' })
-    const row = await getEventWithVenue(past)
-    expect(row).toMatchObject({ id: past, status: 'past', venue_name: 'Bar Sintético', venue_address: 'Calle Falsa 123',
-      categories: ['music'], is_free: true, location_hidden: false, facets: { genres: ['jazz'] } })
-    expect(row).not.toHaveProperty('search_document')
-    const pending = await event('En revisión', { status: 'pending_review' })
-    expect((await getEventWithVenue(pending)).status).toBe('pending_review')
-    await expect(getEventWithVenue(id())).rejects.toThrow('not found')
-  })
+  it("event page and chat tools: any status, decoded like events_with_venues, missing ids throw", async () => {
+    const bar = await venue("Bar Sintético", { address: "Calle Falsa 123" });
+    const past = await event("Ya pasó", { venue_id: bar, status: "past" });
+    const row = await getEventWithVenue(past);
+    expect(row).toMatchObject({
+      id: past,
+      status: "past",
+      venue_name: "Bar Sintético",
+      venue_address: "Calle Falsa 123",
+      categories: ["music"],
+      is_free: true,
+      location_hidden: false,
+      facets: { genres: ["jazz"] },
+    });
+    expect(row).not.toHaveProperty("search_document");
+    const pending = await event("En revisión", { status: "pending_review" });
+    expect((await getEventWithVenue(pending)).status).toBe("pending_review");
+    await expect(getEventWithVenue(id())).rejects.toThrow("not found");
+  });
 
-  it('does not substitute a venue with a website for an unstated organizer', async () => {
-    const bar = await venue('Bar Sintético', { address: 'Calle Falsa 123' })
-    const website = 'https://barsintetico.example'
-    await db.prepare('UPDATE venues SET website = ? WHERE id = ?').bind(website, bar).run()
-    const visible = await event('Concierto', { venue_id: bar })
-    const hidden = await event('Lugar privado', { venue_id: bar, location_hidden: true })
-    const detail = await Effect.runPromise(getEventDetailDataEffect(visible))
-    expect(detail.meta.jsonLd).not.toHaveProperty('organizer')
-    expect(detail.meta.jsonLd.location.name).toBe('Bar Sintético')
-    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))).not.toContain(website)
-    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))).not.toContain('Bar Sintético')
-    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))).not.toContain('Calle Falsa 123')
-    const tba = await event('Lugar por confirmar', { venue_id: bar, location_tba: true })
-    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(tba)))).not.toContain('Bar Sintético')
-    expect(JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(tba)))).not.toContain('Calle Falsa 123')
-  })
+  it("does not substitute a venue with a website for an unstated organizer", async () => {
+    const bar = await venue("Bar Sintético", { address: "Calle Falsa 123" });
+    const website = "https://barsintetico.example";
+    await db
+      .prepare("UPDATE venues SET website = ? WHERE id = ?")
+      .bind(website, bar)
+      .run();
+    const visible = await event("Concierto", { venue_id: bar });
+    const hidden = await event("Lugar privado", {
+      venue_id: bar,
+      location_hidden: true,
+    });
+    const detail = await Effect.runPromise(getEventDetailDataEffect(visible));
+    expect(detail.meta.jsonLd).not.toHaveProperty("organizer");
+    expect(detail.meta.jsonLd.location.name).toBe("Bar Sintético");
+    expect(
+      JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))
+    ).not.toContain(website);
+    expect(
+      JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))
+    ).not.toContain("Bar Sintético");
+    expect(
+      JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(hidden)))
+    ).not.toContain("Calle Falsa 123");
+    const tba = await event("Lugar por confirmar", {
+      venue_id: bar,
+      location_tba: true,
+    });
+    expect(
+      JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(tba)))
+    ).not.toContain("Bar Sintético");
+    expect(
+      JSON.stringify(await Effect.runPromise(getEventDetailDataEffect(tba)))
+    ).not.toContain("Calle Falsa 123");
+  });
 
-  it('reads a previous advertised night whose doors are still ahead and exposes stated detail credits', async () => {
-    const window = homeWindow(new Date('2026-11-21T03:15:00.000Z'))
-    const id = await event('Noche sintética', { starts_at: '2026-11-20T03:00:00.000Z', scope: 'in', ticket_url: 'https://example.com/event' })
-    const doorsAt = '2026-11-21T03:30:00.000Z', validFrom = '2026-11-17T18:00:00.000Z'
-    await db.prepare('UPDATE events SET time_tba = 1, doors_at = ?, organizer_name = ?, performers = ?, offers_valid_from = ? WHERE id = ?')
-      .bind(doorsAt, 'Asociación Sur', JSON.stringify([{ name: 'Trío Sol' }]), validFrom, id).run()
-    expect((await getHomeAgendaEvents(window)).find(row => row.id === id)).toMatchObject({ time_tba: true, doors_at: doorsAt })
-    const detail = await Effect.runPromise(getEventDetailDataEffect(id))
-    expect(detail.meta.jsonLd).toMatchObject({ startDate: '2026-11-20', doorTime: doorsAt,
-      organizer: { name: 'Asociación Sur' }, performer: [{ name: 'Trío Sol' }], offers: { validFrom } })
-  })
+  it("reads a previous advertised night whose doors are still ahead and exposes stated detail credits", async () => {
+    const window = homeWindow(new Date("2026-11-21T03:15:00.000Z"));
+    const id = await event("Noche sintética", {
+      starts_at: "2026-11-20T03:00:00.000Z",
+      scope: "in",
+      ticket_url: "https://example.com/event",
+    });
+    const doorsAt = "2026-11-21T03:30:00.000Z",
+      validFrom = "2026-11-17T18:00:00.000Z";
+    await db
+      .prepare(
+        "UPDATE events SET time_tba = 1, doors_at = ?, organizer_name = ?, performers = ?, offers_valid_from = ? WHERE id = ?"
+      )
+      .bind(
+        doorsAt,
+        "Asociación Sur",
+        JSON.stringify([{ name: "Trío Sol" }]),
+        validFrom,
+        id
+      )
+      .run();
+    expect(
+      (await getHomeAgendaEvents(window)).find((row) => row.id === id)
+    ).toMatchObject({ time_tba: true, doors_at: doorsAt });
+    const detail = await Effect.runPromise(getEventDetailDataEffect(id));
+    expect(detail.meta.jsonLd).toMatchObject({
+      startDate: "2026-11-20",
+      doorTime: doorsAt,
+      organizer: { name: "Asociación Sur" },
+      performer: [{ name: "Trío Sol" }],
+      offers: { validFrom },
+    });
+  });
 
-  it('keeps a previous-night event after doors and carries its doors clock in shared and MCP reads', async () => {
-    const now = new Date('2026-11-21T04:15:00.000Z')
-    const window = homeWindow(now)
-    const starts_at = '2026-11-20T03:00:00.000Z', doorsAt = '2026-11-21T02:00:00.000Z'
-    const eventId = await event('Noche anterior', { starts_at, scope: 'in' })
-    await db.prepare('UPDATE events SET time_tba = 1, doors_at = ? WHERE id = ?').bind(doorsAt, eventId).run()
-    const events = await getHomeAgendaEvents(window)
-    expect(selectHomeView({ window, asOf: now.getTime(), events }, 'hoy').events.map(event => event.id)).toContain(eventId)
-    expect((await eventsByIdsD1(db, [eventId]))[0]).toMatchObject({ starts_at, time_tba: true, doors_at: doorsAt })
-    const publicEvent = await getDisplayableEventById(eventId)
-    expect(publicEvent && toPublicEvent(publicEvent)).toMatchObject({ startsAt: starts_at, timeTba: true, doorsAt })
-  })
+  it("keeps a previous-night event after doors and carries its doors clock in shared and MCP reads", async () => {
+    const now = new Date("2026-11-21T04:15:00.000Z");
+    const window = homeWindow(now);
+    const starts_at = "2026-11-20T03:00:00.000Z",
+      doorsAt = "2026-11-21T02:00:00.000Z";
+    const eventId = await event("Noche anterior", { starts_at, scope: "in" });
+    await db
+      .prepare("UPDATE events SET time_tba = 1, doors_at = ? WHERE id = ?")
+      .bind(doorsAt, eventId)
+      .run();
+    const events = await getHomeAgendaEvents(window);
+    expect(
+      selectHomeView({ window, asOf: now.getTime(), events }, "hoy").events.map(
+        (event) => event.id
+      )
+    ).toContain(eventId);
+    expect((await eventsByIdsD1(db, [eventId]))[0]).toMatchObject({
+      starts_at,
+      time_tba: true,
+      doors_at: doorsAt,
+    });
+    const publicEvent = await getDisplayableEventById(eventId);
+    expect(publicEvent && toPublicEvent(publicEvent)).toMatchObject({
+      startsAt: starts_at,
+      timeTba: true,
+      doorsAt,
+    });
+  });
 
-  it('MCP get_event: displayable events only, with the public columns', async () => {
-    const live = await event('Público', { scope: 'out' })
-    const hidden = await event('Cancelado', { status: 'canceled' })
-    const record = await getDisplayableEventById(live)
-    expect(record).toMatchObject({ id: live, name: 'Público', status: 'scheduled', is_free: true })
-    expect(record).not.toHaveProperty('source')
-    expect(record).not.toHaveProperty('facets')
-    expect(await getDisplayableEventById(hidden)).toBeNull()
-    expect(await getDisplayableEventById(id())).toBeNull()
-
+  it("MCP get_event: displayable events only, with the public columns", async () => {
+    const live = await event("Público", { scope: "out" });
+    const hidden = await event("Cancelado", { status: "canceled" });
+    const record = await getDisplayableEventById(live);
+    expect(record).toMatchObject({
+      id: live,
+      name: "Público",
+      status: "scheduled",
+      is_free: true,
+    });
+    expect(record).not.toHaveProperty("source");
+    expect(record).not.toHaveProperty("facets");
+    expect(await getDisplayableEventById(hidden)).toBeNull();
+    expect(await getDisplayableEventById(id())).toBeNull();
 
     // Through the MCP Worker's own entry point, which records the env's DB binding.
-    const handler = createWorkerHandler()
-    const response = await handler(new Request('https://mcp.test/mcp', {
-      method: 'POST',
-      headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json', origin: 'https://claude.ai' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_event', arguments: { eventId: live } } }),
-    }), { DB: db, MCP_RATE_LIMIT: { limit: async () => ({ success: true }) } } as unknown as Env, {} as Parameters<typeof handler>[2])
-    const text = await response.text()
-    const body = JSON.parse(text.startsWith('event:') ? text.split('\n').find(line => line.startsWith('data: '))!.slice(6) : text)
-    expect(body.result.structuredContent.events.map((item: { id: string }) => item.id)).toEqual([live])
-  })
+    const handler = createWorkerHandler();
+    const response = await handler(
+      new Request("https://mcp.test/mcp", {
+        method: "POST",
+        headers: {
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+          origin: "https://claude.ai",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "get_event", arguments: { eventId: live } },
+        }),
+      }),
+      {
+        DB: db,
+        MCP_RATE_LIMIT: { limit: async () => ({ success: true }) },
+      } as unknown as Env,
+      {} as Parameters<typeof handler>[2]
+    );
+    const text = await response.text();
+    const body = JSON.parse(
+      text.startsWith("event:")
+        ? text
+            .split("\n")
+            .find((line) => line.startsWith("data: "))!
+            .slice(6)
+        : text
+    );
+    expect(
+      body.result.structuredContent.events.map(
+        (item: { id: string }) => item.id
+      )
+    ).toEqual([live]);
+  });
 
-  it('artwork lookup: the image of a scheduled or past event only', async () => {
-    const live = await event('Con foto')
-    const gone = await event('Cancelado', { status: 'canceled' })
-    expect(await getEventArtwork(live)).toEqual({ image_url: 'https://images.lumacdn.com/uploads/a.png' })
-    expect(await getEventArtwork(gone)).toBeNull()
-  })
+  it("artwork lookup: the image of a scheduled or past event only", async () => {
+    const live = await event("Con foto");
+    const gone = await event("Cancelado", { status: "canceled" });
+    expect(await getEventArtwork(live)).toEqual({
+      image_url: "https://images.lumacdn.com/uploads/a.png",
+    });
+    expect(await getEventArtwork(gone)).toBeNull();
+  });
 
-  it('event facts: only the fact columns, with the venue withheld when the location is hidden or unconfirmed', async () => {
-    const bar = await venue('Bar Sintético')
-    const shown = await event('Visible', { venue_id: bar })
-    const tba = await event('A confirmar', { venue_id: bar, location_tba: true })
-    const facts = await getEventFactsByIds([shown, tba, shown, id()])
+  it("event facts: only the fact columns, with the venue withheld when the location is hidden or unconfirmed", async () => {
+    const bar = await venue("Bar Sintético");
+    const shown = await event("Visible", { venue_id: bar });
+    const tba = await event("A confirmar", {
+      venue_id: bar,
+      location_tba: true,
+    });
+    const facts = await getEventFactsByIds([shown, tba, shown, id()]);
     expect(facts.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
-      { id: shown, name: 'Visible', venue_id: bar, venue_name: 'Bar Sintético', status: 'scheduled' },
-      { id: tba, name: 'A confirmar', venue_id: null, venue_name: 'Bar Sintético', status: 'scheduled' },
-    ])
-    expect(await getEventFactsByIds([])).toEqual([])
-  })
+      {
+        id: shown,
+        name: "Visible",
+        venue_id: bar,
+        venue_name: "Bar Sintético",
+        status: "scheduled",
+      },
+      {
+        id: tba,
+        name: "A confirmar",
+        venue_id: null,
+        venue_name: "Bar Sintético",
+        status: "scheduled",
+      },
+    ]);
+    expect(await getEventFactsByIds([])).toEqual([]);
+  });
 
-  it('pinned event lookup: returns neighborhood, categories, and summaries while masking hidden/TBA locations', async () => {
-    const bar = await venue('Bar Sintético', { neighborhood: 'Palermo' })
-    const shown = await event('Visible', { venue_id: bar, description_es: 'Noche acústica.' })
-    const hidden = await event('Secreto', { venue_id: bar, location_hidden: true })
+  it("pinned event lookup: returns neighborhood, categories, and summaries while masking hidden/TBA locations", async () => {
+    const bar = await venue("Bar Sintético", { neighborhood: "Palermo" });
+    const shown = await event("Visible", {
+      venue_id: bar,
+      description_es: "Noche acústica.",
+    });
+    const hidden = await event("Secreto", {
+      venue_id: bar,
+      location_hidden: true,
+    });
     expect(await getPinnedEventById(shown)).toMatchObject({
       id: shown,
-      name: 'Visible',
+      name: "Visible",
       venue_id: bar,
-      venue_name: 'Bar Sintético',
-      venue_neighborhood: 'Palermo',
-      categories: ['music'],
-      status: 'scheduled',
-    })
+      venue_name: "Bar Sintético",
+      venue_neighborhood: "Palermo",
+      categories: ["music"],
+      status: "scheduled",
+    });
     expect(await getPinnedEventById(hidden)).toMatchObject({
       id: hidden,
-      name: 'Secreto',
+      name: "Secreto",
       venue_id: null,
       venue_neighborhood: null,
-      status: 'scheduled',
-    })
-    expect(await getPinnedEventById(id())).toBeNull()
-  })
+      status: "scheduled",
+    });
+    expect(await getPinnedEventById(id())).toBeNull();
+  });
 
-  it('venue details: the venue row, and a missing id throws as PostgREST .single() did', async () => {
-    const bar = await venue('Bar Sintético', { neighborhood: 'Almagro', address: 'Calle Falsa 123' })
-    expect(await getVenueById(bar)).toMatchObject({ id: bar, name: 'Bar Sintético', neighborhood: 'Almagro', address: 'Calle Falsa 123' })
-    await expect(getVenueById(id())).rejects.toThrow('not found')
-  })
+  it("venue details: the venue row, and a missing id throws as PostgREST .single() did", async () => {
+    const bar = await venue("Bar Sintético", {
+      neighborhood: "Almagro",
+      address: "Calle Falsa 123",
+    });
+    expect(await getVenueById(bar)).toMatchObject({
+      id: bar,
+      name: "Bar Sintético",
+      neighborhood: "Almagro",
+      address: "Calle Falsa 123",
+    });
+    await expect(getVenueById(id())).rejects.toThrow("not found");
+  });
 
-  it('GET /api/events: every status by start, with the admin columns and no search document', async () => {
-    const second = await event('Segundo', { starts_at: inDays(3) })
-    const first = await event('Primero', { starts_at: inDays(-3), status: 'past' })
-    const events = await getEventsWithVenues(10)
-    expect(events.map(row => row.id)).toEqual([first, second])
-    expect(events[0]).toMatchObject({ status: 'past', is_free: true, categories: ['music'], venue_name: null })
-    expect(events[0]).not.toHaveProperty('facets')
-    expect(events[0]).not.toHaveProperty('search_document')
-    expect(await getEventsWithVenues(1)).toHaveLength(1)
-  })
-
-})
+  it("GET /api/events: every status by start, with the admin columns and no search document", async () => {
+    const second = await event("Segundo", { starts_at: inDays(3) });
+    const first = await event("Primero", {
+      starts_at: inDays(-3),
+      status: "past",
+    });
+    const events = await getEventsWithVenues(10);
+    expect(events.map((row) => row.id)).toEqual([first, second]);
+    expect(events[0]).toMatchObject({
+      status: "past",
+      is_free: true,
+      categories: ["music"],
+      venue_name: null,
+    });
+    expect(events[0]).not.toHaveProperty("facets");
+    expect(events[0]).not.toHaveProperty("search_document");
+    expect(await getEventsWithVenues(1)).toHaveLength(1);
+  });
+});

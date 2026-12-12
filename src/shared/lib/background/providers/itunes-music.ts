@@ -12,26 +12,35 @@ import {
   domainOf,
   normalizeForMatch,
   parseSafePublicHttpsUrl,
-} from '../http.ts'
-import type { BackgroundQueryContext, FetchLike, ProviderSnippetMatch } from '../types.ts'
+} from "../http.ts";
+import type {
+  BackgroundQueryContext,
+  FetchLike,
+  ProviderSnippetMatch,
+} from "../types.ts";
 
-function sanitizeAllowedHttpsUrl(raw: string | undefined, allowedDomains: readonly string[]): string | undefined {
-  const parsed = parseSafePublicHttpsUrl(raw)
-  if (!parsed) return undefined
-  const domain = domainOf(parsed)
-  return allowedDomains.some((allowed) => domain === allowed || domain.endsWith(`.${allowed}`))
+function sanitizeAllowedHttpsUrl(
+  raw: string | undefined,
+  allowedDomains: readonly string[]
+): string | undefined {
+  const parsed = parseSafePublicHttpsUrl(raw);
+  if (!parsed) return undefined;
+  const domain = domainOf(parsed);
+  return allowedDomains.some(
+    (allowed) => domain === allowed || domain.endsWith(`.${allowed}`)
+  )
     ? parsed.toString()
-    : undefined
+    : undefined;
 }
 
 interface ItunesTrack {
-  artistName?: string
-  trackName?: string
-  collectionName?: string
-  primaryGenreName?: string
-  previewUrl?: string
-  artistViewUrl?: string
-  trackViewUrl?: string
+  artistName?: string;
+  trackName?: string;
+  collectionName?: string;
+  primaryGenreName?: string;
+  previewUrl?: string;
+  artistViewUrl?: string;
+  trackViewUrl?: string;
 }
 
 export async function fetchItunesMusicSnippet(
@@ -39,58 +48,82 @@ export async function fetchItunesMusicSnippet(
   fetchFn: FetchLike,
   abortSignal?: AbortSignal
 ): Promise<ProviderSnippetMatch | null> {
-  if (ctx.kind !== 'artist' && !(ctx.kind === 'work' && (ctx.workType === 'music' || ctx.workType === 'festival'))) {
-    return null
+  if (
+    ctx.kind !== "artist" &&
+    !(
+      ctx.kind === "work" &&
+      (ctx.workType === "music" || ctx.workType === "festival")
+    )
+  ) {
+    return null;
   }
 
-  const subject = ctx.subject.trim()
-  if (!subject) return null
-  const normSubject = normalizeForMatch(subject)
-  if (!normSubject) return null
+  const subject = ctx.subject.trim();
+  if (!subject) return null;
+  const normSubject = normalizeForMatch(subject);
+  if (!normSubject) return null;
 
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(subject)}&country=AR&media=music&entity=song&limit=8`
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(subject)}&country=AR&media=music&entity=song&limit=8`;
   try {
     const response = await fetchFn(url, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        'User-Agent': USER_AGENT,
-        Accept: 'application/json',
+        "User-Agent": USER_AGENT,
+        Accept: "application/json",
       },
       signal: combineSignals(abortSignal, 2_500),
-    })
-    if (!response.ok) return null
-    const payload = (await response.json()) as { results?: ItunesTrack[] }
+    });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as { results?: ItunesTrack[] };
     const tracks = (payload.results ?? []).filter(
       (t) => t.artistName && normalizeForMatch(t.artistName) === normSubject
-    )
-    if (tracks.length === 0) return null
+    );
+    if (tracks.length === 0) return null;
 
     const preferred =
-      tracks.find((t) => parseSafePublicHttpsUrl(t.previewUrl) && t.primaryGenreName) ??
+      tracks.find(
+        (t) => parseSafePublicHttpsUrl(t.previewUrl) && t.primaryGenreName
+      ) ??
       tracks.find((t) => parseSafePublicHttpsUrl(t.previewUrl)) ??
-      tracks[0]
+      tracks[0];
 
-    const appleAudioDomains = ['mzstatic.com', 'itunes.apple.com', 'apple.com']
-    const previewUrl = sanitizeAllowedHttpsUrl(preferred.previewUrl, appleAudioDomains)
-    const appleMusicUrl = sanitizeAllowedHttpsUrl(preferred.artistViewUrl ?? preferred.trackViewUrl, ['music.apple.com'])
-    if (!previewUrl && !appleMusicUrl) return null
+    const appleAudioDomains = ["mzstatic.com", "itunes.apple.com", "apple.com"];
+    const previewUrl = sanitizeAllowedHttpsUrl(
+      preferred.previewUrl,
+      appleAudioDomains
+    );
+    const appleMusicUrl = sanitizeAllowedHttpsUrl(
+      preferred.artistViewUrl ?? preferred.trackViewUrl,
+      ["music.apple.com"]
+    );
+    if (!previewUrl && !appleMusicUrl) return null;
 
-    const genres = [...new Set(tracks.map((t) => t.primaryGenreName?.trim()).filter((g): g is string => Boolean(g)))].slice(0, 3)
-    const artistName = preferred.artistName!.trim()
-    const isEs = ctx.locale === 'es'
+    const genres = [
+      ...new Set(
+        tracks
+          .map((t) => t.primaryGenreName?.trim())
+          .filter((g): g is string => Boolean(g))
+      ),
+    ].slice(0, 3);
+    const artistName = preferred.artistName!.trim();
+    const isEs = ctx.locale === "es";
     const parts = [
-      genres.length > 0 ? `${artistName} (${genres.join(', ')})` : artistName,
-    ]
+      genres.length > 0 ? `${artistName} (${genres.join(", ")})` : artistName,
+    ];
     if (preferred.trackName) {
-      parts.push(isEs ? `Tema de referencia: "${preferred.trackName.trim()}"` : `Sample track: "${preferred.trackName.trim()}"`)
+      parts.push(
+        isEs
+          ? `Tema de referencia: "${preferred.trackName.trim()}"`
+          : `Sample track: "${preferred.trackName.trim()}"`
+      );
     }
-    const excerpt = cleanText(`${parts.join('. ')}.`)
+    const excerpt = cleanText(`${parts.join(". ")}.`);
 
     return {
       snippet: {
         sourceTitle: artistName,
-        sourceDomain: 'music.apple.com',
-        sourceUrl: appleMusicUrl ?? 'https://music.apple.com/',
+        sourceDomain: "music.apple.com",
+        sourceUrl: appleMusicUrl ?? "https://music.apple.com/",
         excerpt,
       },
       confirmed: false,
@@ -102,11 +135,11 @@ export async function fetchItunesMusicSnippet(
           ...(appleMusicUrl ? { appleMusicUrl } : {}),
         },
         ...(appleMusicUrl ? { externalUrl: appleMusicUrl } : {}),
-        matchSignals: ['itunes_artist_match'],
+        matchSignals: ["itunes_artist_match"],
       },
-    }
+    };
   } catch {
-    abortSignal?.throwIfAborted()
-    return null
+    abortSignal?.throwIfAborted();
+    return null;
   }
 }

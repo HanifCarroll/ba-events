@@ -4,7 +4,7 @@
  * Filters out "advertisement events" based on blocklist entries from the database.
  */
 
-import type { ImportBlocklistEntry } from '#shared/lib/types.ts'
+import type { ImportBlocklistEntry } from "#shared/lib/types.ts";
 
 /**
  * Check if an event matches any blocklist entries
@@ -19,19 +19,19 @@ export function isBlockedByEntries(
   venueName: string,
   entries: ImportBlocklistEntry[]
 ): boolean {
-  if (!entries || entries.length === 0) return false
+  if (!entries || entries.length === 0) return false;
 
-  const lowerEventName = eventName.toLowerCase()
-  const lowerVenueName = venueName.toLowerCase()
+  const lowerEventName = eventName.toLowerCase();
+  const lowerVenueName = venueName.toLowerCase();
 
   return entries.some((entry) => {
-    const pattern = entry.pattern.toLowerCase()
-    if (entry.target_field === 'event_name') {
-      return lowerEventName.includes(pattern)
+    const pattern = entry.pattern.toLowerCase();
+    if (entry.target_field === "event_name") {
+      return lowerEventName.includes(pattern);
     }
-    if (entry.target_field === 'venue_name') {
-      return lowerVenueName.includes(pattern)
+    if (entry.target_field === "venue_name") {
+      return lowerVenueName.includes(pattern);
     }
-    return false
-  })
+    return false;
+  });
 }

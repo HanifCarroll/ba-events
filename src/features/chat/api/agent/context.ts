@@ -6,4 +6,4 @@
  */
 
 /** Cap on a single user message's retained text. */
-export const MAX_USER_TEXT = 2000
+export const MAX_USER_TEXT = 2000;

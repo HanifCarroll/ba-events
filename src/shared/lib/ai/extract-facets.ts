@@ -14,10 +14,11 @@
  *   - On `generateObject` failure we return `{}` and log — extracting one
  *     event must never fail the whole enrichment run.
  */
-import { generateObject, type LanguageModel } from 'ai'
-import { EVENT_CREDIT_RULES, eventCreditsModelSchema, statedEventCredits } from './event-credits.ts'
-import { logger } from '#shared/lib/logger.ts'
-import { textModel, NO_THINKING } from './providers.ts'
+import { generateObject, type LanguageModel } from "ai";
+import { Schema } from "effect";
+
+import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
+import { logger } from "#shared/lib/logger.ts";
 import {
   EVENT_TYPE_VALUES,
   GENRE_VALUES,
@@ -25,15 +26,23 @@ import {
   ACTIVITY_VALUES,
   AUDIENCE_VALUES,
   SETTING_VALUES,
-  eventFacetsSchema,
+  ENERGY_VALUES,
+  SOCIAL_INTERACTION_VALUES,
   type EventFacets,
-} from '#shared/lib/search-facets.ts'
+} from "#shared/lib/search-facets.ts";
+
+import {
+  EVENT_CREDIT_RULES,
+  eventCreditsModelSchema,
+  statedEventCredits,
+} from "./event-credits.ts";
+import { textModel, NO_THINKING } from "./providers.ts";
 
 export interface ExtractFacetsInput {
-  name: string
-  description_es?: string | null
-  description_en?: string | null
-  categories?: string[] | null
+  name: string;
+  description_es?: string | null | undefined;
+  description_en?: string | null | undefined;
+  categories?: string[] | null | undefined;
 }
 
 // The failure fallback is the LITERAL empty object `{}` — NOT the parsed
@@ -42,38 +51,51 @@ export interface ExtractFacetsInput {
 // `getEventsNeedingEnrichment` never sees it as already-done and skips retry.
 // The `as EventFacets` cast is runtime-void (the object stays `{}`) and only
 // satisfies the TS return type; persistence treats it as the column default.
-const EMPTY = Object.freeze({}) as EventFacets
+const EMPTY = Object.freeze({}) as EventFacets;
 
 // JSON models may express an unknown optional scalar as null; persisted facets omit it.
-export const eventFacetsModelSchema = eventFacetsSchema.extend({
-  energy: eventFacetsSchema.shape.energy.nullable(),
-  socialInteraction: eventFacetsSchema.shape.socialInteraction.nullable(),
-  ...eventCreditsModelSchema.shape,
-})
-export type EventFacetExtraction = EventFacets & ReturnType<typeof statedEventCredits>
+export const eventFacetsModelSchema = Schema.Struct({
+  eventType: Schema.optionalKey(
+    Schema.Array(Schema.Literals(EVENT_TYPE_VALUES))
+  ),
+  genres: Schema.optionalKey(Schema.Array(Schema.Literals(GENRE_VALUES))),
+  activities: Schema.optionalKey(
+    Schema.Array(Schema.Literals(ACTIVITY_VALUES))
+  ),
+  vibes: Schema.optionalKey(Schema.Array(Schema.Literals(VIBE_VALUES))),
+  audience: Schema.optionalKey(Schema.Array(Schema.Literals(AUDIENCE_VALUES))),
+  setting: Schema.optionalKey(Schema.Array(Schema.Literals(SETTING_VALUES))),
+  energy: Schema.optionalKey(Schema.NullOr(Schema.Literals(ENERGY_VALUES))),
+  socialInteraction: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(SOCIAL_INTERACTION_VALUES))
+  ),
+  ...eventCreditsModelSchema.fields,
+});
+export type EventFacetExtraction = EventFacets &
+  ReturnType<typeof statedEventCredits>;
 
 const FACETS_EXTRACTION_PROMPT = `Classify this event into structured, closed-vocabulary search facets.
 
 Use ONLY the canonical English facet values listed below. Do not invent values.
 
 EVENT TYPE — pick 0+ of these (what the event is):
-${EVENT_TYPE_VALUES.join(', ')}
+${EVENT_TYPE_VALUES.join(", ")}
 Food events include dinners and tastings, not only activities tagged as dinner.
 
 GENRES — music genres ONLY if clearly present in the text (0+):
-${GENRE_VALUES.join(', ')}
+${GENRE_VALUES.join(", ")}
 
 VIBES — the atmosphere / feel (0+):
-${VIBE_VALUES.join(', ')}
+${VIBE_VALUES.join(", ")}
 
 ACTIVITIES — what attendees will DO (0+):
-${ACTIVITY_VALUES.join(', ')}
+${ACTIVITY_VALUES.join(", ")}
 
 AUDIENCE — who it's ideal for (0+):
-${AUDIENCE_VALUES.join(', ')}
+${AUDIENCE_VALUES.join(", ")}
 
 SETTING — indoor / outdoor, seated / standing (0+):
-${SETTING_VALUES.join(', ')}
+${SETTING_VALUES.join(", ")}
 
 ENERGY — 'low' | 'medium' | 'high' (omit if not clear)
 SOCIAL INTERACTION — 'low' | 'medium' | 'high' (omit if not clear)
@@ -101,50 +123,73 @@ Categories: {categories}
 Description (ES): {description_es}
 Description (EN): {description_en}
 
-Return strictly valid JSON matching the schema.`
+Return strictly valid JSON matching the schema.`;
 
 /**
  * Extract structured facets for an event. On failure returns `{}` and logs;
  * never throws.
  */
-export async function extractEventFacets(input: ExtractFacetsInput): Promise<EventFacetExtraction> {
-  const { name, description_es, description_en, categories } = input
+export async function extractEventFacets(
+  input: ExtractFacetsInput
+): Promise<EventFacetExtraction> {
+  const { name, description_es, description_en, categories } = input;
 
   // Nothing to base facets on.
   if (!description_es && !description_en) {
-    return EMPTY
+    return EMPTY;
   }
 
-  const prompt = FACETS_EXTRACTION_PROMPT
-    .replace('{name}', name || '')
-    .replace('{categories}', categories?.length ? categories.join(', ') : 'none')
-    .replace('{description_es}', description_es || 'n/a')
-    .replace('{description_en}', description_en || 'n/a')
+  const prompt = FACETS_EXTRACTION_PROMPT.replace("{name}", name || "")
+    .replace(
+      "{categories}",
+      categories?.length ? categories.join(", ") : "none"
+    )
+    .replace("{description_es}", description_es || "n/a")
+    .replace("{description_en}", description_en || "n/a");
 
   try {
     const { object } = await generateObject({
       model: textModel,
-      schema: eventFacetsModelSchema,
+      schema: toStandardToolSchema(eventFacetsModelSchema),
       prompt,
       ...NO_THINKING,
-    })
-    const { energy, socialInteraction, organizer, performers, ...facets } = object
-    return { ...facets, ...statedEventCredits({ organizer, performers }, [description_es, description_en]), ...(energy != null ? { energy } : {}),
-      ...(socialInteraction != null ? { socialInteraction } : {}) }
+    });
+    const { energy, socialInteraction, organizer, performers, ...facets } =
+      object;
+    return {
+      ...(facets as EventFacets),
+      ...statedEventCredits({ organizer, performers }, [
+        description_es,
+        description_en,
+      ]),
+      ...(energy != null ? { energy } : {}),
+      ...(socialInteraction != null ? { socialInteraction } : {}),
+    };
   } catch (error) {
-    logger.warn(`[extract-facets] extraction failed, returning empty facets: ${String(error)}`, {
-      eventName: name,
-    })
-    return EMPTY
+    logger.warn(
+      `[extract-facets] extraction failed, returning empty facets: ${String(error)}`,
+      {
+        eventName: name,
+      }
+    );
+    return EMPTY;
   }
 }
 
 /** Same credit contract, without paying to extract facets again during the operator backfill. */
-export async function requestEventCredits(descriptions: readonly (string | null)[], model: LanguageModel = textModel) {
+export async function requestEventCredits(
+  descriptions: readonly (string | null)[],
+  model: LanguageModel = textModel
+) {
   const { object } = await generateObject({
-    model, schema: eventCreditsModelSchema, system: EVENT_CREDIT_RULES,
-    prompt: JSON.stringify(descriptions), ...NO_THINKING,
-    maxRetries: 0, maxOutputTokens: 1600, abortSignal: AbortSignal.timeout(30_000),
-  })
-  return statedEventCredits(object, descriptions)
+    model,
+    schema: toStandardToolSchema(eventCreditsModelSchema),
+    system: EVENT_CREDIT_RULES,
+    prompt: JSON.stringify(descriptions),
+    ...NO_THINKING,
+    maxRetries: 0,
+    maxOutputTokens: 1600,
+    abortSignal: AbortSignal.timeout(30_000),
+  });
+  return statedEventCredits(object, descriptions);
 }

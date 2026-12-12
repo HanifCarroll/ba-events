@@ -1,0 +1,13 @@
+name = "baeventos-telegram-inbox-tear"
+main = "./telegram-inbox-host.ts"
+compatibility_date = "2026-08-25"
+compatibility_flags = ["nodejs_compat"]
+
+[[durable_objects.bindings]]
+name = "TELEGRAM_INBOX"
+class_name = "TelegramInbox"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "baeventos-tear-d1"
+database_id = "00000000-0000-0000-0000-000000000001"

@@ -1,75 +1,105 @@
-import { setup, transition, types } from 'xstate'
+export type DeliveryPhase =
+  | "running"
+  | "persisting"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
-export type DeliveryPhase = 'running' | 'persisting' | 'completed' | 'failed' | 'cancelled'
-type DeliveryFacts = {
-  phase: DeliveryPhase
-  workflowId?: string
-  hasCheckpoint?: boolean
-  hasCanonical: boolean
-}
-type DeliveryEvent = { type: 'CHECKPOINT' | 'COMMIT' | 'CANONICAL' | 'COMPLETE' | 'FAIL' | 'CANCEL' }
-
-/** Pure policy. DO serialization and atomic storage writes remain the durable authority. */
-export const durableDeliveryMachine = setup({
-  schemas: {
-    context: types<{ workflow: boolean; checkpoint: boolean; canonical: boolean }>(),
-    events: {
-      CHECKPOINT: types<{}>(), COMMIT: types<{}>(), CANONICAL: types<{}>(),
-      COMPLETE: types<{}>(), FAIL: types<{}>(), CANCEL: types<{}>(),
-    },
-  },
-}).createMachine({
-  id: 'durableDelivery',
-  initial: 'running',
-  context: { workflow: false, checkpoint: false, canonical: false },
-  states: {
-    running: { on: {
-      CHECKPOINT: ({ context }) => {
-        if (!context.checkpoint) return { context: { checkpoint: true } }
-      },
-      COMMIT: ({ context }) => {
-        if (!context.workflow || context.checkpoint) return { target: 'persisting' }
-      },
-      CANCEL: { target: 'cancelled' }, FAIL: { target: 'failed' },
-    } },
-    persisting: { on: {
-      COMMIT: ({ context }) => {
-        if (!context.workflow || context.checkpoint) return { target: 'persisting' }
-      },
-      CANONICAL: ({ context }) => {
-        if (!context.canonical) return { context: { canonical: true } }
-      },
-      COMPLETE: ({ context }) => {
-        if (context.canonical) return { target: 'completed' }
-      },
-      FAIL: { target: 'failed' },
-    } },
-    completed: { type: 'final' },
-    failed: { type: 'final' },
-    cancelled: { type: 'final' },
-  },
-})
-
-function restore(facts: DeliveryFacts) {
-  return durableDeliveryMachine.resolveState({ value: facts.phase, context: {
-    workflow: !!facts.workflowId, checkpoint: !!facts.hasCheckpoint, canonical: facts.hasCanonical,
-  } })
+export interface DeliveryFacts {
+  phase: DeliveryPhase;
+  workflowId?: string;
+  hasCheckpoint?: boolean;
+  hasCanonical: boolean;
 }
 
-export function canTransitionDelivery(facts: DeliveryFacts, type: DeliveryEvent['type']): boolean {
-  return restore(facts).can({ type })
+type DeliveryEventType =
+  | "CHECKPOINT"
+  | "COMMIT"
+  | "CANONICAL"
+  | "COMPLETE"
+  | "FAIL"
+  | "CANCEL";
+
+const TERMINAL_PHASES = new Set<DeliveryPhase>([
+  "completed",
+  "failed",
+  "cancelled",
+]);
+
+export function canTransitionDelivery(
+  facts: DeliveryFacts,
+  type: DeliveryEventType
+): boolean {
+  const hasWorkflow = Boolean(facts.workflowId);
+  const hasCheckpoint = Boolean(facts.hasCheckpoint);
+
+  switch (facts.phase) {
+    case "running":
+      switch (type) {
+        case "CHECKPOINT":
+          return !hasCheckpoint;
+        case "COMMIT":
+          return !hasWorkflow || hasCheckpoint;
+        case "CANCEL":
+        case "FAIL":
+          return true;
+        case "CANONICAL":
+        case "COMPLETE":
+          return false;
+      }
+      break;
+    case "persisting":
+      switch (type) {
+        case "COMMIT":
+          return !hasWorkflow || hasCheckpoint;
+        case "CANONICAL":
+          return !facts.hasCanonical;
+        case "COMPLETE":
+          return facts.hasCanonical;
+        case "FAIL":
+          return true;
+        case "CHECKPOINT":
+        case "CANCEL":
+          return false;
+      }
+      break;
+    case "completed":
+    case "failed":
+    case "cancelled":
+      return false;
+  }
 }
 
 /** Updates only the existing fields, inside the caller's serialized storage operation. */
-export function transitionDelivery(facts: DeliveryFacts, type: DeliveryEvent['type']): void {
-  const current = restore(facts)
-  if (!current.can({ type })) throw new Error(`Invalid delivery transition: ${facts.phase}/${type}`)
-  const [next] = transition(durableDeliveryMachine, current, { type })
-  facts.phase = next.value as DeliveryPhase
-  facts.hasCanonical = next.context.canonical
-  if (type === 'CHECKPOINT') facts.hasCheckpoint = next.context.checkpoint
+export function transitionDelivery(
+  facts: DeliveryFacts,
+  type: DeliveryEventType
+): void {
+  if (!canTransitionDelivery(facts, type)) {
+    throw new Error(`Invalid delivery transition: ${facts.phase}/${type}`);
+  }
+  switch (type) {
+    case "CHECKPOINT":
+      facts.hasCheckpoint = true;
+      break;
+    case "COMMIT":
+      facts.phase = "persisting";
+      break;
+    case "CANONICAL":
+      facts.hasCanonical = true;
+      break;
+    case "COMPLETE":
+      facts.phase = "completed";
+      break;
+    case "CANCEL":
+      facts.phase = "cancelled";
+      break;
+    case "FAIL":
+      facts.phase = "failed";
+      break;
+  }
 }
 
 export function isDeliveryTerminal(facts: DeliveryFacts): boolean {
-  return restore(facts).status === 'done'
+  return TERMINAL_PHASES.has(facts.phase);
 }

@@ -1,0 +1,236 @@
+/* oxlint-disable no-redeclare */
+import { Component, Head } from "@effect/ui";
+import { Html, HtmlHead } from "@effect/ui/html";
+import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+
+import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
+import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
+
+import {
+  CopyText,
+  DiscoveryCta,
+  DiscoveryShell,
+  VenueProfileCard,
+} from "../components/DiscoveryComponents.ts";
+import { renderHomeAgenda } from "../components/HomeAgenda.ts";
+import { DiscoveryAgendaQuery } from "../services/CatalogFeed.ts";
+
+export const AgendaPageProps = Schema.Struct({
+  kind: Schema.Literals(["agenda", "barrio", "en-barrio", "venue"]),
+  slug: Schema.String,
+  fallbackLocale: Schema.Literals(["es", "en"]),
+});
+
+const AgendaPageDef = Html.component({
+  name: "AgendaPage",
+  props: AgendaPageProps,
+  model: Schema.Null,
+  message: Schema.Never,
+  queries: {
+    page: {
+      query: DiscoveryAgendaQuery,
+      args: ({ props }) => ({ kind: props.kind, slug: props.slug }),
+    },
+  },
+});
+
+export const AgendaPageNoDeps = AgendaPageDef.make({
+  init: () => null,
+  update: ($) => $.model,
+
+  head: ({ queries }) => {
+    if (queries.page._tag !== "Success") {
+      return [Head.title("BA Eventos")];
+    }
+    const data = queries.page.value;
+    const alternate = discoveryAlternate(data.path);
+    const origin = new URL(data.canonical).origin;
+    return [
+      Head.title(data.title),
+      HtmlHead.lang(data.lang),
+      HtmlHead.meta({ name: "description", content: data.description }),
+      HtmlHead.link({ rel: "canonical", href: data.canonical }),
+      ...(alternate
+        ? [
+            HtmlHead.link({
+              key: `hreflang-${data.lang}`,
+              rel: "alternate",
+              hreflang: data.lang,
+              href: data.canonical,
+            }),
+            HtmlHead.link({
+              key: `hreflang-${alternate.language}`,
+              rel: "alternate",
+              hreflang: alternate.language,
+              href: origin + alternate.href,
+            }),
+          ]
+        : []),
+      HtmlHead.meta({ property: "og:type", content: "website" }),
+      HtmlHead.meta({ property: "og:site_name", content: "BA Eventos" }),
+      HtmlHead.meta({ property: "og:title", content: data.title }),
+      HtmlHead.meta({ property: "og:description", content: data.description }),
+      HtmlHead.meta({ property: "og:url", content: data.canonical }),
+      HtmlHead.meta({
+        property: "og:locale",
+        content: data.lang === "es" ? "es_AR" : "en_US",
+      }),
+      HtmlHead.meta({
+        property: "og:image",
+        content: resolveSiteUrl("/og-image-2026.jpg"),
+      }),
+      HtmlHead.jsonLd(data.jsonLd, { key: `agenda-jsonld-${data.path}` }),
+    ];
+  },
+
+  view: (h, _model) => {
+    const props = h.props;
+    const queries = h.queries;
+    return AsyncResult.match(queries.page, {
+      onInitial: () =>
+        h.div
+          .attr("role", "status")
+          .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
+          .children(
+            props.fallbackLocale === "en"
+              ? "Loading agenda..."
+              : "Cargando agenda..."
+          ),
+
+      onFailure: () =>
+        h.section
+          .class(
+            "h-full overflow-y-auto bg-[#101012] px-4 py-12 text-[#eeeeef] sm:px-8 lg:px-12"
+          )
+          .children(
+            h.div
+              .class("mx-auto max-w-[90rem] space-y-4")
+              .children(
+                h.p.class("text-sm text-[#ccccd4]").children("404"),
+                h.h1
+                  .class("font-display text-3xl font-bold sm:text-4xl")
+                  .children(
+                    props.kind === "venue"
+                      ? "No encontramos ese lugar."
+                      : "No encontramos esa agenda."
+                  ),
+                h.a
+                  .attr("href", "/agenda/barrios")
+                  .class(
+                    "inline-flex min-h-11 items-center text-[#d0ff36] underline underline-offset-4"
+                  )
+                  .children("Ver la agenda por barrio")
+              )
+          ),
+
+      onSuccess: ({ value: data }) =>
+        DiscoveryShell(h, {
+          heading: data.heading,
+          path: data.path,
+          lang: data.lang,
+          updated: data.updated,
+          agenda: data.lang === "en" || data.path.startsWith("/agenda/"),
+          children: [
+            h.p
+              .class(
+                "mx-auto mb-6 max-w-[90rem] px-4 leading-relaxed sm:px-8 lg:px-12"
+              )
+              .children(CopyText(h, data.intro)),
+            data.info.length > 0 &&
+              h.dl
+                .class(
+                  "mx-auto mb-6 grid max-w-[90rem] gap-2 px-4 sm:px-8 lg:px-12"
+                )
+                .children(
+                  data.info.map((item) => {
+                    const isExternal = Boolean(item.href?.startsWith("http"));
+                    return h.div
+                      .key(item.label)
+                      .class("flex flex-wrap gap-x-2")
+                      .children(
+                        h.dt.class("font-semibold").children(`${item.label}:`),
+                        h.dd.children(
+                          item.href
+                            ? h.a
+                                .attrs({
+                                  href: item.href,
+                                  ...(isExternal
+                                    ? {
+                                        target: "_blank",
+                                        rel: "noopener noreferrer",
+                                      }
+                                    : {}),
+                                })
+                                .class("text-[#d0ff36] underline")
+                                .children(
+                                  item.value,
+                                  isExternal &&
+                                    h.span
+                                      .class("sr-only")
+                                      .children(
+                                        data.lang === "es"
+                                          ? " (se abre en una pestaña nueva)"
+                                          : " (opens in a new tab)"
+                                      )
+                                )
+                            : item.value
+                        )
+                      );
+                  })
+                ),
+            data.venueProfile &&
+              VenueProfileCard(h, {
+                profile: data.venueProfile as never,
+                lang: data.lang,
+              }),
+            ...data.sections.map((section, index) =>
+              h.div.key(`section-${index}`).children(
+                section.heading &&
+                  h.h2
+                    .class(
+                      "mx-auto max-w-[90rem] px-4 pb-4 text-xl font-semibold sm:px-8 lg:px-12"
+                    )
+                    .children(section.heading),
+                renderHomeAgenda(h, {
+                  view: {
+                    events: section.cards,
+                    empty: null,
+                    total: section.cards.length,
+                  },
+                  filter: null,
+                  basePath: data.path,
+                  day: data.day,
+                  locale: data.lang,
+                  listingOnly: true,
+                })
+              )
+            ),
+            DiscoveryCta(h, { lang: data.lang }),
+            data.faq.length > 0 &&
+              h.section
+                .class(
+                  "mx-auto max-w-[90rem] space-y-5 px-4 pb-10 sm:px-8 lg:px-12"
+                )
+                .children(
+                  data.faq.map((item) =>
+                    h.div
+                      .key(item.question)
+                      .class("max-w-prose space-y-1")
+                      .children(
+                        h.h2
+                          .class("text-lg font-semibold")
+                          .children(item.question),
+                        h.p.children(CopyText(h, item.answer))
+                      )
+                  )
+                ),
+          ],
+        }),
+    });
+  },
+});
+
+export const AgendaPage = AgendaPageNoDeps.pipe(
+  Component.provide(DiscoveryAgendaQuery.layer)
+);

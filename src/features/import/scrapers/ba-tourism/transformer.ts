@@ -5,15 +5,20 @@
  * Categories are assigned via AI during import.
  */
 
-import type { EventInsert } from '#shared/lib/types.ts'
-import type { BATourismEvent, WeekContext } from './types.ts'
-import { parseSpanishDate, toISODateTime, getEndTimeISO } from './date-parser.ts'
+import type { EventInsert } from "#shared/lib/types.ts";
+
 import {
   normalizeTitle,
   normalizeDescription,
   normalizeUrl,
   generateExternalId,
-} from '../shared/normalization.ts'
+} from "../shared/normalization.ts";
+import {
+  parseSpanishDate,
+  toISODateTime,
+  getEndTimeISO,
+} from "./date-parser.ts";
+import type { BATourismEvent, WeekContext } from "./types.ts";
 
 /**
  * Transform a single BA Tourism event into EventInsert entries
@@ -25,15 +30,19 @@ export function transformBATourismEvent(
   venueId: string | null,
   referenceDate: Date = new Date()
 ): EventInsert[] {
-  const results: EventInsert[] = []
+  const results: EventInsert[] = [];
 
   // Parse dates from Spanish text
-  const parsedDates = parseSpanishDate(event.whenText, weekContext, referenceDate)
+  const parsedDates = parseSpanishDate(
+    event.whenText,
+    weekContext,
+    referenceDate
+  );
 
   // Create one EventInsert per date
   for (const parsed of parsedDates) {
-    const startsAt = toISODateTime(parsed)
-    const endsAt = getEndTimeISO(parsed)
+    const startsAt = toISODateTime(parsed);
+    const endsAt = getEndTimeISO(parsed);
 
     const eventInsert: EventInsert = {
       name: normalizeTitle(event.name),
@@ -49,15 +58,15 @@ export function transformBATourismEvent(
       image_url: null, // Could be scraped from detail page later
       link: normalizeUrl(event.moreInfoUrl),
       ticket_url: normalizeUrl(event.moreInfoUrl),
-      source: 'ba-tourism',
-      external_id: generateExternalId('ba-tourism', event.name, parsed.date),
-      status: 'scheduled',
-    }
+      source: "ba-tourism",
+      external_id: generateExternalId("ba-tourism", event.name, parsed.date),
+      status: "scheduled",
+    };
 
-    results.push(eventInsert)
+    results.push(eventInsert);
   }
 
-  return results
+  return results;
 }
 
 /**
@@ -69,13 +78,18 @@ export function transformBATourismEvents(
   venueIdMap: Map<string, string | null>,
   referenceDate: Date = new Date()
 ): EventInsert[] {
-  const results: EventInsert[] = []
+  const results: EventInsert[] = [];
 
   for (const event of events) {
-    const venueId = venueIdMap.get(event.venueName) || null
-    const transformed = transformBATourismEvent(event, weekContext, venueId, referenceDate)
-    results.push(...transformed)
+    const venueId = venueIdMap.get(event.venueName) || null;
+    const transformed = transformBATourismEvent(
+      event,
+      weekContext,
+      venueId,
+      referenceDate
+    );
+    results.push(...transformed);
   }
 
-  return results
+  return results;
 }

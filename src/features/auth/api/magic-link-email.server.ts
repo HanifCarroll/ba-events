@@ -1,48 +1,69 @@
-import { Data, Effect } from 'effect'
-import type { Locale } from '#shared/lib/types.ts'
+import { Data, Effect } from "effect";
+
+import type { Locale } from "#shared/lib/types.ts";
 
 /**
  * The magic-link email, sent through the Worker's Cloudflare Email Sending (`send_email`) binding `EMAIL`. The HTML
  * uses Spanish or English by the sign-in page's locale.
  */
-export const MAGIC_LINK_FROM = { name: 'BA Eventos', email: 'accounts@baeventos.com' }
+export const MAGIC_LINK_FROM = {
+  name: "BA Eventos",
+  email: "accounts@baeventos.com",
+};
 
 /** Structural subset of the `send_email` binding, as in feedback/alert.server.ts. */
 export interface MagicLinkMailer {
-	send(message: { from: typeof MAGIC_LINK_FROM; to: string; subject: string; html: string; text: string }): Promise<unknown>
+  send(message: {
+    from: typeof MAGIC_LINK_FROM;
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+  }): Promise<unknown>;
 }
 
-export class MagicLinkEmailError extends Data.TaggedError('MagicLinkEmailError')<{ readonly message: string; readonly cause?: unknown }> {}
+export class MagicLinkEmailError extends Data.TaggedError(
+  "MagicLinkEmailError"
+)<{ readonly message: string; readonly cause?: unknown }> {}
 
 /** Minutes a link stays valid (Better Auth's magicLink `expiresIn`). */
-export const MAGIC_LINK_MINUTES = 15
+export const MAGIC_LINK_MINUTES = 15;
 
 const copy = {
-	es: {
-		subject: 'Tu enlace para entrar a BA Eventos',
-		title: 'Inicia sesión en tu cuenta',
-		body: `Toca el botón para entrar a BA Eventos de forma segura. Este enlace vence en ${MAGIC_LINK_MINUTES} minutos y sirve una sola vez.`,
-		button: 'Entrar a BA Eventos',
-		ignore: 'Si no pediste este correo, puedes ignorarlo.',
-		footer: 'Descubre los mejores eventos de Buenos Aires',
-	},
-	en: {
-		subject: 'Your BA Eventos sign-in link',
-		title: 'Sign in to your account',
-		body: `Click the button below to securely sign in to BA Eventos. This link expires in ${MAGIC_LINK_MINUTES} minutes and works once.`,
-		button: 'Sign in to BA Eventos',
-		ignore: "If you didn't request this email, you can safely ignore it.",
-		footer: 'Discover the best events in Buenos Aires',
-	},
-} as const
+  es: {
+    subject: "Tu enlace para entrar a BA Eventos",
+    title: "Inicia sesión en tu cuenta",
+    body: `Toca el botón para entrar a BA Eventos de forma segura. Este enlace vence en ${MAGIC_LINK_MINUTES} minutos y sirve una sola vez.`,
+    button: "Entrar a BA Eventos",
+    ignore: "Si no pediste este correo, puedes ignorarlo.",
+    footer: "Descubre los mejores eventos de Buenos Aires",
+  },
+  en: {
+    subject: "Your BA Eventos sign-in link",
+    title: "Sign in to your account",
+    body: `Click the button below to securely sign in to BA Eventos. This link expires in ${MAGIC_LINK_MINUTES} minutes and works once.`,
+    button: "Sign in to BA Eventos",
+    ignore: "If you didn't request this email, you can safely ignore it.",
+    footer: "Discover the best events in Buenos Aires",
+  },
+} as const;
 
 const escapeHtml = (value: string) =>
-	value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
-export function magicLinkEmail(url: string, locale: Locale, year = new Date().getUTCFullYear()) {
-	const t = copy[locale]
-	const href = escapeHtml(url)
-	const html = `<!DOCTYPE html>
+export function magicLinkEmail(
+  url: string,
+  locale: Locale,
+  year = new Date().getUTCFullYear()
+) {
+  const t = copy[locale];
+  const href = escapeHtml(url);
+  const html = `<!DOCTYPE html>
 <html lang="${locale}">
 <head>
   <meta charset="utf-8">
@@ -89,16 +110,32 @@ export function magicLinkEmail(url: string, locale: Locale, year = new Date().ge
   </table>
 </body>
 </html>
-`
-	const text = `${t.title}\n\n${t.body}\n\n${url}\n\n${t.ignore}\n`
-	return { subject: t.subject, html, text }
+`;
+  const text = `${t.title}\n\n${t.body}\n\n${url}\n\n${t.ignore}\n`;
+  return { subject: t.subject, html, text };
 }
 
-export function sendMagicLinkEffect(mailer: MagicLinkMailer | undefined, to: string, url: string, locale: Locale) {
-	if (!mailer) return Effect.fail(new MagicLinkEmailError({ message: 'Email sending is not configured' }))
-	return Effect.tryPromise({
-		try: () => mailer.send({ from: MAGIC_LINK_FROM, to, ...magicLinkEmail(url, locale) }),
-		// Never include the link (a sign-in credential) in the error.
-		catch: (cause) => new MagicLinkEmailError({ message: `Failed to send the sign-in email (${(cause as { code?: string })?.code ?? 'unknown'})` }),
-	}).pipe(Effect.asVoid)
+export function sendMagicLinkEffect(
+  mailer: MagicLinkMailer | undefined,
+  to: string,
+  url: string,
+  locale: Locale
+) {
+  if (!mailer)
+    return Effect.fail(
+      new MagicLinkEmailError({ message: "Email sending is not configured" })
+    );
+  return Effect.tryPromise({
+    try: () =>
+      mailer.send({
+        from: MAGIC_LINK_FROM,
+        to,
+        ...magicLinkEmail(url, locale),
+      }),
+    // Never include the link (a sign-in credential) in the error.
+    catch: (cause) =>
+      new MagicLinkEmailError({
+        message: `Failed to send the sign-in email (${(cause as { code?: string })?.code ?? "unknown"})`,
+      }),
+  }).pipe(Effect.asVoid);
 }

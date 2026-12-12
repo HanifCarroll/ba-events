@@ -20,6 +20,6 @@ export const ENRICHMENT_CONFIG = {
 
   /** Delay between retries in milliseconds */
   retryDelayMs: 2000,
-} as const
+} as const;
 
-export type EnrichmentConfig = typeof ENRICHMENT_CONFIG
+export type EnrichmentConfig = typeof ENRICHMENT_CONFIG;

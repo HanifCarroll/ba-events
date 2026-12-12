@@ -4,38 +4,40 @@
  * Transforms Luma events into our EventInsert format.
  */
 
-import { toZonedTime } from 'date-fns-tz'
-import type { EventInsert } from '#shared/lib/types.ts'
-import type { LumaEvent, LumaVenueInfo } from './types.ts'
-import { BA_TIMEZONE } from '#shared/lib/constants.ts'
+import { toZonedTime } from "date-fns-tz";
+
+import { BA_TIMEZONE } from "#shared/lib/constants.ts";
+import type { EventInsert } from "#shared/lib/types.ts";
+
 import {
   normalizeTitle,
   normalizeDescription,
   normalizeUrl,
   normalizeImageUrl,
-} from '../shared/normalization.ts'
+} from "../shared/normalization.ts";
+import type { LumaEvent, LumaVenueInfo } from "./types.ts";
 
 /**
  * Extract venue name from Luma event
  */
 function extractVenueName(event: LumaEvent): string | null {
-  return event.venue?.name || null
+  return event.venue?.name || null;
 }
 
 /**
  * Extract full address string from Luma event
  */
 function extractVenueAddress(event: LumaEvent): string | null {
-  if (!event.venue) return null
+  if (!event.venue) return null;
 
   // Prefer full_address if available
   if (event.venue.full_address) {
-    return event.venue.full_address
+    return event.venue.full_address;
   }
 
   // Otherwise combine parts
-  const parts = [event.venue.address, event.venue.city].filter(Boolean)
-  return parts.length > 0 ? parts.join(', ') : null
+  const parts = [event.venue.address, event.venue.city].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : null;
 }
 
 /**
@@ -49,8 +51,8 @@ export function transformLumaEvent(
   venueId: string | null
 ): EventInsert {
   // Luma provides ISO 8601 dates, use directly
-  const startsAt = event.start_at
-  const endsAt = event.end_at || null
+  const startsAt = event.start_at;
+  const endsAt = event.end_at || null;
 
   // Check if it's an all-day event: genuinely spans multiple full days
   // (>= 24h across two BA calendar days). Compare in Buenos Aires time, NOT
@@ -60,17 +62,17 @@ export function transformLumaEvent(
   // Luma provides real start/end times, so a midnight start is an actual
   // midnight start (not a date-only placeholder), but a real all-day event
   // still spans >= 24h.
-  let isAllDay = false
+  let isAllDay = false;
   if (endsAt) {
-    const start = toZonedTime(new Date(startsAt), BA_TIMEZONE)
-    const end = toZonedTime(new Date(endsAt), BA_TIMEZONE)
-    const spansDays = start.toDateString() !== end.toDateString()
-    const durationHours = (end.getTime() - start.getTime()) / 3600000
-    isAllDay = spansDays && durationHours >= 24
+    const start = toZonedTime(new Date(startsAt), BA_TIMEZONE);
+    const end = toZonedTime(new Date(endsAt), BA_TIMEZONE);
+    const spansDays = start.toDateString() !== end.toDateString();
+    const durationHours = (end.getTime() - start.getTime()) / 3600000;
+    isAllDay = spansDays && durationHours >= 24;
   }
 
   // Price handling - Luma stores price in cents if available
-  const price = event.price !== null ? event.price / 100 : null
+  const price = event.price !== null ? event.price / 100 : null;
 
   return {
     name: normalizeTitle(event.name),
@@ -82,30 +84,32 @@ export function transformLumaEvent(
     venue_id: event.location_hidden ? null : venueId,
     // Explicit when Luma says so, so an event that turns public again is unhidden on its next import.
     // Unknown leaves the stored flag alone (an undefined field is not written).
-    ...(event.location_hidden === null ? {} : { location_hidden: event.location_hidden }),
+    ...(event.location_hidden === null
+      ? {}
+      : { location_hidden: event.location_hidden }),
     categories: [], // Enriched later via AI
     price: event.is_free ? null : price,
     is_free: event.is_free,
     image_url: normalizeImageUrl(event.cover_url),
     link: normalizeUrl(event.url),
     ticket_url: normalizeUrl(event.url), // Same as event URL for Luma
-    source: 'luma',
+    source: "luma",
     external_id: event.api_id,
-    status: 'scheduled',
-  }
+    status: "scheduled",
+  };
 }
 
 /**
  * Data needed for venue matching from Luma event
  */
 export function extractVenueInfo(event: LumaEvent): LumaVenueInfo | null {
-  const name = extractVenueName(event)
-  if (!name) return null
+  const name = extractVenueName(event);
+  if (!name) return null;
 
   return {
     name,
     address: extractVenueAddress(event),
     latitude: event.venue?.latitude || null,
     longitude: event.venue?.longitude || null,
-  }
+  };
 }

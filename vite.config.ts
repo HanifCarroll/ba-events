@@ -1,51 +1,136 @@
-import { paraglideVitePlugin } from '@inlang/paraglide-js';
-import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vitest/config';
-import { loadEnv } from 'vite';
-import { sveltekit } from '@sveltejs/kit/vite';
-import adapter from '@sveltejs/adapter-cloudflare';
+/* oxlint-disable effecttsgo/experimental-api-usage -- allowlisted Effect UI SSR & DevTools Vite plugins (see docs/effect-4.md) */
+import fs from "node:fs";
+import path from "node:path";
+
+import { DevToolsVite } from "@effect/ui-devtools/node";
+import { plugin as htmlServer } from "@effect/ui/html/HtmlServerVite";
+import { paraglideVitePlugin } from "@inlang/paraglide-js";
+import tailwindcss from "@tailwindcss/vite";
+import { build as viteBuild, loadEnv, type Plugin } from "vite";
+import { defineConfig } from "vitest/config";
 
 // Populate missing local environment variables for running Vite directly.
-for (const [key, value] of Object.entries(loadEnv(process.env.NODE_ENV ?? 'development', process.cwd(), ''))) {
-	process.env[key] ??= value;
+for (const [key, value] of Object.entries(
+  loadEnv(process.env.NODE_ENV ?? "development", process.cwd(), "")
+)) {
+  process.env[key] ??= value;
 }
 
-export default defineConfig({
-	plugins: [
-		sveltekit({
-			adapter: adapter(),
-			compilerOptions: {
-				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-				runes: ({ filename }) => filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
-				experimental: { async: true }
-			},
-			experimental: { remoteFunctions: true }
-		}),
+const isAlchemyCloudflare =
+  process.env.ALCHEMY_CLOUDFLARE_VITE_INJECTED === "1";
+const isVitest = process.env.VITEST === "true";
 
-		tailwindcss(),
-		paraglideVitePlugin({
-			project: './project.inlang',
-			outdir: './src/lib/paraglide',
-			emitTsDeclarations: true,
-			// Cookie-based locale (no URL prefix), matching the legacy TanStack app:
-			// PARAGLIDE_LOCALE cookie → Accept-Language → baseLocale (es).
-			strategy: ['cookie', 'preferredLanguage', 'baseLocale']
-		})
-	],
-	test: {
-		testTimeout: 20_000,
-		maxWorkers: process.env.CI ? 3 : undefined,
-		expect: { requireAssertions: true },
-		projects: [
-			{
-				extends: './vite.config.ts',
-				test: {
-					name: 'server',
-					environment: 'node',
-					include: ['{src,tests,scripts}/**/*.{test,spec}.{js,ts}', 'evals/concierge/deterministic.test.ts'],
-					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
-				}
-			}
-		]
-	}
-});
+function baEventosServiceWorker(): Plugin {
+  const swEntry = path.resolve(
+    import.meta.dirname,
+    "src/effect-ui/service-worker.ts"
+  );
+  return {
+    name: "ba-events-service-worker",
+    configureServer(server) {
+      server.middlewares.use("/service-worker.js", (_req, res, next) => {
+        void (async () => {
+          try {
+            const transformed = await server.transformRequest(
+              "/src/effect-ui/service-worker.ts"
+            );
+            if (transformed) {
+              res.setHeader("Content-Type", "application/javascript");
+              res.setHeader("Cache-Control", "no-store");
+              res.end(transformed.code);
+              return;
+            }
+            const raw = await fs.promises.readFile(swEntry, "utf8");
+            res.setHeader("Content-Type", "application/javascript");
+            res.end(raw);
+          } catch (error) {
+            next(error);
+          }
+        })();
+      });
+    },
+    async writeBundle(outputOptions) {
+      if (this.environment.name !== "client" || !outputOptions.dir) return;
+      await viteBuild({
+        configFile: false,
+        logLevel: "warn",
+        build: {
+          write: true,
+          emptyOutDir: false,
+          outDir: outputOptions.dir,
+          lib: {
+            entry: swEntry,
+            formats: ["es"],
+            fileName: () => "service-worker.js",
+          },
+        },
+      });
+    },
+  };
+}
+
+export default defineConfig(({ command }) => ({
+  publicDir: "static",
+  ...(!isAlchemyCloudflare ? { build: { outDir: "dist/client" } } : {}),
+  environments: {
+    ssr: {
+      build: {
+        rolldownOptions: {
+          external: [/^cloudflare:/],
+        },
+      },
+    },
+  },
+  plugins: [
+    tailwindcss(),
+    paraglideVitePlugin({
+      project: "./project.inlang",
+      outdir: "./src/lib/paraglide",
+      emitTsDeclarations: true,
+      // Cookie-based locale (no URL prefix):
+      // PARAGLIDE_LOCALE cookie → Accept-Language → baseLocale (es).
+      strategy: ["cookie", "preferredLanguage", "baseLocale"],
+    }),
+    ...(isVitest
+      ? [
+          {
+            name: "vitest-cloudflare-workers-stub",
+            resolveId(id: string) {
+              if (id === "cloudflare:workers") return "\0cloudflare:workers";
+              return undefined;
+            },
+            load(id: string) {
+              if (id === "\0cloudflare:workers")
+                return "export const env = undefined;";
+              return undefined;
+            },
+          },
+        ]
+      : [
+          htmlServer({
+            entry: "/src/effect-ui/entry.server.ts",
+            serverOutDir: "dist/server",
+          }),
+          baEventosServiceWorker(),
+          ...(command === "serve" ? [DevToolsVite.plugin()] : []),
+        ]),
+  ],
+  test: {
+    testTimeout: 20_000,
+    ...(process.env.CI ? { maxWorkers: 3 } : {}),
+    expect: { requireAssertions: true },
+    projects: [
+      {
+        extends: "./vite.config.ts",
+        test: {
+          name: "server",
+          environment: "node",
+          include: [
+            "{src,tests,scripts}/**/*.{test,spec}.{js,ts}",
+            "evals/concierge/deterministic.test.ts",
+          ],
+        },
+      },
+    ],
+  },
+}));

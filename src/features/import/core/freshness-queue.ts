@@ -5,49 +5,50 @@
  * LLM verification) checks without modifying `events` directly on transient scrapes.
  */
 
-import type { D1Database } from '@cloudflare/workers-types'
-import { isReadOnly } from '#shared/lib/db/read-only.ts'
+import type { D1Database } from "@cloudflare/workers-types";
 
-export type FreshnessPriority = 'urgent' | 'high' | 'normal'
+import { isReadOnly } from "#shared/lib/db/read-only.ts";
+
+export type FreshnessPriority = "urgent" | "high" | "normal";
 
 export type FreshnessReason =
-  | 'imminent'
-  | 'missing_from_catalog'
-  | 'blocked'
-  | 'js_shell'
-  | 'text_changed'
-  | 'user_report'
+  | "imminent"
+  | "missing_from_catalog"
+  | "blocked"
+  | "js_shell"
+  | "text_changed"
+  | "user_report";
 
 export interface EnqueueFreshnessInput {
-  eventId: string
-  priority: FreshnessPriority
-  reason: FreshnessReason
-  needsTier1?: boolean
-  nowMs?: number
+  eventId: string;
+  priority: FreshnessPriority;
+  reason: FreshnessReason;
+  needsTier1?: boolean | undefined;
+  nowMs?: number | undefined;
 }
 
 export interface ReconcileMissingCatalogInput {
-  source: 'luma' | 'meetup' | 'ba-tourism'
-  seenExternalIds: readonly string[]
-  windowStartIso: string
-  windowEndIso: string
-  minHealthyCount: number
-  nowMs?: number
+  source: "luma" | "meetup" | "ba-tourism";
+  seenExternalIds: readonly string[];
+  windowStartIso: string;
+  windowEndIso: string;
+  minHealthyCount: number;
+  nowMs?: number | undefined;
 }
 
-const MAX_MISSING_RECONCILE_PER_RUN = 100
+const MAX_MISSING_RECONCILE_PER_RUN = 100;
 
 function priorityRankSql(column: string): string {
-  return `CASE ${column} WHEN 'urgent' THEN 3 WHEN 'high' THEN 2 ELSE 1 END`
+  return `CASE ${column} WHEN 'urgent' THEN 3 WHEN 'high' THEN 2 ELSE 1 END`;
 }
 
 export async function enqueueFreshnessCheck(
   db: D1Database,
   input: EnqueueFreshnessInput
 ): Promise<void> {
-  if (isReadOnly(process.env)) return
-  const nowIso = new Date(input.nowMs ?? Date.now()).toISOString()
-  const needsTier1 = input.needsTier1 ? 1 : 0
+  if (isReadOnly(process.env)) return;
+  const nowIso = new Date(input.nowMs ?? Date.now()).toISOString();
+  const needsTier1 = input.needsTier1 ? 1 : 0;
   await db
     .prepare(
       `INSERT INTO event_freshness_queue (
@@ -55,12 +56,12 @@ export async function enqueueFreshnessCheck(
        ) VALUES (?, ?, ?, ?, ?, NULL, ?)
        ON CONFLICT (event_id) DO UPDATE SET
          priority = CASE
-           WHEN ${priorityRankSql('excluded.priority')} > ${priorityRankSql('event_freshness_queue.priority')}
+           WHEN ${priorityRankSql("excluded.priority")} > ${priorityRankSql("event_freshness_queue.priority")}
            THEN excluded.priority
            ELSE event_freshness_queue.priority
          END,
          reason = CASE
-           WHEN ${priorityRankSql('excluded.priority')} >= ${priorityRankSql('event_freshness_queue.priority')}
+           WHEN ${priorityRankSql("excluded.priority")} >= ${priorityRankSql("event_freshness_queue.priority")}
            THEN excluded.reason
            ELSE event_freshness_queue.reason
          END,
@@ -68,31 +69,41 @@ export async function enqueueFreshnessCheck(
          claimed_at = NULL,
          updated_at = excluded.updated_at`
     )
-    .bind(input.eventId, input.priority, input.reason, needsTier1, nowIso, nowIso)
-    .run()
+    .bind(
+      input.eventId,
+      input.priority,
+      input.reason,
+      needsTier1,
+      nowIso,
+      nowIso
+    )
+    .run();
 }
 
 export async function clearFreshnessQueueItem(
   db: D1Database,
   eventId: string
 ): Promise<void> {
-  if (isReadOnly(process.env)) return
+  if (isReadOnly(process.env)) return;
   await db
-    .prepare('DELETE FROM event_freshness_queue WHERE event_id = ?')
+    .prepare("DELETE FROM event_freshness_queue WHERE event_id = ?")
     .bind(eventId)
-    .run()
+    .run();
 }
 
 export async function reconcileMissingCatalogEvents(
   db: D1Database,
   input: ReconcileMissingCatalogInput
-): Promise<{ enqueued: number; skipped?: 'read_only' | 'below_healthy_floor' }> {
+): Promise<{
+  enqueued: number;
+  skipped?: "read_only" | "below_healthy_floor";
+}> {
   if (isReadOnly(process.env)) {
-    return { enqueued: 0, skipped: 'read_only' }
+    return { enqueued: 0, skipped: "read_only" };
   }
-  const seen = [...new Set(input.seenExternalIds.filter(Boolean))]
+  const seen = [...new Set(input.seenExternalIds.filter(Boolean))];
   if (seen.length < input.minHealthyCount) {
-    return { enqueued: 0, skipped: 'below_healthy_floor' }
+    return { enqueued: 0, skipped: "below_healthy_floor" };
   }
 
   const { results } = await db
@@ -116,17 +127,17 @@ export async function reconcileMissingCatalogEvents(
       JSON.stringify(seen),
       MAX_MISSING_RECONCILE_PER_RUN
     )
-    .all<{ id: string }>()
+    .all<{ id: string }>();
 
   for (const row of results) {
     await enqueueFreshnessCheck(db, {
       eventId: row.id,
-      priority: 'high',
-      reason: 'missing_from_catalog',
+      priority: "high",
+      reason: "missing_from_catalog",
       needsTier1: false,
       nowMs: input.nowMs,
-    })
+    });
   }
 
-  return { enqueued: results.length }
+  return { enqueued: results.length };
 }

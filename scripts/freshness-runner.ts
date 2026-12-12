@@ -6,40 +6,41 @@
  * extracts visible text and HTTP status, and submits the snapshot to `/intake/freshness/verify`.
  */
 
-import { chromium, type BrowserContext } from 'playwright'
-import { parseSafePublicHttpsUrl } from '../src/shared/lib/background/http.ts'
+import { chromium, type BrowserContext } from "playwright";
 
-const MAX_VISIBLE_TEXT_CHARS = 16_000
-const NAV_TIMEOUT_MS = 12_000
-const SETTLE_MS = 1_500
+import { parseSafePublicHttpsUrl } from "../src/shared/lib/background/http.ts";
+
+const MAX_VISIBLE_TEXT_CHARS = 16_000;
+const NAV_TIMEOUT_MS = 12_000;
+const SETTLE_MS = 1_500;
 
 interface PendingCheck {
-  eventId: string
-  name: string
-  startsAt: string
-  venueName: string | null
-  priority: string
-  reason: string
-  checkUrl: string
-  checkKind: string
-  priorContentHash: string | null
+  eventId: string;
+  name: string;
+  startsAt: string;
+  venueName: string | null;
+  priority: string;
+  reason: string;
+  checkUrl: string;
+  checkKind: string;
+  priorContentHash: string | null;
 }
 
 function parseArgs(argv: string[]): { limit: number; dryRun: boolean } {
-  let limit = 15
-  let dryRun = false
+  let limit = 15;
+  let dryRun = false;
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (arg === '--dry-run') {
-      dryRun = true
-    } else if (arg === '--limit' && argv[i + 1]) {
-      const parsed = Number.parseInt(argv[++i], 10)
+    const arg = argv[i];
+    if (arg === "--dry-run") {
+      dryRun = true;
+    } else if (arg === "--limit" && argv[i + 1]) {
+      const parsed = Number.parseInt(argv[++i], 10);
       if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 30) {
-        limit = parsed
+        limit = parsed;
       }
     }
   }
-  return { limit, dryRun }
+  return { limit, dryRun };
 }
 
 async function postIntakeJson<T>(
@@ -48,20 +49,22 @@ async function postIntakeJson<T>(
   path: string,
   body: unknown
 ): Promise<T> {
-  const url = `${baseUrl.replace(/\/$/, '')}/intake/${path}`
+  const url = `${baseUrl.replace(/\/$/, "")}/intake/${path}`;
   const response = await fetch(url, {
-    method: 'POST',
+    method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
-      'content-type': 'application/json',
+      "content-type": "application/json",
     },
     body: JSON.stringify(body),
-  })
-  const text = await response.text()
+  });
+  const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Intake API ${path} failed (${response.status}): ${text.slice(0, 300)}`)
+    throw new Error(
+      `Intake API ${path} failed (${response.status}): ${text.slice(0, 300)}`
+    );
   }
-  return JSON.parse(text) as T
+  return JSON.parse(text) as T;
 }
 
 const READ_VISIBLE_SCRIPT = `(() => {
@@ -86,61 +89,74 @@ const READ_VISIBLE_SCRIPT = `(() => {
       else el.setAttribute('style', style);
     }
   }
-})()`
+})()`;
 
 async function capturePageSnapshot(
   context: BrowserContext,
   url: string
 ): Promise<{
-  finalUrl: string | null
-  httpStatus: number | null
-  pageTitle: string | null
-  visibleText: string
+  finalUrl: string | null;
+  httpStatus: number | null;
+  pageTitle: string | null;
+  visibleText: string;
 }> {
-  const page = await context.newPage()
-  page.setDefaultNavigationTimeout(NAV_TIMEOUT_MS)
-  await page.route('**/*', async (route) => {
-    const req = route.request()
-    const type = req.resourceType()
-    const method = req.method().toUpperCase()
+  const page = await context.newPage();
+  page.setDefaultNavigationTimeout(NAV_TIMEOUT_MS);
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const type = req.resourceType();
+    const method = req.method().toUpperCase();
     if (
-      (type === 'image' || type === 'media' || type === 'font') ||
-      !['GET', 'HEAD', 'OPTIONS'].includes(method) ||
+      type === "image" ||
+      type === "media" ||
+      type === "font" ||
+      !["GET", "HEAD", "OPTIONS"].includes(method) ||
       !parseSafePublicHttpsUrl(req.url())
     ) {
-      await route.abort()
-      return
+      await route.abort();
+      return;
     }
-    await route.continue()
-  })
+    await route.continue();
+  });
 
-  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS })
-  await page.waitForTimeout(SETTLE_MS)
-  const pageTitle = await page.title().catch(() => null)
-  const visibleText = await page.evaluate(READ_VISIBLE_SCRIPT).catch(() => '')
-  const finalUrl = page.url() || null
-  const httpStatus = response ? response.status() : null
+  const response = await page.goto(url, {
+    waitUntil: "domcontentloaded",
+    timeout: NAV_TIMEOUT_MS,
+  });
+  await page.waitForTimeout(SETTLE_MS);
+  const pageTitle = await page.title().catch(() => null);
+  const visibleText = await page.evaluate(READ_VISIBLE_SCRIPT).catch(() => "");
+  const finalUrl = page.url() || null;
+  const httpStatus = response ? response.status() : null;
 
   return {
     finalUrl,
     httpStatus,
-    pageTitle: typeof pageTitle === 'string' ? pageTitle.slice(0, 500) : null,
-    visibleText: typeof visibleText === 'string' ? visibleText.slice(0, MAX_VISIBLE_TEXT_CHARS) : '',
-  }
+    pageTitle: typeof pageTitle === "string" ? pageTitle.slice(0, 500) : null,
+    visibleText:
+      typeof visibleText === "string"
+        ? visibleText.slice(0, MAX_VISIBLE_TEXT_CHARS)
+        : "",
+  };
 }
 
 async function main(): Promise<void> {
-  const { limit, dryRun } = parseArgs(process.argv.slice(2))
-  const apiUrl = process.env.INTAKE_API_URL?.trim()
-  const apiToken = process.env.INTAKE_API_TOKEN?.trim()
+  const { limit, dryRun } = parseArgs(process.argv.slice(2));
+  const apiUrl = process.env.INTAKE_API_URL?.trim();
+  const apiToken = process.env.INTAKE_API_TOKEN?.trim();
 
   if (!apiUrl || !apiToken) {
-    throw new Error('INTAKE_API_URL and INTAKE_API_TOKEN must be set')
+    throw new Error("INTAKE_API_URL and INTAKE_API_TOKEN must be set");
   }
 
-  const pending = await postIntakeJson<PendingCheck[]>(apiUrl, apiToken, 'freshness/pending', {
-    limit,
-  })
+  const pending = await postIntakeJson<PendingCheck[]>(
+    apiUrl,
+    apiToken,
+    "freshness/pending",
+    {
+      limit,
+    }
+  );
 
   const summary = {
     claimed: pending.length,
@@ -152,61 +168,61 @@ async function main(): Promise<void> {
     blocked: 0,
     errors: 0,
     dryRun,
-  }
+  };
 
   if (pending.length === 0) {
-    console.log(JSON.stringify(summary))
-    return
+    console.log(JSON.stringify(summary));
+    return;
   }
 
-  const browser = await chromium.launch({ headless: true })
+  const browser = await chromium.launch({ headless: true });
   try {
     for (const item of pending) {
       if (!parseSafePublicHttpsUrl(item.checkUrl)) {
-        summary.errors++
-        continue
+        summary.errors++;
+        continue;
       }
 
-      const context = await browser.newContext()
+      const context = await browser.newContext();
       try {
-        const snapshot = await capturePageSnapshot(context, item.checkUrl)
+        const snapshot = await capturePageSnapshot(context, item.checkUrl);
         if (dryRun) {
-          summary.verified++
-          continue
+          summary.verified++;
+          continue;
         }
 
         const result = await postIntakeJson<{
-          outcome: string
-          skippedByDiffGate: boolean
-        }>(apiUrl, apiToken, 'freshness/verify', {
+          outcome: string;
+          skippedByDiffGate: boolean;
+        }>(apiUrl, apiToken, "freshness/verify", {
           event_id: item.eventId,
           checked_url: item.checkUrl,
           final_url: snapshot.finalUrl,
           http_status: snapshot.httpStatus,
           page_title: snapshot.pageTitle,
           visible_text: snapshot.visibleText,
-        })
-        summary.verified++
-        if (result.skippedByDiffGate) summary.skippedByDiffGate++
-        if (result.outcome === 'canceled') summary.canceled++
-        else if (result.outcome === 'postponed') summary.postponed++
-        else if (result.outcome === 'sold_out') summary.soldOut++
-        else if (result.outcome === 'blocked') summary.blocked++
+        });
+        summary.verified++;
+        if (result.skippedByDiffGate) summary.skippedByDiffGate++;
+        if (result.outcome === "canceled") summary.canceled++;
+        else if (result.outcome === "postponed") summary.postponed++;
+        else if (result.outcome === "sold_out") summary.soldOut++;
+        else if (result.outcome === "blocked") summary.blocked++;
       } catch (error) {
-        summary.errors++
+        summary.errors++;
         console.error(
           `[freshness-runner] failed for ${item.eventId} (${item.checkUrl}):`,
           error instanceof Error ? error.message : String(error)
-        )
+        );
       } finally {
-        await context.close().catch(() => {})
+        await context.close().catch(() => {});
       }
     }
   } finally {
-    await browser.close().catch(() => {})
+    await browser.close().catch(() => {});
   }
 
-  console.log(JSON.stringify(summary))
+  console.log(JSON.stringify(summary));
 }
 
-await main()
+await main();

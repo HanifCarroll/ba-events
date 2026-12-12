@@ -82,7 +82,7 @@ done
 
 printf 'Atlas: installing locked dependencies\n' >&2
 run "${clean[@]}" bun --no-env-file install --frozen-lockfile || exit 1
-printf 'Atlas: building SvelteKit\n' >&2
+printf 'Atlas: building Effect UI app\n' >&2
 run "${clean[@]}" bun --no-env-file run build || exit 1
 printf 'Atlas: preparing HTTPS loopback\n' >&2
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \

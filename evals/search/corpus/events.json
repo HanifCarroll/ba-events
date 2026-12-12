@@ -14,14 +14,9 @@
         "es_summary": "Noche de techno underground y house en Niceto. Ingreso solo mayores de 18 con DNI. Persisten hasta las 6am.",
         "en_summary": "Underground techno and house night at Niceto. 18+ only. Open until 6am."
       },
-      "categories": [
-        "music"
-      ],
+      "categories": ["music"],
       "facets": {
-        "genres": [
-          "techno",
-          "house"
-        ],
+        "genres": ["techno", "house"],
         "ageRestriction": "18+",
         "vibe": "lively"
       },
@@ -47,15 +42,9 @@
         "es_summary": "Session de la tarde en Niceto con indie y funk, ambiente distendido para charlar.",
         "en_summary": "Afternoon session at Niceto with indie and funk, relaxed vibe for chatting."
       },
-      "categories": [
-        "music",
-        "social"
-      ],
+      "categories": ["music", "social"],
       "facets": {
-        "genres": [
-          "indie",
-          "funk"
-        ],
+        "genres": ["indie", "funk"],
         "vibe": "chill"
       },
       "venue": {
@@ -80,15 +69,9 @@
         "es_summary": "Clase de yoga y meditación en Palermo, ambiente tranquilo y chill para desconectar. Gratuita.",
         "en_summary": "Outdoor yoga and meditation class in Palermo, calm and chill. Free."
       },
-      "categories": [
-        "sports",
-        "social"
-      ],
+      "categories": ["sports", "social"],
       "facets": {
-        "vibes": [
-          "chill",
-          "yoga"
-        ],
+        "vibes": ["chill", "yoga"],
         "activity": "yoga"
       },
       "venue": {
@@ -113,14 +96,9 @@
         "es_summary": "Velada íntima en San Telmo con cena, vino y jazz en vivo. Perfecto para parejas.",
         "en_summary": "Intimate San Telmo evening with dinner, wine and live jazz. Perfect for couples."
       },
-      "categories": [
-        "music",
-        "food"
-      ],
+      "categories": ["music", "food"],
       "facets": {
-        "genres": [
-          "jazz"
-        ],
+        "genres": ["jazz"],
         "vibe": "romantic"
       },
       "venue": {
@@ -145,14 +123,9 @@
         "es_summary": "Milonga gratuita en San Telmo con clase previa de tango y música en vivo.",
         "en_summary": "Free milonga in San Telmo with a tango class and live music."
       },
-      "categories": [
-        "music",
-        "arts"
-      ],
+      "categories": ["music", "arts"],
       "facets": {
-        "genres": [
-          "tango"
-        ],
+        "genres": ["tango"],
         "price": "free"
       },
       "venue": {
@@ -177,13 +150,9 @@
         "es_summary": "Rave de techno industrial en un galpón de Palermo. Evento 18+.",
         "en_summary": "Industrial techno rave in a Palermo warehouse. 18+ event."
       },
-      "categories": [
-        "music"
-      ],
+      "categories": ["music"],
       "facets": {
-        "genres": [
-          "techno"
-        ],
+        "genres": ["techno"],
         "ageRestriction": "18+"
       },
       "venue": {
@@ -208,14 +177,9 @@
         "es_summary": "Noche de reggaetón y baile a todo volumen en Palermo.",
         "en_summary": "Loud reggaeton night with dancing in Palermo."
       },
-      "categories": [
-        "music",
-        "social"
-      ],
+      "categories": ["music", "social"],
       "facets": {
-        "genres": [
-          "reggaeton"
-        ]
+        "genres": ["reggaeton"]
       },
       "venue": {
         "id": "11111111-1111-4000-8000-000000000004",
@@ -239,10 +203,7 @@
         "es_summary": "Festival gratuito en una terraza de Palermo al atardecer, con DJ y comida.",
         "en_summary": "Free rooftop festival in Palermo at sunset with DJ and food."
       },
-      "categories": [
-        "festival",
-        "music"
-      ],
+      "categories": ["festival", "music"],
       "facets": {
         "vibe": "festive",
         "price": "free"
@@ -269,10 +230,7 @@
         "es_summary": "Feria gratuita de diseño, plantas y comida callejera en Palermo.",
         "en_summary": "Free design fair with plants and street food in Palermo."
       },
-      "categories": [
-        "arts",
-        "food"
-      ],
+      "categories": ["arts", "food"],
       "facets": {
         "price": "free"
       },
@@ -298,13 +256,9 @@
         "es_summary": "Espectáculo gratuito de tango en la calle, en las plazas de San Telmo.",
         "en_summary": "Free street tango show in San Telmo plazas."
       },
-      "categories": [
-        "arts"
-      ],
+      "categories": ["arts"],
       "facets": {
-        "genres": [
-          "tango"
-        ],
+        "genres": ["tango"],
         "price": "free"
       },
       "venue": {
@@ -329,10 +283,7 @@
         "es_summary": "Evento sorpresa: la ubicación se revela al comprar la entrada. Asistí a una fiesta secreta.",
         "en_summary": "Surprise experience in Palermo: location revealed on purchase. Secret party."
       },
-      "categories": [
-        "social",
-        "festival"
-      ],
+      "categories": ["social", "festival"],
       "facets": {
         "surprising": true,
         "location": "tba"
@@ -359,13 +310,9 @@
         "es_summary": "Trío de jazz en San Telmo, entrada moderada, ambiente tranquilo y acogedor.",
         "en_summary": "Jazz trio in San Telmo, moderate entry, quiet and cozy atmosphere."
       },
-      "categories": [
-        "music"
-      ],
+      "categories": ["music"],
       "facets": {
-        "genres": [
-          "jazz"
-        ],
+        "genres": ["jazz"],
         "vibe": "romantic"
       },
       "venue": {
@@ -390,10 +337,7 @@
         "es_summary": "Bar tranqui en Boedo con música de fondo, ideal para hablar y tomar algo.",
         "en_summary": "Chill Boedo bar with background music, great for conversation."
       },
-      "categories": [
-        "social",
-        "music"
-      ],
+      "categories": ["social", "music"],
       "facets": {
         "vibe": "chill",
         "canTalk": true
@@ -420,14 +364,9 @@
         "es_summary": "Concierto de música clásica y cuerdas en Recoleta.",
         "en_summary": "Classical strings concert in Recoleta."
       },
-      "categories": [
-        "music",
-        "arts"
-      ],
+      "categories": ["music", "arts"],
       "facets": {
-        "genres": [
-          "classical"
-        ]
+        "genres": ["classical"]
       },
       "venue": {
         "id": null,
@@ -451,9 +390,7 @@
         "es_summary": "Noche de trivia gratuita en Palermo con cerveza artesanal barata.",
         "en_summary": "Free trivia night in Palermo with cheap craft beer."
       },
-      "categories": [
-        "social"
-      ],
+      "categories": ["social"],
       "facets": {
         "vibe": "chill"
       },
@@ -479,13 +416,9 @@
         "es_summary": "Recital acústico a la gorra (entrada libre y a modo de colaboración) en Niceto.",
         "en_summary": "Acoustic concert with pay-what-you-like (\"a la gorra\") entry at Niceto."
       },
-      "categories": [
-        "music"
-      ],
+      "categories": ["music"],
       "facets": {
-        "genres": [
-          "acoustic"
-        ],
+        "genres": ["acoustic"],
         "price": "a-la-gorra"
       },
       "venue": {
@@ -510,13 +443,9 @@
         "es_summary": "Gig punk con bandas locales en San Telmo, entrada a moderada.",
         "en_summary": "Punk gig with local bands in San Telmo, moderate entry."
       },
-      "categories": [
-        "music"
-      ],
+      "categories": ["music"],
       "facets": {
-        "genres": [
-          "punk"
-        ]
+        "genres": ["punk"]
       },
       "venue": {
         "id": "11111111-1111-4000-8000-000000000002",
@@ -540,9 +469,7 @@
         "es_summary": "Carreras de karting bajo luces la noche del jueves en Palermo.",
         "en_summary": "Floodlit go-karting Thursday night in Palermo."
       },
-      "categories": [
-        "sports"
-      ],
+      "categories": ["sports"],
       "facets": {
         "activity": "karting"
       },
@@ -568,9 +495,7 @@
         "es_summary": "Exposición gratuita de arte contemporáneo en un espacio de Palermo.",
         "en_summary": "Free contemporary art exhibition in Palermo."
       },
-      "categories": [
-        "arts"
-      ],
+      "categories": ["arts"],
       "facets": {
         "price": "free"
       },
@@ -596,10 +521,7 @@
         "es_summary": "Jornada familiar gratuita en San Telmo con juegos y ferias de comida.",
         "en_summary": "Free family day in San Telmo with games and food stalls."
       },
-      "categories": [
-        "festival",
-        "food"
-      ],
+      "categories": ["festival", "food"],
       "facets": {
         "price": "free"
       },
@@ -625,14 +547,9 @@
         "es_summary": "Baile de reggaetón en Monserrat, principalmente urbano.",
         "en_summary": "Reggaeton dance party in Monserrat."
       },
-      "categories": [
-        "music",
-        "social"
-      ],
+      "categories": ["music", "social"],
       "facets": {
-        "genres": [
-          "reggaeton"
-        ]
+        "genres": ["reggaeton"]
       },
       "venue": {
         "id": null,
@@ -656,9 +573,7 @@
         "es_summary": "Café y juegos de mesa gratuito esta noche en Palermo.",
         "en_summary": "Free coffee and board games tonight in Palermo."
       },
-      "categories": [
-        "social"
-      ],
+      "categories": ["social"],
       "facets": {
         "price": "free",
         "vibe": "chill"
@@ -685,9 +600,7 @@
         "es_summary": "Carrera solidaria de 10k en San Telmo el viernes por la mañana.",
         "en_summary": "Sunrise charity 10k run in San Telmo on Friday morning."
       },
-      "categories": [
-        "sports"
-      ],
+      "categories": ["sports"],
       "facets": {
         "activity": "running"
       },
@@ -713,13 +626,9 @@
         "es_summary": "Música cumbia y baile en Niceto el viernes a la noche.",
         "en_summary": "Cumbia music and dancing at Niceto on Friday night."
       },
-      "categories": [
-        "music"
-      ],
+      "categories": ["music"],
       "facets": {
-        "genres": [
-          "cumbia"
-        ]
+        "genres": ["cumbia"]
       },
       "venue": {
         "id": "11111111-1111-4000-8000-000000000001",
@@ -743,9 +652,7 @@
         "es_summary": "Brunch premium en San Telmo con opciones gourmet y precio elevado.",
         "en_summary": "Premium brunch in San Telmo with gourmet options and a high price."
       },
-      "categories": [
-        "food"
-      ],
+      "categories": ["food"],
       "facets": {
         "price": "expensive"
       },
@@ -771,14 +678,9 @@
         "es_summary": "Sesión 'after hours' nocturna en Palermo pasada la medianoche, ambiente oscuro con deep house para los que recién llegan esta noche.",
         "en_summary": "Nocturnal 'after hours' session in Palermo after midnight, dark deep-house vibe for those just arriving tonight."
       },
-      "categories": [
-        "music",
-        "social"
-      ],
+      "categories": ["music", "social"],
       "facets": {
-        "genres": [
-          "deep-house"
-        ],
+        "genres": ["deep-house"],
         "vibe": "dark"
       },
       "venue": {

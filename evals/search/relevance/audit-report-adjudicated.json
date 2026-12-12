@@ -40,30 +40,10 @@
     "exactRate": 0.4636363636363636,
     "compared": 330,
     "confusion": [
-      [
-        27,
-        27,
-        14,
-        8
-      ],
-      [
-        5,
-        18,
-        15,
-        9
-      ],
-      [
-        3,
-        7,
-        22,
-        12
-      ],
-      [
-        1,
-        10,
-        66,
-        86
-      ]
+      [27, 27, 14, 8],
+      [5, 18, 15, 9],
+      [3, 7, 22, 12],
+      [1, 10, 66, 86]
     ]
   },
   "reversals": [
@@ -95,9 +75,7 @@
       "blindedFusedNdcg5": 0.6366824387328317,
       "existingVoyageNdcg5": 0.6182885020492784,
       "existingFusedNdcg5": 0.7653606369886217,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "vibe-en-talk",
@@ -105,9 +83,7 @@
       "blindedFusedNdcg5": 0.8836040457049016,
       "existingVoyageNdcg5": 0.8219622766731811,
       "existingFusedNdcg5": 0.9408880358412802,
-      "changes": [
-        "voyage-top1-excellent: blinded=1, existing=3"
-      ]
+      "changes": ["voyage-top1-excellent: blinded=1, existing=3"]
     },
     {
       "queryId": "mix-fiesta-not-crazy",
@@ -126,9 +102,7 @@
       "blindedFusedNdcg5": 0.9903929125301808,
       "existingVoyageNdcg5": 0.9085294828962065,
       "existingFusedNdcg5": 0.9948189840222265,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "slang-musica-vivo",
@@ -147,9 +121,7 @@
       "blindedFusedNdcg5": 0.8576132083665359,
       "existingVoyageNdcg5": 0.8175817129665458,
       "existingFusedNdcg5": 0.8947723458331541,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "slang-previa",
@@ -157,9 +129,7 @@
       "blindedFusedNdcg5": 0.8427183604763097,
       "existingVoyageNdcg5": 0.8463917128526507,
       "existingFusedNdcg5": 0.9231958564263254,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "vibe-cultural-relajado",
@@ -201,9 +171,7 @@
       "blindedFusedNdcg5": 1,
       "existingVoyageNdcg5": 0.943636064714473,
       "existingFusedNdcg5": 1,
-      "changes": [
-        "winner-reversed: blinded=tie, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=tie, existing=fused"]
     },
     {
       "queryId": "must-esta-noche",
@@ -222,9 +190,7 @@
       "blindedFusedNdcg5": 0.6608397947263838,
       "existingVoyageNdcg5": 0.5840870116961285,
       "existingFusedNdcg5": 0.6412981241640476,
-      "changes": [
-        "winner-reversed: blinded=tie, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=tie, existing=fused"]
     },
     {
       "queryId": "lit-en-film",
@@ -232,9 +198,7 @@
       "blindedFusedNdcg5": 0.8092874019170173,
       "existingVoyageNdcg5": 0.8796737474885314,
       "existingFusedNdcg5": 0.9275113302344571,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "lit-en-food",
@@ -242,9 +206,7 @@
       "blindedFusedNdcg5": 0.9513105500524311,
       "existingVoyageNdcg5": 0.9490837254703294,
       "existingFusedNdcg5": 0.9948189840222265,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "vibe-cita-romantica",
@@ -264,9 +226,7 @@
       "blindedFusedNdcg5": 0.9562649741625525,
       "existingVoyageNdcg5": 0.9562649741625525,
       "existingFusedNdcg5": 1,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "lit-cumbia",
@@ -274,9 +234,7 @@
       "blindedFusedNdcg5": 1,
       "existingVoyageNdcg5": 0.9562649741625525,
       "existingFusedNdcg5": 1,
-      "changes": [
-        "winner-reversed: blinded=tie, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=tie, existing=fused"]
     },
     {
       "queryId": "slang-joda",
@@ -284,9 +242,7 @@
       "blindedFusedNdcg5": 0.9948189840222265,
       "existingVoyageNdcg5": 0.809948798153059,
       "existingFusedNdcg5": 0.8613383596426211,
-      "changes": [
-        "fused-top1-excellent: blinded=3, existing=2"
-      ]
+      "changes": ["fused-top1-excellent: blinded=3, existing=2"]
     },
     {
       "queryId": "must-manana",
@@ -305,9 +261,7 @@
       "blindedFusedNdcg5": 0.9513105500524311,
       "existingVoyageNdcg5": 0.8721445442095548,
       "existingFusedNdcg5": 0.894783849173495,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "vibe-en-date-night",
@@ -315,9 +269,7 @@
       "blindedFusedNdcg5": 0.9125299483251055,
       "existingVoyageNdcg5": 0.9377168077248125,
       "existingFusedNdcg5": 0.95181114444963,
-      "changes": [
-        "winner-reversed: blinded=voyage, existing=fused"
-      ]
+      "changes": ["winner-reversed: blinded=voyage, existing=fused"]
     },
     {
       "queryId": "vibe-en-lowkey",
@@ -382,9 +334,7 @@
       "blindedFusedNdcg5": 0.8131504231744373,
       "existingVoyageNdcg5": 0.9913646294746149,
       "existingFusedNdcg5": 0.8667982449242396,
-      "changes": [
-        "voyage-top1-excellent: blinded=2, existing=3"
-      ]
+      "changes": ["voyage-top1-excellent: blinded=2, existing=3"]
     },
     {
       "queryId": "slang-cita-piola",
@@ -392,9 +342,7 @@
       "blindedFusedNdcg5": 0.6389572243331247,
       "existingVoyageNdcg5": 0.9161872351436834,
       "existingFusedNdcg5": 0.7775255947863045,
-      "changes": [
-        "fused-top1-excellent: blinded=3, existing=2"
-      ]
+      "changes": ["fused-top1-excellent: blinded=3, existing=2"]
     },
     {
       "queryId": "vibe-fiesta-suave",
@@ -402,9 +350,7 @@
       "blindedFusedNdcg5": 0.23981246656813146,
       "existingVoyageNdcg5": 0.8622240278900382,
       "existingFusedNdcg5": 0.7379010106089332,
-      "changes": [
-        "fused-top1-bad: blinded=0, existing=1"
-      ]
+      "changes": ["fused-top1-bad: blinded=0, existing=1"]
     },
     {
       "queryId": "vibe-en-relaxed-afternoon",
@@ -412,9 +358,7 @@
       "blindedFusedNdcg5": 0.7579494602129495,
       "existingVoyageNdcg5": 0.8363944621669542,
       "existingFusedNdcg5": 0.7290988186673495,
-      "changes": [
-        "fused-top1-excellent: blinded=3, existing=2"
-      ]
+      "changes": ["fused-top1-excellent: blinded=3, existing=2"]
     },
     {
       "queryId": "vibe-chill-amigos",

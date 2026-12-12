@@ -8,15 +8,15 @@
  * Language: Variable (needs detection - could be English or Spanish)
  */
 
+import { fetchLumaEventDetail } from "../../scrapers/luma/detail.ts";
 import type {
   EnrichmentAdapter,
   ServerEnrichmentResult,
   ServerEnrichmentOptions,
-} from '../enrichment-types.ts'
-import { fetchLumaEventDetail } from '../../scrapers/luma/detail.ts'
+} from "../enrichment-types.ts";
 
 export const lumaEnrichmentAdapter: EnrichmentAdapter = {
-  source: 'luma',
+  source: "luma",
 
   capabilities: {
     descriptions: true,
@@ -25,7 +25,8 @@ export const lumaEnrichmentAdapter: EnrichmentAdapter = {
 
   config: {
     requiresClientSide: false,
-    strategyReason: 'Luma JSON API; luma.com HTML is rate-limited for Cloudflare Workers',
+    strategyReason:
+      "Luma JSON API; luma.com HTML is rate-limited for Cloudflare Workers",
     // Language is variable for Luma - needs detection
     knownLanguage: undefined,
     concurrency: 3,
@@ -41,15 +42,18 @@ export const lumaEnrichmentAdapter: EnrichmentAdapter = {
     options?: ServerEnrichmentOptions
   ): Promise<ServerEnrichmentResult | null> => {
     try {
-      const sourceObservedAt = new Date().toISOString()
-      const detail = await fetchLumaEventDetail(link)
-      const description = detail?.description ?? null
-      const venueName = options?.extractVenue ? detail?.venue?.name ?? null : null
+      const sourceObservedAt = new Date().toISOString();
+      const detail = await fetchLumaEventDetail(link);
+      const description = detail?.description ?? null;
+      const venueName = options?.extractVenue
+        ? (detail?.venue?.name ?? null)
+        : null;
 
-      const location_hidden = detail?.location_hidden ?? undefined
+      const location_hidden = detail?.location_hidden ?? undefined;
 
       // Keep source privacy and organizer evidence even when the description is missing.
-      if (!description && location_hidden === undefined && !detail?.organizer) return null
+      if (!description && location_hidden === undefined && !detail?.organizer)
+        return null;
 
       // For Luma, we don't know the language - let caller detect
       return {
@@ -59,10 +63,10 @@ export const lumaEnrichmentAdapter: EnrichmentAdapter = {
         venue_name: venueName,
         ...(detail?.organizer ? { organizer: detail.organizer } : {}),
         ...(location_hidden === undefined ? {} : { location_hidden }),
-      }
+      };
     } catch (error) {
-      console.error('[Luma Enrichment] Error:', error)
-      return null
+      console.error("[Luma Enrichment] Error:", error);
+      return null;
     }
   },
-}
+};

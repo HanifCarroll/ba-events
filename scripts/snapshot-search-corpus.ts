@@ -25,30 +25,53 @@
  * this file and never touches the live events table.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { buildFixtureFile } from '../evals/search/corpus/fixture.ts'
-import type { CorpusEvent, CorpusFile } from '../evals/search/corpus/types.ts'
-import { readD1, type ReadD1 } from './read-d1.ts'
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
-const OUT_PATH = new URL('../evals/search/corpus/events.json', import.meta.url).pathname
+import { buildFixtureFile } from "../evals/search/corpus/fixture.ts";
+import type { CorpusEvent, CorpusFile } from "../evals/search/corpus/types.ts";
+import { readD1, type ReadD1 } from "./read-d1.ts";
+
+const OUT_PATH = new URL("../evals/search/corpus/events.json", import.meta.url)
+  .pathname;
 
 /** Fixed timestamp so a live snapshot is byte-identical across runs. */
-const FIXED_GENERATED_AT = '2026-08-01T00:00:00.000Z'
+const FIXED_GENERATED_AT = "2026-08-01T00:00:00.000Z";
 
 /** Read the raw corpus fields, with D1 JSON and integer booleans decoded at this boundary. */
-export async function dumpLive(read: ReadD1, limit: number, now = new Date()): Promise<CorpusFile> {
+export async function dumpLive(
+  read: ReadD1,
+  limit: number,
+  now = new Date()
+): Promise<CorpusFile> {
   const data = await read<{
-    id: string; name: string; description_es: string | null; description_en: string | null
-    description_summary_es: string | null; description_summary_en: string | null
-    categories: string; facets: string; starts_at: string; is_free: number; price: number | null
-    image_url: string | null; location_tba: number; time_tba: number; min_age: number | null
-    venue_id: string | null; venue_name: string | null; venue_neighborhood: string | null
-  }>(`SELECT id, name, description_es, description_en, description_summary_es, description_summary_en,
+    id: string;
+    name: string;
+    description_es: string | null;
+    description_en: string | null;
+    description_summary_es: string | null;
+    description_summary_en: string | null;
+    categories: string;
+    facets: string;
+    starts_at: string;
+    is_free: number;
+    price: number | null;
+    image_url: string | null;
+    location_tba: number;
+    time_tba: number;
+    min_age: number | null;
+    venue_id: string | null;
+    venue_name: string | null;
+    venue_neighborhood: string | null;
+  }>(
+    `SELECT id, name, description_es, description_en, description_summary_es, description_summary_en,
     categories, facets, starts_at, is_free, price, image_url, location_tba, time_tba, min_age,
     venue_id, venue_name, venue_neighborhood FROM events_with_venues
-    WHERE status = 'scheduled' AND starts_at >= ? ORDER BY starts_at, id LIMIT ?`, [now.toISOString(), limit])
-  if (data.length === 0) throw new Error('no scheduled upcoming events returned')
+    WHERE status = 'scheduled' AND starts_at >= ? ORDER BY starts_at, id LIMIT ?`,
+    [now.toISOString(), limit]
+  );
+  if (data.length === 0)
+    throw new Error("no scheduled upcoming events returned");
 
   const events: CorpusEvent[] = data.map((row) => ({
     id: row.id,
@@ -59,8 +82,8 @@ export async function dumpLive(read: ReadD1, limit: number, now = new Date()): P
       es_summary: row.description_summary_es ?? null,
       en_summary: row.description_summary_en ?? null,
     },
-    categories: JSON.parse(row.categories ?? '[]'),
-    facets: JSON.parse(row.facets ?? '{}'),
+    categories: JSON.parse(row.categories ?? "[]"),
+    facets: JSON.parse(row.facets ?? "{}"),
     venue: {
       id: row.venue_id ?? null,
       name: row.venue_name ?? null,
@@ -73,43 +96,53 @@ export async function dumpLive(read: ReadD1, limit: number, now = new Date()): P
     location_tba: !!row.location_tba,
     time_tba: !!row.time_tba,
     min_age: row.min_age ?? null,
-  }))
+  }));
 
   // Deterministic ordering so a stable DB yields byte-identical output.
-  events.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  events.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   return {
     meta: {
-      kind: 'snapshot',
+      kind: "snapshot",
       generatedAt: FIXED_GENERATED_AT,
-      source: 'live D1 events_with_venues dump',
+      source: "live D1 events_with_venues dump",
     },
     events,
-  }
+  };
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2)
-  const limitIndex = args.indexOf('--limit')
-  const limit = limitIndex === -1 ? 200 : Number(args[limitIndex + 1])
-  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('--limit must be a positive integer')
-  let corpus: CorpusFile
-  if (args.includes('--fixture') || process.env.SNAPSHOT_SOURCE === 'fixture') {
-    corpus = buildFixtureFile()
+  const args = process.argv.slice(2);
+  const limitIndex = args.indexOf("--limit");
+  const limit = limitIndex === -1 ? 200 : Number(args[limitIndex + 1]);
+  if (!Number.isSafeInteger(limit) || limit < 1)
+    throw new Error("--limit must be a positive integer");
+  let corpus: CorpusFile;
+  if (args.includes("--fixture") || process.env.SNAPSHOT_SOURCE === "fixture") {
+    corpus = buildFixtureFile();
   } else {
-    try { corpus = await dumpLive(readD1(args.includes('--staging')), limit) }
-    catch {
+    try {
+      corpus = await dumpLive(readD1(args.includes("--staging")), limit);
+    } catch {
       if (existsSync(OUT_PATH)) {
-        console.error(`[snapshot-search-corpus] D1 read failed; leaving ${OUT_PATH} unchanged.`)
-        process.exit(1)
+        console.error(
+          `[snapshot-search-corpus] D1 read failed; leaving ${OUT_PATH} unchanged.`
+        );
+        process.exit(1);
       }
-      console.warn('[snapshot-search-corpus] D1 read failed; creating a synthetic fixture.')
-      corpus = buildFixtureFile()
+      console.warn(
+        "[snapshot-search-corpus] D1 read failed; creating a synthetic fixture."
+      );
+      corpus = buildFixtureFile();
     }
   }
 
-  mkdirSync(dirname(OUT_PATH), { recursive: true })
-  writeFileSync(OUT_PATH, JSON.stringify(corpus, null, 2) + '\n')
-  console.error(`[snapshot-search-corpus] generated at ${new Date().toISOString()}`)
-  console.log(`[snapshot-search-corpus] wrote ${corpus.events.length} events (${corpus.meta.kind}) → ${OUT_PATH}`)
+  mkdirSync(dirname(OUT_PATH), { recursive: true });
+  writeFileSync(OUT_PATH, JSON.stringify(corpus, null, 2) + "\n");
+  console.error(
+    `[snapshot-search-corpus] generated at ${new Date().toISOString()}`
+  );
+  console.log(
+    `[snapshot-search-corpus] wrote ${corpus.events.length} events (${corpus.meta.kind}) → ${OUT_PATH}`
+  );
 }

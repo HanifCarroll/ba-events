@@ -31,27 +31,15 @@
           "starts_at": "2026-08-16T12:00:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "relaxed"
-            ],
-            "activities": [
-              "workshop"
-            ],
-            "audience": [
-              "solo"
-            ],
-            "setting": [
-              "indoor"
-            ],
+            "vibes": ["relaxed"],
+            "activities": ["workshop"],
+            "audience": ["solo"],
+            "setting": ["indoor"],
             "energy": "low",
-            "eventType": [
-              "class"
-            ]
+            "eventType": ["class"]
           },
           "grade": null,
           "rationale": ""
@@ -66,31 +54,15 @@
           "starts_at": "2026-08-21T00:00:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "relaxed",
-              "energetic"
-            ],
-            "activities": [
-              "drinks",
-              "dancing",
-              "outdoor"
-            ],
-            "audience": [
-              "solo",
-              "networking"
-            ],
-            "setting": [
-              "outdoor"
-            ],
+            "vibes": ["relaxed", "energetic"],
+            "activities": ["drinks", "dancing", "outdoor"],
+            "audience": ["solo", "networking"],
+            "setting": ["outdoor"],
             "energy": "high",
-            "eventType": [
-              "meetup"
-            ]
+            "eventType": ["meetup"]
           },
           "grade": null,
           "rationale": ""
@@ -112,29 +84,15 @@
           "starts_at": "2026-08-16T15:00:14.85+00:00",
           "is_free": false,
           "price": null,
-          "categories": [
-            "festival"
-          ],
+          "categories": ["festival"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "family"
-            ],
-            "activities": [
-              "live-music",
-              "outdoor",
-              "screening"
-            ],
-            "audience": [
-              "families"
-            ],
-            "setting": [
-              "outdoor"
-            ],
+            "vibes": ["family"],
+            "activities": ["live-music", "outdoor", "screening"],
+            "audience": ["families"],
+            "setting": ["outdoor"],
             "energy": "high",
-            "eventType": [
-              "festival"
-            ]
+            "eventType": ["festival"]
           },
           "grade": null,
           "rationale": ""
@@ -149,34 +107,15 @@
           "starts_at": "2026-08-30T02:00:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
-            "genres": [
-              "house",
-              "electronic"
-            ],
-            "vibes": [
-              "relaxed",
-              "energetic"
-            ],
-            "activities": [
-              "live-music",
-              "dancing",
-              "outdoor"
-            ],
-            "audience": [
-              "friends"
-            ],
-            "setting": [
-              "outdoor",
-              "standing"
-            ],
+            "genres": ["house", "electronic"],
+            "vibes": ["relaxed", "energetic"],
+            "activities": ["live-music", "dancing", "outdoor"],
+            "audience": ["friends"],
+            "setting": ["outdoor", "standing"],
             "energy": "high",
-            "eventType": [
-              "party"
-            ]
+            "eventType": ["party"]
           },
           "grade": null,
           "rationale": ""
@@ -198,25 +137,15 @@
           "starts_at": "2026-09-05T22:30:00+00:00",
           "is_free": false,
           "price": 15000,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
-            "genres": [
-              "rock"
-            ],
-            "vibes": [
-              "energetic"
-            ],
-            "activities": [
-              "live-music"
-            ],
+            "genres": ["rock"],
+            "vibes": ["energetic"],
+            "activities": ["live-music"],
             "audience": [],
             "setting": [],
             "energy": "high",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -231,9 +160,7 @@
           "starts_at": "2026-08-17T02:59:52+00:00",
           "is_free": false,
           "price": 0,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -263,36 +190,15 @@
           "starts_at": "2026-08-30T20:00:00+00:00",
           "is_free": false,
           "price": 29900,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "relaxed",
-              "energetic"
-            ],
-            "activities": [
-              "dancing",
-              "drinks",
-              "workshop",
-              "dinner"
-            ],
-            "audience": [
-              "solo",
-              "networking",
-              "friends"
-            ],
-            "setting": [
-              "indoor",
-              "standing"
-            ],
+            "vibes": ["relaxed", "energetic"],
+            "activities": ["dancing", "drinks", "workshop", "dinner"],
+            "audience": ["solo", "networking", "friends"],
+            "setting": ["indoor", "standing"],
             "energy": "medium",
-            "eventType": [
-              "party",
-              "class",
-              "meetup"
-            ]
+            "eventType": ["party", "class", "meetup"]
           },
           "grade": null,
           "rationale": ""
@@ -307,29 +213,15 @@
           "starts_at": "2026-08-29T21:30:00+00:00",
           "is_free": false,
           "price": 15000,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
-            "genres": [
-              "electronic"
-            ],
-            "vibes": [
-              "intimate"
-            ],
-            "activities": [
-              "dancing"
-            ],
-            "audience": [
-              "solo"
-            ],
-            "setting": [
-              "indoor"
-            ],
+            "genres": ["electronic"],
+            "vibes": ["intimate"],
+            "activities": ["dancing"],
+            "audience": ["solo"],
+            "setting": ["indoor"],
             "energy": "high",
-            "eventType": [
-              "class"
-            ]
+            "eventType": ["class"]
           },
           "grade": null,
           "rationale": ""
@@ -351,9 +243,7 @@
           "starts_at": "2026-08-19T21:00:00+00:00",
           "is_free": false,
           "price": 6000,
-          "categories": [
-            "food"
-          ],
+          "categories": ["food"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -376,26 +266,15 @@
           "starts_at": "2026-08-23T01:00:00+00:00",
           "is_free": false,
           "price": 5000,
-          "categories": [
-            "arts"
-          ],
+          "categories": ["arts"],
           "facets": {
             "genres": [],
             "vibes": [],
-            "activities": [
-              "drinks",
-              "talk"
-            ],
-            "audience": [
-              "friends"
-            ],
-            "setting": [
-              "indoor"
-            ],
+            "activities": ["drinks", "talk"],
+            "audience": ["friends"],
+            "setting": ["indoor"],
             "energy": "high",
-            "eventType": [
-              "party"
-            ]
+            "eventType": ["party"]
           },
           "grade": null,
           "rationale": ""
@@ -417,29 +296,15 @@
           "starts_at": "2026-08-18T00:00:00+00:00",
           "is_free": true,
           "price": 0,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "energetic"
-            ],
-            "activities": [
-              "drinks",
-              "dancing"
-            ],
-            "audience": [
-              "friends"
-            ],
-            "setting": [
-              "indoor",
-              "outdoor"
-            ],
+            "vibes": ["energetic"],
+            "activities": ["drinks", "dancing"],
+            "audience": ["friends"],
+            "setting": ["indoor", "outdoor"],
             "energy": "high",
-            "eventType": [
-              "party"
-            ]
+            "eventType": ["party"]
           },
           "grade": null,
           "rationale": ""
@@ -461,36 +326,15 @@
           "starts_at": "2026-08-30T20:00:00+00:00",
           "is_free": false,
           "price": 29900,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "relaxed",
-              "energetic"
-            ],
-            "activities": [
-              "dancing",
-              "drinks",
-              "workshop",
-              "dinner"
-            ],
-            "audience": [
-              "solo",
-              "networking",
-              "friends"
-            ],
-            "setting": [
-              "indoor",
-              "standing"
-            ],
+            "vibes": ["relaxed", "energetic"],
+            "activities": ["dancing", "drinks", "workshop", "dinner"],
+            "audience": ["solo", "networking", "friends"],
+            "setting": ["indoor", "standing"],
             "energy": "medium",
-            "eventType": [
-              "party",
-              "class",
-              "meetup"
-            ]
+            "eventType": ["party", "class", "meetup"]
           },
           "grade": null,
           "rationale": ""
@@ -505,32 +349,15 @@
           "starts_at": "2026-09-11T16:00:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "festival"
-          ],
+          "categories": ["festival"],
           "facets": {
-            "genres": [
-              "hip-hop"
-            ],
-            "vibes": [
-              "energetic"
-            ],
-            "activities": [
-              "workshop",
-              "talk",
-              "outdoor",
-              "dancing"
-            ],
-            "audience": [
-              "networking"
-            ],
-            "setting": [
-              "outdoor"
-            ],
+            "genres": ["hip-hop"],
+            "vibes": ["energetic"],
+            "activities": ["workshop", "talk", "outdoor", "dancing"],
+            "audience": ["networking"],
+            "setting": ["outdoor"],
             "energy": "high",
-            "eventType": [
-              "festival"
-            ]
+            "eventType": ["festival"]
           },
           "grade": null,
           "rationale": ""
@@ -552,9 +379,7 @@
           "starts_at": "2026-08-23T23:00:00+00:00",
           "is_free": false,
           "price": 12000,
-          "categories": [
-            "festival"
-          ],
+          "categories": ["festival"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -562,9 +387,7 @@
             "audience": [],
             "setting": [],
             "energy": "medium",
-            "eventType": [
-              "festival"
-            ]
+            "eventType": ["festival"]
           },
           "grade": null,
           "rationale": ""
@@ -579,9 +402,7 @@
           "starts_at": "2026-08-22T02:59:00+00:00",
           "is_free": false,
           "price": 20000,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -611,21 +432,15 @@
           "starts_at": "2026-08-17T02:55:00+00:00",
           "is_free": true,
           "price": 0,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
             "genres": [],
             "vibes": [],
-            "activities": [
-              "live-music"
-            ],
+            "activities": ["live-music"],
             "audience": [],
             "setting": [],
             "energy": "medium",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -647,36 +462,15 @@
           "starts_at": "2026-08-30T20:00:00+00:00",
           "is_free": false,
           "price": 29900,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "relaxed",
-              "energetic"
-            ],
-            "activities": [
-              "dancing",
-              "drinks",
-              "workshop",
-              "dinner"
-            ],
-            "audience": [
-              "solo",
-              "networking",
-              "friends"
-            ],
-            "setting": [
-              "indoor",
-              "standing"
-            ],
+            "vibes": ["relaxed", "energetic"],
+            "activities": ["dancing", "drinks", "workshop", "dinner"],
+            "audience": ["solo", "networking", "friends"],
+            "setting": ["indoor", "standing"],
             "energy": "medium",
-            "eventType": [
-              "party",
-              "class",
-              "meetup"
-            ]
+            "eventType": ["party", "class", "meetup"]
           },
           "grade": null,
           "rationale": ""
@@ -691,9 +485,7 @@
           "starts_at": "2026-08-21T00:00:00+00:00",
           "is_free": false,
           "price": 15000,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -723,31 +515,15 @@
           "starts_at": "2026-09-06T23:00:00+00:00",
           "is_free": false,
           "price": 31000,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "intimate"
-            ],
-            "activities": [
-              "live-music",
-              "drinks"
-            ],
-            "audience": [
-              "couples",
-              "families",
-              "friends"
-            ],
-            "setting": [
-              "indoor",
-              "seated"
-            ],
+            "vibes": ["intimate"],
+            "activities": ["live-music", "drinks"],
+            "audience": ["couples", "families", "friends"],
+            "setting": ["indoor", "seated"],
             "energy": "low",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -762,26 +538,15 @@
           "starts_at": "2026-08-29T23:00:00+00:00",
           "is_free": false,
           "price": 15000,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "intimate"
-            ],
-            "activities": [
-              "live-music"
-            ],
+            "vibes": ["intimate"],
+            "activities": ["live-music"],
             "audience": [],
-            "setting": [
-              "indoor",
-              "seated"
-            ],
+            "setting": ["indoor", "seated"],
             "energy": "low",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -803,9 +568,7 @@
           "starts_at": "2026-08-29T02:59:53+00:00",
           "is_free": false,
           "price": 55000,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -835,29 +598,15 @@
           "starts_at": "2026-08-17T01:00:00+00:00",
           "is_free": false,
           "price": 20000,
-          "categories": [
-            "arts"
-          ],
+          "categories": ["arts"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "relaxed"
-            ],
-            "activities": [
-              "talk"
-            ],
-            "audience": [
-              "friends",
-              "couples",
-              "solo"
-            ],
-            "setting": [
-              "indoor"
-            ],
+            "vibes": ["relaxed"],
+            "activities": ["talk"],
+            "audience": ["friends", "couples", "solo"],
+            "setting": ["indoor"],
             "energy": "medium",
-            "eventType": [
-              "meetup"
-            ]
+            "eventType": ["meetup"]
           },
           "grade": null,
           "rationale": ""
@@ -872,27 +621,15 @@
           "starts_at": "2026-08-16T12:00:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "relaxed"
-            ],
-            "activities": [
-              "workshop"
-            ],
-            "audience": [
-              "solo"
-            ],
-            "setting": [
-              "indoor"
-            ],
+            "vibes": ["relaxed"],
+            "activities": ["workshop"],
+            "audience": ["solo"],
+            "setting": ["indoor"],
             "energy": "low",
-            "eventType": [
-              "class"
-            ]
+            "eventType": ["class"]
           },
           "grade": null,
           "rationale": ""
@@ -914,9 +651,7 @@
           "starts_at": "2026-08-16T07:30:00+00:00",
           "is_free": false,
           "price": 22500,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -946,9 +681,7 @@
           "starts_at": "2026-08-18T18:30:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "arts"
-          ],
+          "categories": ["arts"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -971,9 +704,7 @@
           "starts_at": "2026-08-21T23:30:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "arts"
-          ],
+          "categories": ["arts"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -1003,31 +734,15 @@
           "starts_at": "2026-08-27T23:00:00+00:00",
           "is_free": false,
           "price": 35000,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "intimate"
-            ],
-            "activities": [
-              "live-music",
-              "drinks",
-              "dinner"
-            ],
-            "audience": [
-              "friends",
-              "solo"
-            ],
-            "setting": [
-              "indoor",
-              "seated"
-            ],
+            "vibes": ["intimate"],
+            "activities": ["live-music", "drinks", "dinner"],
+            "audience": ["friends", "solo"],
+            "setting": ["indoor", "seated"],
             "energy": "low",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -1042,21 +757,12 @@
           "starts_at": "2026-08-29T00:00:00+00:00",
           "is_free": false,
           "price": 40000,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "family"
-            ],
-            "activities": [
-              "dancing"
-            ],
-            "audience": [
-              "families",
-              "friends"
-            ],
+            "vibes": ["family"],
+            "activities": ["dancing"],
+            "audience": ["families", "friends"],
             "setting": [],
             "energy": "high",
             "eventType": []
@@ -1081,19 +787,11 @@
           "starts_at": "2026-08-16T23:30:00+00:00",
           "is_free": false,
           "price": 20000,
-          "categories": [
-            "arts"
-          ],
+          "categories": ["arts"],
           "facets": {
-            "genres": [
-              "tango"
-            ],
-            "vibes": [
-              "energetic"
-            ],
-            "activities": [
-              "live-music"
-            ],
+            "genres": ["tango"],
+            "vibes": ["energetic"],
+            "activities": ["live-music"],
             "audience": [],
             "setting": [],
             "energy": "high",
@@ -1112,25 +810,15 @@
           "starts_at": "2026-08-16T22:00:00+00:00",
           "is_free": false,
           "price": 15000,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
-            "genres": [
-              "indie"
-            ],
-            "vibes": [
-              "intimate"
-            ],
-            "activities": [
-              "live-music"
-            ],
+            "genres": ["indie"],
+            "vibes": ["intimate"],
+            "activities": ["live-music"],
             "audience": [],
             "setting": [],
             "energy": "low",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -1152,28 +840,15 @@
           "starts_at": "2026-09-01T23:00:00+00:00",
           "is_free": false,
           "price": 10000,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
-            "genres": [
-              "jazz"
-            ],
-            "vibes": [
-              "intimate"
-            ],
-            "activities": [
-              "live-music"
-            ],
+            "genres": ["jazz"],
+            "vibes": ["intimate"],
+            "activities": ["live-music"],
             "audience": [],
-            "setting": [
-              "indoor",
-              "seated"
-            ],
+            "setting": ["indoor", "seated"],
             "energy": "low",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -1188,23 +863,15 @@
           "starts_at": "2026-08-30T00:00:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
-            "genres": [
-              "jazz"
-            ],
+            "genres": ["jazz"],
             "vibes": [],
-            "activities": [
-              "live-music"
-            ],
+            "activities": ["live-music"],
             "audience": [],
             "setting": [],
             "energy": "medium",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -1226,24 +893,15 @@
           "starts_at": "2026-08-16T12:00:00+00:00",
           "is_free": false,
           "price": 5000,
-          "categories": [
-            "arts"
-          ],
+          "categories": ["arts"],
           "facets": {
             "genres": [],
             "vibes": [],
-            "activities": [
-              "talk",
-              "workshop"
-            ],
+            "activities": ["talk", "workshop"],
             "audience": [],
-            "setting": [
-              "indoor"
-            ],
+            "setting": ["indoor"],
             "energy": "low",
-            "eventType": [
-              "exhibition"
-            ]
+            "eventType": ["exhibition"]
           },
           "grade": null,
           "rationale": ""
@@ -1265,9 +923,7 @@
           "starts_at": "2026-09-12T02:59:00+00:00",
           "is_free": false,
           "price": 8000,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -1297,26 +953,15 @@
           "starts_at": "2026-08-22T02:55:00+00:00",
           "is_free": true,
           "price": 0,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "underground"
-            ],
-            "activities": [
-              "live-music",
-              "dancing"
-            ],
+            "vibes": ["underground"],
+            "activities": ["live-music", "dancing"],
             "audience": [],
-            "setting": [
-              "indoor"
-            ],
+            "setting": ["indoor"],
             "energy": "high",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""
@@ -1331,9 +976,7 @@
           "starts_at": "2026-08-20T23:30:00+00:00",
           "is_free": true,
           "price": null,
-          "categories": [
-            "festival"
-          ],
+          "categories": ["festival"],
           "facets": {
             "genres": [],
             "vibes": [],
@@ -1363,26 +1006,15 @@
           "starts_at": "2026-08-17T00:00:00+00:00",
           "is_free": true,
           "price": 0,
-          "categories": [
-            "social"
-          ],
+          "categories": ["social"],
           "facets": {
             "genres": [],
-            "vibes": [
-              "energetic"
-            ],
-            "activities": [
-              "drinks",
-              "dancing"
-            ],
-            "audience": [
-              "friends"
-            ],
+            "vibes": ["energetic"],
+            "activities": ["drinks", "dancing"],
+            "audience": ["friends"],
             "setting": [],
             "energy": "high",
-            "eventType": [
-              "party"
-            ]
+            "eventType": ["party"]
           },
           "grade": null,
           "rationale": ""
@@ -1397,21 +1029,15 @@
           "starts_at": "2026-08-23T00:00:00+00:00",
           "is_free": false,
           "price": 20000,
-          "categories": [
-            "music"
-          ],
+          "categories": ["music"],
           "facets": {
             "genres": [],
             "vibes": [],
-            "activities": [
-              "live-music"
-            ],
+            "activities": ["live-music"],
             "audience": [],
             "setting": [],
             "energy": "medium",
-            "eventType": [
-              "concert"
-            ]
+            "eventType": ["concert"]
           },
           "grade": null,
           "rationale": ""

@@ -1,4 +1,4 @@
-import type { EventStatus } from '#shared/lib/types.ts'
+import type { EventStatus } from "#shared/lib/types.ts";
 
 /**
  * Types for Meetup Scraper
@@ -11,11 +11,11 @@ import type { EventStatus } from '#shared/lib/types.ts'
  */
 export interface MeetupGroup {
   /** Group name (e.g., "Buenos Aires Salon Society") */
-  name: string
+  name: string;
   /** URL-friendly name used in Meetup URLs */
-  urlname: string
+  urlname: string;
   /** Group rating (e.g., 4.7) */
-  rating: number | null
+  rating: number | null;
 }
 
 /**
@@ -23,15 +23,15 @@ export interface MeetupGroup {
  */
 export interface MeetupVenue {
   /** Venue name */
-  name: string
+  name: string;
   /** Street address */
-  address: string | null
+  address: string | null;
   /** City (usually "Buenos Aires") */
-  city: string | null
+  city: string | null;
   /** Latitude coordinate */
-  lat: number | null
+  lat: number | null;
   /** Longitude coordinate */
-  lng: number | null
+  lng: number | null;
 }
 
 /**
@@ -39,90 +39,90 @@ export interface MeetupVenue {
  */
 export interface MeetupEvent {
   /** Meetup event ID (from URL or GraphQL data) */
-  id: string
+  id: string;
 
   /** Event title */
-  name: string
+  name: string;
 
   /** Event description (may be null if not available from list page) */
-  description: string | null
+  description: string | null;
 
   /** Start datetime (ISO 8601 format) */
-  dateTime: string
+  dateTime: string;
 
   /** End datetime if available (ISO 8601 format) */
-  endTime: string | null
+  endTime: string | null;
 
   /** Timezone (e.g., "America/Argentina/Buenos_Aires") */
-  timezone: string
+  timezone: string;
 
   /** Event URL on Meetup */
-  eventUrl: string
+  eventUrl: string;
 
   /** Cover image URL */
-  imageUrl: string | null
+  imageUrl: string | null;
 
   /** Venue information (null for online-only events) */
-  venue: MeetupVenue | null
+  venue: MeetupVenue | null;
 
   /** Is this an online-only event? */
-  isOnline: boolean
+  isOnline: boolean;
 
   /** Normalized status from Meetup detail data */
-  status: EventStatus
+  status: EventStatus;
 
   /** Organizer group */
-  group: MeetupGroup
+  group: MeetupGroup;
 
   /** Number of attendees */
-  attendeeCount: number
+  attendeeCount: number;
 
   /** Meetup category (e.g., "Technology", "Social Activities") */
-  category: string | null
+  category: string | null;
 
   /** Is this a recurring event? */
-  isRecurring: boolean
+  isRecurring: boolean;
 
   /** Recurrence pattern text (e.g., "Every Wed", "Every Sat") */
-  recurrencePattern: string | null
+  recurrencePattern: string | null;
 
   /** Price in ARS (null = free) */
-  price: number | null
+  price: number | null;
 
   /** Currency for paid events (e.g., "ARS", "USD") */
-  currency: string | null
+  currency: string | null;
 }
 
 /**
  * Meetup categories observed on the platform
  */
 export const MEETUP_CATEGORIES = [
-  'Social Activities',
-  'Hobbies & Passions',
-  'Sports & Fitness',
-  'Travel & Outdoor',
-  'Career & Business',
-  'Technology',
-  'Community & Environment',
-  'Identity & Language',
-  'Games',
-  'Health & Wellbeing',
-  'Arts & Culture',
-  'Language & Culture',
-] as const
+  "Social Activities",
+  "Hobbies & Passions",
+  "Sports & Fitness",
+  "Travel & Outdoor",
+  "Career & Business",
+  "Technology",
+  "Community & Environment",
+  "Identity & Language",
+  "Games",
+  "Health & Wellbeing",
+  "Arts & Culture",
+  "Language & Culture",
+] as const;
 
-export type MeetupCategory = (typeof MEETUP_CATEGORIES)[number]
+export type MeetupCategory = (typeof MEETUP_CATEGORIES)[number];
 
 /**
  * Parsed date/time from Meetup format
  */
 export interface ParsedMeetupDateTime {
   /** Parsed date */
-  date: Date
+  date: Date;
   /** Start time in HH:mm format */
-  startTime: string | null
+  startTime: string | null;
   /** End time in HH:mm format (if available) */
-  endTime: string | null
+  endTime: string | null;
 }
 
 /**
@@ -130,31 +130,31 @@ export interface ParsedMeetupDateTime {
  * This represents the shape we expect from intercepted GraphQL responses
  */
 export interface MeetupGraphQLEvent {
-  id: string
-  title: string
-  description?: string
-  dateTime: string
-  endTime?: string
-  timezone: string
-  eventUrl: string
-  imageUrl?: string
-  isOnline: boolean
-  going: number
+  id: string;
+  title: string;
+  description?: string;
+  dateTime: string;
+  endTime?: string;
+  timezone: string;
+  eventUrl: string;
+  imageUrl?: string;
+  isOnline: boolean;
+  going: number;
   venue?: {
-    name: string
-    address?: string
-    city?: string
-    lat?: number
-    lng?: number
-  }
+    name: string;
+    address?: string;
+    city?: string;
+    lat?: number;
+    lng?: number;
+  };
   group: {
-    name: string
-    urlname: string
-    rating?: number
-  }
-  eventType?: string
+    name: string;
+    urlname: string;
+    rating?: number;
+  };
+  eventType?: string;
   feeSettings?: {
-    amount?: number
-    currency?: string
-  }
+    amount?: number;
+    currency?: string;
+  };
 }

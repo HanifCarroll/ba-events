@@ -1,0 +1,11 @@
+name = "baeventos-chat-delivery-tear"
+main = "./chat-delivery-host.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+CHAT_EXPERIMENTAL_EARLY_GENERATION = "immediate"
+
+[[durable_objects.bindings]]
+name = "CHAT_DELIVERY"
+class_name = "ChatDelivery"

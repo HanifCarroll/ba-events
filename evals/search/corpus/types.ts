@@ -13,49 +13,49 @@
 
 export interface CorpusEventDescriptions {
   /** Primary Spanish description (the one embeddings are built from). */
-  es: string | null
+  es: string | null;
   /** English translation, when present. */
-  en?: string | null
+  en?: string | null;
   /** Short summaries, when present. */
-  es_summary?: string | null
-  en_summary?: string | null
+  es_summary?: string | null;
+  en_summary?: string | null;
   /** Paragraph-preserving display text, when present. */
-  es_display?: string | null
+  es_display?: string | null;
 }
 
 export interface CorpusVenue {
   /** Stable venue id (used for venue-must matching). */
-  id?: string | null
-  name: string | null
-  neighborhood: string | null
+  id?: string | null;
+  name: string | null;
+  neighborhood: string | null;
 }
 
 export interface CorpusEvent {
-  id: string
-  name: string
-  descriptions: CorpusEventDescriptions
-  categories: string[]
-  facets: Record<string, unknown>
-  venue: CorpusVenue | null
+  id: string;
+  name: string;
+  descriptions: CorpusEventDescriptions;
+  categories: string[];
+  facets: Record<string, unknown>;
+  venue: CorpusVenue | null;
   /** ISO-8601 UTC start instant. */
-  starts_at: string
-  is_free: boolean
+  starts_at: string;
+  is_free: boolean;
   /** Price in ARS. `null` when not set / free. */
-  price: number | null
-  image_url: string | null
-  location_tba: boolean
-  time_tba: boolean
+  price: number | null;
+  image_url: string | null;
+  location_tba: boolean;
+  time_tba: boolean;
   /** Minimum age required; `null` = all ages. */
-  min_age: number | null
+  min_age: number | null;
 }
 
 /** The on-disk corpus file shape. */
 export interface CorpusFile {
   meta: {
     /** 'snapshot' (live DB dump) or 'fixture' (committed synthetic set). */
-    kind: 'snapshot' | 'fixture'
-    generatedAt: string
-    source?: string
-  }
-  events: CorpusEvent[]
+    kind: "snapshot" | "fixture";
+    generatedAt: string;
+    source?: string;
+  };
+  events: CorpusEvent[];
 }

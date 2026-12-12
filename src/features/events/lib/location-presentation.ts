@@ -1,10 +1,10 @@
 function normalizeLocationText(value: string): string {
   return value
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('es-AR')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es-AR")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 /**
@@ -13,12 +13,13 @@ function normalizeLocationText(value: string): string {
  */
 export function getDistinctVenueAddress(
   venueName: string | null,
-  venueAddress: string | null,
+  venueAddress: string | null
 ): string | null {
-  if (!venueAddress) return null
-  if (!venueName) return venueAddress
+  if (!venueAddress) return null;
+  if (!venueName) return venueAddress;
 
-  return normalizeLocationText(venueName) === normalizeLocationText(venueAddress)
+  return normalizeLocationText(venueName) ===
+    normalizeLocationText(venueAddress)
     ? null
-    : venueAddress
+    : venueAddress;
 }

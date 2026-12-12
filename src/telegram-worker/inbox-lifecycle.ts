@@ -1,41 +1,54 @@
-import { initialTransition, setup, transition, types } from 'xstate'
+type InboxProgress = { attempts: number; phase?: "pending" | "acknowledging" };
 
-type InboxProgress = { attempts: number; phase?: 'pending' | 'acknowledging' }
+type InboxState =
+  | "processing"
+  | "acknowledging"
+  | "retry_wait"
+  | "completed"
+  | "exhausted";
+
+export interface InboxSnapshot {
+  readonly value: InboxState;
+  readonly context: InboxProgress;
+  readonly matches: (state: InboxState) => boolean;
+}
+
+function makeSnapshot(
+  value: InboxState,
+  context: InboxProgress
+): InboxSnapshot {
+  return {
+    value,
+    context,
+    matches: (state) => value === state,
+  };
+}
 
 /** Processing retries and acknowledgement retries have different side effects. */
-export const inboxLifecycleMachine = setup({
-  schemas: {
-    input: types<InboxProgress>(),
-    context: types<InboxProgress>(),
-    events: { PROCESSED: types<{}>(), FAILED: types<{}>(), ACKNOWLEDGED: types<{}>() },
-  },
-}).createMachine({
-  id: 'telegramInbox',
-  initial: 'restoring',
-  context: ({ input }) => input,
-  states: {
-    restoring: { always: ({ context }) => context.phase === 'acknowledging'
-      ? { target: 'acknowledging' } : { target: 'processing' } },
-    processing: { on: {
-      PROCESSED: { target: 'acknowledging', context: { phase: 'acknowledging' } },
-      FAILED: ({ context }) => context.attempts >= 2
-        ? { target: 'exhausted' }
-        : { target: 'retry_wait', context: { attempts: context.attempts + 1 } },
-    } },
-    acknowledging: { on: { ACKNOWLEDGED: { target: 'completed' } } },
-    retry_wait: {},
-    completed: { type: 'final' },
-    exhausted: { type: 'final' },
-  },
-})
-
 export function createInboxLifecycle(input: InboxProgress) {
-  let [snapshot] = initialTransition(inboxLifecycleMachine, input)
+  let state: InboxState =
+    input.phase === "acknowledging" ? "acknowledging" : "processing";
+  let context: InboxProgress = { ...input };
+
   return {
-    getSnapshot: () => snapshot,
-    send(type: 'PROCESSED' | 'FAILED' | 'ACKNOWLEDGED') {
-      ;[snapshot] = transition(inboxLifecycleMachine, snapshot, { type })
-      return snapshot
+    getSnapshot: () => makeSnapshot(state, context),
+    send(type: "PROCESSED" | "FAILED" | "ACKNOWLEDGED"): InboxSnapshot {
+      if (state === "processing") {
+        if (type === "PROCESSED") {
+          state = "acknowledging";
+          context = { ...context, phase: "acknowledging" };
+        } else if (type === "FAILED") {
+          if (context.attempts >= 2) {
+            state = "exhausted";
+          } else {
+            state = "retry_wait";
+            context = { ...context, attempts: context.attempts + 1 };
+          }
+        }
+      } else if (state === "acknowledging" && type === "ACKNOWLEDGED") {
+        state = "completed";
+      }
+      return makeSnapshot(state, context);
     },
-  }
+  };
 }

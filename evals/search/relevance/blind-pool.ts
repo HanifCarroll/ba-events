@@ -23,128 +23,134 @@
  *     --seed 20260816
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { portablePath } from './portable-path.ts'
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-type Grade = 0 | 1 | 2 | 3
+import { portablePath } from "./portable-path.ts";
 
 // ============================================================================
 // CLI
 // ============================================================================
 
 function argValue(flag: string): string | undefined {
-  const i = process.argv.indexOf(flag)
-  return i >= 0 ? process.argv[i + 1] : undefined
+  const i = process.argv.indexOf(flag);
+  return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const worksheetArg = argValue('--worksheet')
-const blindArg = argValue('--blind')
-const keyArg = argValue('--key')
-const seedArg = argValue('--seed')
+const worksheetArg = argValue("--worksheet");
+const blindArg = argValue("--blind");
+const keyArg = argValue("--key");
+const seedArg = argValue("--seed");
 
 const WORKSHEET_PATH = worksheetArg
   ? resolve(process.cwd(), worksheetArg)
-  : new URL('./labeling-worksheet.json', import.meta.url).pathname
+  : new URL("./labeling-worksheet.json", import.meta.url).pathname;
 const BLIND_PATH = blindArg
   ? resolve(process.cwd(), blindArg)
-  : new URL('./worksheet-blind.json', import.meta.url).pathname
+  : new URL("./worksheet-blind.json", import.meta.url).pathname;
 const KEY_PATH = keyArg
   ? resolve(process.cwd(), keyArg)
-  : new URL('./worksheet-key.json', import.meta.url).pathname
+  : new URL("./worksheet-key.json", import.meta.url).pathname;
 
 /** Documented deterministic default seed (no Math.random anywhere). */
-const DEFAULT_SEED = 20260816
-const SEED = seedArg === undefined ? DEFAULT_SEED : (() => {
-  const n = Number(seedArg)
-  if (!Number.isInteger(n)) {
-    throw new Error(`--seed must be an integer, got: ${JSON.stringify(seedArg)}`)
-  }
-  return n
-})()
+const DEFAULT_SEED = 20260816;
+const SEED =
+  seedArg === undefined
+    ? DEFAULT_SEED
+    : (() => {
+        const n = Number(seedArg);
+        if (!Number.isInteger(n)) {
+          throw new Error(
+            `--seed must be an integer, got: ${JSON.stringify(seedArg)}`
+          );
+        }
+        return n;
+      })();
 
 // ============================================================================
 // Worksheet shape (mirrors pool.ts output)
 // ============================================================================
 
 interface PoolEvent {
-  eventId: string
-  name: string
-  starts_at: string | null
-  venue: string | null
-  neighborhood: string | null
-  categories: string[]
-  facets: Record<string, unknown>
-  is_free: boolean | null
-  price: number | null
-  summary: string | null
-  description: string | null
+  eventId: string;
+  name: string;
+  starts_at: string | null;
+  venue: string | null;
+  neighborhood: string | null;
+  categories: string[];
+  facets: Record<string, unknown>;
+  is_free: boolean | null;
+  price: number | null;
+  summary: string | null;
+  description: string | null;
 }
 
 interface WorksheetQuery {
-  queryId: string
-  query: string
-  semanticQuery: string
-  subjective: boolean
-  lang: string
-  pool: PoolEvent[]
+  queryId: string;
+  query: string;
+  semanticQuery: string;
+  subjective: boolean;
+  lang: string;
+  pool: PoolEvent[];
 }
 
-const worksheet = JSON.parse(readFileSync(WORKSHEET_PATH, 'utf-8')) as WorksheetQuery[]
+const worksheet = JSON.parse(
+  readFileSync(WORKSHEET_PATH, "utf-8")
+) as WorksheetQuery[];
 
 // ============================================================================
 // Deterministic PRNG (never Math.random)
 // ============================================================================
 
 function mulberry32(seed: number): () => number {
-  let a = seed >>> 0
+  let a = seed >>> 0;
   return () => {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 function shuffled<T>(arr: T[], rng: () => number): T[] {
-  const out = [...arr]
+  const out = [...arr];
   for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
   }
-  return out
+  return out;
 }
 
 // ============================================================================
 // Build blinded worksheet + key
 // ============================================================================
 
-const rng = mulberry32(SEED)
-let optionCounter = 0
+const rng = mulberry32(SEED);
+let optionCounter = 0;
 
-const blindQueries: unknown[] = []
-const keyQueries: unknown[] = []
+const blindQueries: unknown[] = [];
+const keyQueries: unknown[] = [];
 
 for (const q of worksheet) {
   // Hard invariant: event IDs must be unique within a query's pool.
-  const ids = q.pool.map((p) => p.eventId)
-  const idSet = new Set(ids)
+  const ids = q.pool.map((p) => p.eventId);
+  const idSet = new Set(ids);
   if (idSet.size !== ids.length) {
-    const dup = ids.filter((id, i) => ids.indexOf(id) !== i)
+    const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
     throw new Error(
-      `worksheet query ${q.queryId} has duplicate event IDs in its pool: ${[...new Set(dup)].join(', ')}`
-    )
+      `worksheet query ${q.queryId} has duplicate event IDs in its pool: ${[...new Set(dup)].join(", ")}`
+    );
   }
 
   // Deterministic shuffle hides the capture/retrieval order.
-  const presented = shuffled(q.pool, rng)
+  const presented = shuffled(q.pool, rng);
 
-  const blindOptions: unknown[] = []
-  const keyOptions: unknown[] = []
+  const blindOptions: unknown[] = [];
+  const keyOptions: unknown[] = [];
 
   for (const e of presented) {
-    const optionId = `op-${String(++optionCounter).padStart(4, '0')}`
+    const optionId = `op-${String(++optionCounter).padStart(4, "0")}`;
     blindOptions.push({
       optionId,
       name: e.name,
@@ -158,12 +164,12 @@ for (const q of worksheet) {
       summary: e.summary,
       description: e.description,
       grade: null,
-      rationale: '',
-    })
+      rationale: "",
+    });
     keyOptions.push({
       optionId,
       eventId: e.eventId,
-    })
+    });
   }
 
   blindQueries.push({
@@ -173,45 +179,44 @@ for (const q of worksheet) {
     subjective: q.subjective,
     lang: q.lang,
     options: blindOptions,
-  })
+  });
 
   keyQueries.push({
     queryId: q.queryId,
     options: keyOptions,
-  })
+  });
 }
 
-const generatedAt = new Date().toISOString()
+const generatedAt = new Date().toISOString();
 
 const blind = {
   meta: {
     generatedAt,
     seed: SEED,
     worksheet: portablePath(WORKSHEET_PATH),
-    note:
-      'Blinded pool worksheet. Option IDs are opaque; no event UUID, source ranker, rank, variant order, prior grade, or capture order is exposed. Fill grade (0..3) and rationale per option.',
+    note: "Blinded pool worksheet. Option IDs are opaque; no event UUID, source ranker, rank, variant order, prior grade, or capture order is exposed. Fill grade (0..3) and rationale per option.",
   },
   queries: blindQueries,
-}
+};
 
 const key = {
   meta: {
     generatedAt,
     seed: SEED,
     worksheet: portablePath(WORKSHEET_PATH),
-    note: 'Restores identity for the blinded worksheet: optionId -> queryId / eventId.',
+    note: "Restores identity for the blinded worksheet: optionId -> queryId / eventId.",
   },
   queries: keyQueries,
-}
+};
 
-writeFileSync(BLIND_PATH, JSON.stringify(blind, null, 2) + '\n')
-writeFileSync(KEY_PATH, JSON.stringify(key, null, 2) + '\n')
+writeFileSync(BLIND_PATH, JSON.stringify(blind, null, 2) + "\n");
+writeFileSync(KEY_PATH, JSON.stringify(key, null, 2) + "\n");
 
-let totalOptions = 0
+let totalOptions = 0;
 for (const bq of blindQueries) {
-  totalOptions += (bq as { options: unknown[] }).options.length
+  totalOptions += (bq as { options: unknown[] }).options.length;
 }
 console.log(
   `[blind-pool] ${blindQueries.length} queries, ${totalOptions} options → ${BLIND_PATH}`
-)
-console.log(`[blind-pool] key (${keyQueries.length} queries) → ${KEY_PATH}`)
+);
+console.log(`[blind-pool] key (${keyQueries.length} queries) → ${KEY_PATH}`);

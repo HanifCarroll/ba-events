@@ -7,39 +7,42 @@
  * Use this with browser automation tools (like Puppeteer, Playwright, or Chrome MCP).
  */
 
-import type { BATourismEvent, Coordinates, WeekContext } from './types.ts'
-import { parseWeekContext } from './date-parser.ts'
+import { parseWeekContext } from "./date-parser.ts";
+import type { BATourismEvent, Coordinates, WeekContext } from "./types.ts";
 
 /**
  * Extract coordinates from Google Maps URL
  */
 function extractCoordinates(url: string | undefined): Coordinates | null {
-  if (!url) return null
+  if (!url) return null;
 
-  const match = url.match(/[?&]q=(-?\d+\.?\d*),(-?\d+\.?\d*)/)
+  const match = url.match(/[?&]q=(-?\d+\.?\d*),(-?\d+\.?\d*)/);
   if (match) {
     return {
       lat: parseFloat(match[1]),
       lng: parseFloat(match[2]),
-    }
+    };
   }
 
-  return null
+  return null;
 }
 
 /**
  * Parse category and price from heading like "[  Evento   | - ]"
  */
-function parseCategoryHeading(text: string): { category: string; isFree: boolean } {
+function parseCategoryHeading(text: string): {
+  category: string;
+  isFree: boolean;
+} {
   // Remove brackets and normalize whitespace
-  const cleaned = text.replace(/\[/g, '').replace(/\]/g, '').trim()
-  const parts = cleaned.split('|').map((p) => p.trim())
+  const cleaned = text.replace(/\[/g, "").replace(/\]/g, "").trim();
+  const parts = cleaned.split("|").map((p) => p.trim());
 
-  const category = parts[0] || 'Evento'
-  const priceIndicator = parts[1] || '-'
-  const isFree = priceIndicator.toLowerCase() === 'gratis'
+  const category = parts[0] || "Evento";
+  const priceIndicator = parts[1] || "-";
+  const isFree = priceIndicator.toLowerCase() === "gratis";
 
-  return { category, isFree }
+  return { category, isFree };
 }
 
 /**
@@ -48,22 +51,26 @@ function parseCategoryHeading(text: string): { category: string; isFree: boolean
  * - Double space separates venue name from address
  * - Last comma separates address from neighborhood
  */
-function parseVenueText(text: string): { venueName: string; address: string | null; neighborhood: string } {
-  const lastCommaIdx = text.lastIndexOf(',')
+function parseVenueText(text: string): {
+  venueName: string;
+  address: string | null;
+  neighborhood: string;
+} {
+  const lastCommaIdx = text.lastIndexOf(",");
 
   if (lastCommaIdx > 0) {
-    const neighborhood = text.slice(lastCommaIdx + 1).trim()
-    const beforeNeighborhood = text.slice(0, lastCommaIdx).trim()
+    const neighborhood = text.slice(lastCommaIdx + 1).trim();
+    const beforeNeighborhood = text.slice(0, lastCommaIdx).trim();
 
-    const doubleSpaceIdx = beforeNeighborhood.indexOf('  ')
+    const doubleSpaceIdx = beforeNeighborhood.indexOf("  ");
     if (doubleSpaceIdx > 0) {
-      const venueName = beforeNeighborhood.slice(0, doubleSpaceIdx).trim()
-      const address = beforeNeighborhood.slice(doubleSpaceIdx).trim()
+      const venueName = beforeNeighborhood.slice(0, doubleSpaceIdx).trim();
+      const address = beforeNeighborhood.slice(doubleSpaceIdx).trim();
       return {
         venueName,
         address: address || null,
         neighborhood,
-      }
+      };
     }
 
     // No double space - the entire text before comma is the venue name
@@ -71,33 +78,36 @@ function parseVenueText(text: string): { venueName: string; address: string | nu
       venueName: beforeNeighborhood,
       address: null,
       neighborhood,
-    }
+    };
   }
 
   // No comma - just venue name
   return {
     venueName: text.trim(),
     address: null,
-    neighborhood: 'CABA',
-  }
+    neighborhood: "CABA",
+  };
 }
 
 /**
  * Extract week context from page header (runs in browser)
  */
 export function extractWeekContextFromDOM(): WeekContext {
-  const paragraphs = document.querySelectorAll('.field-name-body p, article p')
-  let headerText = ''
+  const paragraphs = document.querySelectorAll(".field-name-body p, article p");
+  let headerText = "";
 
   for (const p of paragraphs) {
-    const text = p.textContent?.trim() || ''
-    if (text.toLowerCase().includes('desde el lunes') && text.toLowerCase().includes('al domingo')) {
-      headerText = text
-      break
+    const text = p.textContent?.trim() || "";
+    if (
+      text.toLowerCase().includes("desde el lunes") &&
+      text.toLowerCase().includes("al domingo")
+    ) {
+      headerText = text;
+      break;
     }
   }
 
-  return parseWeekContext(headerText)
+  return parseWeekContext(headerText);
 }
 
 /**
@@ -107,87 +117,94 @@ export function extractWeekContextFromDOM(): WeekContext {
  * has fully loaded and JavaScript has rendered all event cards.
  */
 export function extractEventsFromDOM(): BATourismEvent[] {
-  const events: BATourismEvent[] = []
-  const cards = document.querySelectorAll('.card-landing')
+  const events: BATourismEvent[] = [];
+  const cards = document.querySelectorAll(".card-landing");
 
   const skipNames = [
-    'para disfrutar',
-    'visitas, paseos',
-    'imperdibles',
-    'turismo en barrios',
-    'destacar en el listado',
-  ]
+    "para disfrutar",
+    "visitas, paseos",
+    "imperdibles",
+    "turismo en barrios",
+    "destacar en el listado",
+  ];
 
   cards.forEach((card) => {
     // Get event name from h2
-    const name = card.querySelector('h2')?.textContent?.trim() || ''
-    if (!name) return
+    const name = card.querySelector("h2")?.textContent?.trim() || "";
+    if (!name) return;
 
     // Skip non-event sections
     if (skipNames.some((skip) => name.toLowerCase().includes(skip))) {
-      return
+      return;
     }
 
     // Get category from .media-heading (h4)
-    const categoryText = card.querySelector('.media-heading')?.textContent?.trim() || ''
-    const { category, isFree } = parseCategoryHeading(categoryText)
+    const categoryText =
+      card.querySelector(".media-heading")?.textContent?.trim() || "";
+    const { category, isFree } = parseCategoryHeading(categoryText);
 
     // Find ¿Cuándo? and ¿Dónde? sections
-    let whenText = ''
-    let dondeText = ''
+    let whenText = "";
+    let dondeText = "";
 
-    const paragraphs = card.querySelectorAll('p')
+    const paragraphs = card.querySelectorAll("p");
     for (let i = 0; i < paragraphs.length; i++) {
-      const text = paragraphs[i].textContent?.trim() || ''
-      if (text === '¿Cuándo?' && paragraphs[i + 1]) {
-        whenText = paragraphs[i + 1].textContent?.trim() || ''
+      const text = paragraphs[i].textContent?.trim() || "";
+      if (text === "¿Cuándo?" && paragraphs[i + 1]) {
+        whenText = paragraphs[i + 1].textContent?.trim() || "";
       }
-      if (text === '¿Dónde?' && paragraphs[i + 1]) {
-        dondeText = paragraphs[i + 1].textContent?.trim() || ''
+      if (text === "¿Dónde?" && paragraphs[i + 1]) {
+        dondeText = paragraphs[i + 1].textContent?.trim() || "";
       }
     }
 
     // Parse venue info (includes address from donde text)
-    const { venueName, address: parsedAddress, neighborhood } = parseVenueText(dondeText)
+    const {
+      venueName,
+      address: parsedAddress,
+      neighborhood,
+    } = parseVenueText(dondeText);
 
     // Get Google Maps link for coordinates (and fallback address)
-    const mapsLink = card.querySelector('a[href*="google.com/maps"]') as HTMLAnchorElement | null
-    const mapsAddress = mapsLink?.textContent?.trim() || null
-    const mapsHref = mapsLink?.getAttribute('href') || ''
-    const coordinates = extractCoordinates(mapsHref)
+    const mapsLink = card.querySelector(
+      'a[href*="google.com/maps"]'
+    ) as HTMLAnchorElement | null;
+    const mapsAddress = mapsLink?.textContent?.trim() || null;
+    const mapsHref = mapsLink?.getAttribute("href") || "";
+    const coordinates = extractCoordinates(mapsHref);
 
     // Use parsed address from donde text, or fall back to Google Maps link text
-    const address = parsedAddress || mapsAddress
+    const address = parsedAddress || mapsAddress;
 
     // Get "Más información" link
-    let moreInfoUrl = ''
-    const links = card.querySelectorAll('a')
+    let moreInfoUrl = "";
+    const links = card.querySelectorAll("a");
     for (const link of links) {
-      if (link.textContent?.toLowerCase().includes('más información')) {
-        moreInfoUrl = (link as HTMLAnchorElement).href || ''
-        break
+      if (link.textContent?.toLowerCase().includes("más información")) {
+        moreInfoUrl = (link as HTMLAnchorElement).href || "";
+        break;
       }
     }
 
     // Get description
-    let description = ''
-    let foundDonde = false
+    let description = "";
+    let foundDonde = false;
     for (const p of paragraphs) {
-      const text = p.textContent?.trim() || ''
+      const text = p.textContent?.trim() || "";
 
-      if (text === '¿Dónde?') {
-        foundDonde = true
-        continue
+      if (text === "¿Dónde?") {
+        foundDonde = true;
+        continue;
       }
 
       if (
         foundDonde &&
         text.length > 50 &&
-        !text.toLowerCase().includes('más información') &&
+        !text.toLowerCase().includes("más información") &&
         text !== dondeText &&
         !description
       ) {
-        description = text
+        description = text;
       }
     }
 
@@ -198,17 +215,17 @@ export function extractEventsFromDOM(): BATourismEvent[] {
         category,
         isFree,
         whenText,
-        venueName: venueName || 'Ubicación no especificada',
-        neighborhood: neighborhood || 'CABA',
+        venueName: venueName || "Ubicación no especificada",
+        neighborhood: neighborhood || "CABA",
         address,
         coordinates,
         description,
         moreInfoUrl,
-      })
+      });
     }
-  })
+  });
 
-  return events
+  return events;
 }
 
 /**
@@ -334,5 +351,5 @@ export function getExtractEventsScript(): string {
 
       return { events, weekContextText };
     })()
-  `
+  `;
 }
