@@ -3,10 +3,14 @@ import { Router } from "@effect/ui";
 import { BrowserRouter, HtmlHydrate } from "@effect/ui/html";
 import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
+import { RpcClient, RpcSerialization } from "effect/rpc";
 
 import { App } from "./App.ts";
 import { AppRoute } from "./routes.ts";
+import { AuthFeed } from "./services/AuthClient.ts";
 import { CatalogFeed } from "./services/CatalogFeed.ts";
+import { ChatBackend } from "./services/ChatRuntime.ts";
+import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
 
 const Main = Layer.effectDiscard(
@@ -26,6 +30,23 @@ const Main = Layer.effectDiscard(
   Layer.provide([
     BrowserRouter.layer({ routes: AppRoute }),
     CatalogFeed.layerHttp.pipe(Layer.provide(FetchHttpClient.layer)),
+    AuthFeed.layerHttp.pipe(
+      Layer.provide([
+        FetchHttpClient.layer,
+        RpcClient.layerProtocolHttp({ url: "/api/rpc" }).pipe(
+          Layer.provide([FetchHttpClient.layer, RpcSerialization.layerJson])
+        ),
+      ])
+    ),
+    ChatBackend.layerHttp.pipe(
+      Layer.provide([
+        FetchHttpClient.layer,
+        RpcClient.layerProtocolHttp({ url: "/api/rpc" }).pipe(
+          Layer.provide([FetchHttpClient.layer, RpcSerialization.layerJson])
+        ),
+      ])
+    ),
+    GuestChatStore.layerBrowser,
     PwaController.layerBrowser,
   ])
 );

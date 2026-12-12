@@ -16,7 +16,10 @@ import { App } from "./App.ts";
 import { FeedbackDialog } from "./components/FeedbackDialog.ts";
 import { t } from "./i18n.ts";
 import { AppRoute, localeOfRoute } from "./routes.ts";
+import { AuthFeed } from "./services/AuthClient.ts";
 import { CatalogFeed, SAMPLE_HOME_AGENDA } from "./services/CatalogFeed.ts";
+import { ChatBackend } from "./services/ChatRuntime.ts";
+import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
 
 const sampleBarrios: BarrioIndexPayload = {
@@ -173,6 +176,9 @@ function makeWave5aLayer(url: string, signedIn = false) {
   return Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     TestHost.layer(),
+    AuthFeed.layerSample,
+    ChatBackend.layerSample,
+    GuestChatStore.layerSample,
     PwaController.layerSample,
     TestClock.layer(),
     Layer.succeed(

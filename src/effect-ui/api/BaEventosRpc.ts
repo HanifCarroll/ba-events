@@ -50,17 +50,33 @@ export const ConversationRecordSchema = Schema.Struct({
   updated_at: Schema.String,
 });
 
+export const ConversationTurnSummarySchema = Schema.Struct({
+  id: Schema.String,
+  status: Schema.String,
+  content: Schema.String,
+  user_client_message_id: Schema.String,
+  assistant_client_message_id: Schema.String,
+});
+
 export const ConversationMessageSchema = Schema.Struct({
   id: Schema.String,
   conversation_id: Schema.String,
   role: Schema.Literals(["user", "assistant", "system"]),
   content: Schema.String,
   created_at: Schema.String,
+  client_message_id: Schema.optional(Schema.NullOr(Schema.String)),
+  visible_content: Schema.optional(Schema.NullOr(Schema.String)),
+  execution_trace: Schema.optional(Schema.Array(Schema.Unknown)),
+  attached_data: Schema.optional(
+    Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown))
+  ),
+  response_contract_version: Schema.optional(Schema.NullOr(Schema.Finite)),
 });
 
 export const ConversationDetailSchema = Schema.Struct({
   conversation: ConversationRecordSchema,
   messages: Schema.Array(ConversationMessageSchema),
+  turns: Schema.optional(Schema.Array(ConversationTurnSummarySchema)),
 });
 
 export const GetProfile = Rpc.make("getProfile", {
@@ -157,8 +173,12 @@ export const AddMessage = Rpc.make("addMessage", {
     conversationId: Schema.String,
     role: Schema.Literals(["user", "assistant", "system"]),
     content: Schema.String,
+    visibleContent: Schema.optional(Schema.String),
     clientMessageId: Schema.optional(Schema.String),
     parentMessageId: Schema.optional(Schema.String),
+    executionTrace: Schema.optional(Schema.Array(Schema.Unknown)),
+    responseContractVersion: Schema.optional(Schema.Finite),
+    attachedData: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   }),
   success: ConversationMessageSchema,
   error: RpcDomainError,

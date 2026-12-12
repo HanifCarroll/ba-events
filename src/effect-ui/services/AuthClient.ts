@@ -1,0 +1,362 @@
+/* oxlint-disable no-redeclare */
+/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/rpc client (see docs/effect-4.md) */
+import { Command, Query } from "@effect/ui";
+import { Context, Effect, Layer, Schema } from "effect";
+import { HttpClient, HttpClientRequest } from "effect/http";
+import { RpcClient } from "effect/rpc";
+
+import type { EventWithVenue } from "#shared/lib/types.ts";
+
+import { BaEventosRpc } from "../api/BaEventosRpc.ts";
+import { SessionStatusQuery } from "./CatalogFeed.ts";
+
+export class AuthActionError extends Schema.TaggedError<
+  AuthActionError,
+  { readonly brand: unique symbol }
+>()("AuthActionError", { message: Schema.String }) {}
+
+export const AuthCommandResult = Schema.Union([
+  Schema.TaggedStruct("AuthSucceeded", {}),
+  Schema.TaggedStruct("AuthFailed", { message: Schema.String }),
+]);
+
+export const DeleteAccountResult = Schema.Union([
+  Schema.TaggedStruct("AccountDeleted", {}),
+  Schema.TaggedStruct("AccountSignOutFailed", { message: Schema.String }),
+  Schema.TaggedStruct("AccountDeleteFailed", { message: Schema.String }),
+]);
+
+export interface AuthFeedService {
+  readonly sendMagicLink: (input: {
+    readonly email: string;
+    readonly locale: "es" | "en";
+    readonly redirectTo?: string | undefined;
+  }) => Effect.Effect<void, AuthActionError>;
+  readonly signInWithGoogle: (input: {
+    readonly redirectTo?: string | undefined;
+  }) => Effect.Effect<string | null, AuthActionError>;
+  readonly updateDisplayName: (input: {
+    readonly displayName: string;
+  }) => Effect.Effect<void, AuthActionError>;
+  readonly deleteAccount: Effect.Effect<void, AuthActionError>;
+  readonly signOut: Effect.Effect<void, AuthActionError>;
+  readonly listSavedEvents: Effect.Effect<
+    ReadonlyArray<EventWithVenue>,
+    AuthActionError
+  >;
+}
+
+const parseHttpError = (body: unknown, fallback: string): string => {
+  if (
+    typeof body === "object" &&
+    body !== null &&
+    "message" in body &&
+    typeof (body as { message?: unknown }).message === "string"
+  ) {
+    return (body as { message: string }).message;
+  }
+  return fallback;
+};
+
+export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
+  "@baeventos/AuthFeed"
+) {
+  static readonly layerSample: Layer.Layer<AuthFeed> = Layer.succeed(
+    AuthFeed,
+    AuthFeed.of({
+      sendMagicLink: () => Effect.void,
+      signInWithGoogle: () => Effect.succeed(null),
+      updateDisplayName: () => Effect.void,
+      deleteAccount: Effect.void,
+      signOut: Effect.void,
+      listSavedEvents: Effect.succeed([]),
+    })
+  );
+
+  static readonly layerHttp: Layer.Layer<
+    AuthFeed,
+    never,
+    HttpClient.HttpClient | RpcClient.Protocol
+  > = Layer.effect(
+    AuthFeed,
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      const rpc = yield* RpcClient.make(BaEventosRpc);
+
+      const postAuth = <A>(
+        path: string,
+        payload: unknown,
+        fallbackMessage: string
+      ): Effect.Effect<A, AuthActionError> =>
+        client
+          .execute(
+            HttpClientRequest.post(`/api/auth${path}`).pipe(
+              HttpClientRequest.bodyJsonUnsafe(payload)
+            )
+          )
+          .pipe(
+            Effect.mapError(
+              () => new AuthActionError({ message: fallbackMessage })
+            ),
+            Effect.flatMap((response) =>
+              Effect.gen(function* () {
+                const data = yield* response.json.pipe(
+                  Effect.orElseSucceed(() => null)
+                );
+                if (response.status >= 200 && response.status < 300) {
+                  return data as A;
+                }
+                return yield* new AuthActionError({
+                  message: parseHttpError(
+                    data,
+                    `${fallbackMessage} (${response.status})`
+                  ),
+                });
+              })
+            )
+          );
+
+      return AuthFeed.of({
+        sendMagicLink: ({ email, locale, redirectTo }) =>
+          postAuth<unknown>(
+            "/sign-in/magic-link",
+            {
+              email: email.trim().toLowerCase(),
+              callbackURL: redirectTo || "/",
+              errorCallbackURL: "/auth/callback",
+              metadata: { locale },
+            },
+            "Sign-in failed"
+          ).pipe(Effect.asVoid),
+
+        signInWithGoogle: ({ redirectTo }) =>
+          postAuth<{ url?: string }>(
+            "/sign-in/social",
+            {
+              provider: "google",
+              callbackURL: redirectTo || "/",
+              errorCallbackURL: "/auth/callback",
+            },
+            "Google sign-in failed"
+          ).pipe(
+            Effect.tap((data) =>
+              Effect.sync(() => {
+                if (typeof window !== "undefined" && data?.url) {
+                  window.location.assign(data.url);
+                }
+              })
+            ),
+            Effect.map((data) => data?.url ?? null)
+          ),
+
+        updateDisplayName: ({ displayName }) =>
+          rpc.updateDisplayName({ displayName }).pipe(
+            Effect.mapError(
+              () =>
+                new AuthActionError({
+                  message: "Failed to update display name",
+                })
+            ),
+            Effect.asVoid
+          ),
+
+        deleteAccount: rpc.deleteAccount({}).pipe(
+          Effect.mapError(
+            () => new AuthActionError({ message: "Failed to delete account" })
+          ),
+          Effect.asVoid
+        ),
+
+        signOut: rpc.signOut({}).pipe(
+          Effect.mapError(
+            () => new AuthActionError({ message: "Failed to sign out" })
+          ),
+          Effect.asVoid
+        ),
+
+        listSavedEvents: client
+          .execute(HttpClientRequest.get("/api/saved"))
+          .pipe(
+            Effect.mapError(
+              () =>
+                new AuthActionError({ message: "Failed to load saved events" })
+            ),
+            Effect.flatMap((res) =>
+              res.status >= 200 && res.status < 300
+                ? res.json.pipe(
+                    Effect.map((raw) => {
+                      const data = raw as {
+                        readonly richEvents?: ReadonlyArray<EventWithVenue>;
+                      };
+                      return data?.richEvents ?? [];
+                    }),
+                    Effect.mapError(
+                      () =>
+                        new AuthActionError({
+                          message: "Failed to load saved events",
+                        })
+                    )
+                  )
+                : Effect.fail(
+                    new AuthActionError({
+                      message: "Failed to load saved events",
+                    })
+                  )
+            )
+          ),
+      });
+    })
+  );
+}
+
+export class SavedEventsQuery extends Query.Service<SavedEventsQuery>()(
+  "ba-events/SavedEvents",
+  {
+    args: { userId: Schema.String },
+    success: Schema.Array(Schema.Unknown),
+    error: AuthActionError,
+    staleTime: "30 seconds",
+  }
+) {
+  static readonly layer = this.toLayer(
+    AuthFeed.useSync(
+      (feed) => () =>
+        feed.listSavedEvents as Effect.Effect<
+          ReadonlyArray<unknown>,
+          AuthActionError
+        >
+    )
+  );
+}
+
+export class SendMagicLinkCommand extends Command.Service<SendMagicLinkCommand>()(
+  "ba-events/SendMagicLink",
+  {
+    args: {
+      email: Schema.String,
+      locale: Schema.Literals(["es", "en"]),
+      redirectTo: Schema.optional(Schema.String),
+    },
+    success: AuthCommandResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    AuthFeed.useSync(
+      (feed) => (args) =>
+        feed.sendMagicLink(args).pipe(
+          Effect.match({
+            onSuccess: () => ({ _tag: "AuthSucceeded" as const }),
+            onFailure: (error) => ({
+              _tag: "AuthFailed" as const,
+              message: error.message,
+            }),
+          })
+        )
+    )
+  );
+}
+
+export class SignInWithGoogleCommand extends Command.Service<SignInWithGoogleCommand>()(
+  "ba-events/SignInWithGoogle",
+  {
+    args: {
+      redirectTo: Schema.optional(Schema.String),
+    },
+    success: AuthCommandResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    AuthFeed.useSync(
+      (feed) => (args) =>
+        feed.signInWithGoogle(args).pipe(
+          Effect.match({
+            onSuccess: () => ({ _tag: "AuthSucceeded" as const }),
+            onFailure: (error) => ({
+              _tag: "AuthFailed" as const,
+              message: error.message,
+            }),
+          })
+        )
+    )
+  );
+}
+
+export class UpdateDisplayNameCommand extends Command.Service<UpdateDisplayNameCommand>()(
+  "ba-events/UpdateDisplayName",
+  {
+    args: { displayName: Schema.String },
+    success: AuthCommandResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    AuthFeed.useSync(
+      (feed) => (args) =>
+        feed.updateDisplayName(args).pipe(
+          Effect.tap(() => SessionStatusQuery.invalidate()),
+          Effect.match({
+            onSuccess: () => ({ _tag: "AuthSucceeded" as const }),
+            onFailure: (error) => ({
+              _tag: "AuthFailed" as const,
+              message: error.message,
+            }),
+          })
+        )
+    )
+  );
+}
+
+export class DeleteAccountCommand extends Command.Service<DeleteAccountCommand>()(
+  "ba-events/DeleteAccount",
+  {
+    args: { retrySignOutOnly: Schema.Boolean },
+    success: DeleteAccountResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    AuthFeed.useSync(
+      (feed) =>
+        ({ retrySignOutOnly }) =>
+          (retrySignOutOnly ? Effect.void : feed.deleteAccount).pipe(
+            Effect.matchEffect({
+              onFailure: (error) =>
+                Effect.succeed({
+                  _tag: "AccountDeleteFailed" as const,
+                  message: error.message,
+                }),
+              onSuccess: () =>
+                feed.signOut.pipe(
+                  Effect.tap(() => SessionStatusQuery.invalidate()),
+                  Effect.match({
+                    onSuccess: () => ({ _tag: "AccountDeleted" as const }),
+                    onFailure: (error) => ({
+                      _tag: "AccountSignOutFailed" as const,
+                      message: error.message,
+                    }),
+                  })
+                ),
+            })
+          )
+    )
+  );
+}
+
+export class RefreshSavedEventsCommand extends Command.Service<RefreshSavedEventsCommand>()(
+  "ba-events/RefreshSavedEvents",
+  {
+    args: {},
+    success: Schema.Boolean,
+  }
+) {
+  static readonly layer = this.toLayer(() =>
+    SavedEventsQuery.invalidate().pipe(Effect.as(true))
+  );
+}
+
+export const AuthLayer = Layer.mergeAll(
+  SavedEventsQuery.layer,
+  RefreshSavedEventsCommand.layer,
+  SendMagicLinkCommand.layer,
+  SignInWithGoogleCommand.layer,
+  UpdateDisplayNameCommand.layer,
+  DeleteAccountCommand.layer
+);

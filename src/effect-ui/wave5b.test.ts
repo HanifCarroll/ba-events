@@ -1,0 +1,603 @@
+// @vitest-environment happy-dom
+/* oxlint-disable no-redeclare */
+import { Router } from "@effect/ui";
+import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
+import { Locator, TestHost } from "@effect/ui/testing";
+import { Deferred, Effect, Layer, Stream } from "effect";
+import { TestClock } from "effect/testing";
+import { describe, expect, it } from "vitest";
+
+import { EMPTY_FACETS } from "#shared/lib/search-facets.ts";
+import {
+  CHAT_CONTRACT_VERSION,
+  type CanonicalChatResponse,
+  type EventWithVenue,
+} from "#shared/lib/types.ts";
+
+import { App } from "./App.ts";
+import { AppRoute } from "./routes.ts";
+import { AuthActionError, AuthFeed } from "./services/AuthClient.ts";
+import { CatalogFeed, SAMPLE_HOME_AGENDA } from "./services/CatalogFeed.ts";
+import { ChatBackend, type ChatStreamEvent } from "./services/ChatRuntime.ts";
+import { GuestChatStore } from "./services/GuestChatStore.ts";
+import { PwaController } from "./services/PwaInstall.ts";
+
+const firstMatch = (locator: Locator.Locator): Locator.Locator =>
+  Locator.make("first", (root) => {
+    const found = Locator.all(root, locator);
+    return found[0] ? [found[0]] : [];
+  });
+
+function makeSampleEvent(
+  overrides: Partial<EventWithVenue> = {}
+): EventWithVenue {
+  return {
+    id: "evt-rec-1",
+    name: "Noche de Jazz en Palermo",
+    description_es: "Cuarteto acústico en vivo.",
+    description_en: "Live acoustic quartet.",
+    description_display_es: "Cuarteto acústico en vivo.",
+    description_display_en: "Live acoustic quartet.",
+    description_summary_es: "Cuarteto acústico en vivo.",
+    description_summary_en: "Live acoustic quartet.",
+    starts_at: "2030-05-10T21:00:00.000Z",
+    ends_at: "2030-05-10T23:30:00.000Z",
+    is_all_day: false,
+    time_tba: false,
+    venue_id: "venue-1",
+    categories: ["music"],
+    event_kind: "music",
+    price: 0,
+    is_free: true,
+    min_age: null,
+    image_url: null,
+    link: "https://example.com/jazz",
+    ticket_url: null,
+    source: "instagram",
+    external_id: "ig-1",
+    status: "scheduled",
+    location_hidden: false,
+    location_tba: false,
+    description_unavailable: false,
+    enrichment_status: "completed",
+    enrichment_error: null,
+    enriched_at: null,
+    facets: EMPTY_FACETS,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    venue_name: "Thelonious Club",
+    venue_neighborhood: "Palermo",
+    venue_address: "Nicaragua 5549",
+    ...overrides,
+  };
+}
+
+function makeRichCanonicalResponse(turnId: string): CanonicalChatResponse {
+  const sampleEvent = makeSampleEvent();
+  return {
+    contractVersion: CHAT_CONTRACT_VERSION,
+    requestId: turnId,
+    kind: "recommendations",
+    messageKey: "recommendations",
+    text: "Te recomiendo este concierto de jazz en Palermo.",
+    events: [
+      {
+        ...sampleEvent,
+        saved: null,
+        recommendation_reason: "Excelente acústica e íntimo.",
+      },
+    ],
+    directions: {
+      venueName: "Thelonious Club",
+      address: "Nicaragua 5549",
+      mapsUrl: "https://maps.google.com/?q=Thelonious+Club",
+    },
+    venue: {
+      venueId: "venue-1",
+      venueName: "Thelonious Club",
+      neighborhood: "Palermo",
+      address: "Nicaragua 5549",
+      website: "https://thelonious.com.ar",
+      instagram: "theloniousclub",
+      venuePath: "/lugares/thelonious-club",
+    },
+    operations: [],
+    suggestions: [
+      {
+        id: "sug-1",
+        label: "Opciones gratis",
+        prompt: "Mostrame opciones gratis hoy",
+        type: "price",
+      },
+    ],
+    clarificationQuestions: [],
+    provenance: {
+      sourceToolCallIds: ["tc-1"],
+      directionToolCallIds: ["tc-2"],
+      venueToolCallIds: ["tc-3"],
+      mutationToolCallIds: [],
+      suggestionToolCallIds: [],
+      emptySourceToolCallIds: [],
+      retainedSourceToolCallIds: [],
+      stageIds: [],
+      searchAttemptToolCallIds: ["tc-1"],
+      searchIncomplete: false,
+      origin: "validated",
+      fallbackUsed: false,
+      fallbackReason: null,
+    },
+  };
+}
+
+interface TestHarnessConfig {
+  readonly url: string;
+  readonly signedIn?: boolean;
+  readonly locale?: "es" | "en";
+  readonly sendMagicLink?: (input: {
+    readonly email: string;
+    readonly locale: "es" | "en";
+    readonly redirectTo?: string | undefined;
+  }) => Effect.Effect<void, AuthActionError>;
+  readonly signInWithGoogle?: (input: {
+    readonly redirectTo?: string | undefined;
+  }) => Effect.Effect<string | null, AuthActionError>;
+  readonly updateDisplayName?: (input: {
+    readonly displayName: string;
+  }) => Effect.Effect<void, AuthActionError>;
+  readonly deleteAccount?: Effect.Effect<void, AuthActionError>;
+  readonly signOut?: Effect.Effect<void, AuthActionError>;
+  readonly listSavedEvents?: Effect.Effect<
+    ReadonlyArray<EventWithVenue>,
+    AuthActionError
+  >;
+  readonly updateLocalePreference?: (locale: "es" | "en") => void;
+  readonly chatBackend?: Partial<typeof ChatBackend.Service>;
+}
+
+function makeWave5bLayer(config: TestHarnessConfig) {
+  const locale = config.locale ?? "es";
+  const signedIn = config.signedIn ?? false;
+
+  const defaultAuth = AuthFeed.of({
+    sendMagicLink: config.sendMagicLink ?? (() => Effect.void),
+    signInWithGoogle:
+      config.signInWithGoogle ??
+      (() => Effect.succeed("https://accounts.google.com")),
+    updateDisplayName: config.updateDisplayName ?? (() => Effect.void),
+    deleteAccount: config.deleteAccount ?? Effect.void,
+    signOut: config.signOut ?? Effect.void,
+    listSavedEvents: config.listSavedEvents ?? Effect.succeed([]),
+  });
+
+  const defaultChat = ChatBackend.of({
+    listConversations: () => Effect.succeed([]),
+    getConversation: () => Effect.succeed(null),
+    deleteConversation: () => Effect.succeed(true),
+    addMessage: () => Effect.void,
+    generateTitle: ({ firstMessage }) =>
+      Effect.succeed(firstMessage.slice(0, 40)),
+    bootstrapTurn: () => Effect.void,
+    stopTurn: () => Effect.succeed(true),
+    streamTurn: (input) =>
+      Stream.fromIterable<ChatStreamEvent>([
+        { _tag: "PhaseChanged", phase: "thinking" },
+        { _tag: "ActivityChanged", activity: "searching", detail: null },
+        { _tag: "TextDelta", delta: "Te recomiendo " },
+        {
+          _tag: "Completed",
+          canonical: makeRichCanonicalResponse(input.turn.turnId),
+          executionTrace: [],
+        },
+      ]),
+    ...config.chatBackend,
+  });
+
+  return Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url: config.url }),
+    TestHost.layer(),
+    TestClock.layer(),
+    Layer.succeed(AuthFeed, defaultAuth),
+    Layer.succeed(ChatBackend, defaultChat),
+    GuestChatStore.layerMemory(),
+    PwaController.layerSample,
+    Layer.succeed(
+      CatalogFeed,
+      CatalogFeed.of({
+        happeningSoon: Effect.succeed([]),
+        getHomeAgenda: () => Effect.succeed(SAMPLE_HOME_AGENDA),
+        getDiscoveryAgenda: () => Effect.die("unused"),
+        getBarrioIndex: () => Effect.die("unused"),
+        getAboutPage: () => Effect.die("unused"),
+        getEventDetail: () => Effect.die("unused"),
+        getSession: Effect.succeed(
+          signedIn
+            ? {
+                id: "user-1",
+                name: "Lucía",
+                email: "lucia@baeventos.com",
+                image: null,
+                locale,
+                isAdmin: false,
+              }
+            : null
+        ),
+        getLocale: Effect.succeed(locale),
+        isEventSaved: () => Effect.succeed(false),
+        setEventSaved: ({ saved }) => Effect.succeed(saved),
+        submitFeedback: () => Effect.void,
+        signOut: Effect.void,
+        updateLocalePreference: ({ locale: next }) =>
+          Effect.sync(() => {
+            config.updateLocalePreference?.(next);
+          }),
+      })
+    )
+  );
+}
+
+describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
+  it("LoginPage handles Google OAuth, empty guard, magic link send/reset, and server error", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          let googleRedirect: string | undefined;
+          let sentTo: string | undefined;
+          let shouldFailNext = false;
+
+          const layer = makeWave5bLayer({
+            url: "/login?redirect=%2Fsaved",
+            locale: "en",
+            signInWithGoogle: ({ redirectTo }) =>
+              Effect.sync(() => {
+                googleRedirect = redirectTo;
+                return "https://accounts.google.com/o/oauth2/auth";
+              }),
+            sendMagicLink: ({ email }) =>
+              shouldFailNext
+                ? Effect.fail(
+                    new AuthActionError({ message: "Rate limit reached" })
+                  )
+                : Effect.sync(() => {
+                    sentTo = email;
+                  }),
+          });
+
+          yield* Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Send Magic Link" })
+            );
+            expect(sentTo).toBeUndefined();
+
+            yield* play.type(
+              HtmlLocator.role("textbox", { name: "Email" }),
+              "hanif@baeventos.com"
+            );
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Send Magic Link" })
+            );
+            expect(sentTo).toBe("hanif@baeventos.com");
+            yield* play.expect(Locator.text("Check your email")).toExist();
+
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Send another link" })
+            );
+            shouldFailNext = true;
+            yield* play.type(
+              HtmlLocator.role("textbox", { name: "Email" }),
+              "hanif@baeventos.com"
+            );
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Send Magic Link" })
+            );
+            yield* play.expect(Locator.text("Rate limit reached")).toExist();
+
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Continue with Google" })
+            );
+            expect(googleRedirect).toBe("/saved");
+          }).pipe(Effect.provide(layer));
+        })
+      )
+    ));
+
+  it("AuthCallbackPage SSR renders ?error= state with retry link to /login", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const rendered = yield* ssr(App, Router.props(AppRoute), {
+            budget: "300 millis",
+          });
+          expect(rendered.html).toContain("access_denied");
+          expect(rendered.html).toContain('href="/login"');
+        }).pipe(
+          Effect.provide(
+            makeWave5bLayer({
+              url: "/auth/callback?error=access_denied",
+              locale: "en",
+            })
+          )
+        )
+      )
+    ));
+
+  it("ProfilePage validates display name, updates locale, and handles Delete Account partial sign-out retry", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          let updatedName: string | undefined;
+          let updatedLocale: string | undefined;
+          let deleteCalls = 0;
+          let signOutCalls = 0;
+
+          const layer = makeWave5bLayer({
+            url: "/profile",
+            signedIn: true,
+            locale: "en",
+            updateDisplayName: ({ displayName }) =>
+              Effect.sync(() => {
+                updatedName = displayName;
+              }),
+            updateLocalePreference: (next) => {
+              updatedLocale = next;
+            },
+            deleteAccount: Effect.sync(() => {
+              deleteCalls++;
+            }),
+            signOut: Effect.suspend(() => {
+              signOutCalls++;
+              return signOutCalls === 1
+                ? Effect.fail(
+                    new AuthActionError({
+                      message: "Sign out failed temporarily",
+                    })
+                  )
+                : Effect.void;
+            }),
+          });
+
+          yield* Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+            const router = yield* Router.Router;
+
+            yield* play.type(
+              HtmlLocator.role("textbox", { name: "Display Name" }),
+              "Lucia Updated"
+            );
+            yield* play.click(HtmlLocator.role("button", { name: "Save" }));
+            expect(updatedName).toBe("Lucia Updated");
+            yield* play.expect(Locator.text("Display name updated!")).toExist();
+
+            yield* play.click(
+              HtmlLocator.role("button", { name: "ES" }).pipe(
+                Locator.inside(HtmlLocator.role("main"))
+              )
+            );
+            expect(updatedLocale).toBe("es");
+
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Eliminar cuenta" })
+            );
+            yield* play.type(
+              HtmlLocator.role("textbox", { name: /DELETE/i }),
+              "DELETE"
+            );
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Eliminar cuenta" }).pipe(
+                Locator.inside(HtmlLocator.role("dialog"))
+              )
+            );
+
+            expect(deleteCalls).toBe(1);
+            yield* play
+              .expect(Locator.text("Sign out failed temporarily"))
+              .toExist();
+
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Terminar cierre de sesión" })
+            );
+            expect(signOutCalls).toBe(2);
+            expect(router.location().url).toBe("/");
+          }).pipe(Effect.provide(layer));
+        })
+      )
+    ));
+
+  it("SavedPage splits upcoming vs past events, switches tabs, and recovers from load error", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          let failFirst = true;
+          let loadAttempts = 0;
+          const upcoming = makeSampleEvent({
+            id: "saved-up",
+            name: "Recital Futuro",
+            starts_at: "2035-06-01T21:00:00.000Z",
+            ends_at: "2035-06-01T23:00:00.000Z",
+          });
+          const past = makeSampleEvent({
+            id: "saved-past",
+            name: "Muestra Pasada",
+            starts_at: "2020-01-10T18:00:00.000Z",
+            ends_at: "2020-01-10T20:00:00.000Z",
+          });
+
+          const layer = makeWave5bLayer({
+            url: "/saved",
+            signedIn: true,
+            locale: "en",
+            listSavedEvents: Effect.suspend(() => {
+              loadAttempts++;
+              if (failFirst) {
+                failFirst = false;
+                return Effect.fail(
+                  new AuthActionError({ message: "D1 error" })
+                );
+              }
+              return Effect.succeed([upcoming, past]);
+            }),
+          });
+
+          yield* Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+            yield* play
+              .expect(Locator.text("Could not load saved events"))
+              .toExist();
+            yield* play.click(HtmlLocator.role("button", { name: "Retry" }));
+
+            expect(loadAttempts).toBe(2);
+            yield* play.expect(Locator.text("Recital Futuro")).toExist();
+            yield* play.click(
+              HtmlLocator.role("button", { name: /Past/i }).pipe(
+                Locator.inside(HtmlLocator.role("main"))
+              )
+            );
+            yield* play.expect(Locator.text("Muestra Pasada")).toExist();
+          }).pipe(Effect.provide(layer));
+        })
+      )
+    ));
+
+  it("ChatPage handles ?q= handoff, rich canonical cards, stop, and retry", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          let stopCalls = 0;
+
+          const pauseStream = yield* Deferred.make<void>();
+          let streamAttempt = 0;
+
+          const layer = makeWave5bLayer({
+            url: "/chat?q=jazz+en+palermo",
+            locale: "es",
+            chatBackend: {
+              stopTurn: () =>
+                Effect.sync(() => {
+                  stopCalls++;
+                  return true;
+                }),
+              streamTurn: (input) => {
+                streamAttempt++;
+                if (streamAttempt === 1) {
+                  return Stream.unwrap(
+                    Effect.gen(function* () {
+                      yield* Deferred.await(pauseStream);
+                      return Stream.empty;
+                    })
+                  );
+                }
+                return Stream.fromIterable<ChatStreamEvent>([
+                  { _tag: "PhaseChanged", phase: "thinking" },
+                  {
+                    _tag: "ActivityChanged",
+                    activity: "searching",
+                    detail: null,
+                  },
+                  {
+                    _tag: "Completed",
+                    canonical: makeRichCanonicalResponse(input.turn.turnId),
+                    executionTrace: [],
+                  },
+                ]);
+              },
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+            yield* play.expect(Locator.text("jazz en palermo")).toExist();
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Detener respuesta" })
+            );
+            expect(stopCalls).toBe(1);
+            yield* play.expect(Locator.text("Respuesta detenida")).toExist();
+
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Reintentar" })
+            );
+            yield* play
+              .expect(Locator.text("Noche de Jazz en Palermo"))
+              .toExist();
+            yield* play.expect(Locator.text("Nicaragua 5549")).toExist();
+            yield* play.expect(Locator.text("Opciones gratis")).toExist();
+            yield* play
+              .expect(
+                HtmlLocator.role("group", {
+                  name: "¿Te sirvió esta respuesta?",
+                })
+              )
+              .toExist();
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Me sirvió" })
+            );
+          }).pipe(Effect.provide(layer));
+        })
+      )
+    ));
+
+  it("HomePage Ask button pins event into ChatPage and GuestChatStore reloads conversation history", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const layer = makeWave5bLayer({
+            url: "/",
+            locale: "es",
+          });
+
+          yield* Effect.gen(function* () {
+            const store = yield* GuestChatStore;
+            yield* store.bootstrapTurn({
+              conversationId: "guest-conv-1",
+              startingConversationId: null,
+              turnId: "turn-1",
+              userClientMessageId: "u-1",
+              assistantClientMessageId: "a-1",
+              claimId: "claim-1",
+              userId: null,
+              content: "Qué hago hoy en Recoleta?",
+              locale: "es",
+            });
+            yield* store.claimTurn("turn-1", "claim-1", false);
+            yield* store.completeTurn("turn-1", "claim-1", {
+              canonical: makeRichCanonicalResponse("turn-1"),
+              executionTrace: [],
+            });
+
+            const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+            const router = yield* Router.Router;
+
+            yield* play.click(
+              firstMatch(HtmlLocator.role("button", { name: /Preguntar/i }))
+            );
+
+            expect(router.location().url).toBe("/chat");
+            yield* play.expect(Locator.text("Preguntando por")).toExist();
+
+            yield* play.click(
+              HtmlLocator.role("button", { name: "Quitar evento seleccionado" })
+            );
+
+            yield* router.navigate("/chat/guest-conv-1");
+            yield* play
+              .expect(Locator.text("Qué hago hoy en Recoleta?"))
+              .toExist();
+            yield* play
+              .expect(Locator.text("Noche de Jazz en Palermo"))
+              .toExist();
+
+            yield* router.navigate("/chat/missing-guest-id");
+            yield* play
+              .expect(
+                Locator.text(
+                  "Las conversaciones como invitado se guardan solo en el navegador donde se crearon. Esta conversación no está disponible acá."
+                )
+              )
+              .toExist();
+          }).pipe(Effect.provide(layer));
+        })
+      )
+    ));
+});

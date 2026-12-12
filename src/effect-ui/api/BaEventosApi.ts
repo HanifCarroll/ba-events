@@ -279,6 +279,9 @@ export const HealthResponseSchema = Schema.Struct({
 
 export const SavedListResponseSchema = Schema.Struct({
   events: Schema.optional(Schema.Array(CompactEventSchema)),
+  richEvents: Schema.optional(
+    Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
+  ),
   savedIds: Schema.optional(Schema.Array(Schema.String)),
 });
 

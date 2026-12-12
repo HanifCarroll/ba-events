@@ -3,7 +3,7 @@
 import { Component, Router } from "@effect/ui";
 import { HtmlServer } from "@effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene, ssr } from "@effect/ui/html/testing";
-import { Story, TestHost } from "@effect/ui/testing";
+import { Locator, Story, TestHost } from "@effect/ui/testing";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
@@ -16,12 +16,15 @@ import {
   HomePageNoDeps,
 } from "./pages/HomePage.ts";
 import { AppRoute } from "./routes.ts";
+import { AuthFeed } from "./services/AuthClient.ts";
 import {
   AutoResizeTextarea,
   HomeScrollMount,
   SetLocaleCookie,
 } from "./services/BrowserEffects.ts";
 import { CatalogFeed, SAMPLE_HOME_AGENDA } from "./services/CatalogFeed.ts";
+import { ChatBackend } from "./services/ChatRuntime.ts";
+import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
 
 const playLayer = (url: string) =>
@@ -29,6 +32,9 @@ const playLayer = (url: string) =>
     Router.memory({ routes: AppRoute, url }),
     TestHost.layer(),
     CatalogFeed.layerSample,
+    AuthFeed.layerSample,
+    ChatBackend.layerSample,
+    GuestChatStore.layerSample,
     PwaController.layerSample,
     TestClock.layer()
   );
@@ -132,7 +138,8 @@ describe("Effect UI shell & HomePage", () => {
           yield* play.click(
             HtmlLocator.role("button", { name: t("en", "chat_send") })
           );
-          expect(router.location().url).toBe("/chat?q=malba&lang=en");
+          expect(router.location().url).toMatch(/^\/chat\/[0-9a-f-]+/);
+          yield* play.expect(Locator.text("malba")).toExist();
         }).pipe(Effect.provide(playLayer("/")))
       )
     ));
