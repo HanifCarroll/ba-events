@@ -41,6 +41,7 @@ jobs:
           # Compile-only placeholders; CI never connects to a hosted project.
           PUBLIC_POSTHOG_KEY: ''
           PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
+          PUBLIC_CF_BEACON_TOKEN: ''
 
   secrets:
     name: Secret scan
@@ -86,6 +87,7 @@ jobs:
         env:
           PUBLIC_POSTHOG_KEY: ${{ vars.PUBLIC_POSTHOG_KEY }}
           PUBLIC_POSTHOG_HOST: ${{ vars.PUBLIC_POSTHOG_HOST }}
+          PUBLIC_CF_BEACON_TOKEN: ${{ vars.PUBLIC_CF_BEACON_TOKEN }}
       # The production configs carry a D1 id placeholder until Hermes creates the database (docs/ops/d1-cutover.md).
       - name: Check production bindings
         run: bun scripts/check-production-bindings.ts

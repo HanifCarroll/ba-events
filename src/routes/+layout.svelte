@@ -3,13 +3,14 @@
 	import { untrack } from 'svelte'
 	import { page } from '$app/state'
 	import { browser, dev } from '$app/env'
-	import { PUBLIC_POSTHOG_KEY } from '$app/env/public'
+	import { PUBLIC_CF_BEACON_TOKEN, PUBLIC_POSTHOG_KEY } from '$app/env/public'
 	import { initAuthContext, getAuthState } from '#features/auth/hooks/auth-context.svelte.ts'
 	import { getLocale } from '#paraglide/runtime.js'
 	import * as m from '#paraglide/messages.js'
 	import { getSiteUrl } from '#shared/lib/utils/url.ts'
 	import { discoveryLocale } from '#features/discovery/lib/discovery-locale.ts'
 	import { parseHomeFilter } from '#features/events/lib/home-feed.ts'
+	import { renderCloudflareBeaconTag } from '#shared/lib/cf-web-analytics.ts'
 	import {
 		excludeInternalBrowser,
 		isPostHogEnabled,
@@ -210,6 +211,8 @@
 			? 'Un mercado, una función y un concierto al aire libre en Buenos Aires'
 			: 'A market, a performance, and an outdoor concert in Buenos Aires'
 
+	const cfBeaconTag = renderCloudflareBeaconTag(PUBLIC_CF_BEACON_TOKEN)
+
 	const webAppSchema = $derived(JSON.stringify({
 		'@context': 'https://schema.org',
 		'@type': 'WebApplication',
@@ -257,6 +260,7 @@
 </script>
 
 <svelte:head>
+	{#if cfBeaconTag}{@html cfBeaconTag}{/if}
 	<meta name="theme-color" content="#101012" />
 	<link rel="manifest" href="/manifest.json?v=2" />
 
