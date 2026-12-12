@@ -124,6 +124,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   OpenedMapsUrl: { url: Schema.String },
   PreparedTurn: { result: PrepareResultSchema },
   StreamOccurred: { event: Schema.Unknown },
+  HydratedGuestConversation: { conversationId: Schema.String },
+  CompletedGuestRefresh: { conversationId: Schema.String },
   ClickedRetryGuestLoad: {},
   CompletedTitle: { title: Schema.String },
   CompletedOutbox: {},
@@ -306,6 +308,8 @@ export const ChatPageNoDeps = Html.component({
     retryTurn: Schema.NullOr(RetryTurnSchema),
     dismissedPinId: Schema.NullOr(Schema.String),
     handledInitialQuery: Schema.NullOr(Schema.String),
+    hydratedGuestConversationId: Schema.NullOr(Schema.String),
+    settledGuestConversationId: Schema.NullOr(Schema.String),
     isFirstExchange: Schema.Boolean,
   }),
   message: ChatPageMessage,
@@ -342,11 +346,29 @@ export const ChatPageNoDeps = Html.component({
     retryTurn: null,
     dismissedPinId: null,
     handledInitialQuery: null,
+    hydratedGuestConversationId: null,
+    settledGuestConversationId: null,
     isFirstExchange: true,
   }),
 
   subscriptions: ({ props, model }) => {
     const subs = [];
+    if (
+      !props.user &&
+      props.conversationId &&
+      model.hydratedGuestConversationId !== props.conversationId
+    ) {
+      const guestConversationId = props.conversationId;
+      subs.push(
+        Subscription.make("chat-guest-hydrate", guestConversationId, () =>
+          Stream.succeed(
+            ChatPageMessage.HydratedGuestConversation({
+              conversationId: guestConversationId,
+            })
+          )
+        )
+      );
+    }
     const initialQuery = props.initialQuery?.trim() ?? "";
     if (
       initialQuery &&
@@ -859,8 +881,26 @@ export const ChatPageNoDeps = Html.component({
       }
     },
 
+    HydratedGuestConversation: ($, { conversationId }) =>
+      $.evolve({ hydratedGuestConversationId: conversationId }).run(
+        RefreshGuestConversationCommand.make({ conversationId }).pipe(
+          Command.map(() =>
+            ChatPageMessage.CompletedGuestRefresh({ conversationId })
+          )
+        )
+      ),
+
+    CompletedGuestRefresh: ($, { conversationId }) =>
+      $.evolve({ settledGuestConversationId: conversationId }),
+
     ClickedRetryGuestLoad: ($) =>
-      $.run(RefreshGuestConversationCommand.make({}).pipe(Command.asNoop)),
+      $.run(
+        RefreshGuestConversationCommand.make(
+          $.props.conversationId
+            ? { conversationId: $.props.conversationId }
+            : {}
+        ).pipe(Command.asNoop)
+      ),
 
     OpenedMapsUrl: ($, { url }) => $.run(OpenExternalUrl.make({ url })),
     CompletedTitle: ($) => $.model,
@@ -934,17 +974,20 @@ export const ChatPageNoDeps = Html.component({
         ? pin
         : null;
 
+    const guestLoadFailed =
+      !props.user && h.queries.guestDetail._tag === "Failure";
+
     const showConversationLoading = Boolean(
       props.conversationId &&
       !hasMessages &&
       !isLoading &&
+      !guestLoadFailed &&
       (props.user
         ? h.queries.detail._tag === "Initial"
-        : h.queries.guestDetail._tag === "Initial")
+        : h.queries.guestDetail._tag === "Initial" ||
+          model.settledGuestConversationId !== props.conversationId ||
+          h.queries.guestDetail.waiting)
     );
-
-    const guestLoadFailed =
-      !props.user && h.queries.guestDetail._tag === "Failure";
 
     const conversationMissing = Boolean(
       props.conversationId &&

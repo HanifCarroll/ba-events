@@ -772,7 +772,7 @@ export class GuestConversationQuery extends Query.Service<GuestConversationQuery
     args: { conversationId: Schema.String },
     success: Schema.NullOr(Schema.Unknown),
     error: ChatBackendError,
-    staleTime: "10 seconds",
+    staleTime: 0,
   }
 ) {
   static readonly layer = this.toLayer(
@@ -802,10 +802,26 @@ export class RefreshConversationListCommand extends Command.Service<RefreshConve
 
 export class RefreshGuestConversationCommand extends Command.Service<RefreshGuestConversationCommand>()(
   "ba-events/RefreshGuestConversation",
-  { args: {}, success: Schema.Boolean }
+  {
+    args: { conversationId: Schema.optional(Schema.String) },
+    success: Schema.Boolean,
+  }
 ) {
-  static readonly layer = this.toLayer(() =>
-    GuestConversationQuery.invalidate().pipe(Effect.as(true))
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const guestQuery = yield* GuestConversationQuery;
+      return ({ conversationId }) =>
+        Effect.gen(function* () {
+          yield* GuestConversationQuery.invalidate();
+          if (conversationId) {
+            yield* GuestConversationQuery.get({ conversationId }).pipe(
+              Effect.provideService(GuestConversationQuery, guestQuery),
+              Effect.ignore
+            );
+          }
+          return true;
+        });
+    })
   );
 }
 
@@ -1015,7 +1031,9 @@ export const ChatQueriesLayer = Layer.mergeAll(
   ConversationDetailQuery.layer,
   GuestConversationQuery.layer,
   RefreshConversationListCommand.layer,
-  RefreshGuestConversationCommand.layer,
+  RefreshGuestConversationCommand.layer.pipe(
+    Layer.provide(GuestConversationQuery.layer)
+  ),
   StopTurnCommand.layer,
   GenerateTitleCommand.layer,
   PrepareTurnCommand.layer,

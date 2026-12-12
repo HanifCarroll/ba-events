@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /* oxlint-disable no-redeclare */
 import { Router } from "@effect/ui";
+import { HtmlHydrate } from "@effect/ui/html";
 import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { Deferred, Effect, Layer, Stream } from "effect";
@@ -598,6 +599,115 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
               )
               .toExist();
           }).pipe(Effect.provide(layer));
+        })
+      )
+    ));
+
+  it("hydrates SSR /chat/:id guest conversation from local GuestChatStore on reload", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ssrLayer = Layer.mergeAll(
+            makeWave5bLayer({
+              url: "/chat/guest-reload-1",
+              locale: "es",
+            }),
+            GuestChatStore.layerSample
+          );
+          const rendered = yield* ssr(App, Router.props(AppRoute), {
+            budget: "300 millis",
+          }).pipe(Effect.provide(ssrLayer));
+
+          expect(rendered.html).not.toContain(
+            "Esta conversación no está disponible acá"
+          );
+          expect(rendered.html).toContain('role="status"');
+
+          const clientLayer = Layer.mergeAll(
+            Router.memory({ routes: AppRoute, url: "/chat/guest-reload-1" }),
+            AuthFeed.layerSample,
+            ChatBackend.layerSample,
+            GuestChatStore.layerMemory(),
+            PwaController.layerSample,
+            Layer.succeed(
+              CatalogFeed,
+              CatalogFeed.of({
+                happeningSoon: Effect.succeed([]),
+                getHomeAgenda: () => Effect.succeed(SAMPLE_HOME_AGENDA),
+                getDiscoveryAgenda: () => Effect.die("unused"),
+                getBarrioIndex: () => Effect.die("unused"),
+                getAboutPage: () => Effect.die("unused"),
+                getEventDetail: () => Effect.die("unused"),
+                getSession: Effect.succeed(null),
+                getLocale: Effect.succeed("es"),
+                isEventSaved: () => Effect.succeed(false),
+                setEventSaved: ({ saved }) => Effect.succeed(saved),
+                reportEventIssue: () => Effect.void,
+                submitFeedback: () => Effect.void,
+                signOut: Effect.void,
+                updateLocalePreference: () => Effect.void,
+              })
+            )
+          );
+
+          yield* Effect.gen(function* () {
+            const store = yield* GuestChatStore;
+            yield* store.bootstrapTurn({
+              conversationId: "guest-reload-1",
+              startingConversationId: null,
+              turnId: "turn-reload-1",
+              userClientMessageId: "u-reload-1",
+              assistantClientMessageId: "a-reload-1",
+              claimId: "claim-reload-1",
+              userId: null,
+              content: "Recitales hoy en Palermo?",
+              locale: "es",
+            });
+            yield* store.claimTurn("turn-reload-1", "claim-reload-1", false);
+            yield* store.completeTurn("turn-reload-1", "claim-reload-1", {
+              canonical: makeRichCanonicalResponse("turn-reload-1"),
+              executionTrace: [],
+            });
+
+            const container = document.createElement("div");
+            container.innerHTML = rendered.html;
+            document.body.append(container);
+            try {
+              const root = yield* HtmlHydrate.hydrateEffect(
+                App,
+                Router.props(AppRoute),
+                container,
+                rendered.state
+              );
+              yield* root.adopted;
+
+              for (let i = 0; i < 10; i++) {
+                if (
+                  container.textContent?.includes(
+                    "Recitales hoy en Palermo?"
+                  ) &&
+                  container.textContent?.includes("Noche de Jazz en Palermo")
+                ) {
+                  break;
+                }
+                yield* Effect.promise(
+                  () => new Promise((r) => setTimeout(r, 30))
+                );
+              }
+
+              expect(container.textContent).toContain(
+                "Recitales hoy en Palermo?"
+              );
+              expect(container.textContent).toContain(
+                "Noche de Jazz en Palermo"
+              );
+              expect(container.textContent).not.toContain(
+                "Esta conversación no está disponible acá"
+              );
+            } finally {
+              container.remove();
+            }
+          }).pipe(Effect.provide(clientLayer));
         })
       )
     ));

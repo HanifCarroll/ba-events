@@ -1,5 +1,7 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
-import { Context, Effect, Layer, Schema, Stream } from "effect";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+import { Context, Effect, Layer, Option, Schema, Stream } from "effect";
 import {
   HttpRouter,
   HttpServer,
@@ -113,6 +115,10 @@ import {
   SavedMutationError,
 } from "../services/CatalogFeed.ts";
 import { ChatBackend, ChatBackendError } from "../services/ChatRuntime.ts";
+import {
+  BaEventosWorkerEnv,
+  type WorkerBindingsEnv as BaseWorkerBindingsEnv,
+} from "../worker-env.ts";
 import {
   checkRequestSecurity,
   SECURITY_HEADERS_RECORD,
@@ -491,6 +497,9 @@ interface WorkerBindingsEnv {
   readonly PUBLIC_POSTHOG_KEY?: string;
 }
 
+const workerEnvStorage = new AsyncLocalStorage<BaseWorkerBindingsEnv>();
+let latestWorkerEnv: BaseWorkerBindingsEnv | undefined;
+
 function toPureJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -500,19 +509,61 @@ function getTestEnv(): WorkerBindingsEnv | undefined {
     .__baEventosTestEnv;
 }
 
-async function getWorkerEnv(): Promise<WorkerBindingsEnv | undefined> {
-  const cfWorkers = (await import("cloudflare:workers").catch(() => null)) as {
-    readonly env?: WorkerBindingsEnv;
-  } | null;
-  const env = cfWorkers?.env ?? getTestEnv();
+function applyWorkerBindings(
+  env: BaseWorkerBindingsEnv | undefined
+): WorkerBindingsEnv | undefined {
   if (env) {
+    latestWorkerEnv = env;
     useCloudflareBindings(env);
     useD1Binding(env);
   } else {
     useD1Binding(null);
   }
-  return env;
+  return env as WorkerBindingsEnv | undefined;
 }
+
+async function readFallbackWorkerEnv(): Promise<
+  BaseWorkerBindingsEnv | undefined
+> {
+  const stored = workerEnvStorage.getStore();
+  if (stored) return stored;
+  const cfWorkers = (await import("cloudflare:workers").catch(() => null)) as {
+    readonly env?: BaseWorkerBindingsEnv;
+  } | null;
+  return (cfWorkers?.env ?? getTestEnv()) as BaseWorkerBindingsEnv | undefined;
+}
+
+const resolveWorkerEnvEffect = (): Effect.Effect<
+  WorkerBindingsEnv | undefined
+> =>
+  Effect.serviceOption(BaEventosWorkerEnv).pipe(
+    Effect.flatMap((provided) =>
+      Option.isSome(provided)
+        ? Effect.succeed(provided.value)
+        : Effect.promise(() => readFallbackWorkerEnv())
+    ),
+    Effect.map(applyWorkerBindings)
+  );
+
+async function getWorkerEnv(): Promise<WorkerBindingsEnv | undefined> {
+  return applyWorkerBindings(await readFallbackWorkerEnv());
+}
+
+const withWorkerEnv = <A, E>(
+  run: (env: WorkerBindingsEnv | undefined) => Promise<A>,
+  onError: (cause: unknown) => E
+): Effect.Effect<A, E> =>
+  resolveWorkerEnvEffect().pipe(
+    Effect.flatMap((env) =>
+      Effect.tryPromise({
+        try: () =>
+          env
+            ? workerEnvStorage.run(env as BaseWorkerBindingsEnv, () => run(env))
+            : run(undefined),
+        catch: onError,
+      })
+    )
+  );
 
 async function loadWorkerBetterAuth(request: Request) {
   const env = await getWorkerEnv();
@@ -545,27 +596,24 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
   Layer.succeed(
     BaEventosBackend,
     BaEventosBackend.of({
-      readOnly: () => isReadOnly(getTestEnv()),
-      getCfBeaconToken: Effect.tryPromise({
-        try: async () => {
-          const env = await getWorkerEnv();
-          return (
-            env?.PUBLIC_CF_BEACON_TOKEN ?? process.env.PUBLIC_CF_BEACON_TOKEN
-          );
-        },
-        catch: () => process.env.PUBLIC_CF_BEACON_TOKEN,
-      }).pipe(Effect.orElseSucceed(() => process.env.PUBLIC_CF_BEACON_TOKEN)),
-      getPublicPosthogKey: Effect.tryPromise({
-        try: async () => {
-          const env = await getWorkerEnv();
-          return env?.PUBLIC_POSTHOG_KEY ?? process.env.PUBLIC_POSTHOG_KEY;
-        },
-        catch: () => process.env.PUBLIC_POSTHOG_KEY,
-      }).pipe(Effect.orElseSucceed(() => process.env.PUBLIC_POSTHOG_KEY)),
+      readOnly: () =>
+        isReadOnly(
+          (latestWorkerEnv ?? getTestEnv()) as WorkerBindingsEnv | undefined
+        ),
+      getCfBeaconToken: withWorkerEnv(
+        async (env) =>
+          env?.PUBLIC_CF_BEACON_TOKEN ?? process.env.PUBLIC_CF_BEACON_TOKEN,
+        () => process.env.PUBLIC_CF_BEACON_TOKEN
+      ).pipe(Effect.orElseSucceed(() => process.env.PUBLIC_CF_BEACON_TOKEN)),
+      getPublicPosthogKey: withWorkerEnv(
+        async (env) =>
+          env?.PUBLIC_POSTHOG_KEY ?? process.env.PUBLIC_POSTHOG_KEY,
+        () => process.env.PUBLIC_POSTHOG_KEY
+      ).pipe(Effect.orElseSucceed(() => process.env.PUBLIC_POSTHOG_KEY)),
       currentSession: Effect.fn("BaEventosBackend.currentSession")(
         function* (request) {
-          return yield* Effect.tryPromise({
-            try: async () => {
+          return yield* withWorkerEnv(
+            async () => {
               const auth = await loadWorkerBetterAuth(request);
               if (!auth) return null;
               const session = await auth.api.getSession({
@@ -582,18 +630,15 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
                 isAdmin: false,
               } satisfies SessionActor;
             },
-            catch: () => null,
-          }).pipe(Effect.orElseSucceed(() => null));
+            () => null
+          ).pipe(Effect.orElseSucceed(() => null));
         }
       ),
 
-      getHappeningSoon: Effect.tryPromise({
-        try: async () => {
-          await getWorkerEnv();
-          return await readHomeFeed({});
-        },
-        catch: () => ({ events: [] as HomeAgendaEvent[] }),
-      }).pipe(
+      getHappeningSoon: withWorkerEnv(
+        async () => await readHomeFeed({}),
+        () => ({ events: [] as HomeAgendaEvent[] })
+      ).pipe(
         Effect.orElseSucceed(() => ({ events: [] as HomeAgendaEvent[] })),
         Effect.map((agenda) =>
           agenda.events.slice(0, 6).map(mapHomeAgendaEvent)
@@ -603,9 +648,8 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       getHomeAgenda: Effect.fn("BaEventosBackend.getHomeAgenda")(
         function* (query) {
-          return yield* Effect.tryPromise({
-            try: async () => {
-              await getWorkerEnv();
+          return yield* withWorkerEnv(
+            async () => {
               const filter = parseHomeFilter(query.f ?? null);
               const requested = query.n ?? null;
               const sourceCountPromise = getEnabledInstagramSourceCount().catch(
@@ -629,8 +673,8 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
                 sourceCount,
               };
             },
-            catch: () => ({ homeAgenda: null, sourceCount: 0 }),
-          }).pipe(
+            () => ({ homeAgenda: null, sourceCount: 0 })
+          ).pipe(
             Effect.orElseSucceed(() => ({ homeAgenda: null, sourceCount: 0 }))
           );
         }
@@ -638,9 +682,8 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       getDiscoveryAgenda: Effect.fn("BaEventosBackend.getDiscoveryAgenda")(
         function* ({ kind, slug }) {
-          return yield* Effect.tryPromise({
-            try: async (): Promise<DiscoveryAgendaPayload | null> => {
-              await getWorkerEnv();
+          return yield* withWorkerEnv(
+            async (): Promise<DiscoveryAgendaPayload | null> => {
               const noopHeaders = () => {};
               if (kind === "agenda") {
                 return toPureJson(
@@ -677,33 +720,56 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
                 )) as unknown as DiscoveryAgendaPayload
               );
             },
-            catch: (err) => (isNotFoundThrown(err) ? null : null),
-          }).pipe(Effect.orElseSucceed(() => null));
+            (err) => (isNotFoundThrown(err) ? null : null)
+          ).pipe(Effect.orElseSucceed(() => null));
         }
       ),
 
       getBarrioIndex: Effect.fn("BaEventosBackend.getBarrioIndex")(function* ({
         lang,
       }) {
-        return yield* Effect.tryPromise({
-          try: async () => {
-            await getWorkerEnv();
-            return (await loadBarrioIndex(
-              () => {},
-              false,
-              lang
-            )) as unknown as BarrioIndexPayload;
+        return yield* withWorkerEnv(
+          async () => {
+            const raw = await loadBarrioIndex(() => {}, false, lang);
+            const mapEntry = (entry: (typeof raw.barrios)[number]) => ({
+              slug: entry.slug,
+              name: entry.name,
+              href: entry.href,
+              englishPage: entry.englishPage,
+              weeklyCount: entry.weeklyCount,
+              todayCount: entry.todayCount,
+              laterCount: entry.laterCount,
+              totalCount: entry.totalCount,
+              venueCount: entry.venueCount,
+              nextDateLabel: entry.nextDateLabel,
+              kinds: [...entry.topKinds],
+              sampleVenues: [] as string[],
+            });
+            return {
+              lang: raw.lang,
+              path: raw.path,
+              canonical: raw.canonical,
+              title: raw.title,
+              heading: raw.heading,
+              description: raw.description,
+              updated: raw.updated,
+              intro: raw.intro,
+              barrios: raw.barrios.map(mapEntry),
+              featured: raw.featured.map(mapEntry),
+              activeWeeklyCount: raw.activeWeeklyCount,
+              activeUpcomingCount: raw.activeUpcomingCount,
+              weeklyEventTotal: raw.weeklyEventTotal,
+            } satisfies BarrioIndexPayload;
           },
-          catch: () => ({ ...EMPTY_BARRIO_INDEX, lang }),
-        }).pipe(Effect.orElseSucceed(() => ({ ...EMPTY_BARRIO_INDEX, lang })));
+          () => ({ ...EMPTY_BARRIO_INDEX, lang })
+        ).pipe(Effect.orElseSucceed(() => ({ ...EMPTY_BARRIO_INDEX, lang })));
       }),
 
       getAboutPage: Effect.fn("BaEventosBackend.getAboutPage")(function* ({
         lang,
       }) {
-        return yield* Effect.tryPromise({
-          try: async () => {
-            await getWorkerEnv();
+        return yield* withWorkerEnv(
+          async () => {
             const path = lang === "en" ? "/en/about" : "/que-es-ba-eventos";
             return (await loadAboutPage(
               path,
@@ -711,15 +777,14 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
               false
             )) as unknown as AboutPagePayload;
           },
-          catch: () => ({ ...EMPTY_ABOUT_PAGE, lang }),
-        }).pipe(Effect.orElseSucceed(() => ({ ...EMPTY_ABOUT_PAGE, lang })));
+          () => ({ ...EMPTY_ABOUT_PAGE, lang })
+        ).pipe(Effect.orElseSucceed(() => ({ ...EMPTY_ABOUT_PAGE, lang })));
       }),
 
       listEvents: Effect.fn("BaEventosBackend.listEvents")(function* (query) {
         const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-        const rows = yield* Effect.tryPromise({
-          try: async () => {
-            await getWorkerEnv();
+        const rows = yield* withWorkerEnv(
+          async () => {
             return await searchEventsWithFilters({
               ...(query.neighborhood !== undefined
                 ? { neighborhoods: [query.neighborhood as Neighborhood] }
@@ -729,8 +794,8 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
                 : {}),
             });
           },
-          catch: () => [],
-        }).pipe(Effect.orElseSucceed(() => []));
+          () => []
+        ).pipe(Effect.orElseSucceed(() => []));
         return rows.slice(0, limit).map((row) => ({
           id: row.id,
           title: row.name,
@@ -744,7 +809,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
       }),
 
       getEventById: Effect.fn("BaEventosBackend.getEventById")(function* (id) {
-        return yield* Effect.promise(() => getWorkerEnv()).pipe(
+        return yield* resolveWorkerEnvEffect().pipe(
           Effect.flatMap(() => getEventDetailDataEffect(id)),
           Effect.map((detail): EventDetail | null =>
             detail
@@ -774,7 +839,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       getFullEventDetail: Effect.fn("BaEventosBackend.getFullEventDetail")(
         function* (id) {
-          return yield* Effect.promise(() => getWorkerEnv()).pipe(
+          return yield* resolveWorkerEnvEffect().pipe(
             Effect.flatMap(() => getStandaloneEventDetailDataEffect(id)),
             Effect.map(
               (detail) =>
@@ -804,7 +869,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         userId,
         ids,
       }) {
-        yield* Effect.promise(() => getWorkerEnv());
+        yield* resolveWorkerEnvEffect();
         const db = boundD1();
         if (!db) return { events: [] };
         const store = d1UserStore(db);
@@ -838,7 +903,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       saveEvent: Effect.fn("BaEventosBackend.saveEvent")(
         function* (userId, eventId) {
-          yield* Effect.promise(() => getWorkerEnv());
+          yield* resolveWorkerEnvEffect();
           const db = boundD1();
           if (!db) return "event_not_found" as const;
           return yield* Effect.tryPromise({
@@ -850,7 +915,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       unsaveEvent: Effect.fn("BaEventosBackend.unsaveEvent")(
         function* (userId, eventId) {
-          yield* Effect.promise(() => getWorkerEnv());
+          yield* resolveWorkerEnvEffect();
           const db = boundD1();
           if (!db) return;
           yield* Effect.tryPromise({
@@ -862,7 +927,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       reportEventIssue: Effect.fn("BaEventosBackend.reportEventIssue")(
         function* ({ eventId, ip, payload }) {
-          const env = yield* Effect.promise(() => getWorkerEnv());
+          const env = yield* resolveWorkerEnvEffect();
           const limit = yield* Effect.tryPromise({
             try: () => checkApiRateLimit(ip),
             catch: () => null,
@@ -913,7 +978,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         userId,
         message,
       }) {
-        yield* Effect.promise(() => getWorkerEnv());
+        yield* resolveWorkerEnvEffect();
         const limit = yield* Effect.tryPromise({
           try: () => checkApiRateLimit(ip),
           catch: () => null,
@@ -942,7 +1007,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       updateDisplayName: Effect.fn("BaEventosBackend.updateDisplayName")(
         function* (userId, displayName) {
-          yield* Effect.promise(() => getWorkerEnv());
+          yield* resolveWorkerEnvEffect();
           const db = boundD1();
           if (!db) return false;
           return yield* Effect.tryPromise({
@@ -959,7 +1024,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       updateLocale: Effect.fn("BaEventosBackend.updateLocale")(
         function* (userId, locale) {
-          yield* Effect.promise(() => getWorkerEnv());
+          yield* resolveWorkerEnvEffect();
           const db = boundD1();
           if (!db) return false;
           return yield* Effect.tryPromise({
@@ -986,7 +1051,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       deleteAccount: Effect.fn("BaEventosBackend.deleteAccount")(
         function* (userId) {
-          yield* Effect.promise(() => getWorkerEnv());
+          yield* resolveWorkerEnvEffect();
           const db = boundD1();
           if (!db) return false;
           return yield* Effect.tryPromise({
@@ -1001,7 +1066,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       listConversations: (user, limit) =>
         Effect.gen(function* () {
-          yield* Effect.promise(() => getWorkerEnv());
+          yield* resolveWorkerEnvEffect();
           const result = yield* listConversationsEffect(
             toMinimalEvent(user),
             limit !== undefined ? { limit } : {}
@@ -1015,7 +1080,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         }).pipe(Effect.mapError((error) => rpcInternal(error.message))),
 
       searchConversations: (user, query, limit) =>
-        Effect.promise(() => getWorkerEnv()).pipe(
+        resolveWorkerEnvEffect().pipe(
           Effect.flatMap(() =>
             searchConversationsEffect(toMinimalEvent(user), {
               query,
@@ -1035,7 +1100,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       getConversation: (user, id) =>
         Effect.gen(function* () {
-          yield* Effect.promise(() => getWorkerEnv());
+          yield* resolveWorkerEnvEffect();
           const minimal = toMinimalEvent(user);
           const detail = yield* getConversationEffect(minimal, { id });
           if (!detail) return null;
@@ -1091,7 +1156,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         }).pipe(Effect.mapError((error) => rpcInternal(error.message))),
 
       createConversation: (user, input) =>
-        Effect.promise(() => getWorkerEnv()).pipe(
+        resolveWorkerEnvEffect().pipe(
           Effect.flatMap(() =>
             createConversationEffect(toMinimalEvent(user), {
               id: input.id ?? crypto.randomUUID(),
@@ -1109,7 +1174,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         ),
 
       updateConversation: (user, input) =>
-        Effect.promise(() => getWorkerEnv()).pipe(
+        resolveWorkerEnvEffect().pipe(
           Effect.flatMap(() =>
             updateConversationEffect(toMinimalEvent(user), {
               id: input.id,
@@ -1127,7 +1192,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         ),
 
       deleteConversation: (user, id) =>
-        Effect.promise(() => getWorkerEnv()).pipe(
+        resolveWorkerEnvEffect().pipe(
           Effect.flatMap(() =>
             deleteConversationEffect(toMinimalEvent(user), { id })
           ),
@@ -1136,7 +1201,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         ),
 
       addMessage: (user, input) =>
-        Effect.promise(() => getWorkerEnv()).pipe(
+        resolveWorkerEnvEffect().pipe(
           Effect.flatMap(() =>
             addMessageEffect(
               toMinimalEvent(user),
@@ -1195,11 +1260,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
       passthroughChat: Effect.fn("BaEventosBackend.passthroughChat")(
         function* (request, action, turnId) {
           return yield* Effect.gen(function* () {
-            const env = yield* Effect.tryPromise({
-              try: () => getWorkerEnv(),
-              catch: () =>
-                new ApiUnavailableError({ error: "Missing worker env" }),
-            });
+            const env = yield* resolveWorkerEnvEffect();
             const auth = yield* Effect.tryPromise({
               try: () => loadWorkerBetterAuth(request),
               catch: () => null,
@@ -1368,20 +1429,18 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       passthroughArtwork: Effect.fn("BaEventosBackend.passthroughArtwork")(
         function* (request, id, variant) {
-          return yield* Effect.tryPromise({
-            try: async () => {
-              const env = await getWorkerEnv();
-              return await serveArtwork({
+          return yield* withWorkerEnv(
+            async (env) =>
+              await serveArtwork({
                 request,
                 id,
                 variant,
                 images: env?.IMAGES,
                 bucket: env?.ARTWORK,
                 lookup: getEventArtwork,
-              });
-            },
-            catch: () => new Response("Artwork unavailable", { status: 404 }),
-          }).pipe(
+              }),
+            () => new Response("Artwork unavailable", { status: 404 })
+          ).pipe(
             Effect.orElseSucceed(
               () => new Response("Artwork unavailable", { status: 404 })
             )
@@ -2141,6 +2200,7 @@ export const BaEventosSecurityMiddleware = HttpRouter.middleware(
       if (blocked) {
         return HttpServerResponse.fromWeb(blocked);
       }
+      yield* resolveWorkerEnvEffect();
       const response = yield* httpEffect;
       return HttpServerResponse.setHeaders(response, SECURITY_HEADERS_RECORD);
     }),

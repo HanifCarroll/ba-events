@@ -1,4 +1,4 @@
-import { Effect, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { afterAll, describe, expect, it } from "vitest";
@@ -8,11 +8,13 @@ import { testHttpClientLayer } from "#shared/lib/effect/http.ts";
 import { BaEventosRpc } from "./api/BaEventosRpc.ts";
 import {
   BaEventosBackend,
+  BaEventosBackendLive,
   BaEventosSecurityMiddleware,
   BaEventosServerRoutes,
   type SessionActor,
 } from "./server/BaEventosServerLive.ts";
 import { EFFECT_UI_CSP } from "./server/security.ts";
+import { BaEventosWorkerEnv } from "./worker-env.ts";
 
 const testActor: SessionActor = {
   id: "user-1",
@@ -258,5 +260,50 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
     expect(result.profile?.email).toBe("lucia@baeventos.com");
     expect(result.created.id).toBe("conv-rpc-1");
     expect(result.list[0]?.title).toBe("Jazz tonight");
+  });
+
+  it("propagates BaEventosWorkerEnv bindings per request via Context and passes BarrioIndex schema", async () => {
+    const mockDb = {
+      prepare: () => ({
+        bind: () => ({
+          all: async () => ({ results: [], success: true }),
+          first: async () => null,
+          run: async () => ({ success: true }),
+        }),
+        all: async () => ({ results: [], success: true }),
+        first: async () => null,
+        run: async () => ({ success: true }),
+      }),
+      batch: async () => [],
+      exec: async () => ({ count: 0, duration: 0 }),
+    };
+
+    const liveLayer = Layer.mergeAll(
+      BaEventosServerRoutes,
+      BaEventosSecurityMiddleware
+    ).pipe(Layer.provide(BaEventosBackendLive));
+
+    const { handler, dispose } = HttpRouter.toWebHandler(liveLayer);
+    try {
+      const ctx = Context.make(BaEventosWorkerEnv, {
+        DB: mockDb,
+        DB_READ_ONLY: "1",
+        PUBLIC_CF_BEACON_TOKEN: "test-beacon",
+        PUBLIC_POSTHOG_KEY: "test-ph-key",
+      });
+      const barriosRes = await handler(
+        new Request("https://baeventos.com/api/discovery/barrios?lang=en"),
+        ctx
+      );
+      expect(barriosRes.status).toBe(200);
+      const barriosJson = (await barriosRes.json()) as {
+        barrios: Array<{ kinds: unknown[]; sampleVenues: unknown[] }>;
+      };
+      expect(barriosJson.barrios.length).toBeGreaterThan(0);
+      expect(Array.isArray(barriosJson.barrios[0]?.kinds)).toBe(true);
+      expect(Array.isArray(barriosJson.barrios[0]?.sampleVenues)).toBe(true);
+    } finally {
+      await dispose();
+    }
   });
 });
