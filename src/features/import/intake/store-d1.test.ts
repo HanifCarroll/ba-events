@@ -13,7 +13,7 @@ import { buildSearchDocument, CURRENT_EMBEDDING_VERSION } from '#shared/lib/ai/e
 import { reconcileCatalog } from '#shared/lib/db/vector-sync.ts'
 import { d1Catalog } from '../core/catalog-store-d1.ts'
 import { applyCatalogFix } from '#features/instagram-publisher/catalog-fix.ts'
-import { describeImage } from './collection.ts'
+import { describeImage, computeNextPoll } from './collection.ts'
 import { readOfficialPage } from './official-page.ts'
 import { commitPlanEffect, previewCandidateEffect, submitCandidateEffect } from './service.ts'
 import { d1Intake, importSourcesEffect } from './store-d1.ts'
@@ -40,7 +40,7 @@ beforeEach(async () => {
   await db.batch([...TABLES.map(table => db.prepare(`DELETE FROM ${table}`)),
     db.prepare(`UPDATE intake_policy SET collection_enabled = 1, publishing_enabled = 1, data_detail_level = 'detailedData',
       run_cap_usd = 1.5, monthly_cap_usd = 18, posts_per_source = 20, collector_actor = 'apify~instagram-profile-scraper',
-      profile_actor_build = '0.0.695', max_sources_per_run = 250`)])
+      profile_actor_build = '0.0.695', max_sources_per_run = 250, imminent_slots_per_run = 60`)])
   evidence = fakeR2(); artwork = fakeR2(); vectors = fakeVectorize()
   store = d1Intake({ db, evidence, artwork, vectors: vectors.index })
 })
@@ -1150,5 +1150,59 @@ describe.skipIf(bun)('source import on D1', () => {
       { username: 'new_venue', authority: 'venue', enabled: 0, qualification: 'Synthetic qualification' },
       { username: 'synthetic_venue', authority: 'organizer', enabled: 1, qualification: 'Synthetic fixture' },
     ])
+  })
+})
+
+describe.skipIf(bun)('calendar-aware imminent Instagram polling', () => {
+  it('prioritizes accounts with imminent events (Instagram-only first), honors 18h dedupe and imminent_slots_per_run cap, and preserves cadence on empty early polls', async () => {
+    const nowMs = Date.now()
+    const inHours = (h: number) => new Date(nowMs + h * HOUR).toISOString()
+    const daysAhead = (d: number) => new Date(nowMs + d * DAY).toISOString()
+    const hoursAgo = (h: number) => new Date(nowMs - h * HOUR).toISOString()
+
+    await db.prepare("UPDATE intake_policy SET max_sources_per_run = 4, imminent_slots_per_run = 2 WHERE id = 1").run()
+
+    // Due normal source
+    await db.prepare("INSERT INTO instagram_sources (username, authority, enabled, qualification, poll_interval_days, next_poll_at) VALUES ('due_regular', 'venue', 1, 'q', 5, ?)").bind(hoursAgo(2)).run()
+    // Not due by cadence (next_poll_at +5d), but venue has an IG-only imminent event in 10h
+    await db.prepare("INSERT INTO instagram_sources (username, authority, enabled, qualification, poll_interval_days, last_polled_at, next_poll_at) VALUES ('imminent_ig_only', 'venue', 1, 'q', 7, ?, ?)").bind(hoursAgo(24), daysAhead(5)).run()
+    // Not due by cadence (+5d), venue has a ticketed imminent event in 6h
+    await db.prepare("INSERT INTO instagram_sources (username, authority, enabled, qualification, poll_interval_days, last_polled_at, next_poll_at) VALUES ('imminent_ticketed', 'venue', 1, 'q', 7, ?, ?)").bind(hoursAgo(24), daysAhead(5)).run()
+    // Has an imminent event via evidence, but was already polled 4h ago (< 18h dedupe)
+    await db.prepare("INSERT INTO instagram_sources (username, authority, enabled, qualification, poll_interval_days, last_polled_at, next_poll_at) VALUES ('imminent_recent', 'organizer', 1, 'q', 7, ?, ?)").bind(hoursAgo(4), daysAhead(5)).run()
+    // Also due regular source
+    await db.prepare("INSERT INTO instagram_sources (username, authority, enabled, qualification, poll_interval_days, next_poll_at) VALUES ('due_regular_2', 'venue', 1, 'q', 5, ?)").bind(hoursAgo(1)).run()
+
+    const vIgOnly = await venue('Sala Sin Ticket')
+    const vTicketed = await venue('Sala Con Ticket')
+    await db.prepare("UPDATE venues SET instagram_handle = '@imminent_ig_only' WHERE id = ?").bind(vIgOnly).run()
+    await db.prepare("UPDATE venues SET instagram_handle = 'imminent_ticketed' WHERE id = ?").bind(vTicketed).run()
+
+    await db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope, ticket_url) VALUES (?, 'IG Only Show', ?, ?, 'instagram', 'scheduled', 'in', NULL)")
+      .bind(id(), inHours(10), vIgOnly).run()
+    await db.prepare("INSERT INTO events (id, name, starts_at, venue_id, source, status, scope, ticket_url) VALUES (?, 'Ticketed Show', ?, ?, 'instagram', 'scheduled', 'in', 'https://passline.com/demo')")
+      .bind(id(), inHours(6), vTicketed).run()
+
+    const recentEvId = id()
+    const runId = id()
+    const candId = id()
+    const obsId = id()
+    await db.prepare("INSERT INTO intake_runs (id, local_date, state, reserved_usd, input, created_at) VALUES (?, '2020-01-01', 'succeeded', 0.1, '{}', '2020-01-01T00:00:00.000Z')").bind(runId).run()
+    await db.prepare("INSERT INTO intake_observations (id, run_id, post_id, source_username, post_url, caption, content_hash) VALUES (?, ?, 'p1', 'imminent_recent', 'https://www.instagram.com/p/p1/', 'cap', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')").bind(obsId, runId).run()
+    await db.prepare("INSERT INTO intake_candidates (id, revision, payload) VALUES (?, 1, '{}')").bind(candId).run()
+    await db.prepare("INSERT INTO events (id, name, starts_at, source, status, scope) VALUES (?, 'Recent Polled Show', ?, 'instagram', 'scheduled', 'in')").bind(recentEvId, inHours(3), ).run()
+    await db.prepare("INSERT INTO event_source_evidence (event_id, candidate_id, observation_id, revision) VALUES (?, ?, ?, 1)").bind(recentEvId, candId, obsId).run()
+
+    const res = await run(store.reserveCollection)
+    expect(res.fresh).toBe(true)
+    expect(res.input.usernames).toEqual(['imminent_ig_only', 'imminent_ticketed', 'due_regular', 'due_regular_2'])
+    expect(res.source_states?.find(s => s.username === 'imminent_ig_only')?.priority_imminent).toBe(true)
+    expect(res.source_states?.find(s => s.username === 'due_regular')?.priority_imminent).toBeUndefined()
+
+    // Early imminent poll with no new posts preserves 7-day interval and consecutive_empty_polls=0.
+    const state = res.source_states!.find(s => s.username === 'imminent_ig_only')!
+    const next = computeNextPoll({ username: state.username, now: new Date(nowMs), prev: state, timestamps: [] })
+    expect(next.poll_interval_days).toBe(7)
+    expect(next.consecutive_empty_polls).toBe(0)
   })
 })

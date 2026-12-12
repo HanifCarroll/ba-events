@@ -23,6 +23,7 @@ import type { FetchLike } from '#shared/lib/background/types.ts'
 import { lumaSlug } from '../scrapers/luma/detail.ts'
 import { LUMA_API } from '../scrapers/luma/http.ts'
 import { extractMeetupDetailFromHtml } from '../scrapers/meetup/detail.ts'
+import { clearFreshnessQueueItem, type FreshnessPriority } from './freshness-queue.ts'
 
 export const DEFAULT_LIVENESS_WINDOW_HOURS = 48
 export const DEFAULT_LIVENESS_LIMIT = 10
@@ -73,6 +74,7 @@ export interface ImminentLivenessCandidate {
   starts_at: string
   prior_outcome: LivenessOutcome | null
   prior_consecutive_not_found: number
+  queue_priority: FreshnessPriority | null
 }
 
 export interface LivenessTarget {
@@ -449,26 +451,36 @@ export async function checkImminentEventLiveness(
       `${UNCHECKABLE_DOMAINS_CTE}
        SELECT e.id, e.source, e.link, e.ticket_url, e.starts_at,
               lc.outcome AS prior_outcome,
-              coalesce(lc.consecutive_not_found, 0) AS prior_consecutive_not_found
+              coalesce(lc.consecutive_not_found, 0) AS prior_consecutive_not_found,
+              q.priority AS queue_priority
        FROM events e
        LEFT JOIN event_liveness_checks lc ON lc.event_id = e.id
+       LEFT JOIN event_freshness_queue q ON q.event_id = e.id
        WHERE e.status = 'scheduled'
          AND e.scope = 'in'
          AND e.starts_at >= ?
-         AND e.starts_at <= ?
          AND ${CHECKABLE_URL_PREDICATE}
          AND (
-           lc.event_id IS NULL
-           OR (lc.outcome = 'not_found' AND lc.checked_at <= ?)
-           OR (lc.outcome != 'not_found' AND lc.checked_at <= ?)
+           (q.event_id IS NOT NULL AND q.needs_tier1 = 0 AND (lc.outcome IS NOT 'not_found' OR lc.checked_at <= ?))
+           OR (
+             e.starts_at <= ?
+             AND (
+               lc.event_id IS NULL
+               OR (lc.outcome = 'not_found' AND lc.checked_at <= ?)
+               OR (lc.outcome != 'not_found' AND lc.checked_at <= ?)
+             )
+           )
          )
-       ORDER BY (lc.outcome = 'not_found') DESC,
+       ORDER BY (q.priority = 'urgent') DESC,
+                (q.priority = 'high') DESC,
+                (q.event_id IS NOT NULL) DESC,
+                (lc.outcome = 'not_found') DESC,
                 (lc.event_id IS NULL) DESC,
                 e.starts_at ASC,
                 e.id ASC
        LIMIT ?`
     )
-    .bind(nowIso, windowEndIso, notFoundBeforeIso, normalBeforeIso, limit)
+    .bind(nowIso, notFoundBeforeIso, windowEndIso, notFoundBeforeIso, normalBeforeIso, limit)
     .all<ImminentLivenessCandidate>()
 
   summary.selected = results.length
@@ -565,6 +577,10 @@ export async function checkImminentEventLiveness(
             nowIso
           )
           .run()
+
+        if (row.queue_priority !== null && !(probe.outcome === 'not_found' && consecutiveNotFound === 1)) {
+          await clearFreshnessQueueItem(db, row.id)
+        }
       })
     )
   }

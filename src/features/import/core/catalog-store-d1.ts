@@ -16,6 +16,7 @@ import { trigramSimilarity } from '#shared/lib/search/trigram.ts'
 import type { ExistingEventData } from '../api/duplicate-detection.ts'
 import type { CatalogStore, EnrichmentRow, ScrapeRunPatch } from './catalog-store.ts'
 import { venueNameKey } from './venue-identity.ts'
+import { reconcileMissingCatalogEvents } from './freshness-queue.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Encoding
@@ -278,6 +279,10 @@ export function d1Catalog(db: D1Database, vectors: Vectorize): CatalogStore {
     async updateScrapeRun(id, patch: ScrapeRunPatch) {
       const [columns, values] = encodeRow({ ...patch }, SCRAPE_RUN_COLUMNS)
       if (columns.length) await db.prepare(`UPDATE scrape_runs SET ${columns.map(column => `${column} = ?`).join(', ')} WHERE id = ?`).bind(...values, id).run()
+    },
+
+    reconcileMissingEvents(input) {
+      return reconcileMissingCatalogEvents(db, input)
     },
   }
 }

@@ -13,10 +13,11 @@ export type IntakePolicy = {
   publishing_enabled: boolean; collection_enabled: boolean; max_sources: number; posts_per_source: number
   run_cap_usd: number; monthly_cap_usd: number; actor_build: string; data_detail_level: string
   collector_actor?: CollectorActor; profile_actor_build?: string; max_sources_per_run?: number
+  imminent_slots_per_run?: number
 }
 export type SourcePollState = {
   username: string; poll_interval_days: number; last_polled_at: string | null
-  last_post_at: string | null; consecutive_empty_polls: number
+  last_post_at: string | null; consecutive_empty_polls: number; priority_imminent?: boolean
 }
 export type SourcePollUpdate = {
   username: string; poll_interval_days: number; last_polled_at: string
