@@ -28,7 +28,7 @@ export default Alchemy.Stack(
     const stage = yield* Alchemy.Stage;
     const isProduction = stage === "production";
     const isStaging = stage === "staging";
-    const adoptProduction = Alchemy.AdoptPolicy.adopt(isProduction);
+    const adoptExisting = Alchemy.AdoptPolicy.adopt(isProduction || isStaging);
 
     const db = yield* Cloudflare.D1.Database("DB", {
       name: stageResourceName(
@@ -38,24 +38,24 @@ export default Alchemy.Stack(
         "baeventos-staging"
       ),
       migrations: "./migrations",
-    }).pipe(adoptProduction);
+    }).pipe(adoptExisting);
 
     const artworkBucket = yield* Cloudflare.R2.Bucket("ARTWORK", {
       name: stageResourceName(stage, "baeventos-artwork"),
-    }).pipe(adoptProduction);
+    }).pipe(adoptExisting);
 
     const intakeEvidenceBucket = yield* Cloudflare.R2.Bucket(
       "INTAKE_EVIDENCE",
       {
         name: stageResourceName(stage, "baeventos-intake-evidence"),
       }
-    ).pipe(adoptProduction);
+    ).pipe(adoptExisting);
 
     const vectorizeIndex = yield* Cloudflare.Vectorize.Index("VECTORIZE", {
       name: stageResourceName(stage, "baeventos-events"),
       dimensions: 1536,
       metric: "cosine",
-    }).pipe(adoptProduction);
+    }).pipe(adoptExisting);
 
     const browser = Cloudflare.Browser("BROWSER");
     const images = Cloudflare.Images.Images("IMAGES");
@@ -144,7 +144,7 @@ export default Alchemy.Stack(
         LANGFUSE_BASE_URL: secret("LANGFUSE_BASE_URL"),
         DB_READ_ONLY: secret("DB_READ_ONLY"),
       },
-    }).pipe(adoptProduction);
+    }).pipe(adoptExisting);
 
     const chatDelivery = yield* Cloudflare.Worker("ChatDeliveryWorker", {
       name: chatDeliveryWorkerName,
@@ -170,7 +170,7 @@ export default Alchemy.Stack(
           ? { CHAT_EXPERIMENTAL_EARLY_GENERATION: "immediate" }
           : {}),
       },
-    }).pipe(adoptProduction);
+    }).pipe(adoptExisting);
 
     const jobs = yield* Cloudflare.Worker("JobsWorker", {
       name: stageResourceName(stage, "baeventos-jobs"),
@@ -225,7 +225,7 @@ export default Alchemy.Stack(
         GOOGLE_BOOKS_API_KEY: secret("GOOGLE_BOOKS_API_KEY"),
         DB_READ_ONLY: secret("DB_READ_ONLY"),
       },
-    }).pipe(adoptProduction);
+    }).pipe(adoptExisting);
 
     const mcp = yield* Cloudflare.Worker("McpWorker", {
       name: stageResourceName(stage, "baeventos-mcp"),
@@ -243,7 +243,7 @@ export default Alchemy.Stack(
         OPENAI_API_KEY: secret("OPENAI_API_KEY"),
         VOYAGE_API_KEY: secret("VOYAGE_API_KEY"),
       },
-    }).pipe(adoptProduction);
+    }).pipe(adoptExisting);
 
     const telegram = yield* Cloudflare.Worker("TelegramWorker", {
       name: stageResourceName(stage, "baeventos-telegram"),
@@ -269,7 +269,7 @@ export default Alchemy.Stack(
         DEEPSEEK_API_KEY: secret("DEEPSEEK_API_KEY"),
         DB_READ_ONLY: secret("DB_READ_ONLY"),
       },
-    }).pipe(adoptProduction);
+    }).pipe(adoptExisting);
 
     return {
       stage,

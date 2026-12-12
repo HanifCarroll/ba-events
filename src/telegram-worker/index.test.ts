@@ -26,6 +26,9 @@ function storage() {
         for (const [key, item] of Object.entries(args[0]))
           values.set(key, item);
     },
+    async getAlarm() {
+      return (values.get("alarm") as number | undefined) ?? null;
+    },
     async setAlarm(at: number) {
       values.set("alarm", at);
     },
@@ -195,6 +198,71 @@ describe("Telegram inbox worker", () => {
     expect(fakeStorage.values.has("item:0000000000000000")).toBe(false);
     await inbox.alarm();
     expect(processed).toEqual(["5", "5", "5", "6"]);
+  });
+
+  it("preserves a later retry_after alarm when another webhook arrives", async () => {
+    const fakeStorage = storage();
+    let failFirst = true;
+    const processed: string[] = [];
+    const inbox = new TelegramInbox(
+      { storage: fakeStorage },
+      {} as never,
+      async (item) => {
+        processed.push(item.updateId);
+        if (failFirst) {
+          failFirst = false;
+          throw new TelegramApiError("Too Many Requests", 429, 30);
+        }
+      }
+    );
+    await enqueue(inbox, "10");
+    fakeStorage.values.delete("alarm");
+    const before = Date.now();
+    await inbox.alarm();
+    const retryAlarm = fakeStorage.values.get("alarm") as number;
+    expect(retryAlarm).toBeGreaterThanOrEqual(before + 30_000);
+
+    await enqueue(inbox, "11");
+    expect(fakeStorage.values.get("alarm")).toBe(retryAlarm);
+    expect(processed).toEqual(["10"]);
+  });
+
+  it("coalesces concurrent alarms and avoids duplicate processing when webhooks overlap", async () => {
+    const fakeStorage = storage();
+    const processed: string[] = [];
+    let releaseFirst!: () => void;
+    const firstInFlight = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const inbox = new TelegramInbox(
+      { storage: fakeStorage },
+      {} as never,
+      async (item) => {
+        processed.push(item.updateId);
+        if (item.updateId === "20") {
+          await firstInFlight;
+        }
+      }
+    );
+
+    await enqueue(inbox, "20");
+    fakeStorage.values.delete("alarm");
+    const firstAlarm = inbox.alarm();
+    const concurrentAlarm = inbox.alarm();
+    await Promise.all([enqueue(inbox, "21"), enqueue(inbox, "22")]);
+    expect(fakeStorage.values.get("alarm")).toBeUndefined();
+    expect(processed).toEqual(["20"]);
+
+    releaseFirst();
+    await Promise.all([firstAlarm, concurrentAlarm]);
+    expect(processed).toEqual(["20"]);
+    expect(typeof fakeStorage.values.get("alarm")).toBe("number");
+
+    fakeStorage.values.delete("alarm");
+    await inbox.alarm();
+    fakeStorage.values.delete("alarm");
+    await inbox.alarm();
+    expect(processed).toEqual(["20", "21", "22"]);
   });
 });
 

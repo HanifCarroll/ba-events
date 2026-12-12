@@ -1,13 +1,6 @@
 import { cloudflare } from "@anomaly/tear-cloudflare";
 import { effect } from "@anomaly/tear/host/effect";
-import {
-  assert,
-  choice,
-  expect,
-  knownBug,
-  test,
-  type Choice,
-} from "@anomaly/tear/mbt";
+import { assert, choice, expect, test, type Choice } from "@anomaly/tear/mbt";
 
 import { telegramInboxDurableObject } from "./telegram-inbox-host.ts";
 
@@ -121,7 +114,6 @@ interface State {
   completedUpdateIds: string[];
   minExpectedAlarmMs: Record<string, number | undefined>;
   evictions: number;
-  concurrentWebhookRace: boolean;
 }
 
 function webhookBody(updateId: number, text: string): string {
@@ -188,7 +180,6 @@ export default test<Act, State, { cf: typeof cf }, readonly ["telegram"]>({
     completedUpdateIds: [],
     minExpectedAlarmMs: {},
     evictions: 0,
-    concurrentWebhookRace: false,
   }),
   choices(w): Choice<Act>[] {
     const snapshots = w.snapshots as Record<string, unknown>;
@@ -273,12 +264,6 @@ export default test<Act, State, { cf: typeof cf }, readonly ["telegram"]>({
   act(w, a) {
     if ("cf" in a) {
       const uid = a.cf.updateId;
-      if (
-        w.calls.some((c) => c.service === "telegram") ||
-        Object.values(w.state.minExpectedAlarmMs).some((v) => v !== undefined)
-      ) {
-        w.state.concurrentWebhookRace = true;
-      }
       if (!w.state.sentUpdateIds.includes(uid)) {
         w.state.sentUpdateIds.push(uid);
         if (uid >= w.state.nextUpdateId) {
@@ -304,9 +289,6 @@ export default test<Act, State, { cf: typeof cf }, readonly ["telegram"]>({
         case "tg-ok":
           if (a.telegram.updateId) {
             if (w.state.completedUpdateIds.includes(a.telegram.updateId)) {
-              if (w.state.concurrentWebhookRace) {
-                knownBug("telegram-inbox-concurrent-webhook-alarm-race");
-              }
               assert(
                 false,
                 "no-duplicate-telegram-send",
@@ -406,9 +388,6 @@ export default test<Act, State, { cf: typeof cf }, readonly ["telegram"]>({
       );
       const actualAlarmMs = Number(BigInt(doSnap.alarmNs!) / 1_000_000n);
       if (actualAlarmMs < expectedAlarmMs) {
-        if (w.state.concurrentWebhookRace) {
-          knownBug("telegram-inbox-concurrent-webhook-alarm-race");
-        }
         assert(
           actualAlarmMs >= expectedAlarmMs,
           "retry-after-alarm-respected",
