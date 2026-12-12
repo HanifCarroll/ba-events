@@ -184,9 +184,24 @@ const PagesLayer = HttpRouter.use(
         const cfBeaconToken = isStaticPrerender
           ? undefined
           : yield* backend.getCfBeaconToken;
+        const posthogKey = isStaticPrerender
+          ? undefined
+          : yield* backend.getPublicPosthogKey;
         const cfBeaconTag = renderCloudflareBeaconTag(cfBeaconToken);
-        const renderedWithAnalytics = cfBeaconTag
-          ? { ...rendered, head: `${rendered.head}${cfBeaconTag}` }
+        const escapedKey = posthogKey
+          ? posthogKey
+              .replace(/&/g, "&amp;")
+              .replace(/"/g, "&quot;")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;")
+          : "";
+        const posthogMeta = escapedKey
+          ? `<meta name="ba-posthog-key" content="${escapedKey}">`
+          : "";
+        const statusMeta = `<meta name="ba-page-status" content="${status}">`;
+        const extraHead = `${statusMeta}${posthogMeta}${cfBeaconTag}`;
+        const renderedWithAnalytics = extraHead
+          ? { ...rendered, head: `${rendered.head}${extraHead}` }
           : rendered;
 
         return HttpServerResponse.text(document(renderedWithAnalytics), {

@@ -112,6 +112,93 @@ export function sanitizePostHogEvent(
   };
 }
 
+let posthogInitStarted = false;
+let lastTrackedPathname = "";
+
+export function syncPageAnalytics(pathname: string, status: number): void {
+  setCurrentPageStatus(status);
+  const ph = posthogInstance;
+  if (!ph) return;
+  if (status >= 400) {
+    lastTrackedPathname = "";
+    ph.stopSessionRecording();
+    return;
+  }
+  if (!isPostHogEnabled() || ph.has_opted_out_capturing()) return;
+  ph.startSessionRecording();
+  if (pathname !== lastTrackedPathname) {
+    lastTrackedPathname = pathname;
+    ph.capture("$pageview");
+  }
+}
+
+export async function initPostHogAnalytics(options: {
+  readonly key: string;
+  readonly dev?: boolean;
+  readonly pathname: string;
+  readonly status: number;
+}): Promise<void> {
+  if (!browser()) return;
+  setCurrentPageStatus(options.status);
+  if (posthogInitStarted || !options.key || options.status >= 400) return;
+  if (!isPostHogEnabled()) return;
+  posthogInitStarted = true;
+  const { redactReplayNetworkRequest } = await import("./replay-network");
+  const posthogModule = await import("posthog-js");
+  const ph = posthogModule.default;
+  if (!posthogInstance) {
+    ph.init(options.key, {
+      api_host: "/_m",
+      ui_host: "https://us.posthog.com",
+      defaults: "2025-05-24",
+      capture_pageview: false,
+      capture_pageleave: true,
+      autocapture: { capture_copied_text: false },
+      mask_all_text: true,
+      mask_all_element_attributes: true,
+      disable_capture_url_hashes: true,
+      property_denylist: ["title", "$title"],
+      save_referrer: true,
+      before_send: sanitizePostHogEvent,
+      mask_personal_data_properties: true,
+      custom_personal_data_properties: [
+        "code",
+        "token",
+        "token_hash",
+        "access_token",
+        "refresh_token",
+        "email",
+        "password",
+        "error_description",
+        "redirect",
+        "next",
+        "callbackURL",
+        "redirect_uri",
+        "state",
+        "q",
+        "url",
+      ],
+      respect_dnt: true,
+      disable_surveys: true,
+      session_recording: {
+        maskAllInputs: true,
+        maskInputOptions: { password: true },
+        maskTextSelector: "",
+        maskAllElementAttributes: false,
+        recordHeaders: false,
+        recordBody: false,
+        maskCapturedNetworkRequestFn: redactReplayNetworkRequest,
+      },
+      loaded: (client) => {
+        (window as unknown as Record<string, unknown>).posthog = client;
+        if (options.dev) client.opt_out_capturing();
+      },
+    });
+    posthogInstance = ph;
+    syncPageAnalytics(options.pathname, options.status);
+  }
+}
+
 async function getPostHog() {
   if (!isPostHogEnabled()) return null;
   if (posthogInstance) return posthogInstance;

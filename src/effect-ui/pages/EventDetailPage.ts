@@ -387,7 +387,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
               ? t(locale, "event_view_all_barrio", {
                   barrio: relatedAgenda.barrio,
                 })
-              : t(locale, "event_view_more_events");
+              : t(locale, "event_weekly_agenda");
 
           return h.section
             .attrs({

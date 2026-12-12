@@ -78,6 +78,7 @@ import {
   feedbackAlertConfig,
   sendFeedbackAlert,
 } from "#shared/lib/feedback/alert.server.ts";
+import { proxyPosthogRequest } from "#shared/lib/posthog-proxy.server.ts";
 import type { EventWithVenue, Neighborhood } from "#shared/lib/types.ts";
 
 import {
@@ -175,6 +176,7 @@ export interface BaEventosBackendService {
     eventId: string
   ) => Effect.Effect<void>;
   readonly getCfBeaconToken: Effect.Effect<string | undefined>;
+  readonly getPublicPosthogKey: Effect.Effect<string | undefined>;
   readonly reportEventIssue: (input: {
     readonly eventId: string;
     readonly ip: string;
@@ -425,6 +427,7 @@ export class BaEventosBackend extends Context.Service<
           Effect.succeed(new Response("Auth unavailable", { status: 404 })),
         passthroughChat: () =>
           Effect.succeed(new Response("Chat unavailable", { status: 503 })),
+        getPublicPosthogKey: Effect.undefined,
         passthroughArtwork: () =>
           Effect.succeed(new Response("Artwork not found", { status: 404 })),
         ...overrides,
@@ -485,6 +488,7 @@ interface WorkerBindingsEnv {
   readonly CHAT_DELIVERY?: unknown;
   readonly CHAT_DELIVERY_SECRET?: string;
   readonly PUBLIC_CF_BEACON_TOKEN?: string;
+  readonly PUBLIC_POSTHOG_KEY?: string;
 }
 
 function toPureJson<T>(value: T): T {
@@ -551,6 +555,13 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         },
         catch: () => process.env.PUBLIC_CF_BEACON_TOKEN,
       }).pipe(Effect.orElseSucceed(() => process.env.PUBLIC_CF_BEACON_TOKEN)),
+      getPublicPosthogKey: Effect.tryPromise({
+        try: async () => {
+          const env = await getWorkerEnv();
+          return env?.PUBLIC_POSTHOG_KEY ?? process.env.PUBLIC_POSTHOG_KEY;
+        },
+        catch: () => process.env.PUBLIC_POSTHOG_KEY,
+      }).pipe(Effect.orElseSucceed(() => process.env.PUBLIC_POSTHOG_KEY)),
       currentSession: Effect.fn("BaEventosBackend.currentSession")(
         function* (request) {
           return yield* Effect.tryPromise({
@@ -1834,10 +1845,27 @@ const PassthroughRoutes = HttpRouter.addAll(
           });
         })
       ),
-      HttpRouter.route("*", "/ingest/*", () =>
-        Effect.succeed(
-          HttpServerResponse.jsonUnsafe({ status: "disabled" }, { status: 204 })
-        )
+      HttpRouter.route("*", "/_m", (request) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* Effect.promise(() =>
+            proxyPosthogRequest(webRequest)
+          );
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("*", "/_m/*", (request) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* Effect.promise(() =>
+            proxyPosthogRequest(webRequest)
+          );
+          return HttpServerResponse.fromWeb(response);
+        })
       ),
       HttpRouter.route("GET", "/20:rest", () =>
         Effect.succeed(

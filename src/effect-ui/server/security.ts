@@ -1,5 +1,6 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http server security boundary (see docs/effect-4.md) */
 import { readOnlyResponse } from "#shared/lib/db/read-only.ts";
+import { isRetiredBloggerPath } from "#shared/lib/posthog-proxy.server.ts";
 
 /**
  * Strict CSP without `script-src unsafe-inline`.
@@ -8,17 +9,17 @@ import { readOnlyResponse } from "#shared/lib/db/read-only.ts";
  * JSON data blocks, so browsers permit them under `script-src self`.
  */
 export const EFFECT_UI_CSP = [
-  "default-src self",
-  "script-src self https://static.cloudflareinsights.com",
-  "style-src self unsafe-inline https://fonts.googleapis.com",
-  "img-src self data: https:",
-  "font-src self data: https://fonts.gstatic.com",
-  "media-src self https:",
-  "connect-src self https:",
-  "frame-ancestors none",
-  "base-uri self",
-  "form-action self",
-  "object-src none",
+  "default-src 'self'",
+  "script-src 'self' https://static.cloudflareinsights.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: https:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "media-src 'self' https:",
+  "connect-src 'self' https:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
 ].join("; ");
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -154,6 +155,15 @@ export function checkRequestSecurity(
     redirectUrl.hostname = canonical;
     redirectUrl.protocol = "https:";
     return withSecurityHeaders(Response.redirect(redirectUrl.toString(), 301));
+  }
+
+  if (isRetiredBloggerPath(url.pathname)) {
+    return withSecurityHeaders(
+      new Response("Gone", {
+        status: 410,
+        headers: { "cache-control": "public, max-age=86400" },
+      })
+    );
   }
 
   if (!options.skipCsrf) {

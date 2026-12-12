@@ -21,7 +21,8 @@
       "#shared/*": ["./src/shared/*"],
       "#features/*": ["./src/features/*"],
       "#paraglide/*": ["./src/lib/paraglide/*"],
-      "#effect-ui/*": ["./src/effect-ui/*"]
+      "#effect-ui/*": ["./src/effect-ui/*"],
+      "#effect-ui-server": ["./src/effect-ui/server-bundle.d.ts"]
     },
     "plugins": [
       {

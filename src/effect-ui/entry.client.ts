@@ -5,6 +5,11 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
+import {
+  initPostHogAnalytics,
+  syncPageAnalytics,
+} from "#shared/lib/analytics.ts";
+
 import { App } from "./App.ts";
 import { AppRoute } from "./routes.ts";
 import { AuthFeed } from "./services/AuthClient.ts";
@@ -56,5 +61,40 @@ const Main = Layer.effectDiscard(
     PwaController.layerBrowser,
   ])
 );
+
+const posthogKey =
+  document
+    .querySelector("meta[name='ba-posthog-key']")
+    ?.getAttribute("content")
+    ?.trim() ?? "";
+const initialStatus = Number(
+  document
+    .querySelector("meta[name='ba-page-status']")
+    ?.getAttribute("content") ?? "200"
+);
+
+void initPostHogAnalytics({
+  key: posthogKey,
+  dev: Boolean(
+    (import.meta as { readonly env?: { readonly DEV?: boolean } }).env?.DEV
+  ),
+  pathname: window.location.pathname,
+  status: Number.isFinite(initialStatus) ? initialStatus : 200,
+}).catch(() => undefined);
+
+const syncCurrentPath = () => {
+  syncPageAnalytics(window.location.pathname, 200);
+};
+const originalPushState = history.pushState.bind(history);
+history.pushState = (...args: Parameters<History["pushState"]>) => {
+  originalPushState(...args);
+  syncCurrentPath();
+};
+const originalReplaceState = history.replaceState.bind(history);
+history.replaceState = (...args: Parameters<History["replaceState"]>) => {
+  originalReplaceState(...args);
+  syncCurrentPath();
+};
+window.addEventListener("popstate", syncCurrentPath);
 
 Effect.runFork(Layer.launch(Main));

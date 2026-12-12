@@ -181,10 +181,10 @@ try {
         await p.evaluate(() => {
           location.hash = "fixtureLaterHash";
         });
-        // Discovery has a pre-existing document navigation boundary to preserve locale.
+        // Effect UI keeps discovery → detail as a client-side transition unless --baseline is requested.
         const sameDocument =
           (await p.evaluate(() => window.fixtureDocument)) === initialDocument;
-        assert.equal(sameDocument, baseline);
+        assert.equal(sameDocument, true);
         const expectedPaths = [past, baseline ? "/" : barrio, featured];
         assert.deepEqual(paths(), baseline ? [past] : expectedPaths);
         assert.doesNotMatch(
@@ -242,8 +242,13 @@ try {
           name: "Ver post de Jam de la Esquina",
           exact: true,
         });
+        const sourcePopup = p.waitForEvent("popup");
         await source.tap();
-        await p.waitForURL("https://www.instagram.com/p/atlas-fixture/");
+        const sourcePage = await sourcePopup;
+        await sourcePage.waitForURL(
+          "https://www.instagram.com/p/atlas-fixture/"
+        );
+        await sourcePage.close();
         const actions = events
           .filter(({ event }) => event !== "$pageview")
           .map(({ event, properties: props }) => [
