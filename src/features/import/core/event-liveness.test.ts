@@ -9,6 +9,8 @@ import {
   LIVENESS_RECHECK_COOLDOWN_MS,
   checkImminentEventLiveness,
   extractJsonLdLiveness,
+  extractNormalizedVisibleText,
+  hashNormalizedText,
   probeLivenessTarget,
   resolveLivenessTarget,
 } from './event-liveness.ts'
@@ -495,5 +497,63 @@ describe('checkImminentEventLiveness on D1 + Vectorize', () => {
       },
     })
     expect(summary.selected).toBe(0)
+  })
+
+  it('hashes normalized HTML visible text, escalates blocked/js_shell/text_changed to Tier 1, and preserves baseline hash on transient errors', async () => {
+    const { index } = fakeVectorize()
+    const longBodyText =
+      'Ciclo de Jazz en Vivo en Palermo con entradas anticipadas disponibles en puerta y por web. Apertura de puertas a las 21:00 horas en el salón principal con música instrumental, artistas invitados y barra abierta toda la noche.'
+    expect(
+      extractNormalizedVisibleText(
+        `<html><head><script>console.log(1)</script><style>.x{}</style></head><body><h1>${longBodyText}</h1></body></html>`
+      )
+    ).toBe(longBodyText)
+    const initialHash = await hashNormalizedText(longBodyText)
+    expect(initialHash).toMatch(/^[0-9a-f]{64}$/)
+
+    await seedEvent('evt-blocked', { starts_at: hoursFromNow(24), ticket_url: 'https://tickets.example.test/blocked' })
+    await seedEvent('evt-js-shell', { starts_at: hoursFromNow(24), ticket_url: 'https://tickets.example.test/spa' })
+    await seedEvent('evt-text-diff', { starts_at: hoursFromNow(24), ticket_url: 'https://tickets.example.test/diff' })
+
+    let mode: 'initial' | 'changed' | 'blocked_later' = 'initial'
+    const fetchFn = async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/blocked')) return new Response('Forbidden', { status: 403 })
+      if (url.endsWith('/spa')) return new Response('<html><body><div id="root"></div></body></html>', { status: 200 })
+      if (mode === 'initial') return new Response(`<html><body><main>${longBodyText}</main></body></html>`, { status: 200 })
+      if (mode === 'changed') {
+        return new Response(
+          `<html><body><main>${longBodyText} ATENCION FECHA REPROGRAMADA PARA EL PROXIMO MES.</main></body></html>`,
+          { status: 200 }
+        )
+      }
+      return new Response('Server error', { status: 500 })
+    }
+
+    await checkImminentEventLiveness(db, index, { nowMs: NOW_MS, fetchFn })
+    const qBlocked = await db.prepare('SELECT reason, needs_tier1 FROM event_freshness_queue WHERE event_id = ?').bind('evt-blocked').first()
+    const qShell = await db.prepare('SELECT reason, needs_tier1 FROM event_freshness_queue WHERE event_id = ?').bind('evt-js-shell').first()
+    const qDiff0 = await db.prepare('SELECT reason, needs_tier1 FROM event_freshness_queue WHERE event_id = ?').bind('evt-text-diff').first()
+    const checkDiff0 = await db.prepare('SELECT content_hash, verification_tier FROM event_liveness_checks WHERE event_id = ?').bind('evt-text-diff').first<{ content_hash: string | null; verification_tier: string }>()
+
+    expect(qBlocked).toEqual({ reason: 'blocked', needs_tier1: 1 })
+    expect(qShell).toEqual({ reason: 'js_shell', needs_tier1: 1 })
+    expect(qDiff0).toBeNull()
+    expect(checkDiff0).toEqual({ content_hash: initialHash, verification_tier: 'tier0' })
+
+    // On subsequent Tier 0 run after cooldown, changed text enqueues Tier 1 with reason = 'text_changed'
+    mode = 'changed'
+    const t2 = NOW_MS + LIVENESS_RECHECK_COOLDOWN_MS + 1_000
+    await checkImminentEventLiveness(db, index, { nowMs: t2, fetchFn })
+    const qDiff1 = await db.prepare('SELECT reason, needs_tier1 FROM event_freshness_queue WHERE event_id = ?').bind('evt-text-diff').first()
+    const changedHash = (await db.prepare('SELECT content_hash FROM event_liveness_checks WHERE event_id = ?').bind('evt-text-diff').first<{ content_hash: string }>())?.content_hash
+    expect(qDiff1).toEqual({ reason: 'text_changed', needs_tier1: 1 })
+    expect(changedHash).not.toBe(initialHash)
+
+    // Subsequent 500 error preserves existing non-null content_hash
+    mode = 'blocked_later'
+    await checkImminentEventLiveness(db, index, { nowMs: t2 + LIVENESS_RECHECK_COOLDOWN_MS + 1_000, fetchFn })
+    const preservedHash = (await db.prepare('SELECT content_hash, outcome FROM event_liveness_checks WHERE event_id = ?').bind('evt-text-diff').first<{ content_hash: string; outcome: string }>())
+    expect(preservedHash).toEqual({ content_hash: changedHash, outcome: 'error' })
   })
 })

@@ -484,6 +484,8 @@ Scheduled in-scope upcoming events and active venues MAY receive asynchronous cu
 - **AND** explicit structured `canceled` or `postponed` signals (Luma API, Meetup `__NEXT_DATA__`, or unambiguous JSON-LD `EventCancelled`/`EventPostponed`) transition the event status via `writeEvent` while honoring `publisher_field_lock` and `event_intake_protection` and updating Vectorize metadata
 - **AND** canonical `luma_api` and `meetup_page` 404/410 responses cancel only after 2 consecutive `not_found` checks at least 2 hours apart, while `sold_out`, 401/403/429/bot challenges, 5xx/network errors, and 404s on external `ticket_or_event_page` URLs never auto-cancel the event
 - **AND** daily Luma, Meetup, and BA Tourism runs above healthy event-count floors enqueue missing in-window scheduled events into `event_freshness_queue` (`priority = 'high'`, `reason = 'missing_from_catalog'`) for priority verification without auto-deleting or auto-canceling directly
+- **AND** Tier 0 HTML probes compute a normalized visible-text SHA-256 hash (`content_hash`), preserving prior baseline hashes on transient errors and escalating blocked responses, short JS shells (`< 200` visible characters), changed hashes, and queued external ticket pages into `event_freshness_queue` (`needs_tier1 = 1`)
+- **AND** Tier 1 verification exposes `/intake/freshness/pending` (claiming `needs_tier1 = 1` items with a 30-minute claim TTL) and `/intake/freshness/verify` (diff-gated DeepSeek `NO_THINKING` verifier with verbatim excerpt and event-name overlap guardrails, defaulting to `observe_only = 1` and respecting `publisher_field_lock` when `FRESHNESS_AUTO_APPLY=1`)
 - **AND** calendar-aware `apify~instagram-profile-scraper` collection reserves up to `imminent_slots_per_run` (default 60) daily slots for enabled accounts linked to upcoming `in`-scope `scheduled` events within 48 hours (prioritizing Instagram-only listings without `ticket_url` and guarding with an 18-hour poll cooldown), preserving long-term `poll_interval_days` and `consecutive_empty_polls` when an early imminent check finds no new posts
 
 #### Scenario: Reusable venue profiles
@@ -497,6 +499,8 @@ Scheduled in-scope upcoming events and active venues MAY receive asynchronous cu
 - `src/features/import/core/event-enrichment.ts`
 - `src/features/import/core/event-liveness.ts`
 - `src/features/import/core/freshness-queue.ts`
+- `src/features/import/core/freshness-verifier.ts`
+- `scripts/freshness-runner.ts`
 - `src/features/import/api/duplicate-detection.ts`
 - `src/features/import/core/venue-settlement.ts`
 - `src/jobs-worker/index.ts`
@@ -518,6 +522,7 @@ Scheduled in-scope upcoming events and active venues MAY receive asynchronous cu
 - `src/features/import/core/event-enrichment.test.ts`
 - `src/features/import/core/event-liveness.test.ts` (Miniflare D1)
 - `src/features/import/core/freshness-queue.test.ts` (Miniflare D1)
+- `src/features/import/core/freshness-verifier.test.ts` (Miniflare D1)
 - `src/features/import/core/venue-identity.test.ts`
 - `src/features/import/core/venue-settlement.test.ts`
 - `src/features/import/core/venue-duplicates.test.ts`

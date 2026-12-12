@@ -20,7 +20,15 @@ beforeAll(async () => { ({ db, dispose } = await freshD1()) }, 60_000)
 afterAll(async () => { await dispose?.() })
 afterEach(() => { vi.unstubAllGlobals() })
 beforeEach(async () => {
-  await db.batch(['intake_media', 'intake_observations', 'intake_runs', 'instagram_sources'].map(table => db.prepare(`DELETE FROM ${table}`)))
+  await db.batch([
+    'event_freshness_queue',
+    'event_liveness_checks',
+    'events',
+    'intake_media',
+    'intake_observations',
+    'intake_runs',
+    'instagram_sources',
+  ].map(table => db.prepare(`DELETE FROM ${table}`)))
   await db.prepare('UPDATE intake_policy SET collection_enabled = 1, publishing_enabled = 0').run()
   env = { DB: db, VECTORIZE: fakeVectorize().index, INTAKE_EVIDENCE: fakeR2(), INTAKE_ARTWORK: fakeR2(), INTAKE_API_TOKEN: TOKEN }
 })
@@ -285,5 +293,74 @@ describe('collect through the CLI client', () => {
     const saved = await db.prepare('SELECT object_key FROM intake_media').first<{ object_key: string }>()
     expect(env.INTAKE_EVIDENCE.objects.has(saved!.object_key)).toBe(true)
     expect(await Effect.runPromise(store.unreviewedMedia)).toEqual([])
+  })
+
+  it('validates freshness/pending and freshness/verify strictly, refuses DB_READ_ONLY, and completes blocked/404 round-trips', async () => {
+    const eventId = crypto.randomUUID()
+    const futureStart = new Date(Date.now() + 86_400_000).toISOString()
+    await db
+      .prepare(
+        `INSERT INTO events (id, name, source, link, ticket_url, starts_at, status, scope)
+         VALUES (?, 'Show Freshness API', 'instagram', 'https://www.instagram.com/p/FRESH/', 'https://www.passline.com/eventos/fresh-api', ?, 'scheduled', 'in')`
+      )
+      .bind(eventId, futureStart)
+      .run()
+    await db
+      .prepare(
+        `INSERT INTO event_freshness_queue (event_id, priority, reason, needs_tier1, requested_at, claimed_at, updated_at)
+         VALUES (?, 'urgent', 'user_report', 1, ?, NULL, ?)`
+      )
+      .bind(eventId, new Date().toISOString(), new Date().toISOString())
+      .run()
+
+    // Strict input validation & DB_READ_ONLY 503
+    expect((await call('freshness/pending', body({ limit: 31 }))).status).toBe(400)
+    expect((await call('freshness/verify', body({ event_id: 'bad', checked_url: 'https://x.test', http_status: 200, visible_text: 'x' }))).status).toBe(400)
+    expect((await call('freshness/pending', {}, { ...env, DB_READ_ONLY: '1' })).status).toBe(503)
+    expect((await call('freshness/verify', body({ event_id: eventId, checked_url: 'https://www.passline.com/eventos/fresh-api', http_status: 403, visible_text: '' }), { ...env, DB_READ_ONLY: '1' })).status).toBe(503)
+
+    // Claim + verify blocked (403) round-trip
+    const claimedRes = await call('freshness/pending', body({ limit: 5 }))
+    expect(claimedRes.status).toBe(200)
+    const claimed = (await claimedRes.json()) as Array<{ eventId: string; checkUrl: string }>
+    expect(claimed).toHaveLength(1)
+    expect(claimed[0]).toMatchObject({ eventId, checkUrl: 'https://www.passline.com/eventos/fresh-api' })
+
+    const verifyBlocked = await call(
+      'freshness/verify',
+      body({
+        event_id: eventId,
+        checked_url: claimed[0].checkUrl,
+        http_status: 403,
+        page_title: 'Forbidden',
+        visible_text: 'Access denied',
+      })
+    )
+    expect(verifyBlocked.status).toBe(200)
+    expect(await verifyBlocked.json()).toMatchObject({
+      eventId,
+      outcome: 'blocked',
+      llmCalled: false,
+    })
+    expect(await db.prepare('SELECT count(*) AS n FROM event_freshness_queue WHERE event_id = ?').bind(eventId).first('n')).toBe(0)
+
+    // 404 round-trip on generic page records not_found without canceling
+    const verifyNotFound = await call(
+      'freshness/verify',
+      body({
+        event_id: eventId,
+        checked_url: 'https://www.passline.com/eventos/fresh-api',
+        http_status: 404,
+        page_title: 'Not found',
+        visible_text: 'No encontrado',
+      })
+    )
+    expect(verifyNotFound.status).toBe(200)
+    expect(await verifyNotFound.json()).toMatchObject({
+      eventId,
+      outcome: 'not_found',
+      statusApplied: false,
+    })
+    expect((await db.prepare('SELECT status FROM events WHERE id = ?').bind(eventId).first<{ status: string }>())?.status).toBe('scheduled')
   })
 })
