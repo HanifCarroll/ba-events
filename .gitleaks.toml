@@ -23,3 +23,9 @@ condition = "AND"
 paths = ['''^src/features/chat/api/tools/lookup-background\.test\.ts$''']
 regexTarget = "secret"
 regexes = ['''^v3-short-api-key$''']
+[[allowlists]]
+description = "Synthetic Tear chat-delivery test secret on effect-stack branches"
+condition = "AND"
+paths = ['''^tests/tear/(chat-delivery|chat-delivery-client-system)\.system\.ts$''']
+regexTarget = "secret"
+regexes = ['''^tear-test-delivery-secret-0123456789abcdef$''']
