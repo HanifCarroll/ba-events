@@ -81,7 +81,7 @@ const event = (
     external_id: `ext-${crypto.randomUUID()}`,
     link: "https://example.com/e",
     categories: ["music"],
-    facets: { genres: ["jazz"] } as Insert["facets"],
+    facets: { genres: ["jazz"] } as unknown as Insert["facets"],
     is_free: false,
     status: "scheduled",
     ...overrides,

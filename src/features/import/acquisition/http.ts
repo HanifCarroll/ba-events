@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 
+import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
 import { browserHeaders } from "#shared/lib/html-parsing.ts";
 
 import { readAcquisitionCache, writeAcquisitionCache } from "./cache.ts";
@@ -28,7 +29,7 @@ export async function fetchRevalidatedHtml(
   dependencies: HttpAcquisitionDependencies = {
     read: readAcquisitionCache,
     write: writeAcquisitionCache,
-    fetch: (...args) => fetch(...args),
+    fetch: fetchViaHttpLayer,
   }
 ): Promise<string> {
   return (await fetchRevalidatedHtmlObservation(url, dependencies)).html;
@@ -39,7 +40,7 @@ export async function fetchRevalidatedHtmlObservation(
   dependencies: HttpAcquisitionDependencies = {
     read: readAcquisitionCache,
     write: writeAcquisitionCache,
-    fetch: (...args) => fetch(...args),
+    fetch: fetchViaHttpLayer,
   }
 ): Promise<HtmlObservation> {
   return reuseAcquisition(`http:v2:en-US:${url}`, async () => {

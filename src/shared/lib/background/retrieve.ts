@@ -3,6 +3,8 @@
  * Used by both ingest-time cultural enrichment and chat's `lookup_background` tool.
  */
 
+import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
+
 import {
   cleanText,
   normalizeForMatch,
@@ -171,7 +173,7 @@ export async function retrieveBackground(
 ): Promise<RetrievedBackgroundResult> {
   options.abortSignal?.throwIfAborted();
 
-  const fetchFn: FetchLike = options.fetchFn ?? fetch;
+  const fetchFn: FetchLike = options.fetchFn ?? fetchViaHttpLayer;
   const maxSnippets = options.maxSnippets ?? DEFAULT_MAX_SNIPPETS;
   const snippets: BackgroundSnippet[] = [];
   const seenDomains = new Set<string>();

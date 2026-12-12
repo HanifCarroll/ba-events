@@ -22,6 +22,8 @@ export default defineConfig({
     "typescript/only-throw-error": "off",
     // Fire-and-forget async calls and Svelte 5 reactive effects use void intentionally.
     "no-void": "off",
+    // Effect 4 Schema.TaggedError<Self, Brand>()(...) uses a curried class factory without `new`.
+    "unicorn/throw-new-error": "off",
     // Allow idiomatic nullish checks (x == null / x != null) while banning other loose equality.
     eqeqeq: ["error", "smart"],
     "no-eq-null": "off",

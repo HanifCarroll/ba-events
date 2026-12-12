@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 
-import { z } from "zod";
+import { Schema } from "effect";
+
+import { toStrictJsonSchema } from "#shared/lib/effect/schema.ts";
 
 import type { FormatKey } from "./formats.ts";
 import type { Investigation } from "./investigation.ts";
@@ -13,19 +15,19 @@ import type {
 import type { PostEvent } from "./select.ts";
 
 const fields = {
-  verdict: z.enum(["ok", "wrong", "question"]),
-  field: z.string().nullable(),
-  reason: z.string().nullable(),
-  question: z.string().nullable(),
+  verdict: Schema.Literals(["ok", "wrong", "question"]),
+  field: Schema.NullOr(Schema.String),
+  reason: Schema.NullOr(Schema.String),
+  question: Schema.NullOr(Schema.String),
 };
-const verdict = z.strictObject(fields);
-const output = z.strictObject({
+const verdict = Schema.Struct(fields);
+const output = Schema.Struct({
   post: verdict,
-  events: z.array(z.strictObject({ id: z.string(), ...fields })),
+  events: Schema.Array(Schema.Struct({ id: Schema.String, ...fields })),
 });
-const { $schema: _schemaVersion, ...schema } = z.toJSONSchema(output);
+const schema = toStrictJsonSchema(output);
 
-export type Verdict = z.infer<typeof verdict>;
+export type Verdict = typeof verdict.Type;
 export type ReviewEvidenceFlag = Pick<Verdict, "field" | "question" | "reason">;
 export const OK: Verdict = {
   verdict: "ok",
@@ -43,7 +45,7 @@ export interface ReviewInput {
   frames: string[];
   reelHoldMids?: number[];
 }
-export type ReviewOutput = z.infer<typeof output> & {
+export type ReviewOutput = typeof output.Type & {
   model: string;
   proseLanguage?: "en";
 };
@@ -189,13 +191,15 @@ export async function reviewWithOpenAI(
     schema,
     fetchImpl
   );
-  const parsed = output.safeParse(data);
-  if (!parsed.success)
+  const parsed = Schema.decodeUnknownResult(output)(data, {
+    onExcessProperty: "error",
+  });
+  if (parsed._tag !== "Success")
     throw new Error(
       "OpenAI review did not return the required verdict format."
     );
   return validateReview(input, {
-    ...parsed.data,
+    ...parsed.success,
     model,
     proseLanguage: "en" as const,
   });
@@ -238,22 +242,29 @@ export async function requestReviewJson(
     await response.body?.cancel().catch(() => undefined);
     throw new Error(`OpenAI review returned HTTP ${response.status}.`);
   }
-  const envelope = z
-    .object({
-      status: z.literal("completed"),
-      model: z.string(),
-      output: z.array(
-        z.object({
-          type: z.string(),
-          content: z
-            .array(z.object({ type: z.string(), text: z.string().optional() }))
-            .optional(),
-        })
-      ),
-    })
-    .safeParse(await response.json().catch(() => null));
-  if (!envelope.success) throw new Error("OpenAI review did not complete.");
-  const messages = envelope.data.output
+  const envelopeSchema = Schema.Struct({
+    status: Schema.Literal("completed"),
+    model: Schema.String,
+    output: Schema.Array(
+      Schema.Struct({
+        type: Schema.String,
+        content: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              type: Schema.String,
+              text: Schema.optionalKey(Schema.String),
+            })
+          )
+        ),
+      })
+    ),
+  });
+  const envelope = Schema.decodeUnknownResult(envelopeSchema)(
+    await response.json().catch(() => null)
+  );
+  if (envelope._tag !== "Success")
+    throw new Error("OpenAI review did not complete.");
+  const messages = envelope.success.output
     .filter((item) => item.type === "message")
     .flatMap((item) => item.content ?? []);
   const json =
@@ -266,5 +277,5 @@ export async function requestReviewJson(
   } catch {
     throw new Error("OpenAI review did not return JSON.");
   }
-  return { model: envelope.data.model, output: data };
+  return { model: envelope.success.model, output: data };
 }

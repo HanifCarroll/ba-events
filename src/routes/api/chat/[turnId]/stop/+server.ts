@@ -1,7 +1,6 @@
-import { Effect } from "effect";
-
 import { forwardChatDeliveryEffect } from "#features/chat/api/delivery.server.ts";
 import { parseDeliveryIdentity } from "#features/chat/lib/delivery-protocol.ts";
+import { runRequestEventEffect } from "#shared/lib/effect/worker-runtime.ts";
 
 import type { RequestEvent } from "./$types";
 
@@ -11,6 +10,9 @@ export const POST = (event: RequestEvent): Promise<Response> => {
     event.request.headers
   );
   return identity
-    ? Effect.runPromise(forwardChatDeliveryEffect(event, identity, "stop"))
+    ? runRequestEventEffect(
+        event,
+        forwardChatDeliveryEffect(event, identity, "stop")
+      )
     : Promise.resolve(new Response(null, { status: 400 }));
 };

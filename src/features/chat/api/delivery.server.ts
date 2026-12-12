@@ -88,6 +88,33 @@ export const forwardChatDeliveryEffect = Effect.fn("forwardChatDeliveryEffect")(
   }
 );
 
+export const beginChatDeliveryCommitEffect = Effect.fn(
+  "beginChatDeliveryCommitEffect"
+)(function* (event: RequestEvent) {
+  return yield* Effect.tryPromise({
+    try: () => beginChatDeliveryCommit(event),
+    catch: (cause) => new ChatDeliveryError({ cause }),
+  });
+});
+
+export const saveChatDeliveryCheckpointEffect = Effect.fn(
+  "saveChatDeliveryCheckpointEffect"
+)(function* (event: RequestEvent, checkpoint: RecoveryCheckpoint) {
+  return yield* Effect.tryPromise({
+    try: () => saveChatDeliveryCheckpoint(event, checkpoint),
+    catch: (cause) => new ChatDeliveryError({ cause }),
+  });
+});
+
+export const getChatDeliveryCheckpointEffect = Effect.fn(
+  "getChatDeliveryCheckpointEffect"
+)(function* (event: RequestEvent) {
+  return yield* Effect.tryPromise({
+    try: () => getChatDeliveryCheckpoint(event),
+    catch: (cause) => new ChatDeliveryError({ cause }),
+  });
+});
+
 /** Atomic delivery gate: Stop wins before this gate, persistence wins after it. */
 export async function beginChatDeliveryCommit(
   event: RequestEvent

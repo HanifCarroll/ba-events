@@ -30,7 +30,7 @@ import {
   createUIMessageStream,
   createUIMessageStreamResponse,
 } from "ai";
-import { Effect } from "effect";
+import { Clock, Data, Effect } from "effect";
 
 import {
   checkRateLimit,
@@ -76,7 +76,7 @@ import {
   getTurnAssistantEffect,
   type ChatTurn,
 } from "#features/chat/api/turns.server.ts";
-import { getUserToolContext } from "#features/chat/api/user-tools.server.ts";
+import { getUserToolContextEffect } from "#features/chat/api/user-tools.server.ts";
 import {
   CHAT_RESPONSE_CHUNK,
   DELIVERY_CLIENT_IP_HEADER,
@@ -90,21 +90,26 @@ import { getLastUserQuery } from "#features/chat/lib/extract-visible-text.ts";
 import { requestChatTiming } from "#features/chat/lib/timing.ts";
 import * as m from "#paraglide/messages.js";
 import { getPinnedEventById } from "#shared/lib/db/client.server.ts";
+import {
+  makeRequestLayer,
+  platformEnvFromEvent,
+  runRequestEventEffect,
+  type WorkerServices,
+} from "#shared/lib/effect/worker-runtime.ts";
 import type {
   CanonicalChatResponse,
   ChatStreamActivity,
   ChatStreamStatusPhase,
   Message,
   PinFacts,
-  PinnedEventAction,
   PinResolution,
 } from "#shared/lib/types.ts";
 import { formatTime } from "#shared/lib/utils/formatting.ts";
 
 import {
-  beginChatDeliveryCommit,
-  getChatDeliveryCheckpoint,
-  saveChatDeliveryCheckpoint,
+  beginChatDeliveryCommitEffect,
+  getChatDeliveryCheckpointEffect,
+  saveChatDeliveryCheckpointEffect,
 } from "./delivery.server.ts";
 
 const UUID_RE =
@@ -151,643 +156,673 @@ function publicChatError(error: unknown): string {
     : "An error occurred while processing your message";
 }
 
-export const POST = async (
+class ExecuteChatError extends Data.TaggedError("ExecuteChatError")<{
+  readonly cause: unknown;
+}> {}
+
+const execTry = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) => new ExecuteChatError({ cause }),
+  });
+
+const unwrapExec = (error: unknown): unknown =>
+  error instanceof ExecuteChatError ? error.cause : error;
+
+export const POST = (
   event: RequestEvent,
   dependencies: { rateLimit?: typeof checkRateLimit } = {}
 ): Promise<Response> => {
-  const { request } = event;
-  const timing = requestChatTiming(event);
-  const stage = request.headers.get(EXECUTION_STAGE_HEADER);
+  const env = platformEnvFromEvent(event);
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const { request } = event;
+      const timing = requestChatTiming(event);
+      const stage = request.headers.get(EXECUTION_STAGE_HEADER);
 
-  let uiMessages: UIMessage[];
-  let locale: "en" | "es";
-  let happeningSoonEventId: string | undefined;
-  let pinnedAction: PinnedEventAction | undefined;
-  let happeningSoonEventIds: string[];
-  let conversationId: string | null;
-  let userClientMessageId: string | null;
-  let assistantClientMessageId: string | null;
-  let turnId: string | null;
-  let retryTurn = false;
-
-  try {
-    const body = parseMainChatRequest(await request.json());
-    if (!body) return createErrorStream("Invalid request body");
-
-    locale = body.locale === "es" ? "es" : "en";
-    uiMessages = Array.isArray(body.messages) ? body.messages : [];
-    happeningSoonEventId = body.happeningSoonEventId;
-    pinnedAction = body.pinnedAction;
-    happeningSoonEventIds = Array.isArray(body.happeningSoonEventIds)
-      ? body.happeningSoonEventIds.filter(
-          (id): id is string => typeof id === "string"
-        )
-      : [];
-    conversationId = body.conversationId ?? null;
-    userClientMessageId = body.userClientMessageId ?? null;
-    assistantClientMessageId = body.assistantClientMessageId ?? null;
-    turnId = body.turnId ?? null;
-    retryTurn = body.retry === true;
-  } catch {
-    return createErrorStream("Invalid request body");
-  }
-
-  timing.mark("body_ready");
-  const ip = getClientIP(event);
-  let limit: Pick<
-    Awaited<ReturnType<typeof checkRateLimit>>,
-    "success" | "reset"
-  >;
-  try {
-    timing.mark("rate_limit_start");
-    limit =
-      stage === "commit" ||
-      stage === "fail" ||
-      Number(request.headers.get(EXECUTION_FENCE_HEADER)) > 1
-        ? { success: true, reset: 0 }
-        : await (dependencies.rateLimit ?? checkRateLimit)(ip);
-  } catch {
-    timing.mark("rate_limit_rejected");
-    const response = createErrorStream(m.chat_error_generic({}, { locale }));
-    response.headers.set("Retry-After", String(RATE_LIMIT_RETRY_SECONDS));
-    return response;
-  }
-  const { success, reset } = limit;
-  timing.mark(success ? "rate_limit_ready" : "rate_limit_rejected");
-  if (!success) {
-    console.log(
-      `[RATE LIMIT] IP ${ip} exceeded rate limit, reset at ${new Date(reset).toISOString()}`
-    );
-    return createRateLimitResponse(reset);
-  }
-
-  const userContext = await getUserToolContext(event);
-  timing.mark("identity_ready");
-  if (
-    event.request.headers.get(DELIVERY_OWNER_HEADER) !==
-      (userContext.userId ?? "guest") ||
-    event.request.headers.get(DELIVERY_TURN_HEADER) !== turnId
-  )
-    return new Response(null, { status: 403 });
-  request.signal.throwIfAborted();
-  const requestId = parseDeliveryIdentity(turnId, request.headers)!.attemptId;
-  if (stage === "fail") {
-    if (userContext.isAuthenticated && turnId)
-      await Effect.runPromise(failChatTurnEffect(event, turnId, requestId));
-    else
-      await Effect.runPromise(
-        recordGuestRequestTerminalEffect({
-          requestId,
-          conversationId,
-          status: "errored",
-          errorType: "runtime_interruption",
-          providerRequestId: null,
-        })
+      const bodyResult = yield* Effect.result(
+        execTry(() => request.json() as Promise<unknown>)
       );
-    return new Response(null, { status: 204 });
-  }
-  const checkpoint =
-    stage === "commit" ? await getChatDeliveryCheckpoint(event) : null;
-  if (stage === "commit" && !checkpoint)
-    return createErrorStream("Chat response checkpoint unavailable");
-  let originalQuery: string;
-  let authoritativeTurn: ChatTurn | null = null;
-  let replayAssistant: {
-    id: string;
-    canonical: CanonicalChatResponse;
-  } | null = null;
+      if (bodyResult._tag === "Failure") {
+        return createErrorStream("Invalid request body");
+      }
+      const body = parseMainChatRequest(bodyResult.success);
+      if (!body) return createErrorStream("Invalid request body");
 
-  if (userContext.isAuthenticated && turnId) {
-    if (!UUID_RE.test(turnId)) return createErrorStream("Invalid chat turn");
-    try {
-      authoritativeTurn = await Effect.runPromise(
-        claimChatTurnEffect(event, turnId, requestId, retryTurn)
-      );
-    } catch {
-      return createErrorStream("Chat turn unavailable");
-    }
-    if (authoritativeTurn.status === "completed") {
-      replayAssistant = await Effect.runPromise(
-        getTurnAssistantEffect(event, authoritativeTurn)
-      );
-      if (!replayAssistant) return createErrorStream("Chat turn unavailable");
-    } else if (!mayRunProvider(authoritativeTurn, requestId)) {
-      return createErrorStream(
-        authoritativeTurn.status === "interrupted" ||
-          authoritativeTurn.status === "failed"
-          ? "This turn needs an explicit retry."
-          : "This turn is already running in another tab."
-      );
-    }
-    request.signal.throwIfAborted();
-    ({
-      conversationId,
-      userClientMessageId,
-      assistantClientMessageId,
-      originalQuery,
-      locale,
-    } = applyAuthoritativeTurn(
-      {
-        conversationId,
-        userClientMessageId,
-        assistantClientMessageId,
-        originalQuery: "",
-        locale,
-      },
-      authoritativeTurn
-    ));
-  } else {
-    const normalizedTurn = normalizeChatTurn(
-      getLastUserQuery(uiMessages),
-      locale
-    );
-    originalQuery = normalizedTurn.originalQuery;
-    locale = normalizedTurn.locale;
-  }
-  timing.mark("claim_ready");
+      let locale: "en" | "es" = body.locale === "es" ? "es" : "en";
+      const uiMessages: UIMessage[] = Array.isArray(body.messages)
+        ? body.messages
+        : [];
+      const happeningSoonEventId = body.happeningSoonEventId;
+      const pinnedAction = body.pinnedAction;
+      const happeningSoonEventIds = Array.isArray(body.happeningSoonEventIds)
+        ? body.happeningSoonEventIds.filter(
+            (id): id is string => typeof id === "string"
+          )
+        : [];
+      let conversationId: string | null = body.conversationId ?? null;
+      let userClientMessageId: string | null = body.userClientMessageId ?? null;
+      let assistantClientMessageId: string | null =
+        body.assistantClientMessageId ?? null;
+      const turnId: string | null = body.turnId ?? null;
+      const retryTurn = body.retry === true;
 
-  if (!userContext.isAuthenticated) {
-    void Effect.runPromise(
-      persistGuestChatDebugEffect({
-        conversationId,
-        locale,
-        ip,
-        messages: uiMessages,
-        lastUserText: originalQuery || null,
-      })
-    );
-  }
+      timing.mark("body_ready");
+      const ip = getClientIP(event);
+      timing.mark("rate_limit_start");
+      const limitResult =
+        stage === "commit" ||
+        stage === "fail" ||
+        Number(request.headers.get(EXECUTION_FENCE_HEADER)) > 1
+          ? { _tag: "Success" as const, success: { success: true, reset: 0 } }
+          : yield* Effect.result(
+              execTry(() => (dependencies.rateLimit ?? checkRateLimit)(ip))
+            );
+      if (limitResult._tag === "Failure") {
+        timing.mark("rate_limit_rejected");
+        const response = createErrorStream(
+          m.chat_error_generic({}, { locale })
+        );
+        response.headers.set("Retry-After", String(RATE_LIMIT_RETRY_SECONDS));
+        return response;
+      }
+      const { success, reset } = limitResult.success;
+      timing.mark(success ? "rate_limit_ready" : "rate_limit_rejected");
+      if (!success) {
+        console.log(
+          `[RATE LIMIT] IP ${ip} exceeded rate limit, reset at ${new Date(reset).toISOString()}`
+        );
+        return createRateLimitResponse(reset);
+      }
 
-  // Pinned event: validate the hint as a UUID, rehydrate from the DB, and
-  // resolve a typed PinResolution. A requested-but-unresolved pin is a typed
-  // failure (no discovery fallback); never interpolate its name.
-  const preparePin = async () => {
-    let pin: PinResolution = { requested: false };
-    let pinFacts: PinFacts | null = null;
-    if (happeningSoonEventId != null) {
-      if (!UUID_RE.test(happeningSoonEventId)) {
-        pin = {
-          requested: true,
-          status: "invalid",
-          eventIdHint: happeningSoonEventId.slice(0, 128),
-        };
-      } else {
-        try {
-          const fact = await getPinnedEventById(
-            happeningSoonEventId,
-            request.signal
+      const userContext = yield* getUserToolContextEffect(event).pipe(
+        Effect.orDie
+      );
+      timing.mark("identity_ready");
+      if (
+        event.request.headers.get(DELIVERY_OWNER_HEADER) !==
+          (userContext.userId ?? "guest") ||
+        event.request.headers.get(DELIVERY_TURN_HEADER) !== turnId
+      )
+        return new Response(null, { status: 403 });
+      request.signal.throwIfAborted();
+      const requestId = parseDeliveryIdentity(
+        turnId,
+        request.headers
+      )!.attemptId;
+      if (stage === "fail") {
+        if (userContext.isAuthenticated && turnId)
+          yield* failChatTurnEffect(event, turnId, requestId).pipe(
+            Effect.orDie
           );
-          if (fact && isDisplayableStatus(fact.status)) {
+        else
+          yield* recordGuestRequestTerminalEffect({
+            requestId,
+            conversationId,
+            status: "errored",
+            errorType: "runtime_interruption",
+            providerRequestId: null,
+          }).pipe(Effect.orDie);
+        return new Response(null, { status: 204 });
+      }
+      const checkpoint =
+        stage === "commit"
+          ? yield* getChatDeliveryCheckpointEffect(event).pipe(Effect.orDie)
+          : null;
+      if (stage === "commit" && !checkpoint)
+        return createErrorStream("Chat response checkpoint unavailable");
+
+      let originalQuery: string;
+      let authoritativeTurn: ChatTurn | null = null;
+      let replayAssistant: {
+        id: string;
+        canonical: CanonicalChatResponse;
+      } | null = null;
+
+      if (userContext.isAuthenticated && turnId) {
+        if (!UUID_RE.test(turnId))
+          return createErrorStream("Invalid chat turn");
+        const claimedResult = yield* Effect.result(
+          claimChatTurnEffect(event, turnId, requestId, retryTurn)
+        );
+        if (claimedResult._tag === "Failure") {
+          return createErrorStream("Chat turn unavailable");
+        }
+        authoritativeTurn = claimedResult.success;
+        if (authoritativeTurn.status === "completed") {
+          replayAssistant = yield* getTurnAssistantEffect(
+            event,
+            authoritativeTurn
+          ).pipe(Effect.orDie);
+          if (!replayAssistant)
+            return createErrorStream("Chat turn unavailable");
+        } else if (!mayRunProvider(authoritativeTurn, requestId)) {
+          return createErrorStream(
+            authoritativeTurn.status === "interrupted" ||
+              authoritativeTurn.status === "failed"
+              ? "This turn needs an explicit retry."
+              : "This turn is already running in another tab."
+          );
+        }
+        request.signal.throwIfAborted();
+        ({
+          conversationId,
+          userClientMessageId,
+          assistantClientMessageId,
+          originalQuery,
+          locale,
+        } = applyAuthoritativeTurn(
+          {
+            conversationId,
+            userClientMessageId,
+            assistantClientMessageId,
+            originalQuery: "",
+            locale,
+          },
+          authoritativeTurn
+        ));
+      } else {
+        const normalizedTurn = normalizeChatTurn(
+          getLastUserQuery(uiMessages),
+          locale
+        );
+        originalQuery = normalizedTurn.originalQuery;
+        locale = normalizedTurn.locale;
+      }
+      timing.mark("claim_ready");
+
+      if (!userContext.isAuthenticated) {
+        void runRequestEventEffect(
+          event,
+          persistGuestChatDebugEffect({
+            conversationId,
+            locale,
+            ip,
+            messages: uiMessages,
+            lastUserText: originalQuery || null,
+          })
+        );
+      }
+
+      const preparePin = Effect.gen(function* () {
+        let pin: PinResolution = { requested: false };
+        let pinFacts: PinFacts | null = null;
+        if (happeningSoonEventId != null) {
+          if (!UUID_RE.test(happeningSoonEventId)) {
             pin = {
               requested: true,
-              status: "resolved",
-              eventId: fact.id,
-              venueId: fact.venue_id,
-            };
-            const rawDescription =
-              locale === "es"
-                ? (fact.description_summary_es ??
-                  fact.description_summary_en ??
-                  fact.description_es ??
-                  fact.description_en)
-                : (fact.description_summary_en ??
-                  fact.description_summary_es ??
-                  fact.description_en ??
-                  fact.description_es);
-            const description = rawDescription
-              ? sanitizeText(rawDescription, 300)
-              : null;
-            const categories = fact.categories
-              .map((cat) => sanitizeText(cat, 60))
-              .filter(Boolean);
-            pinFacts = {
-              name: sanitizeText(fact.name),
-              venueName: fact.venue_name ? sanitizeText(fact.venue_name) : null,
-              ...(fact.venue_neighborhood
-                ? { neighborhood: sanitizeText(fact.venue_neighborhood) }
-                : {}),
-              ...(categories.length > 0 ? { categories } : {}),
-              ...(description ? { description } : {}),
-            };
-          } else if (fact) {
-            pin = {
-              requested: true,
-              status: "unavailable",
-              eventIdHint: happeningSoonEventId,
+              status: "invalid",
+              eventIdHint: happeningSoonEventId.slice(0, 128),
             };
           } else {
-            pin = {
-              requested: true,
-              status: "missing",
-              eventIdHint: happeningSoonEventId,
-            };
+            const factResult = yield* Effect.result(
+              execTry(() =>
+                getPinnedEventById(happeningSoonEventId!, request.signal)
+              )
+            );
+            if (factResult._tag === "Failure") {
+              pin = {
+                requested: true,
+                status: "unavailable",
+                eventIdHint: happeningSoonEventId,
+              };
+            } else {
+              const fact = factResult.success;
+              if (fact && isDisplayableStatus(fact.status)) {
+                pin = {
+                  requested: true,
+                  status: "resolved",
+                  eventId: fact.id,
+                  venueId: fact.venue_id,
+                };
+                const rawDescription =
+                  locale === "es"
+                    ? (fact.description_summary_es ??
+                      fact.description_summary_en ??
+                      fact.description_es ??
+                      fact.description_en)
+                    : (fact.description_summary_en ??
+                      fact.description_summary_es ??
+                      fact.description_en ??
+                      fact.description_es);
+                const description = rawDescription
+                  ? sanitizeText(rawDescription, 300)
+                  : null;
+                const categories = fact.categories
+                  .map((cat) => sanitizeText(cat, 60))
+                  .filter(Boolean);
+                pinFacts = {
+                  name: sanitizeText(fact.name),
+                  venueName: fact.venue_name
+                    ? sanitizeText(fact.venue_name)
+                    : null,
+                  ...(fact.venue_neighborhood
+                    ? { neighborhood: sanitizeText(fact.venue_neighborhood) }
+                    : {}),
+                  ...(categories.length > 0 ? { categories } : {}),
+                  ...(description ? { description } : {}),
+                };
+              } else if (fact) {
+                pin = {
+                  requested: true,
+                  status: "unavailable",
+                  eventIdHint: happeningSoonEventId,
+                };
+              } else {
+                pin = {
+                  requested: true,
+                  status: "missing",
+                  eventIdHint: happeningSoonEventId,
+                };
+              }
+            }
           }
-        } catch {
-          pin = {
-            requested: true,
-            status: "unavailable",
-            eventIdHint: happeningSoonEventId,
-          };
         }
-      }
-    }
+        timing.mark("pin_ready");
+        return { pin, pinFacts };
+      });
 
-    timing.mark("pin_ready");
-    return { pin, pinFacts };
-  };
-  // Prior displayed-event context and previous-search context: guest and auth
-  // share bounded validation, while authenticated history is read from the
-  // server-owned persisted conversation instead of client-supplied canonicals.
-  const prepareHistory = async () => {
-    let priorHints: PriorResponseHint[] = [];
-    let lastSearch: LastSearchContext | null = null;
-    let historyLoadFailed = false;
-    let recentMessages: Array<{ role: "user" | "assistant"; content: string }> =
-      [];
-    if (userContext.isAuthenticated && conversationId) {
-      try {
-        const conversation = await Effect.runPromise(
-          getConversationEffect(event, { id: conversationId }),
-          { signal: request.signal }
-        );
-        if (conversation) {
-          const storedMessages = (conversation.messages ?? []) as Message[];
-          priorHints = hintsFromMessages(storedMessages);
-          lastSearch = lastSearchContextFromMessages(storedMessages);
-          recentMessages = buildAgentHistoryFromStoredMessages(
-            storedMessages,
+      const prepareHistory = Effect.gen(function* () {
+        let priorHints: PriorResponseHint[] = [];
+        let lastSearch: LastSearchContext | null = null;
+        let historyLoadFailed = false;
+        let recentMessages: Array<{
+          role: "user" | "assistant";
+          content: string;
+        }> = [];
+        if (userContext.isAuthenticated && conversationId) {
+          const convResult = yield* Effect.result(
+            getConversationEffect(event, { id: conversationId })
+          );
+          if (convResult._tag === "Success") {
+            const conversation = convResult.success;
+            if (conversation) {
+              const storedMessages = (conversation.messages ?? []) as Message[];
+              priorHints = hintsFromMessages(storedMessages);
+              lastSearch = lastSearchContextFromMessages(storedMessages);
+              recentMessages = buildAgentHistoryFromStoredMessages(
+                storedMessages,
+                originalQuery
+              );
+            } else if (authoritativeTurn?.status === "running" && turnId) {
+              yield* Effect.ignore(
+                failChatTurnEffect(event, turnId, requestId)
+              );
+              return createErrorStream("Chat turn unavailable");
+            }
+          } else {
+            historyLoadFailed = true;
+            console.error(
+              "[chat] failed to load conversation context:",
+              convResult.failure
+            );
+            if (authoritativeTurn?.status === "running" && turnId) {
+              yield* Effect.ignore(
+                failChatTurnEffect(event, turnId, requestId)
+              );
+              return createErrorStream("Chat turn unavailable");
+            }
+          }
+        } else {
+          priorHints = hintsFromUIMessages(uiMessages);
+          lastSearch = lastSearchContextFromUIMessages(uiMessages);
+          recentMessages = buildAgentHistoryFromUIMessages(
+            uiMessages,
             originalQuery
           );
-        } else if (authoritativeTurn?.status === "running" && turnId) {
-          await Effect.runPromise(
-            failChatTurnEffect(event, turnId, requestId)
-          ).catch(() => {});
-          return createErrorStream("Chat turn unavailable");
         }
-      } catch (error) {
-        historyLoadFailed = true;
-        console.error("[chat] failed to load conversation context:", error);
-        if (authoritativeTurn?.status === "running" && turnId) {
-          await Effect.runPromise(
-            failChatTurnEffect(event, turnId, requestId)
-          ).catch(() => {});
-          return createErrorStream("Chat turn unavailable");
-        }
-      }
-    } else {
-      priorHints = hintsFromUIMessages(uiMessages);
-      lastSearch = lastSearchContextFromUIMessages(uiMessages);
-      recentMessages = buildAgentHistoryFromUIMessages(
-        uiMessages,
-        originalQuery
-      );
-    }
+        timing.mark("history_ready");
+        return { priorHints, lastSearch, historyLoadFailed, recentMessages };
+      });
 
-    timing.mark("history_ready");
-    return { priorHints, lastSearch, historyLoadFailed, recentMessages };
-  };
-  const [pinContext, historyContext] = checkpoint
-    ? [
-        {
-          pin: { requested: false } as PinResolution,
-          pinFacts: null as PinFacts | null,
-        },
-        {
-          priorHints: [] as PriorResponseHint[],
-          lastSearch: null as LastSearchContext | null,
-          historyLoadFailed: false,
-          recentMessages: [] as Array<{
-            role: "user" | "assistant";
-            content: string;
-          }>,
-        },
-      ]
-    : await Promise.all([preparePin(), prepareHistory()]);
-  if (historyContext instanceof Response) return historyContext;
-  const { pin, pinFacts } = pinContext;
-  const { priorHints, lastSearch, historyLoadFailed, recentMessages } =
-    historyContext;
-
-  const stream = createUIMessageStream({
-    execute: ({ writer }) => {
-      const execution = (async () => {
-        let assistantMessageId: string | undefined;
-        let providerRequestId: string | null = null;
-
-        const writeStatus = (
-          phase: ChatStreamStatusPhase,
-          activity?: ChatStreamActivity,
-          detail?: string
-        ) => {
-          writer.write({
-            type: "data-status",
-            id: `status:${requestId}`,
-            transient: true,
-            data: {
-              phase,
-              ...(activity ? { activity } : {}),
-              ...(detail ? { detail } : {}),
-              requestId,
-              assistantMessageId,
-              timestamp: new Date().toISOString(),
+      const [pinContext, historyContext] = checkpoint
+        ? [
+            {
+              pin: { requested: false } as PinResolution,
+              pinFacts: null as PinFacts | null,
             },
-          } as never);
-        };
+            {
+              priorHints: [] as PriorResponseHint[],
+              lastSearch: null as LastSearchContext | null,
+              historyLoadFailed: false,
+              recentMessages: [] as Array<{
+                role: "user" | "assistant";
+                content: string;
+              }>,
+            },
+          ]
+        : yield* Effect.all([preparePin, prepareHistory], {
+            concurrency: "unbounded",
+          });
+      if (historyContext instanceof Response) return historyContext;
+      const { pin, pinFacts } = pinContext;
+      const { priorHints, lastSearch, historyLoadFailed, recentMessages } =
+        historyContext;
 
-        const writeResponse = (canonical: CanonicalChatResponse) => {
-          writer.write({
-            type: CHAT_RESPONSE_CHUNK,
-            data: canonical,
-          } as never);
-        };
+      const requestServices = yield* Effect.context<WorkerServices>();
+      const runStreamWith = Effect.runPromiseWith(requestServices);
+      const stream = createUIMessageStream({
+        execute: ({ writer }) => {
+          const streamProgram = Effect.gen(function* () {
+            let assistantMessageId: string | undefined;
+            let providerRequestId: string | null = null;
 
-        try {
-          const claimedTurn = authoritativeTurn;
-
-          if (replayAssistant) {
-            if (stage !== "commit") {
+            const writeStatus = (
+              phase: ChatStreamStatusPhase,
+              timestampMs: number,
+              activity?: ChatStreamActivity,
+              detail?: string
+            ) => {
               writer.write({
-                type: "start",
-                messageId: assistantClientMessageId ?? replayAssistant.id,
-              });
-            }
-            if (stage === "generate") {
-              await saveChatDeliveryCheckpoint(event, {
-                canonical: replayAssistant.canonical,
-                executionTrace: [],
-              });
-              return;
-            }
-            await beginChatDeliveryCommit(event);
-            writeStatus("persisting");
-            writer.write({
-              type: "text-start",
-              id: `replay:${replayAssistant.id}`,
-            });
-            writer.write({
-              type: "text-delta",
-              id: `replay:${replayAssistant.id}`,
-              delta: replayAssistant.canonical.text,
-            });
-            writer.write({
-              type: "text-end",
-              id: `replay:${replayAssistant.id}`,
-            });
-            writer.write({
-              type: CHAT_RESPONSE_CHUNK,
-              data: replayAssistant.canonical,
-            } as never);
-            writeStatus("done");
-            writer.write({ type: "finish", finishReason: "stop" });
-            return;
-          }
-          const messageId = assistantClientMessageId ?? generateId();
-          assistantMessageId = messageId;
-
-          // `start` MUST precede any data/status chunk on the initial generation stream;
-          // commit runs after generate has already opened the stream.
-          if (stage !== "commit") {
-            writer.write({ type: "start", messageId });
-            writeStatus("thinking");
-          }
-
-          if (!userContext.isAuthenticated && stage !== "commit") {
-            const startedWrite = Effect.runPromise(
-              recordGuestRequestStartedEffect({ requestId, conversationId })
-            );
-            event.platform?.context?.waitUntil(startedWrite);
-          }
-          timing.mark("guest_lifecycle_ready");
-
-          const result =
-            checkpoint ??
-            (await Effect.runPromise(
-              runSharedChatTurnEffect({
-                requestId,
-                sessionId: conversationId ?? undefined,
-                channel: "web",
-                timing,
-                retainTask: event.platform?.context?.waitUntil
-                  ? (task) => event.platform!.context!.waitUntil(task)
-                  : undefined,
-                userContext,
-                locale,
-                text: originalQuery,
-                priorHints,
-                lastSearch,
-                homeEventIds: historyLoadFailed ? [] : happeningSoonEventIds,
-                pin,
-                pinFacts,
-                ...(pin.requested && pin.status === "resolved" && pinnedAction
-                  ? { pinnedAction }
-                  : {}),
-                recentMessages,
-                abortSignal: request.signal,
-                onSearchStart: (detail) => {
-                  writeStatus("thinking", "searching", detail);
-                },
-                onLookupStart: () => {
-                  writeStatus("thinking", "looking_up");
-                },
-                onTrustedSearchProgress: () => {
-                  writeStatus("thinking", "composing");
-                },
-              }),
-              { signal: request.signal }
-            ));
-
-          const canonical = result.canonical;
-          timing.mark("generation_complete");
-          providerRequestId = result.providerRequestId ?? null;
-          if (stage === "generate") {
-            request.signal.throwIfAborted();
-            timing.mark("checkpoint_start");
-            await saveChatDeliveryCheckpoint(event, {
-              canonical,
-              executionTrace: result.executionTrace,
-              providerRequestId: providerRequestId ?? undefined,
-            });
-            timing.mark("checkpoint_ready");
-            return;
-          }
-
-          // Server-side authoritative persistence for authenticated users.
-          request.signal.throwIfAborted();
-          timing.mark("commit_gate_start");
-          await beginChatDeliveryCommit(event);
-          timing.mark("commit_gate_ready");
-          writeStatus("persisting");
-          if (
-            userContext.isAuthenticated &&
-            turnId &&
-            claimedTurn &&
-            assistantClientMessageId
-          ) {
-            await Effect.runPromise(
-              completeChatTurnEffect(event, {
-                turnId,
-                claimId: requestId,
-                assistantClientMessageId,
-                content: canonical.text,
-                attachedData: { canonical },
-                executionTrace: result.executionTrace,
-              })
-            );
-          } else if (
-            userContext.isAuthenticated &&
-            conversationId &&
-            assistantClientMessageId
-          ) {
-            await Effect.runPromise(
-              persistAssistantMessageV4Effect({
-                event,
-                conversationId,
-                assistantClientMessageId,
-                userClientMessageId,
-                canonical,
-                executionTrace: result.executionTrace,
-              })
-            );
-          }
-
-          timing.mark("persistence_ready");
-          // Exactly one final text block.
-          const textId = generateId();
-          writer.write({ type: "text-start", id: textId });
-          writer.write({
-            type: "text-delta",
-            id: textId,
-            delta: canonical.text,
-          });
-          writer.write({ type: "text-end", id: textId });
-
-          writeResponse(canonical);
-
-          // Sanitized execution trace (reads only) — transient.
-          writer.write({
-            type: "data-execution-trace",
-            id: `trace:${requestId}`,
-            transient: true,
-            data: {
-              requestId,
-              assistantMessageId,
-              steps: result.executionTrace,
-            },
-          } as never);
-
-          writeStatus("done");
-          writer.write({ type: "finish", finishReason: "stop" });
-          timing.mark("final_written");
-
-          if (!userContext.isAuthenticated) {
-            await Promise.all([
-              Effect.runPromise(
-                persistGuestChatDebugEffect({
-                  conversationId,
-                  locale,
-                  ip,
-                  messages: uiMessages,
-                  assistant: {
-                    id: messageId,
-                    role: "assistant",
-                    parts: [
-                      { type: "text", text: canonical.text },
-                      { type: "data-response", data: canonical },
-                    ],
-                    executionTrace: result.executionTrace,
-                  },
-                  lastUserText: originalQuery || null,
-                })
-              ),
-              Effect.runPromise(
-                recordGuestRequestTerminalEffect({
+                type: "data-status",
+                id: `status:${requestId}`,
+                transient: true,
+                data: {
+                  phase,
+                  ...(activity ? { activity } : {}),
+                  ...(detail ? { detail } : {}),
                   requestId,
-                  conversationId,
-                  status: canonical.provenance.fallbackUsed
-                    ? "completed_with_fallback"
-                    : "completed",
-                  errorType: canonical.provenance.fallbackReason,
-                  providerRequestId,
-                })
-              ),
-            ]);
-          }
-        } catch (error) {
-          console.error("[Chat API] Error:", error);
-          // Runtime interruption and commit transport failures belong to workflow recovery.
-          // Explicit Stop already owns cancellation in delivery and the public bridge.
-          if (stage === "commit" || request.signal.aborted) return;
-          let ownsFence = true;
-          if (stage) {
-            try {
-              await getChatDeliveryCheckpoint(event);
-            } catch {
-              ownsFence = false;
-            }
-          }
-          if (!ownsFence) return;
-          if (
-            userContext.isAuthenticated &&
-            turnId &&
-            authoritativeTurn?.status === "running"
-          ) {
-            await Effect.runPromise(
-              failChatTurnEffect(event, turnId, requestId)
-            ).catch((failError) => {
-              console.error(
-                "[Chat API] Failed to mark turn failed:",
-                failError
-              );
-            });
-          }
-          writeStatus("error");
-          writer.write({
-            type: "error",
-            errorText: publicChatError(error),
-          });
-          writer.write({ type: "finish", finishReason: "error" });
-          if (!userContext.isAuthenticated) {
-            await Promise.all([
-              Effect.runPromise(
-                persistGuestChatDebugEffect({
-                  conversationId,
-                  locale,
-                  ip,
-                  messages: uiMessages,
-                  assistant: {
-                    id: assistantMessageId ?? generateId(),
-                    role: "assistant",
-                    parts: [{ type: "text", text: "" }],
-                    error: publicChatError(error),
-                  },
-                  lastUserText: originalQuery || null,
-                })
-              ),
-              Effect.runPromise(
-                recordGuestRequestTerminalEffect({
-                  requestId,
-                  conversationId,
-                  status: "errored",
-                  errorType: error instanceof Error ? error.name : "unknown",
-                  providerRequestId,
-                })
-              ),
-            ]);
-          }
-        }
-      })();
-      // Stop aborts model work; retain its bounded cleanup/trace flush after the stream closes.
-      event.platform?.context?.waitUntil(execution);
-      return execution;
-    },
-    onError: (error) => {
-      console.error("[Chat API] Stream error:", error);
-      return error instanceof Error ? error.message : "An error occurred";
-    },
-  });
+                  assistantMessageId,
+                  timestamp: new Date(timestampMs).toISOString(),
+                },
+              } as never);
+            };
 
-  return createUIMessageStreamResponse({
-    stream,
-    headers: { "Cache-Control": "no-cache" },
-  });
+            const writeResponse = (canonical: CanonicalChatResponse) => {
+              writer.write({
+                type: CHAT_RESPONSE_CHUNK,
+                data: canonical,
+              } as never);
+            };
+
+            const runExecution = Effect.gen(function* () {
+              const claimedTurn = authoritativeTurn;
+
+              if (replayAssistant) {
+                if (stage !== "commit") {
+                  writer.write({
+                    type: "start",
+                    messageId: assistantClientMessageId ?? replayAssistant.id,
+                  });
+                }
+                if (stage === "generate") {
+                  yield* saveChatDeliveryCheckpointEffect(event, {
+                    canonical: replayAssistant.canonical,
+                    executionTrace: [],
+                  });
+                  return;
+                }
+                yield* beginChatDeliveryCommitEffect(event);
+                writeStatus("persisting", yield* Clock.currentTimeMillis);
+                writer.write({
+                  type: "text-start",
+                  id: `replay:${replayAssistant.id}`,
+                });
+                writer.write({
+                  type: "text-delta",
+                  id: `replay:${replayAssistant.id}`,
+                  delta: replayAssistant.canonical.text,
+                });
+                writer.write({
+                  type: "text-end",
+                  id: `replay:${replayAssistant.id}`,
+                });
+                writer.write({
+                  type: CHAT_RESPONSE_CHUNK,
+                  data: replayAssistant.canonical,
+                } as never);
+                writeStatus("done", yield* Clock.currentTimeMillis);
+                writer.write({ type: "finish", finishReason: "stop" });
+                return;
+              }
+              const messageId = assistantClientMessageId ?? generateId();
+              assistantMessageId = messageId;
+
+              if (stage !== "commit") {
+                writer.write({ type: "start", messageId });
+                writeStatus("thinking", yield* Clock.currentTimeMillis);
+              }
+
+              if (!userContext.isAuthenticated && stage !== "commit") {
+                const startedWrite = runRequestEventEffect(
+                  event,
+                  recordGuestRequestStartedEffect({
+                    requestId,
+                    conversationId,
+                  })
+                );
+                event.platform?.context?.waitUntil(startedWrite);
+              }
+              timing.mark("guest_lifecycle_ready");
+
+              const statusClock = Date.now();
+              const result =
+                checkpoint ??
+                (yield* runSharedChatTurnEffect({
+                  requestId,
+                  sessionId: conversationId ?? undefined,
+                  channel: "web",
+                  timing,
+                  retainTask: event.platform?.context?.waitUntil
+                    ? (task) => event.platform!.context!.waitUntil(task)
+                    : undefined,
+                  userContext,
+                  locale,
+                  text: originalQuery,
+                  priorHints,
+                  lastSearch,
+                  homeEventIds: historyLoadFailed ? [] : happeningSoonEventIds,
+                  pin,
+                  pinFacts,
+                  ...(pin.requested && pin.status === "resolved" && pinnedAction
+                    ? { pinnedAction }
+                    : {}),
+                  recentMessages,
+                  abortSignal: request.signal,
+                  onSearchStart: (detail) => {
+                    writeStatus("thinking", statusClock, "searching", detail);
+                  },
+                  onLookupStart: () => {
+                    writeStatus("thinking", statusClock, "looking_up");
+                  },
+                  onTrustedSearchProgress: () => {
+                    writeStatus("thinking", statusClock, "composing");
+                  },
+                }));
+
+              const canonical = result.canonical;
+              timing.mark("generation_complete");
+              providerRequestId = result.providerRequestId ?? null;
+              if (stage === "generate") {
+                request.signal.throwIfAborted();
+                timing.mark("checkpoint_start");
+                yield* saveChatDeliveryCheckpointEffect(event, {
+                  canonical,
+                  executionTrace: result.executionTrace,
+                  providerRequestId: providerRequestId ?? undefined,
+                });
+                timing.mark("checkpoint_ready");
+                return;
+              }
+
+              request.signal.throwIfAborted();
+              timing.mark("commit_gate_start");
+              yield* beginChatDeliveryCommitEffect(event);
+              timing.mark("commit_gate_ready");
+              writeStatus("persisting", yield* Clock.currentTimeMillis);
+              if (
+                userContext.isAuthenticated &&
+                turnId &&
+                claimedTurn &&
+                assistantClientMessageId
+              ) {
+                yield* completeChatTurnEffect(event, {
+                  turnId,
+                  claimId: requestId,
+                  assistantClientMessageId,
+                  content: canonical.text,
+                  attachedData: { canonical },
+                  executionTrace: result.executionTrace,
+                });
+              } else if (
+                userContext.isAuthenticated &&
+                conversationId &&
+                assistantClientMessageId
+              ) {
+                yield* persistAssistantMessageV4Effect({
+                  event,
+                  conversationId,
+                  assistantClientMessageId,
+                  userClientMessageId,
+                  canonical,
+                  executionTrace: result.executionTrace,
+                });
+              }
+
+              timing.mark("persistence_ready");
+              const textId = generateId();
+              writer.write({ type: "text-start", id: textId });
+              writer.write({
+                type: "text-delta",
+                id: textId,
+                delta: canonical.text,
+              });
+              writer.write({ type: "text-end", id: textId });
+
+              writeResponse(canonical);
+
+              writer.write({
+                type: "data-execution-trace",
+                id: `trace:${requestId}`,
+                transient: true,
+                data: {
+                  requestId,
+                  assistantMessageId,
+                  steps: result.executionTrace,
+                },
+              } as never);
+
+              writeStatus("done", yield* Clock.currentTimeMillis);
+              writer.write({ type: "finish", finishReason: "stop" });
+              timing.mark("final_written");
+
+              if (!userContext.isAuthenticated) {
+                yield* Effect.all(
+                  [
+                    persistGuestChatDebugEffect({
+                      conversationId,
+                      locale,
+                      ip,
+                      messages: uiMessages,
+                      assistant: {
+                        id: messageId,
+                        role: "assistant",
+                        parts: [
+                          { type: "text", text: canonical.text },
+                          { type: "data-response", data: canonical },
+                        ],
+                        executionTrace: result.executionTrace,
+                      },
+                      lastUserText: originalQuery || null,
+                    }),
+                    recordGuestRequestTerminalEffect({
+                      requestId,
+                      conversationId,
+                      status: canonical.provenance.fallbackUsed
+                        ? "completed_with_fallback"
+                        : "completed",
+                      errorType: canonical.provenance.fallbackReason,
+                      providerRequestId,
+                    }),
+                  ],
+                  { concurrency: "unbounded" }
+                );
+              }
+            });
+
+            const outcome = yield* Effect.result(runExecution);
+            if (outcome._tag === "Failure") {
+              const error = unwrapExec(outcome.failure);
+              console.error("[Chat API] Error:", error);
+              if (stage === "commit" || request.signal.aborted) return;
+              let ownsFence = true;
+              if (stage) {
+                const checkResult = yield* Effect.result(
+                  getChatDeliveryCheckpointEffect(event)
+                );
+                if (checkResult._tag === "Failure") ownsFence = false;
+              }
+              if (!ownsFence) return;
+              if (
+                userContext.isAuthenticated &&
+                turnId &&
+                authoritativeTurn?.status === "running"
+              ) {
+                yield* Effect.catchEager(
+                  failChatTurnEffect(event, turnId, requestId),
+                  (failError) => {
+                    console.error(
+                      "[Chat API] Failed to mark turn failed:",
+                      failError
+                    );
+                    return Effect.void;
+                  }
+                );
+              }
+              writeStatus("error", yield* Clock.currentTimeMillis);
+              writer.write({
+                type: "error",
+                errorText: publicChatError(error),
+              });
+              writer.write({ type: "finish", finishReason: "error" });
+              if (!userContext.isAuthenticated) {
+                yield* Effect.all(
+                  [
+                    persistGuestChatDebugEffect({
+                      conversationId,
+                      locale,
+                      ip,
+                      messages: uiMessages,
+                      assistant: {
+                        id: assistantMessageId ?? generateId(),
+                        role: "assistant",
+                        parts: [{ type: "text", text: "" }],
+                        error: publicChatError(error),
+                      },
+                      lastUserText: originalQuery || null,
+                    }),
+                    recordGuestRequestTerminalEffect({
+                      requestId,
+                      conversationId,
+                      status: "errored",
+                      errorType:
+                        error instanceof Error ? error.name : "unknown",
+                      providerRequestId,
+                    }),
+                  ],
+                  { concurrency: "unbounded" }
+                );
+              }
+            }
+          }).pipe(Effect.orDie);
+
+          const execution = runStreamWith(streamProgram, {
+            signal: request.signal,
+          });
+          event.platform?.context?.waitUntil(execution);
+          return execution;
+        },
+        onError: (error) => {
+          console.error("[Chat API] Stream error:", error);
+          return error instanceof Error ? error.message : "An error occurred";
+        },
+      });
+
+      return createUIMessageStreamResponse({
+        stream,
+        headers: { "Cache-Control": "no-cache" },
+      });
+    }).pipe(Effect.provide(makeRequestLayer(env)), Effect.orDie),
+    { signal: event.request.signal }
+  );
 };

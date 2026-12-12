@@ -10,6 +10,7 @@
 
 import { Effect } from "effect";
 
+import { effectFetchOrDefault, httpErrorMessage } from "./effect/http.ts";
 import { HttpError } from "./errors.ts";
 
 /**
@@ -190,13 +191,11 @@ class HtmlFetchError extends Error {
 
 export async function fetchHtml(url: string): Promise<string | null> {
   const program = Effect.gen(function* () {
-    const response = yield* Effect.tryPromise({
-      try: () => fetch(url, { headers: browserHeaders }),
-      catch: (error) =>
-        new HtmlFetchError(
-          error instanceof Error ? error.message : String(error)
-        ),
-    });
+    const response = yield* effectFetchOrDefault(url, {
+      headers: browserHeaders,
+    }).pipe(
+      Effect.mapError((error) => new HtmlFetchError(httpErrorMessage(error)))
+    );
 
     if (!response.ok) {
       return yield* Effect.fail(

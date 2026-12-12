@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Clock, Data, Effect, Layer } from "effect";
 
 import {
   createTelegramClient,
@@ -14,11 +14,25 @@ import {
   defaultTelegramTurnDependencies,
   processTelegramTurnEffect,
   telegramTurnLayer,
+  type TelegramTurnError,
 } from "#features/telegram/turn.ts";
 import { handleTelegramWebhookEffect } from "#features/telegram/webhook.server.ts";
 import { requireD1, useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
+import {
+  createDoManagedRuntime,
+  DoContext,
+  type DoStateLike,
+} from "#shared/lib/effect/do-runtime.ts";
+import {
+  TelegramBotClient,
+  TelegramClientEffectError,
+} from "#shared/lib/effect/telegram.ts";
+import {
+  makeRequestLayer,
+  type WorkerServices,
+} from "#shared/lib/effect/worker-runtime.ts";
 
 import { createInboxLifecycle } from "./inbox-lifecycle.ts";
 
@@ -33,16 +47,21 @@ const SEEN_PREFIX = "seen:";
 
 type DurableObjectStorageLike = {
   get<T>(key: string): Promise<T | undefined>;
-  put(entries: Record<string, unknown>): Promise<void>;
-  put(key: string, value: unknown): Promise<void>;
-  delete(key: string): Promise<void>;
+  put: (
+    ...args: [Record<string, unknown>] | [string, unknown]
+  ) => Promise<void>;
+  delete(key: string): Promise<boolean | void>;
+  deleteAll?(): Promise<void>;
   setAlarm(at: number): Promise<void>;
-  list<T>(options?: { prefix?: string; limit?: number }): Promise<{
-    entries(): Iterator<[string, T]>;
-    size: number;
-  }>;
+  list<T>(options?: { prefix?: string; limit?: number }): Promise<
+    | Map<string, T>
+    | {
+        entries(): Iterator<[string, T]>;
+        size: number;
+      }
+  >;
 };
-type DurableObjectStateLike = { storage: DurableObjectStorageLike };
+type DurableObjectStateLike = DoStateLike;
 type DurableObjectNamespaceLike = {
   idFromName(name: string): unknown;
   get(id: unknown): {
@@ -52,7 +71,7 @@ type DurableObjectNamespaceLike = {
 type ScheduledControllerLike = { cron: string };
 type ExecutionContextLike = { waitUntil(promise: Promise<unknown>): void };
 
-type Env = {
+export type Env = {
   TELEGRAM_BOT_TOKEN: string;
   TELEGRAM_WEBHOOK_SECRET: string;
   TELEGRAM_ID_HASH_SECRET: string;
@@ -80,13 +99,49 @@ export type InboxItem = {
 
 type InboxProcessor = (item: InboxItem, env: Env) => Promise<void>;
 
+export type TelegramInboxServices =
+  | DoContext
+  | WorkerServices
+  | TelegramBotClient;
+
+export class TelegramInboxStorageError extends Data.TaggedError(
+  "TelegramInboxStorageError"
+)<{
+  readonly operation: string;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+export class TelegramInboxProcessorError extends Data.TaggedError(
+  "TelegramInboxProcessorError"
+)<{
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
 export function boundedBackoffMs(attempt: number): number {
   return Math.min(2 ** attempt * 1_000, 30_000);
 }
 
 function retryAfterMs(error: unknown): number | null {
-  const retryAfter =
-    error instanceof TelegramApiError ? error.retryAfter : undefined;
+  let retryAfter: number | undefined;
+  if (error instanceof TelegramApiError) {
+    retryAfter = error.retryAfter;
+  } else if (error instanceof TelegramClientEffectError) {
+    retryAfter = error.retryAfter;
+  } else if (
+    error instanceof TelegramInboxProcessorError &&
+    error.cause instanceof TelegramApiError
+  ) {
+    retryAfter = error.cause.retryAfter;
+  } else if (
+    error &&
+    typeof error === "object" &&
+    "cause" in error &&
+    error.cause instanceof TelegramClientEffectError
+  ) {
+    retryAfter = error.cause.retryAfter;
+  }
   if (
     retryAfter === undefined ||
     !Number.isFinite(retryAfter) ||
@@ -96,105 +151,206 @@ function retryAfterMs(error: unknown): number | null {
   return Math.ceil(retryAfter * 1_000);
 }
 
-async function processItem(item: InboxItem, env: Env): Promise<void> {
-  const client = createTelegramClient({ token: env.TELEGRAM_BOT_TOKEN });
-  await Effect.runPromise(
+/**
+ * Builds the Effect layer for a TelegramInbox Durable Object instance,
+ * exported cleanly so @anomaly/tear-cloudflare can wire it in tests.
+ */
+export function createTelegramInboxLayer(
+  state: DurableObjectStateLike,
+  env: Partial<Env> = {}
+): Layer.Layer<TelegramInboxServices> {
+  const requestLayer = Layer.provideMerge(
+    TelegramBotClient.layer(env.TELEGRAM_BOT_TOKEN ?? ""),
+    makeRequestLayer(env)
+  );
+  return Layer.merge(DoContext.layer(state, env), requestLayer);
+}
+
+const processItemEffect = Effect.fn("TelegramInbox.processItem")(function* (
+  item: InboxItem
+) {
+  const telegram = yield* TelegramBotClient;
+  const ctx = yield* Effect.context<TelegramBotClient>();
+  const runWith = Effect.runPromiseWith(ctx);
+  yield* processTelegramTurnEffect(item.payload).pipe(
     Effect.provide(
-      processTelegramTurnEffect(item.payload),
       telegramTurnLayer({
         ...defaultTelegramTurnDependencies,
         sendMessage: (chatId, message, signal) =>
-          client.sendMessage(chatId, message.text, message.replyMarkup, signal),
+          runWith(
+            telegram.sendMessage(
+              chatId,
+              message.text,
+              message.replyMarkup,
+              signal
+            )
+          ),
         sendTyping: (chatId, signal) =>
-          client.sendChatAction(chatId, "typing", signal),
+          runWith(telegram.sendChatAction(chatId, "typing", signal)),
         sendDraft: (chatId, draftId, text, signal) =>
-          client.sendMessageDraft(chatId, draftId, text, signal),
+          runWith(telegram.sendMessageDraft(chatId, draftId, text, signal)),
         answerCallback: (callbackId, text, signal) =>
-          client.answerCallbackQuery(callbackId, text, signal),
+          runWith(telegram.answerCallbackQuery(callbackId, text, signal)),
       })
     )
   );
-}
+});
+
+const storageTry = <A>(operation: string, run: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) =>
+      new TelegramInboxStorageError({
+        operation,
+        message: cause instanceof Error ? cause.message : String(cause),
+        cause,
+      }),
+  });
 
 export class TelegramInbox {
+  private readonly runtime: ReturnType<
+    typeof createDoManagedRuntime<TelegramInboxServices, never>
+  >;
+
   constructor(
     private readonly state: DurableObjectStateLike,
     private readonly env: Env,
-    private readonly processor: InboxProcessor = processItem
-  ) {}
+    private readonly processor?: InboxProcessor,
+    buildLayer: (
+      doState: DoStateLike,
+      doEnv: Env
+    ) => Layer.Layer<TelegramInboxServices> = createTelegramInboxLayer
+  ) {
+    this.runtime = createDoManagedRuntime(this.state, this.env, (s, e) =>
+      buildLayer(s, (e ?? {}) as Env)
+    );
+  }
 
   async fetch(request: Request): Promise<Response> {
-    if (request.method !== "POST")
-      return new Response("Method Not Allowed", { status: 405 });
-    let payload: TelegramTaskPayload;
-    try {
-      const parsed = parseTelegramTaskPayload(await request.json());
-      if (!parsed) throw new Error("Invalid Telegram payload");
-      payload = parsed;
-    } catch {
-      return new Response("Bad Request", { status: 400 });
-    }
-    if (await this.state.storage.get(`${SEEN_PREFIX}${payload.updateId}`))
-      return new Response(null, { status: 202 });
-    const sequence = (await this.state.storage.get<number>("sequence")) ?? 0;
-    const item: InboxItem = {
-      updateId: payload.updateId,
-      payload,
-      attempts: 0,
-    };
-    await this.state.storage.put({
-      sequence: sequence + 1,
-      [`${ITEM_PREFIX}${String(sequence).padStart(16, "0")}`]: item,
-      [`${SEEN_PREFIX}${payload.updateId}`]: true,
-    });
-    await this.state.storage.setAlarm(Date.now());
-    return new Response(null, { status: 202 });
+    return this.runtime.runPromise(
+      Effect.gen(function* () {
+        if (request.method !== "POST")
+          return new Response("Method Not Allowed", { status: 405 });
+        const bodyResult = yield* Effect.result(
+          storageTry("parsePayload", () => request.json())
+        );
+        if (bodyResult._tag === "Failure") {
+          return new Response("Bad Request", { status: 400 });
+        }
+        const payload = parseTelegramTaskPayload(bodyResult.success);
+        if (!payload) return new Response("Bad Request", { status: 400 });
+        const { storage: rawStorage } = yield* DoContext;
+        const storage = rawStorage as DurableObjectStorageLike;
+        if (
+          yield* storageTry("getSeen", () =>
+            storage.get(`${SEEN_PREFIX}${payload.updateId}`)
+          )
+        )
+          return new Response(null, { status: 202 });
+        const sequence =
+          (yield* storageTry("getSequence", () =>
+            storage.get<number>("sequence")
+          )) ?? 0;
+        const item: InboxItem = {
+          updateId: payload.updateId,
+          payload,
+          attempts: 0,
+        };
+        const now = yield* Clock.currentTimeMillis;
+        yield* storageTry("enqueue", () =>
+          storage.put({
+            sequence: sequence + 1,
+            [`${ITEM_PREFIX}${String(sequence).padStart(16, "0")}`]: item,
+            [`${SEEN_PREFIX}${payload.updateId}`]: true,
+          })
+        );
+        yield* storageTry("setAlarm", () => storage.setAlarm(now));
+        return new Response(null, { status: 202 });
+      }).pipe(Effect.withSpan("TelegramInbox.fetch"), Effect.orDie)
+    );
   }
 
   async alarm(): Promise<void> {
-    useBackend(this.env);
-    const items = await this.state.storage.list<InboxItem>({
-      prefix: ITEM_PREFIX,
-      limit: 1,
-    });
-    const entry = items.entries().next().value as
-      | [string, InboxItem]
-      | undefined;
-    if (!entry) return;
-    const [key, item] = entry;
-    const seenKey = `${SEEN_PREFIX}${item.updateId}`;
-    const lifecycle = createInboxLifecycle(item);
-    if (lifecycle.getSnapshot().matches("processing")) {
-      try {
-        await this.processor(item, this.env);
-        lifecycle.send("PROCESSED");
-        // Record completion before cleanup. Restarted alarms only acknowledge it.
-        await this.state.storage.put(key, { ...item, phase: "acknowledging" });
-      } catch (error) {
-        // A failed completion write has an uncertain result; let the platform retry
-        // and read durable state before deciding whether processing is necessary.
-        if (lifecycle.getSnapshot().matches("acknowledging")) throw error;
-        const failed = lifecycle.send("FAILED");
-        if (failed.matches("retry_wait")) {
-          await this.state.storage.put(key, {
-            ...item,
-            attempts: failed.context.attempts,
-          });
-          const delay = retryAfterMs(error) ?? boundedBackoffMs(item.attempts);
-          await this.state.storage.setAlarm(Date.now() + delay);
-          return;
+    const processor = this.processor;
+    const env = this.env;
+    return this.runtime.runPromise(
+      Effect.gen(function* () {
+        useBackend(env);
+        const { storage: rawStorage } = yield* DoContext;
+        const storage = rawStorage as DurableObjectStorageLike;
+        const items = yield* storageTry("listItems", () =>
+          storage.list<InboxItem>({
+            prefix: ITEM_PREFIX,
+            limit: 1,
+          })
+        );
+        const iterator =
+          items instanceof Map ? items.entries() : items.entries();
+        const entry = iterator.next().value as [string, InboxItem] | undefined;
+        if (!entry) return;
+        const [key, item] = entry;
+        const seenKey = `${SEEN_PREFIX}${item.updateId}`;
+        const lifecycle = createInboxLifecycle(item);
+        if (lifecycle.getSnapshot().matches("processing")) {
+          const processEffect: Effect.Effect<
+            void,
+            TelegramInboxProcessorError | TelegramTurnError,
+            TelegramBotClient
+          > = processor
+            ? Effect.tryPromise({
+                try: () => processor(item, env),
+                catch: (cause) =>
+                  new TelegramInboxProcessorError({
+                    message:
+                      cause instanceof Error ? cause.message : String(cause),
+                    cause,
+                  }),
+              })
+            : processItemEffect(item);
+          const result = yield* Effect.result(processEffect);
+          if (result._tag === "Success") {
+            lifecycle.send("PROCESSED");
+            // Record completion before cleanup. Restarted alarms only acknowledge it.
+            yield* storageTry("putAck", () =>
+              storage.put(key, { ...item, phase: "acknowledging" })
+            );
+          } else {
+            const error = result.failure;
+            // A failed completion write has an uncertain result; let the platform retry
+            // and read durable state before deciding whether processing is necessary.
+            if (lifecycle.getSnapshot().matches("acknowledging")) {
+              return yield* error;
+            }
+            const failed = lifecycle.send("FAILED");
+            if (failed.matches("retry_wait")) {
+              yield* storageTry("putRetry", () =>
+                storage.put(key, {
+                  ...item,
+                  attempts: failed.context.attempts,
+                })
+              );
+              const delay =
+                retryAfterMs(error) ?? boundedBackoffMs(item.attempts);
+              const now = yield* Clock.currentTimeMillis;
+              yield* storageTry("setRetryAlarm", () =>
+                storage.setAlarm(now + delay)
+              );
+              return;
+            }
+          }
         }
-      }
-    }
-    await this.state.storage.delete(key);
-    await this.state.storage.delete(seenKey);
-    lifecycle.send("ACKNOWLEDGED");
-    if (
-      (await this.state.storage.list({ prefix: ITEM_PREFIX, limit: 1 })).size >
-      0
-    ) {
-      await this.state.storage.setAlarm(Date.now());
-    }
+        yield* storageTry("deleteItem", () => storage.delete(key));
+        yield* storageTry("deleteSeen", () => storage.delete(seenKey));
+        lifecycle.send("ACKNOWLEDGED");
+        const remaining = yield* storageTry("listRemaining", () =>
+          storage.list({ prefix: ITEM_PREFIX, limit: 1 })
+        );
+        if (remaining.size > 0) {
+          const now = yield* Clock.currentTimeMillis;
+          yield* storageTry("setNextAlarm", () => storage.setAlarm(now));
+        }
+      }).pipe(Effect.withSpan("TelegramInbox.alarm"), Effect.orDie)
+    );
   }
 }
 
@@ -226,7 +382,7 @@ export default {
           );
           if (!response.ok) throw new Error("Telegram inbox rejected update");
         },
-      })
+      }).pipe(Effect.provide(makeRequestLayer(env)))
     );
   },
   async scheduled(
@@ -237,15 +393,23 @@ export default {
     useBackend(env);
     if (isReadOnly(env)) return;
     const store = requireD1();
+    const requestLayer = makeRequestLayer(env);
     const job =
       controller.cron === "0 * * * *"
         ? Effect.runPromise(
-            runTelegramHealthCheckEffect(
-              createTelegramClient({ token: env.TELEGRAM_BOT_TOKEN }),
-              store
-            )
+            Effect.gen(function* () {
+              const client = createTelegramClient({
+                token: env.TELEGRAM_BOT_TOKEN,
+              });
+              const now = yield* Clock.currentTimeMillis;
+              yield* runTelegramHealthCheckEffect(client, store, new Date(now));
+            }).pipe(Effect.provide(requestLayer))
           )
-        : Effect.runPromise(purgeTelegramRetentionEffect(store));
+        : Effect.runPromise(
+            purgeTelegramRetentionEffect(store).pipe(
+              Effect.provide(requestLayer)
+            )
+          );
     ctx.waitUntil(job);
   },
 };

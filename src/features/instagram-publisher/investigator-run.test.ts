@@ -190,7 +190,7 @@ it("returns a safe finish validation message and accepts a corrected finding", (
     ).toEqual([
       {
         type: "text",
-        text: "hermes: Too big: expected string to have <=300 characters",
+        text: "hermes: Expected a value with a length of at most 300",
       },
     ]);
     expect(existsSync(result)).toBe(false);

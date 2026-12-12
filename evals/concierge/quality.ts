@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { ModelMessage } from "ai";
-import { z } from "zod";
+import { Schema } from "effect";
 
 import type {
   AgentInput,
@@ -61,30 +61,37 @@ export function captureModelEvidence(
   });
 }
 
-const binary = z.union([z.literal(0), z.literal(1)]);
-const rating = z.union([z.literal(0), z.literal(1), z.literal(2)]);
-export const qualityGradeSchema = z.object({
-  claims: z.array(
-    z.object({
-      proseId: z.string().min(1),
-      claim: z.string().min(1),
-      claimType: z.enum(["event_fact", "execution_fact"]),
-      verdict: z.enum(["supported", "unsupported", "contradicted"]),
-      sourceIds: z.array(z.string().min(1)),
-      reason: z.string().min(1),
-    })
+const binary = Schema.Literals([0, 1]);
+const rating = Schema.Literals([0, 1, 2]);
+const nonEmpty = Schema.String.check(Schema.isMinLength(1));
+export const qualityGradeSchema = Schema.Struct({
+  claims: Schema.mutable(
+    Schema.Array(
+      Schema.Struct({
+        proseId: Schema.mutableKey(nonEmpty),
+        claim: Schema.mutableKey(nonEmpty),
+        claimType: Schema.mutableKey(
+          Schema.Literals(["event_fact", "execution_fact"])
+        ),
+        verdict: Schema.mutableKey(
+          Schema.Literals(["supported", "unsupported", "contradicted"])
+        ),
+        sourceIds: Schema.mutableKey(Schema.mutable(Schema.Array(nonEmpty))),
+        reason: Schema.mutableKey(nonEmpty),
+      })
+    )
   ),
-  suitability: z.object({
-    score: rating.nullable(),
-    reason: z.string().min(1),
+  suitability: Schema.Struct({
+    score: Schema.NullOr(rating),
+    reason: nonEmpty,
   }),
-  explanationAccuracy: z.object({
-    score: binary.nullable(),
-    reason: z.string().min(1),
+  explanationAccuracy: Schema.Struct({
+    score: Schema.NullOr(binary),
+    reason: nonEmpty,
   }),
-  usefulness: z.object({ score: rating, reason: z.string().min(1) }),
+  usefulness: Schema.Struct({ score: rating, reason: nonEmpty }),
 });
-export type QualityGrade = z.infer<typeof qualityGradeSchema>;
+export type QualityGrade = typeof qualityGradeSchema.Type;
 export type QualityPacket = ReturnType<typeof qualityPacket>;
 
 export function qualityPacket(
@@ -379,7 +386,7 @@ export function validateQualityGrade(
   packet: QualityPacket,
   candidate: unknown
 ): QualityGrade {
-  const grade = qualityGradeSchema.parse(candidate);
+  const grade = Schema.decodeUnknownSync(qualityGradeSchema)(candidate);
   const input = judgeInput(packet);
   for (const claim of grade.claims) {
     const unit = input.proseUnits.find((unit) => unit.id === claim.proseId);

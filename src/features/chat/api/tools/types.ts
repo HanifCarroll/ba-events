@@ -5,7 +5,7 @@
  * Each tool uses the `defineTool` helper to ensure type safety.
  */
 
-import { z } from "zod";
+import type { Schema } from "effect";
 
 import type { ChatEventPayload } from "#shared/lib/types.ts";
 
@@ -91,14 +91,17 @@ export interface AnthropicInputSchema {
 /**
  * Complete tool definition with schema, description, and execute function.
  *
- * @template TInput - Zod schema type for input validation
+ * @template TInput - Effect Schema type for input validation
  */
-export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
+export interface ToolDefinition<
+  TInput extends Schema.Top & Schema.Decoder<unknown> = Schema.Top &
+    Schema.Decoder<unknown>,
+> {
   /** Unique tool name (snake_case) */
   name: string;
   /** Description shown to Claude - should explain when/how to use the tool */
   description: string;
-  /** Zod schema for runtime input validation */
+  /** Effect Schema for runtime input validation */
   inputSchema: TInput;
   /** JSON Schema for Anthropic API */
   anthropicSchema: AnthropicInputSchema;
@@ -106,7 +109,7 @@ export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
   requiresAuth: boolean;
   /** Execute the tool with validated input */
   execute: (
-    input: z.infer<TInput>,
+    input: TInput["Type"],
     context: ToolExecutionContext
   ) => Promise<ToolResult>;
 }
@@ -120,7 +123,7 @@ export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
  * export const myTool = defineTool({
  *   name: 'my_tool',
  *   description: 'Does something useful',
- *   inputSchema: z.object({ query: z.string() }),
+ *   inputSchema: Schema.Struct({ query: Schema.String }),
  *   anthropicSchema: { type: 'object', properties: { query: { type: 'string' } } },
  *   requiresAuth: false,
  *   execute: async (input, context) => {
@@ -129,7 +132,7 @@ export interface ToolDefinition<TInput extends z.ZodTypeAny = z.ZodTypeAny> {
  * })
  * ```
  */
-export function defineTool<TInput extends z.ZodTypeAny>(
+export function defineTool<TInput extends Schema.Top & Schema.Decoder<unknown>>(
   definition: ToolDefinition<TInput>
 ): ToolDefinition<TInput> {
   return definition;

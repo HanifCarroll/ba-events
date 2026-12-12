@@ -5,7 +5,7 @@
  * Does not require authentication (events are public).
  */
 
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { getEventDetailsForUser } from "../user-tools.server.ts";
 import { defineTool } from "./types.ts";
@@ -15,11 +15,13 @@ import { formatEventDetailsForClaude } from "./utils.ts";
 // INPUT SCHEMA
 // ============================================================================
 
-export const getEventDetailsInputSchema = z.object({
-  eventId: z.string().describe("The event ID to get details for"),
+export const getEventDetailsInputSchema = Schema.Struct({
+  eventId: Schema.String.annotate({
+    description: "The event ID to get details for",
+  }),
 });
 
-export type GetEventDetailsInput = z.infer<typeof getEventDetailsInputSchema>;
+export type GetEventDetailsInput = typeof getEventDetailsInputSchema.Type;
 
 // ============================================================================
 // TOOL DEFINITION

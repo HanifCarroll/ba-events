@@ -6,6 +6,11 @@
  */
 import { Effect, Schema } from "effect";
 
+import {
+  effectFetchOrDefault,
+  httpErrorCause,
+  httpErrorMessage,
+} from "#shared/lib/effect/http.ts";
 import type { Neighborhood } from "#shared/lib/types.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
 import { mapToNeighborhood } from "#shared/lib/utils/neighborhood.ts";
@@ -246,18 +251,18 @@ export function searchNominatimEffect(
   const encodedQuery = encodeURIComponent(`${query} Buenos Aires Argentina`);
   const url = `https://nominatim.openstreetmap.org/search?q=${encodedQuery}&format=json&addressdetails=1&extratags=1&limit=1${options.cityBias ? `&viewbox=${CABA_VIEWBOX}` : ""}`;
   const attempt = Effect.gen(function* () {
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        fetch(url, {
-          headers: { "User-Agent": "BAEventos/1.0 (baeventos.com)" },
-          signal: AbortSignal.timeout(15000),
-        }),
-      catch: (error) =>
-        new NominatimRequestError(
-          error instanceof Error ? error.message : "Unknown error",
-          timeoutLike(error)
-        ),
-    });
+    const response = yield* effectFetchOrDefault(url, {
+      headers: { "User-Agent": "BAEventos/1.0 (baeventos.com)" },
+      signal: AbortSignal.timeout(15000),
+    }).pipe(
+      Effect.mapError(
+        (error) =>
+          new NominatimRequestError(
+            httpErrorMessage(error),
+            timeoutLike(httpErrorCause(error))
+          )
+      )
+    );
     if (!response.ok) {
       if (response.status === 429) {
         console.warn(
@@ -326,18 +331,18 @@ export function reverseGeocodeEffect(
   const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1`;
   const responseSchema = Schema.Struct({ address: nominatimAddressSchema });
   const attempt = Effect.gen(function* () {
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        fetch(url, {
-          headers: { "User-Agent": "BAEventos/1.0 (baeventos.com)" },
-          signal: AbortSignal.timeout(15000),
-        }),
-      catch: (error) =>
-        new NominatimRequestError(
-          error instanceof Error ? error.message : "Unknown error",
-          timeoutLike(error)
-        ),
-    });
+    const response = yield* effectFetchOrDefault(url, {
+      headers: { "User-Agent": "BAEventos/1.0 (baeventos.com)" },
+      signal: AbortSignal.timeout(15000),
+    }).pipe(
+      Effect.mapError(
+        (error) =>
+          new NominatimRequestError(
+            httpErrorMessage(error),
+            timeoutLike(httpErrorCause(error))
+          )
+      )
+    );
     if (!response.ok) return null;
     const raw = yield* Effect.tryPromise({
       try: () => response.json() as Promise<unknown>,

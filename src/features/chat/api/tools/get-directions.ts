@@ -4,7 +4,7 @@
  * Generates a Google Maps directions link to an event's venue.
  */
 
-import { z } from "zod";
+import { Schema } from "effect";
 
 import {
   getEventWithVenue,
@@ -17,26 +17,30 @@ import { defineTool } from "./types.ts";
 // INPUT SCHEMA
 // ============================================================================
 
-export const getDirectionsInputSchema = z.object({
-  eventId: z
-    .string()
-    .optional()
-    .describe("The ID of the event to get directions to"),
-  venueId: z
-    .string()
-    .optional()
-    .describe("The ID of the venue to get directions to (use if no event ID)"),
-  origin: z
-    .string()
-    .min(1)
-    .max(160)
-    .optional()
-    .describe(
-      'Optional starting point (neighborhood, landmark, station, or address in Buenos Aires) when the user says where they are coming from, e.g. "Palermo", "Obelisco", or "Estación Retiro". Generates a public transit route.'
-    ),
+export const getDirectionsInputSchema = Schema.Struct({
+  eventId: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The ID of the event to get directions to",
+    })
+  ),
+  venueId: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "The ID of the venue to get directions to (use if no event ID)",
+    })
+  ),
+  origin: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(160)
+    ).annotate({
+      description:
+        'Optional starting point (neighborhood, landmark, station, or address in Buenos Aires) when the user says where they are coming from, e.g. "Palermo", "Obelisco", or "Estación Retiro". Generates a public transit route.',
+    })
+  ),
 });
 
-export type GetDirectionsInput = z.infer<typeof getDirectionsInputSchema>;
+export type GetDirectionsInput = typeof getDirectionsInputSchema.Type;
 
 // ============================================================================
 // HELPER: Generate Google Maps URL

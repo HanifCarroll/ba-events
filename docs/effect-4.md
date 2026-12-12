@@ -31,6 +31,8 @@ Cloudflare platform primitives remain the durability authority:
 | File / scope | Allowlisted module | Rationale |
 | --- | --- | --- |
 | `traits.ts` (root dev config) | `@effect/ai-openrouter` | Dev-only Traits MCP model configuration; not bundled into Cloudflare Workers. |
+| `src/shared/lib/effect/db.ts` | `@effect/sql-d1` (`D1Client`) | Adapter boundary wrapping Cloudflare D1 bindings into the `Db` service + `batch` helper. |
+| `src/shared/lib/effect/{http,background,telegram,concierge,do-runtime,worker-runtime}.ts` | `effect/http` (`HttpClient`, `FetchHttpClient`) | Adapter boundary routing all server HTTP through Effect `HttpClient` with Fiber cancellation and `testHttpClientLayer` injection. |
 
 ## Verification commands
 

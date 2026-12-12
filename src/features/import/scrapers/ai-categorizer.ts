@@ -7,15 +7,25 @@
  */
 
 import { generateObject, NoObjectGeneratedError } from "ai";
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
+import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import type { Category } from "#shared/lib/types.ts";
 
 // The 6 simplified categories
-const CATEGORY_SCHEMA = z.object({
-  category: z.enum(["music", "arts", "food", "social", "sports", "festival"]),
-});
+const CATEGORY_SCHEMA = toStandardToolSchema(
+  Schema.Struct({
+    category: Schema.Literals([
+      "music",
+      "arts",
+      "food",
+      "social",
+      "sports",
+      "festival",
+    ]),
+  })
+);
 
 // Rate limiting constants
 // Anthropic limit is 50 requests/minute, so we use 1500ms (40 req/min) to stay safely under

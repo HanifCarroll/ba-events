@@ -14,7 +14,7 @@
  */
 
 import type { D1Database } from "@cloudflare/workers-types";
-import { z } from "zod";
+import { Schema } from "effect";
 
 import {
   buildBackgroundCacheKey,
@@ -34,6 +34,7 @@ import {
   type MatchConfidence,
 } from "#shared/lib/background/types.ts";
 import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { UrlStringSchema } from "#shared/lib/effect/schema.ts";
 
 import { defineTool } from "./types.ts";
 
@@ -48,68 +49,61 @@ export type {
 
 export const WORK_TYPE_VALUES = BACKGROUND_WORK_TYPE_VALUES;
 
-export const lookupBackgroundInputSchema = z.object({
-  subject: z
-    .string()
-    .min(1)
-    .max(160)
-    .describe(
-      "The work title (film, play, exhibition, book), artist/performer, or venue name to look up background information for."
-    ),
-  kind: z
-    .enum(["work", "artist", "venue"])
-    .describe(
-      "Whether the subject is a creative work (film, play, exhibition, book, show), an artist/performer, or a venue."
-    ),
-  workType: z
-    .enum(WORK_TYPE_VALUES)
-    .optional()
-    .describe(
-      "Optional event_kind for work lookups (e.g. film, theater, music, exhibition, dance, literature)."
-    ),
-  creator: z
-    .string()
-    .min(1)
-    .max(160)
-    .optional()
-    .nullable()
-    .describe(
-      "Optional director, playwright, author, curator, or main performer explicitly named in the listing."
-    ),
-  venueName: z
-    .string()
-    .min(1)
-    .max(160)
-    .optional()
-    .nullable()
-    .describe(
-      "Optional verified catalog venue name (supplied by the server ledger, never user-supplied)."
-    ),
-  ticketUrl: z
-    .string()
-    .url()
-    .optional()
-    .nullable()
-    .describe(
-      "Optional verified catalog ticket/event URL (supplied by the server ledger, never user-supplied)."
-    ),
-  websiteUrl: z
-    .string()
-    .url()
-    .optional()
-    .nullable()
-    .describe(
-      "Optional verified catalog website URL for a venue (supplied by the server ledger, never user-supplied)."
-    ),
-  locale: z
-    .enum(["en", "es"])
-    .optional()
-    .describe(
-      "Preferred language for background lookup (defaults to context locale)."
-    ),
+export const lookupBackgroundInputSchema = Schema.Struct({
+  subject: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(160)
+  ).annotate({
+    description:
+      "The work title (film, play, exhibition, book), artist/performer, or venue name to look up background information for.",
+  }),
+  kind: Schema.Literals(["work", "artist", "venue"]).annotate({
+    description:
+      "Whether the subject is a creative work (film, play, exhibition, book, show), an artist/performer, or a venue.",
+  }),
+  workType: Schema.optionalKey(
+    Schema.Literals(WORK_TYPE_VALUES).annotate({
+      description:
+        "Optional event_kind for work lookups (e.g. film, theater, music, exhibition, dance, literature).",
+    })
+  ),
+  creator: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+    ).annotate({
+      description:
+        "Optional director, playwright, author, curator, or main performer explicitly named in the listing.",
+    })
+  ),
+  venueName: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+    ).annotate({
+      description:
+        "Optional verified catalog venue name (supplied by the server ledger, never user-supplied).",
+    })
+  ),
+  ticketUrl: Schema.optionalKey(
+    Schema.NullOr(UrlStringSchema).annotate({
+      description:
+        "Optional verified catalog ticket/event URL (supplied by the server ledger, never user-supplied).",
+    })
+  ),
+  websiteUrl: Schema.optionalKey(
+    Schema.NullOr(UrlStringSchema).annotate({
+      description:
+        "Optional verified catalog website URL for a venue (supplied by the server ledger, never user-supplied).",
+    })
+  ),
+  locale: Schema.optionalKey(
+    Schema.Literals(["en", "es"]).annotate({
+      description:
+        "Preferred language for background lookup (defaults to context locale).",
+    })
+  ),
 });
 
-export type LookupBackgroundInput = z.infer<typeof lookupBackgroundInputSchema>;
+export type LookupBackgroundInput = typeof lookupBackgroundInputSchema.Type;
 
 export interface LookupBackgroundToolOptions {
   fetchFn?: FetchLike;

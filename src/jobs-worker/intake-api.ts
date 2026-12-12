@@ -59,6 +59,10 @@ import {
 } from "#features/import/intake/venues.ts";
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import {
+  makeRequestLayer,
+  type WorkerEnvLike,
+} from "#shared/lib/effect/worker-runtime.ts";
 
 export interface IntakeApiEnv {
   DB?: D1Database;
@@ -454,9 +458,14 @@ const OPERATIONS: Record<string, Handler> = {
 };
 
 async function run(
-  effect: Effect.Effect<unknown, ImportOperationError>
+  effect: Effect.Effect<unknown, ImportOperationError>,
+  env: IntakeApiEnv = {}
 ): Promise<Response> {
-  const result = await Effect.runPromise(Effect.result(effect));
+  const result = await Effect.runPromise(
+    Effect.result(effect).pipe(
+      Effect.provide(makeRequestLayer(env as WorkerEnvLike))
+    )
+  );
   if (result._tag === "Failure") {
     const error = result.failure;
     const status =
@@ -526,7 +535,8 @@ export async function handleIntakeRequest(
       return run(
         store
           .retainImage(observationId, position, image)
-          .pipe(Effect.as({ object_key: image.object_key }))
+          .pipe(Effect.as({ object_key: image.object_key })),
+        env
       );
     }
     const key = path.match(/^media\/(.+)$/)?.[1];

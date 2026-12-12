@@ -13,6 +13,10 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { Schema } from "effect";
+
+import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
+
 import {
   applyCatalogFix,
   catalogRowSql,
@@ -218,7 +222,7 @@ async function withProductionD1<T>(use: (query: CatalogQuery) => Promise<T>) {
   if (!binding || !source.account_id)
     throw new Error("Production catalog binding is not configured.");
   return use(async (sql, params) => {
-    const response = await fetch(
+    const response = await fetchViaHttpLayer(
       `https://api.cloudflare.com/client/v4/accounts/${source.account_id}/d1/database/${binding.database_id}/query`,
       {
         method: "POST",
@@ -250,7 +254,9 @@ export async function catalogFix(
   input: FixInput,
   use = withProductionD1
 ) {
-  input = fixInput.parse(input);
+  input = Schema.decodeSync(fixInput)(input, {
+    onExcessProperty: "error",
+  });
   const request = active(dir);
   if (!request.events.some((event) => event.id === input.id))
     throw new InvestigatorToolError("Only flagged events can be corrected.");
@@ -321,7 +327,7 @@ export async function runInvestigator(dir: string) {
   const { input } = request;
   if (runtime.fileHash(input.frames) !== request.framesHash)
     throw new Error("The reported frames changed before investigation.");
-  const ids = request.events.map(({ id }) => eventId.parse(id));
+  const ids = request.events.map(({ id }) => Schema.decodeSync(eventId)(id));
   const sources = await runtime.reviewSources(ids);
   const frames = await runtime.reviewStills(input, dir);
   if (runtime.fileHash(input.frames) !== request.framesHash)
@@ -422,15 +428,17 @@ export async function investigatorTool(
   }
   const memory = join(runtime.STATE_DIR, "investigator-memory.md");
   if (action === "remember") {
-    appendFileSync(memory, `${line(500).parse(data)}\n`, { mode: 0o600 });
+    appendFileSync(memory, `${Schema.decodeUnknownSync(line(500))(data)}\n`, {
+      mode: 0o600,
+    });
     return null;
   }
   if (action === "research" || action === "search") {
     const { researchPage, researchSearch } =
       await import("./investigator-web.ts");
     return action === "research"
-      ? researchPage(line(1500).parse(data))
-      : researchSearch(line(180).parse(data));
+      ? researchPage(Schema.decodeUnknownSync(line(1500))(data))
+      : researchSearch(Schema.decodeUnknownSync(line(180))(data));
   }
   if (action === "overview") {
     const {
@@ -454,12 +462,17 @@ export async function investigatorTool(
     if (!Array.isArray(data) || data.length !== 2)
       throw new InvestigatorToolError("Pass [event ID, finding].");
     const [uuid, result] = data as unknown[];
-    const target = eventId.parse(uuid);
+    const target = Schema.decodeUnknownSync(eventId)(uuid);
     if (!request.events.some((event) => event.id === target))
       throw new InvestigatorToolError("Not a flagged event.");
     runtime.writeJson(join(dir, `${target}.result.json`), {
       at: Date.now(),
-      finding: { ...submittedFinding.parse(result), proseLanguage: "en" },
+      finding: {
+        ...Schema.decodeUnknownSync(submittedFinding)(result, {
+          onExcessProperty: "error",
+        }),
+        proseLanguage: "en",
+      },
     });
     return "Finding saved.";
   }
@@ -473,7 +486,7 @@ export async function investigatorTool(
       ).toString("base64"),
     };
   }
-  const target = eventId.parse(data);
+  const target = Schema.decodeUnknownSync(eventId)(data);
   if (!request.events.some((event) => event.id === target))
     throw new InvestigatorToolError(`Not a flagged event in ${id}.`);
   if (action === "catalog" || action === "occurrences") {

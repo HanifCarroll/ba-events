@@ -1,9 +1,9 @@
 import { json } from "@sveltejs/kit";
-import { Effect } from "effect";
 
 import { normalizeChatTurn } from "#features/chat/api/agent/shared-turn.server.ts";
 import { parseChatTurnBootstrapInput } from "#features/chat/api/turn-authority.ts";
 import { bootstrapChatTurnEffect } from "#features/chat/api/turns.server.ts";
+import { runRequestEventEffect } from "#shared/lib/effect/worker-runtime.ts";
 
 import type { RequestHandler } from "./$types";
 
@@ -22,7 +22,8 @@ export const POST: RequestHandler = async (event) => {
     return json({ error: "Invalid request" }, { status: 400 });
 
   try {
-    const turn = await Effect.runPromise(
+    const turn = await runRequestEventEffect(
+      event,
       bootstrapChatTurnEffect(event, {
         conversationId: input.conversationId,
         turnId: input.turnId,

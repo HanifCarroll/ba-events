@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 
 import type { D1Database } from "@cloudflare/workers-types";
+import { Schema } from "effect";
 
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 
@@ -211,9 +212,9 @@ export async function upsertCulturalEntity(
 function mapEventBackgroundRow(
   row: Record<string, unknown>
 ): StoredEventBackground {
-  const parsedFacts = eventBackgroundStructuredFactsSchema.safeParse(
-    safeJsonParse<unknown>(row.structured_facts, {})
-  );
+  const parsedFacts = Schema.decodeUnknownResult(
+    eventBackgroundStructuredFactsSchema
+  )(safeJsonParse<unknown>(row.structured_facts, {}));
   return {
     eventId: String(row.event_id),
     status: row.status as EventBackgroundStatus,
@@ -222,9 +223,10 @@ function mapEventBackgroundRow(
     entityKeys: safeJsonParse<string[]>(row.entity_keys, []),
     contextEs: (row.context_es as string | null) ?? null,
     contextEn: (row.context_en as string | null) ?? null,
-    structuredFacts: parsedFacts.success
-      ? parsedFacts.data
-      : { genres: [], vibeTags: [] },
+    structuredFacts:
+      parsedFacts._tag === "Success"
+        ? parsedFacts.success
+        : { genres: [], vibeTags: [] },
     sources: safeJsonParse<BackgroundSourceRef[]>(row.sources, []),
     searchText: (row.search_text as string | null) ?? null,
     sourceFingerprint: String(row.source_fingerprint),
@@ -376,7 +378,7 @@ export async function clearEventBackgroundInvalidation(
 }
 
 function mapVenueProfileRow(row: Record<string, unknown>): StoredVenueProfile {
-  const parsedLogistics = venueLogisticsSchema.safeParse(
+  const parsedLogistics = Schema.decodeUnknownResult(venueLogisticsSchema)(
     safeJsonParse<unknown>(row.logistics, {})
   );
   return {
@@ -385,9 +387,10 @@ function mapVenueProfileRow(row: Record<string, unknown>): StoredVenueProfile {
     summaryEs: (row.summary_es as string | null) ?? null,
     summaryEn: (row.summary_en as string | null) ?? null,
     spaceType: (row.space_type as VenueSpaceType | null) ?? null,
-    logistics: parsedLogistics.success
-      ? parsedLogistics.data
-      : { vibeTags: [] },
+    logistics:
+      parsedLogistics._tag === "Success"
+        ? parsedLogistics.success
+        : { vibeTags: [] },
     sources: safeJsonParse<BackgroundSourceRef[]>(row.sources, []),
     enrichmentVersion: String(row.enrichment_version),
     enrichedAt: String(row.enriched_at),

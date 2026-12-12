@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 
@@ -27,7 +28,7 @@ describe("eventFacetsSchema", () => {
   });
 
   it("accepts a fully-empty object (all arrays default to [])", () => {
-    const parsed = eventFacetsSchema.parse({});
+    const parsed = Schema.decodeSync(eventFacetsSchema)({});
     for (const key of [
       "eventType",
       "genres",
@@ -85,10 +86,12 @@ describe("extractEventFacets", () => {
     expect(facets.activities).toEqual(["dinner"]);
     expect(facets.energy).toBeUndefined();
     expect(facets.socialInteraction).toBeUndefined();
-    expect(eventFacetsModelSchema.safeParse({ energy: "turbo" }).success).toBe(
-      false
-    );
-    expect(eventFacetsSchema.safeParse({ energy: null }).success).toBe(false);
+    expect(
+      Schema.decodeUnknownExit(eventFacetsModelSchema)({ energy: "turbo" })._tag
+    ).toBe("Failure");
+    expect(
+      Schema.decodeUnknownExit(eventFacetsSchema)({ energy: null })._tag
+    ).toBe("Failure");
   });
 
   it("returns facets from the mocked generateObject (never calls DeepSeek)", async () => {
@@ -136,8 +139,8 @@ describe("extractEventFacets", () => {
   ])(
     "retains concert and music facets when model credit validation fails",
     async (fields) => {
-      generateObjectMock.mockImplementation(async ({ schema }) => ({
-        object: schema.parse({
+      generateObjectMock.mockImplementation(async () => ({
+        object: Schema.decodeSync(eventFacetsModelSchema)({
           eventType: ["concert"],
           activities: ["live-music"],
           ...fields,
@@ -211,7 +214,9 @@ describe("isEmptyFacets", () => {
 
   it("treats a partially-populated parsed-default as non-empty", () => {
     expect(
-      isEmptyFacets(eventFacetsSchema.parse({ vibes: ["intimate"] }))
+      isEmptyFacets(
+        Schema.decodeSync(eventFacetsSchema)({ vibes: ["intimate"] })
+      )
     ).toBe(false);
   });
 });

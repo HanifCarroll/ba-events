@@ -38,8 +38,23 @@ describe("independent description and venue enrichment", () => {
     generateObjectMock.mockReset();
     generateTextMock.mockReset();
     generateObjectMock.mockImplementation(
-      async ({ schema }: { schema: { shape: Record<string, unknown> } }) => {
-        const field = Object.keys(schema.shape)[0];
+      async ({
+        schema,
+      }: {
+        schema: {
+          ["~standard"]: {
+            jsonSchema: {
+              input: (o: { target: string }) => {
+                properties: Record<string, unknown>;
+              };
+            };
+          };
+        };
+      }) => {
+        const field = Object.keys(
+          schema["~standard"].jsonSchema.input({ target: "draft-07" })
+            .properties
+        )[0];
         stages.push(field);
         if (field === "language") {
           await language;
@@ -82,9 +97,23 @@ describe("independent description and venue enrichment", () => {
     it(`preserves the venue-only/null fallback when description extraction fails (${venueName})`, async () => {
       generateTextMock.mockReset();
       generateObjectMock.mockImplementation(
-        async ({ schema }: { schema: { shape: Record<string, unknown> } }) => ({
+        async ({
+          schema,
+        }: {
+          schema: {
+            ["~standard"]: {
+              jsonSchema: {
+                input: (o: { target: string }) => {
+                  properties: Record<string, unknown>;
+                };
+              };
+            };
+          };
+        }) => ({
           object:
-            "venue_name" in schema.shape
+            "venue_name" in
+            schema["~standard"].jsonSchema.input({ target: "draft-07" })
+              .properties
               ? { venue_name: venueName }
               : { description: "" },
         })

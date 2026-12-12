@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { homeWindow } from "#features/events/lib/home-feed.ts";
@@ -211,7 +212,10 @@ describe("topic agendas", () => {
     listing(name, "2026-11-27T20:00:00.000Z", extra);
   const withFacet = (name: string, facets: unknown) =>
     topicListing(name, {
-      details: { ...friday.details, facets: eventFacetsSchema.parse(facets) },
+      details: {
+        ...friday.details,
+        facets: Schema.decodeUnknownSync(eventFacetsSchema)(facets),
+      },
     });
   const examples = [
     [

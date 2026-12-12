@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
+
 export const STEP_MS = 12_000;
 const PRO_TUNNEL = "http://127.0.0.1:9342";
 
@@ -184,9 +186,12 @@ function httpBase(endpoint: string) {
 }
 
 export async function storyBrowserRoot(endpoint: string): Promise<StoryCDP> {
-  const response = await fetch(new URL("/json/version", httpBase(endpoint)), {
-    signal: AbortSignal.timeout(STEP_MS),
-  });
+  const response = await fetchViaHttpLayer(
+    new URL("/json/version", httpBase(endpoint)),
+    {
+      signal: AbortSignal.timeout(STEP_MS),
+    }
+  );
   if (!response.ok)
     throw new Error("Could not discover the Pro browser socket.");
   const version = (await response.json()) as { webSocketDebuggerUrl?: string };

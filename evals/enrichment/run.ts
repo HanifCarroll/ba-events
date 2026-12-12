@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { AI_BASE_URL, AI_MODEL } from "#shared/lib/ai/constants.ts";
 import { eventFacetsSchema } from "#shared/lib/search-facets.ts";
@@ -18,11 +18,11 @@ import {
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const responseSchemas: Record<
   "summary" | "venue" | "missing" | "facets",
-  z.ZodType
+  Schema.Top & Schema.Decoder<unknown>
 > = {
-  summary: z.object({ summary: z.string() }),
-  venue: z.object({ venue_name: z.string().nullable() }),
-  missing: z.object({ description: z.string() }),
+  summary: Schema.Struct({ summary: Schema.String }),
+  venue: Schema.Struct({ venue_name: Schema.NullOr(Schema.String) }),
+  missing: Schema.Struct({ description: Schema.String }),
   facets: eventFacetsSchema,
 };
 
@@ -96,8 +96,9 @@ async function main() {
         valid =
           active.test.task === "translation"
             ? Boolean(content.trim())
-            : responseSchemas[active.test.task].safeParse(JSON.parse(content))
-                .success;
+            : Schema.decodeUnknownExit(responseSchemas[active.test.task])(
+                JSON.parse(content)
+              )._tag === "Success";
       }
     } catch {
       /* The invalid response stays an execution error. */

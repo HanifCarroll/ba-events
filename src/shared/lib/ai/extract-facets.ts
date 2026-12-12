@@ -15,7 +15,9 @@
  *     event must never fail the whole enrichment run.
  */
 import { generateObject, type LanguageModel } from "ai";
+import { Schema } from "effect";
 
+import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import { logger } from "#shared/lib/logger.ts";
 import {
   EVENT_TYPE_VALUES,
@@ -24,7 +26,8 @@ import {
   ACTIVITY_VALUES,
   AUDIENCE_VALUES,
   SETTING_VALUES,
-  eventFacetsSchema,
+  ENERGY_VALUES,
+  SOCIAL_INTERACTION_VALUES,
   type EventFacets,
 } from "#shared/lib/search-facets.ts";
 
@@ -51,10 +54,22 @@ export interface ExtractFacetsInput {
 const EMPTY = Object.freeze({}) as EventFacets;
 
 // JSON models may express an unknown optional scalar as null; persisted facets omit it.
-export const eventFacetsModelSchema = eventFacetsSchema.extend({
-  energy: eventFacetsSchema.shape.energy.nullable(),
-  socialInteraction: eventFacetsSchema.shape.socialInteraction.nullable(),
-  ...eventCreditsModelSchema.shape,
+export const eventFacetsModelSchema = Schema.Struct({
+  eventType: Schema.optionalKey(
+    Schema.Array(Schema.Literals(EVENT_TYPE_VALUES))
+  ),
+  genres: Schema.optionalKey(Schema.Array(Schema.Literals(GENRE_VALUES))),
+  activities: Schema.optionalKey(
+    Schema.Array(Schema.Literals(ACTIVITY_VALUES))
+  ),
+  vibes: Schema.optionalKey(Schema.Array(Schema.Literals(VIBE_VALUES))),
+  audience: Schema.optionalKey(Schema.Array(Schema.Literals(AUDIENCE_VALUES))),
+  setting: Schema.optionalKey(Schema.Array(Schema.Literals(SETTING_VALUES))),
+  energy: Schema.optionalKey(Schema.NullOr(Schema.Literals(ENERGY_VALUES))),
+  socialInteraction: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(SOCIAL_INTERACTION_VALUES))
+  ),
+  ...eventCreditsModelSchema.fields,
 });
 export type EventFacetExtraction = EventFacets &
   ReturnType<typeof statedEventCredits>;
@@ -135,14 +150,14 @@ export async function extractEventFacets(
   try {
     const { object } = await generateObject({
       model: textModel,
-      schema: eventFacetsModelSchema,
+      schema: toStandardToolSchema(eventFacetsModelSchema),
       prompt,
       ...NO_THINKING,
     });
     const { energy, socialInteraction, organizer, performers, ...facets } =
       object;
     return {
-      ...facets,
+      ...(facets as EventFacets),
       ...statedEventCredits({ organizer, performers }, [
         description_es,
         description_en,
@@ -168,7 +183,7 @@ export async function requestEventCredits(
 ) {
   const { object } = await generateObject({
     model,
-    schema: eventCreditsModelSchema,
+    schema: toStandardToolSchema(eventCreditsModelSchema),
     system: EVENT_CREDIT_RULES,
     prompt: JSON.stringify(descriptions),
     ...NO_THINKING,

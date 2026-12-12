@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { EMPTY_FACETS } from "#shared/lib/search-facets.ts";
@@ -335,20 +336,22 @@ describe("public MCP boundary", () => {
 
   it("keeps the public search schema bounded", () => {
     expect(
-      publicSearchInputSchema.safeParse({
+      Schema.decodeExit(publicSearchInputSchema)({
         categories: ["music"],
         neighborhoods: ["Palermo"],
         limit: 5,
-      }).success
-    ).toBe(true);
+      })._tag
+    ).toBe("Success");
     expect(
-      publicSearchInputSchema.safeParse({ categories: ["unknown"] }).success
-    ).toBe(false);
+      Schema.decodeUnknownExit(publicSearchInputSchema)({
+        categories: ["unknown"],
+      })._tag
+    ).toBe("Failure");
     expect(
-      publicSearchInputSchema.safeParse({
+      Schema.decodeExit(publicSearchInputSchema)({
         dateFrom: "2026-08-28",
         dateTo: "2026-08-27",
-      }).success
-    ).toBe(false);
+      })._tag
+    ).toBe("Failure");
   });
 });

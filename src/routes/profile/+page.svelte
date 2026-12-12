@@ -9,6 +9,7 @@
 		updateDisplayName,
 		getAccountDeletionController
 	} from '#features/auth/hooks/profile-mutations.svelte.ts';
+	import { Schema } from 'effect';
 	import { displayNameSchema } from '#shared/lib/schemas.ts';
 	import { Button } from '#shared/ui/button/index.ts';
 	import { Input } from '#shared/ui/input/index.ts';
@@ -63,12 +64,12 @@
 
 	function onSubmitDisplayName(event: SubmitEvent) {
 		event.preventDefault();
-		const result = displayNameSchema.safeParse({ displayName });
-		if (!result.success) {
-			profileSend({ type: 'INVALID', error: result.error.issues[0]?.message ?? 'Invalid display name' });
+		const result = Schema.decodeUnknownResult(displayNameSchema)({ displayName });
+		if (result._tag !== 'Success') {
+			profileSend({ type: 'INVALID', error: 'Invalid display name' });
 			return;
 		}
-		profileSend({ type: 'SAVE', name: result.data.displayName });
+		profileSend({ type: 'SAVE', name: result.success.displayName });
 	}
 
 	function handleDelete(event: MouseEvent) {

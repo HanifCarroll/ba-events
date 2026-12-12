@@ -1,9 +1,10 @@
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import { generateObject } from "ai";
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { AI_BASE_URL } from "#shared/lib/ai/constants.ts";
 import { NO_THINKING } from "#shared/lib/ai/providers.ts";
+import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 
 import {
   QUALITY_SYSTEM,
@@ -40,18 +41,22 @@ export async function judgeQuality(
     apiKey: process.env.AI_API_KEY ?? process.env.DEEPSEEK_API_KEY,
     baseURL: AI_BASE_URL,
   });
-  const binary = z.union([z.literal(0), z.literal(1)]),
-    rating = z.union([z.literal(0), z.literal(1), z.literal(2)]);
-  const schema = qualityGradeSchema.extend({
-    suitability: z.object({
-      score: packet.cards.length ? rating : z.literal(null),
-      reason: z.string().min(1),
-    }),
-    explanationAccuracy: z.object({
-      score: packet.prose.reasons.length ? binary : z.literal(null),
-      reason: z.string().min(1),
-    }),
-  });
+  const binary = Schema.Literals([0, 1]),
+    rating = Schema.Literals([0, 1, 2]),
+    nonEmpty = Schema.String.check(Schema.isMinLength(1));
+  const schema = toStandardToolSchema(
+    Schema.Struct({
+      ...qualityGradeSchema.fields,
+      suitability: Schema.Struct({
+        score: packet.cards.length ? rating : Schema.Null,
+        reason: nonEmpty,
+      }),
+      explanationAccuracy: Schema.Struct({
+        score: packet.prose.reasons.length ? binary : Schema.Null,
+        reason: nonEmpty,
+      }),
+    })
+  );
   const input = judgeInput(packet);
   const generate =
     request ??

@@ -1,53 +1,77 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { SEARCH_TIME_FILTERS } from "#features/chat/api/tools/search-query-rules.ts";
+import {
+  toStandardToolSchema,
+  UrlStringSchema,
+} from "#shared/lib/effect/schema.ts";
 import {
   CATEGORIES,
   NEIGHBORHOODS,
   type PublicEventRecord,
 } from "#shared/lib/types.ts";
 
-const boundedText = (max: number) => z.string().trim().min(1).max(max);
-const boundedList = z.array(boundedText(80)).max(20);
-const isoDate = z
-  .string()
-  .refine(
+const boundedText = (max: number) =>
+  Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(max));
+const boundedList = Schema.mutable(Schema.Array(boundedText(80))).check(
+  Schema.isMaxLength(20)
+);
+const isoDate = Schema.String.check(
+  Schema.makeFilter(
     (value) =>
-      /^(\d{4}-\d{2}-\d{2})(?:T|$)/.test(value) &&
-      Number.isFinite(Date.parse(value)),
-    "Must be an ISO date"
-  );
+      (/^(\d{4}-\d{2}-\d{2})(?:T|$)/.test(value) &&
+        Number.isFinite(Date.parse(value))) ||
+      "Must be an ISO date"
+  )
+);
 
 /** Public MCP input: deliberately excludes internal venue database ids. */
-export const publicSearchInputSchema = z
-  .object({
-    query: boundedText(500).optional(),
-    categories: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length).optional(),
-    neighborhoods: z
-      .array(z.enum(NEIGHBORHOODS))
-      .max(NEIGHBORHOODS.length)
-      .optional(),
-    venueName: boundedText(160).optional(),
-    dateFrom: isoDate.optional(),
-    dateTo: isoDate.optional(),
-    isFree: z.boolean().optional(),
-    maxPrice: z.number().finite().nonnegative().max(10_000_000).optional(),
-    minAge: z.number().int().min(0).max(99).optional(),
-    timeFilter: z.enum(SEARCH_TIME_FILTERS).optional(),
-    avoid: boundedList.optional(),
-    objective: z.enum(["search", "surprise"]).optional(),
-    limit: z.number().int().min(1).max(5).optional(),
-  })
-  .strict()
-  .refine(
+export const publicSearchInputSchema = Schema.Struct({
+  query: Schema.optionalKey(boundedText(500)),
+  categories: Schema.optionalKey(
+    Schema.mutable(Schema.Array(Schema.Literals(CATEGORIES))).check(
+      Schema.isMaxLength(CATEGORIES.length)
+    )
+  ),
+  neighborhoods: Schema.optionalKey(
+    Schema.mutable(Schema.Array(Schema.Literals(NEIGHBORHOODS))).check(
+      Schema.isMaxLength(NEIGHBORHOODS.length)
+    )
+  ),
+  venueName: Schema.optionalKey(boundedText(160)),
+  dateFrom: Schema.optionalKey(isoDate),
+  dateTo: Schema.optionalKey(isoDate),
+  isFree: Schema.optionalKey(Schema.Boolean),
+  maxPrice: Schema.optionalKey(
+    Schema.Finite.check(
+      Schema.isGreaterThanOrEqualTo(0),
+      Schema.isLessThanOrEqualTo(10_000_000)
+    )
+  ),
+  minAge: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 99 }))
+  ),
+  timeFilter: Schema.optionalKey(Schema.Literals(SEARCH_TIME_FILTERS)),
+  avoid: Schema.optionalKey(boundedList),
+  objective: Schema.optionalKey(Schema.Literals(["search", "surprise"])),
+  limit: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }))
+  ),
+}).check(
+  Schema.makeFilter(
     (value) =>
       !value.dateFrom ||
       !value.dateTo ||
-      Date.parse(value.dateFrom) <= Date.parse(value.dateTo),
-    { message: "dateFrom must not be after dateTo" }
-  );
+      Date.parse(value.dateFrom) <= Date.parse(value.dateTo) ||
+      "dateFrom must not be after dateTo"
+  )
+);
 
-export type PublicSearchInput = z.infer<typeof publicSearchInputSchema>;
+export const publicSearchInputToolSchema = toStandardToolSchema(
+  publicSearchInputSchema
+);
+
+export type PublicSearchInput = typeof publicSearchInputSchema.Type;
 
 export type PublicEvent = {
   id: string;
@@ -130,33 +154,43 @@ export function publicOutput(
   };
 }
 
-export const publicOutputSchema = z.object({
-  events: z.array(
-    z.object({
-      id: z.string().uuid(),
-      url: z.string().url(),
-      name: z.string().max(500),
-      description: z.string().max(2_000).nullable(),
-      startsAt: z.string(),
-      endsAt: z.string().nullable(),
-      doorsAt: z.string().optional(),
-      isAllDay: z.boolean(),
-      timeTba: z.boolean(),
-      categories: z.array(z.string()),
-      price: z.number().nullable(),
-      isFree: z.boolean(),
-      minAge: z.number().nullable(),
-      imageUrl: z.string().url().nullable(),
-      sourceUrl: z.string().url().nullable(),
-      ticketUrl: z.string().url().nullable(),
-      venue: z.object({
-        name: z.string().nullable(),
-        neighborhood: z.string().nullable(),
-        address: z.string().nullable().optional(),
+const urlString = UrlStringSchema;
+
+export const publicOutputSchema = Schema.Struct({
+  events: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.check(
+        Schema.isPattern(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+        )
+      ),
+      url: urlString,
+      name: Schema.String.check(Schema.isMaxLength(500)),
+      description: Schema.NullOr(
+        Schema.String.check(Schema.isMaxLength(2_000))
+      ),
+      startsAt: Schema.String,
+      endsAt: Schema.NullOr(Schema.String),
+      doorsAt: Schema.optionalKey(Schema.String),
+      isAllDay: Schema.Boolean,
+      timeTba: Schema.Boolean,
+      categories: Schema.Array(Schema.String),
+      price: Schema.NullOr(Schema.Finite),
+      isFree: Schema.Boolean,
+      minAge: Schema.NullOr(Schema.Finite),
+      imageUrl: Schema.NullOr(urlString),
+      sourceUrl: Schema.NullOr(urlString),
+      ticketUrl: Schema.NullOr(urlString),
+      venue: Schema.Struct({
+        name: Schema.NullOr(Schema.String),
+        neighborhood: Schema.NullOr(Schema.String),
+        address: Schema.optionalKey(Schema.NullOr(Schema.String)),
       }),
     })
   ),
-  count: z.number().int().nonnegative(),
-  note: z.string().max(500).optional(),
-  error: z.string().optional(),
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  error: Schema.optionalKey(Schema.String),
 });
+
+export const publicOutputToolSchema = toStandardToolSchema(publicOutputSchema);

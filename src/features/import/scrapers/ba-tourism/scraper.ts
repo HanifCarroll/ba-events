@@ -7,6 +7,11 @@
 import * as cheerio from "cheerio";
 import { Effect } from "effect";
 
+import {
+  effectFetchOrDefault,
+  httpErrorMessage,
+} from "#shared/lib/effect/http.ts";
+
 import { parseWeekContext } from "./date-parser.ts";
 import type { BATourismEvent, Coordinates, WeekContext } from "./types.ts";
 
@@ -18,22 +23,19 @@ const BA_TOURISM_URL =
  */
 export async function fetchBATourismPage(): Promise<string> {
   const program = Effect.gen(function* () {
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        fetch(BA_TOURISM_URL, {
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            Accept:
-              "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "es-AR,es;q=0.9,en;q=0.8",
-          },
-        }),
-      catch: (error) =>
-        new BATourismFetchError(
-          error instanceof Error ? error.message : String(error)
-        ),
-    });
+    const response = yield* effectFetchOrDefault(BA_TOURISM_URL, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "es-AR,es;q=0.9,en;q=0.8",
+      },
+    }).pipe(
+      Effect.mapError(
+        (error) => new BATourismFetchError(httpErrorMessage(error))
+      )
+    );
     if (!response.ok) {
       return yield* Effect.fail(
         new BATourismFetchError(

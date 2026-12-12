@@ -1,19 +1,24 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { downloadArtwork, loadSharp, rasterJpeg } from "./artwork.ts";
 
-const excerpt = z.object({ excerpt: z.string(), fields: z.array(z.string()) });
-const officialPage = excerpt.extend({
-  kind: z.literal("official_page"),
-  url: z.string(),
+const excerpt = Schema.Struct({
+  excerpt: Schema.String,
+  fields: Schema.Array(Schema.String),
 });
-const sourceExcerpt = excerpt.extend({
-  observation_id: z.string(),
-  media_id: z.string().nullable(),
+const officialPage = Schema.Struct({
+  ...excerpt.fields,
+  kind: Schema.Literal("official_page"),
+  url: Schema.String,
 });
-const citations = z.array(z.union([officialPage, sourceExcerpt]));
+const sourceExcerpt = Schema.Struct({
+  ...excerpt.fields,
+  observation_id: Schema.String,
+  media_id: Schema.NullOr(Schema.String),
+});
+const citationItem = Schema.Union([officialPage, sourceExcerpt]);
 
-type Excerpt = z.infer<typeof excerpt>;
+type Excerpt = typeof excerpt.Type;
 export interface ReviewResources {
   address: string | null;
   observations: Array<{
@@ -59,34 +64,34 @@ FROM events ev LEFT JOIN venues v ON v.id = ev.venue_id LEFT JOIN ranked p ON p.
 WHERE ev.id IN (${list}) ORDER BY ev.id, p.rank`;
 }
 
-const rows = z.array(
-  z.object({
-    id: z.string(),
-    address: z.string().nullable(),
-    observation_id: z.string().nullable(),
-    caption: z.string().nullable(),
-    post_url: z.string().nullable(),
-    published_at: z.string().nullable(),
-    object_key: z
-      .string()
-      .regex(/^[0-9a-f]{64}\.(jpg|png|webp)$/)
-      .nullable(),
-    media_url: z.string().nullable(),
-    evidence: z.string().nullable(),
-  })
-);
+const evidenceRow = Schema.Struct({
+  id: Schema.String,
+  address: Schema.NullOr(Schema.String),
+  observation_id: Schema.NullOr(Schema.String),
+  caption: Schema.NullOr(Schema.String),
+  post_url: Schema.NullOr(Schema.String),
+  published_at: Schema.NullOr(Schema.String),
+  object_key: Schema.NullOr(
+    Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}\.(jpg|png|webp)$/))
+  ),
+  media_url: Schema.NullOr(Schema.String),
+  evidence: Schema.NullOr(Schema.String),
+});
+const rows = Schema.Array(evidenceRow);
 
-type EvidenceRow = z.infer<typeof rows>[number];
+type EvidenceRow = typeof evidenceRow.Type;
 async function readEvidence(
   ids: string[],
   read: (sql: string) => Promise<unknown>
 ) {
   const byEvent = new Map<string, EvidenceRow[]>();
   if (!ids.length) return byEvent;
-  const result = rows.safeParse(await read(reviewEvidenceSql(ids)));
-  if (!result.success)
+  const result = Schema.decodeUnknownResult(rows)(
+    await read(reviewEvidenceSql(ids))
+  );
+  if (result._tag !== "Success")
     throw new Error("D1 read did not return valid review evidence.");
-  for (const row of result.data) {
+  for (const row of result.success) {
     if (!byEvent.has(row.id)) byEvent.set(row.id, []);
     byEvent.get(row.id)!.push(row);
   }
@@ -120,9 +125,9 @@ function resources(linked: EvidenceRow[]): ReviewResources {
     const entries: unknown = JSON.parse(row.evidence);
     if (!Array.isArray(entries)) continue;
     for (const entry of entries) {
-      const parsed = citations.element.safeParse(entry);
-      if (!parsed.success) continue;
-      const item = parsed.data;
+      const parsed = Schema.decodeUnknownResult(citationItem)(entry);
+      if (parsed._tag !== "Success") continue;
+      const item = parsed.success;
       const key = JSON.stringify(item);
       if (seen.has(key)) continue;
       seen.add(key);

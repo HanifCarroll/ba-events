@@ -7,10 +7,10 @@
  * pending for full image-aware review.
  */
 import { generateObject } from "ai";
-import { Effect } from "effect";
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
+import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import {
   ALTERNATIVA_HOSTS,
   ENTRADAS_BA_HOST,
@@ -51,12 +51,14 @@ export type TriageClassifier = (input: {
   observation: TriageObservation;
 }) => Promise<TriageVerdict>;
 
-const TriageSchema = z.object({
-  decision: z.enum(["review", "skip"]),
-  confidence: z.enum(["high", "medium", "low"]),
-  category: z.enum(TRIAGE_CATEGORIES),
-  reason: z.string().min(1).max(200),
-});
+const TriageSchema = toStandardToolSchema(
+  Schema.Struct({
+    decision: Schema.Literals(["review", "skip"]),
+    confidence: Schema.Literals(["high", "medium", "low"]),
+    category: Schema.Literals(TRIAGE_CATEGORIES),
+    reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  })
+);
 
 export const MIN_CAPTION_LENGTH = 80;
 export const DEFAULT_TRIAGE_LIMIT = 50;
