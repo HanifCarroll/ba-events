@@ -140,6 +140,7 @@ export default defineConfig({
     "unicorn/prefer-add-event-listener": "off",
     "unicorn/prefer-at": "off",
     "unicorn/prefer-dom-node-text-content": "off",
+    "unicorn/prefer-event-target": "off",
     "unicorn/prefer-export-from": "off",
     "unicorn/prefer-math-trunc": "off",
     "unicorn/prefer-number-coercion": "off",

@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import type { RequestOptions } from "node:https";
 import { Readable } from "node:stream";
 
@@ -12,7 +13,7 @@ const { httpsRequest, resolve4 } = vi.hoisted(() => ({
         url: URL,
         options: RequestOptions,
         receive: (response: Readable) => void
-      ) => EventTarget
+      ) => EventEmitter
     >(),
   resolve4: vi.fn(async (_host: string) => ["1.1.1.1"]),
 }));
@@ -51,7 +52,7 @@ const respond = (statusCode: number, html = "") => {
       headers: { "content-type": "text/html" },
     });
     queueMicrotask(() => receive(response));
-    return Object.assign(new EventTarget(), {
+    return Object.assign(new EventEmitter(), {
       end(body?: string) {
         record.body = body;
       },
