@@ -1,5 +1,5 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
-import { Context, Effect, Layer, Stream } from "effect";
+import { Context, Effect, Layer, Schema, Stream } from "effect";
 import {
   HttpRouter,
   HttpServer,
@@ -160,7 +160,7 @@ export interface BaEventosBackendService {
     readonly ids?: ReadonlyArray<string> | undefined;
   }) => Effect.Effect<{
     readonly events?: ReadonlyArray<CompactEvent> | undefined;
-    readonly richEvents?: ReadonlyArray<Record<string, unknown>> | undefined;
+    readonly richEvents?: ReadonlyArray<Schema.JsonObject> | undefined;
     readonly savedIds?: ReadonlyArray<string> | undefined;
   }>;
   readonly saveEvent: (
@@ -468,14 +468,25 @@ interface WorkerBindingsEnv {
   readonly CHAT_DELIVERY_SECRET?: string;
 }
 
+function toPureJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function getTestEnv(): WorkerBindingsEnv | undefined {
+  return (globalThis as { readonly __baEventosTestEnv?: WorkerBindingsEnv })
+    .__baEventosTestEnv;
+}
+
 async function getWorkerEnv(): Promise<WorkerBindingsEnv | undefined> {
   const cfWorkers = (await import("cloudflare:workers").catch(() => null)) as {
     readonly env?: WorkerBindingsEnv;
   } | null;
-  const env = cfWorkers?.env;
+  const env = cfWorkers?.env ?? getTestEnv();
   if (env) {
     useCloudflareBindings(env);
     useD1Binding(env);
+  } else {
+    useD1Binding(null);
   }
   return env;
 }
@@ -511,7 +522,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
   Layer.succeed(
     BaEventosBackend,
     BaEventosBackend.of({
-      readOnly: () => isReadOnly(undefined),
+      readOnly: () => isReadOnly(getTestEnv()),
       currentSession: Effect.fn("BaEventosBackend.currentSession")(
         function* (request) {
           return yield* Effect.tryPromise({
@@ -593,31 +604,39 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
               await getWorkerEnv();
               const noopHeaders = () => {};
               if (kind === "agenda") {
-                return (await loadAgendaPage(
-                  slug,
-                  noopHeaders,
-                  false
-                )) as unknown as DiscoveryAgendaPayload;
+                return toPureJson(
+                  (await loadAgendaPage(
+                    slug,
+                    noopHeaders,
+                    false
+                  )) as unknown as DiscoveryAgendaPayload
+                );
               }
               if (kind === "barrio") {
-                return (await loadBarrioPage(
+                return toPureJson(
+                  (await loadBarrioPage(
+                    slug,
+                    noopHeaders,
+                    false
+                  )) as unknown as DiscoveryAgendaPayload
+                );
+              }
+              if (kind === "en-barrio") {
+                return toPureJson(
+                  (await loadEnglishBarrioPage(
+                    slug as "palermo" | "recoleta" | "san-telmo",
+                    noopHeaders,
+                    false
+                  )) as unknown as DiscoveryAgendaPayload
+                );
+              }
+              return toPureJson(
+                (await loadVenuePage(
                   slug,
                   noopHeaders,
                   false
-                )) as unknown as DiscoveryAgendaPayload;
-              }
-              if (kind === "en-barrio") {
-                return (await loadEnglishBarrioPage(
-                  slug as "palermo" | "recoleta" | "san-telmo",
-                  noopHeaders,
-                  false
-                )) as unknown as DiscoveryAgendaPayload;
-              }
-              return (await loadVenuePage(
-                slug,
-                noopHeaders,
-                false
-              )) as unknown as DiscoveryAgendaPayload;
+                )) as unknown as DiscoveryAgendaPayload
+              );
             },
             catch: (err) => (isNotFoundThrown(err) ? null : null),
           }).pipe(Effect.orElseSucceed(() => null));
@@ -718,7 +737,10 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         function* (id) {
           return yield* Effect.promise(() => getWorkerEnv()).pipe(
             Effect.flatMap(() => getStandaloneEventDetailDataEffect(id)),
-            Effect.map((detail) => detail as unknown as FullEventDetailPayload),
+            Effect.map(
+              (detail) =>
+                toPureJson(detail) as unknown as FullEventDetailPayload
+            ),
             Effect.catchDefect(() => Effect.succeed(null)),
             Effect.orElseSucceed(() => null)
           );
@@ -769,9 +791,9 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
             isFree: Boolean(event.is_free),
             artworkUrl: event.image_url ?? null,
           })),
-          richEvents: events as unknown as ReadonlyArray<
-            Record<string, unknown>
-          >,
+          richEvents: toPureJson(
+            events
+          ) as unknown as ReadonlyArray<Schema.JsonObject>,
         };
       }),
 

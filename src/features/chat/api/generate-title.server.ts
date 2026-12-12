@@ -5,7 +5,6 @@
  * a concise title for a conversation based on the first user message.
  */
 
-import type { RequestEvent } from "@sveltejs/kit";
 import { generateText } from "ai";
 
 import {
@@ -14,6 +13,7 @@ import {
 } from "#features/chat/lib/title.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
 import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import { updateConversation } from "./chat-d1.server.ts";
 

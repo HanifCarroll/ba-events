@@ -32,7 +32,7 @@ async function check(name, reducedMotion, run) {
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     assert.equal((await page.goto(url.href)).status(), 200);
-    const scroller = page.locator(".home");
+    const scroller = page.locator("#main-content");
     const backToTop = page.getByRole("button", { name: "Volver arriba" });
     await scroller.evaluate((el) => {
       el.scrollTop = 3 * el.clientHeight;
@@ -91,7 +91,7 @@ async function checkComposerPlacement(javaScriptEnabled) {
       );
       assert.equal(await chat.count(), 1);
       if (javaScriptEnabled) {
-        await page.locator(".home").evaluate((el) => {
+        await page.locator("#main-content").evaluate((el) => {
           el.scrollTop = el.scrollHeight;
         });
         await page.getByRole("button", { name: "Volver arriba" }).waitFor();
@@ -214,7 +214,7 @@ async function checkInstallHint() {
     const resizeBefore = await second
       .locator('[data-section="chat"]')
       .evaluate((el) => {
-        const scroller = el.closest(".home");
+        const scroller = el.closest("#main-content");
         const button = scroller.querySelector(".back-to-top");
         scroller.scrollTop +=
           el.getBoundingClientRect().bottom -
@@ -226,7 +226,7 @@ async function checkInstallHint() {
     await armNativePrompt(second);
     await second.locator(hint).waitFor({ state: "visible" });
     assert.equal(
-      await second.locator(".home").evaluate((el) => el.scrollTop),
+      await second.locator("#main-content").evaluate((el) => el.scrollTop),
       resizeBefore
     );
     await top.waitFor({ state: "hidden" });
@@ -252,7 +252,8 @@ try {
       const more = page.getByRole("link", { name: "Ver más" });
       assert.equal(await cards.count(), 24);
       await more.evaluate((el) => {
-        el.closest(".home").scrollTop += el.getBoundingClientRect().top - 8;
+        el.closest("#main-content").scrollTop +=
+          el.getBoundingClientRect().top - 8;
       });
       await page.evaluate(
         () =>
@@ -324,7 +325,7 @@ try {
           scroller
             .locator('[data-section="chat"] form')
             .evaluate((form, offset) => {
-              const scrollport = form.closest(".home");
+              const scrollport = form.closest("#main-content");
               const button = scrollport
                 .querySelector(".back-to-top")
                 .getBoundingClientRect();
@@ -375,7 +376,7 @@ try {
         );
         assert.equal(immediateTop === 0, reducedMotion === "reduce");
         await page.waitForFunction(
-          () => document.querySelector(".home").scrollTop === 0
+          () => document.querySelector("#main-content").scrollTop === 0
         );
         assert.equal(
           await page.evaluate(() => document.activeElement.tagName),

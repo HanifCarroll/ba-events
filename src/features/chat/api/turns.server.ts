@@ -1,7 +1,7 @@
-import type { RequestEvent } from "@sveltejs/kit";
 import { Data, Effect } from "effect";
 
 import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type { CanonicalChatResponse } from "#shared/lib/types.ts";
 
 import * as d1 from "./chat-d1.server.ts";

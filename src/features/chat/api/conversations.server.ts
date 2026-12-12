@@ -1,4 +1,3 @@
-import type { RequestEvent } from "@sveltejs/kit";
 import { Data, Effect } from "effect";
 
 import {
@@ -7,6 +6,7 @@ import {
 } from "#features/chat/lib/message-order.ts";
 import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
 import { withReadSignal } from "#shared/lib/db/read-signal.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   Conversation,
   ConversationInsert,

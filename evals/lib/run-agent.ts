@@ -2,7 +2,7 @@
 /**
  * Agent runner for evals.
  *
- * Mirrors src/routes/api/chat/+server.ts: bounded DATA history + rehydrated
+ * Mirrors src/server/routes/api/chat/+server.ts: bounded DATA history + rehydrated
  * state -> ToolLoopAgent read loop -> canonical response, running against the
  * real DeepSeek model and staging catalog with an anonymous user context.
  */

@@ -1,12 +1,29 @@
 {
-  "extends": "$app/tsconfig",
   "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "@effect/ui/html/HtmlServerViteDocument"],
+    "allowJs": true,
+    "checkJs": false,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "skipLibCheck": true,
     "sourceMap": true,
     "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "paths": {
+      "#lib": ["./src/lib/index.ts"],
+      "#lib/*": ["./src/lib/*"],
+      "#shared/*": ["./src/shared/*"],
+      "#features/*": ["./src/features/*"],
+      "#paraglide/*": ["./src/lib/paraglide/*"],
+      "#effect-ui/*": ["./src/effect-ui/*"]
+    },
     "plugins": [
-      {
-        "name": "typescript-svelte-plugin"
-      },
       {
         "name": "@effect/language-service",
         "diagnostics": true,
@@ -17,25 +34,19 @@
         }
       }
     ],
-    "exactOptionalPropertyTypes": true
+    "allowImportingTsExtensions": true
   },
   "include": [
-    ".svelte-kit/types/**/$types.d.ts",
     "src/**/*.js",
     "src/**/*.ts",
-    "src/**/*.svelte",
     "evals/**/*.ts",
     "scripts/**/*.ts",
     "vite.config.ts",
-    "vitest.storybook.config.ts",
-    ".storybook/**/*.ts",
-    ".storybook/**/*.svelte",
     "traits.ts",
     "oxlint.config.ts",
     "oxfmt.config.ts",
     "worker-configuration.d.ts",
-    "alchemy.run.ts",
-    "src/effect-ui/vite.config.ts"
+    "alchemy.run.ts"
   ],
-  "exclude": ["src/service-worker.ts", "scripts/**/*.mjs", "src/effect-ui/dist"]
+  "exclude": ["scripts/**/*.mjs", "dist", "node_modules"]
 }

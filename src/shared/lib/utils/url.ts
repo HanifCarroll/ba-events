@@ -1,4 +1,4 @@
-import { browser } from "$app/env";
+const browser = typeof document !== "undefined";
 
 export function normalizeBaseUrl(url: string): string {
   return url.replace(/\/+$/, "");

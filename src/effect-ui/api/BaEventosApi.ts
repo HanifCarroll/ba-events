@@ -134,7 +134,7 @@ export const DiscoveryAgendaPayloadSchema = Schema.Struct({
   venueProfile: Schema.NullOr(PublicVenueProfileSchema),
   sections: Schema.Array(DiscoverySectionSchema),
   faq: Schema.Array(DiscoveryFaqItemSchema),
-  jsonLd: Schema.Record(Schema.String, Schema.Unknown),
+  jsonLd: Schema.JsonObject,
 });
 export type DiscoveryAgendaPayload = typeof DiscoveryAgendaPayloadSchema.Type;
 
@@ -213,13 +213,13 @@ export const PublicEventBackgroundSchema = Schema.Struct({
 });
 
 export const FullEventDetailPayloadSchema = Schema.Struct({
-  event: Schema.Record(Schema.String, Schema.Unknown),
+  event: Schema.JsonObject,
   meta: Schema.Struct({
     title: Schema.String,
     description: Schema.String,
     imageUrl: Schema.String,
     eventUrl: Schema.String,
-    jsonLd: Schema.Record(Schema.String, Schema.Unknown),
+    jsonLd: Schema.JsonObject,
   }),
   agendaFollowUp: Schema.Struct({
     href: Schema.String,
@@ -279,9 +279,7 @@ export const HealthResponseSchema = Schema.Struct({
 
 export const SavedListResponseSchema = Schema.Struct({
   events: Schema.optional(Schema.Array(CompactEventSchema)),
-  richEvents: Schema.optional(
-    Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
-  ),
+  richEvents: Schema.optional(Schema.Array(Schema.JsonObject)),
   savedIds: Schema.optional(Schema.Array(Schema.String)),
 });
 

@@ -1,7 +1,7 @@
 /**
  * Pure scroll-position helpers extracted from the legacy `MessageList` so the
  * completion top-alignment state machine can be tested without a DOM. The
- * component (`MessageList.svelte`) imports these unchanged.
+ * component (`ChatPage.ts`) imports these unchanged.
  */
 
 /** How far below the top of the scroll viewport the start of a finished assistant response should land. */

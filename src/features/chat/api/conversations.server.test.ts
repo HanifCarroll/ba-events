@@ -1,5 +1,4 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { RequestEvent } from "@sveltejs/kit";
 import {
   afterAll,
   afterEach,
@@ -12,6 +11,7 @@ import {
 } from "vitest";
 
 import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import {

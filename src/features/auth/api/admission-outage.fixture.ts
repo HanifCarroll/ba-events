@@ -1,7 +1,7 @@
 /** Isolated real route probe: no backend credentials or external requests. */
 import { writeFileSync } from "node:fs";
 
-import type { RequestEvent } from "@sveltejs/kit";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 Object.assign(process.env, {
   ADMIN_API_KEY: "test-only-key",
@@ -14,8 +14,8 @@ globalThis.fetch = async () => {
   networkCalls++;
   throw new Error("External requests disabled");
 };
-const events = await import("../../../routes/api/events/+server.ts");
-const feedback = await import("../../../routes/api/feedback/+server.ts");
+const events = await import("../../../server/routes/api/events/+server.ts");
+const feedback = await import("../../../server/routes/api/feedback/+server.ts");
 const results = [];
 for (const [name, method, handler] of [
   ["events-read", "GET", events.GET],

@@ -1,8 +1,8 @@
-import { redirect } from "@sveltejs/kit";
-import type { RequestEvent } from "@sveltejs/kit";
 import { Data, Effect } from "effect";
 
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
+import { redirect } from "#shared/lib/http/request-event.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type { AuthUser, Profile } from "#shared/lib/types.ts";
 
 import { betterAuthUser, platformEnv } from "./better-auth.server.ts";

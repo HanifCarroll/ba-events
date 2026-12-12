@@ -1,12 +1,11 @@
 import { recommended } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "oxlint";
 import core from "ultracite/oxlint/core";
-import svelte from "ultracite/oxlint/svelte";
 import vitest from "ultracite/oxlint/vitest";
 
 export default defineConfig({
   env: core.env,
-  extends: [core, svelte, vitest, recommended],
+  extends: [core, vitest, recommended],
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     "src/lib/paraglide/**",
@@ -17,10 +16,10 @@ export default defineConfig({
     typeAware: true,
   },
   rules: {
-    // ── Svelte 5 / SvelteKit / Vitest 4 / Effect 4 narrow overrides ─────────
-    // SvelteKit load/action handlers throw Redirect and HttpError objects from redirect()/error().
+    // ── Vitest 4 / Effect 4 narrow overrides ─────────────────────────────────
+    // Route handlers throw Redirect and HttpError objects from redirect()/error().
     "typescript/only-throw-error": "off",
-    // Fire-and-forget async calls and Svelte 5 reactive effects use void intentionally.
+    // Fire-and-forget async calls use void intentionally.
     "no-void": "off",
     // Effect 4 Schema.TaggedError<Self, Brand>()(...) uses a curried class factory without `new`.
     "unicorn/throw-new-error": "off",

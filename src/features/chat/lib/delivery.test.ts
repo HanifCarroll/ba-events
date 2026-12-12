@@ -1,12 +1,6 @@
+import type { UIMessageChunk } from "ai";
 import "fake-indexeddb/auto";
-import { DefaultChatTransport, type UIMessageChunk } from "ai";
 import { describe, expect, it } from "vitest";
-
-import {
-  bootstrapGuestTurn,
-  claimGuestTurn,
-  getGuestConversationWithMessages,
-} from "#shared/lib/db/guest-conversations.ts";
 
 import { adaptStoredMessageToCanonical } from "./canonical.ts";
 import {
@@ -23,9 +17,9 @@ import {
   saveClientDelivery,
   loadClientDelivery,
   clearClientDelivery,
+  type ClientTurn,
 } from "./delivery.ts";
 import { applyProgressText, progressText } from "./progress.ts";
-import { createTurnLifecycle, type ClientTurn } from "./turn-lifecycle.ts";
 
 const identity = {
   turnId: crypto.randomUUID(),
@@ -103,22 +97,9 @@ describe("reconnectable delivery transport", () => {
       else Reflect.deleteProperty(globalThis, "sessionStorage");
     }
   });
-  it("recovers a split event below the real SDK parser, keeps the claim and stores exactly one canonical assistant", async () => {
-    const turn: ClientTurn = {
-      conversationId: crypto.randomUUID(),
-      startingConversationId: null,
-      turnId: identity.turnId,
-      claimId: identity.attemptId,
-      userClientMessageId: crypto.randomUUID(),
-      assistantClientMessageId: crypto.randomUUID(),
-      userId: null,
-      locale: "en",
-      content: "Events",
-    };
-    await bootstrapGuestTurn(turn);
-    await claimGuestTurn(turn.turnId, turn.claimId);
+  it("recovers a split event across a dropped stream, keeps the token, and emits exactly one canonical payload", async () => {
     const events: UIMessageChunk[] = [
-      { type: "start", messageId: turn.assistantClientMessageId },
+      { type: "start", messageId: "assistant-1" },
       {
         type: "data-progress",
         transient: true,
@@ -128,7 +109,6 @@ describe("reconnectable delivery transport", () => {
       { type: "finish", finishReason: "stop" },
     ];
     const calls: string[] = [];
-    const outcomes: string[] = [];
     const fetchFn: typeof fetch = async (input, init) => {
       calls.push(String(input));
       expect(new Headers(init?.headers).get("x-chat-token")).toBe(
@@ -145,36 +125,30 @@ describe("reconnectable delivery transport", () => {
         events.slice(1).map((chunk, index) => ({ chunk, id: index + 1 }))
       );
     };
-    const lifecycle = createTurnLifecycle(turn, {
-      isCurrent: () => true,
-      onPhase: () => {},
-      onFailure: () => outcomes.push("failed"),
-      onComplete: () => {
-        outcomes.push("completed");
-      },
-      onProgress: (preview) => {
-        if (preview) outcomes.push(preview.text);
-      },
-    });
-    const module = (process.versions as { bun?: string }).bun
-      ? await import("../../../../node_modules/@ai-sdk/svelte/dist/index.js")
-      : await import("@ai-sdk/svelte");
-    const chat = new module.Chat({
-      ...lifecycle.callbacks,
-      transport: new DefaultChatTransport({
-        fetch: createDeliveryFetch(identity, fetchFn),
-      }),
-    });
-    await chat.sendMessage({ text: turn.content });
-    await lifecycle.settled();
+    const delivered = await createDeliveryFetch(identity, fetchFn)(
+      "/api/chat",
+      {
+        method: "POST",
+        body: JSON.stringify({ conversationId: "conv-1" }),
+      }
+    );
+    const text = await delivered.text();
+    const decoder = new ChatEventDecoder();
+    const frames = decoder.push(text);
+    const parsedChunks = frames
+      .map((frame) => {
+        const line = frame.split("\n").find((l) => l.startsWith("data: "));
+        return line && line !== "data: [DONE]"
+          ? (JSON.parse(line.slice(6)) as { type?: string })
+          : null;
+      })
+      .filter((chunk): chunk is { type?: string } => chunk !== null);
+
     expect(calls.length).toBe(2);
-    expect(outcomes).toEqual(["Preview only", "completed"]);
-    const stored = await getGuestConversationWithMessages(turn.conversationId);
-    expect(stored?.turns?.[0].status).toBe("completed");
-    expect(
-      stored?.messages.filter((message) => message.role === "assistant").length
-    ).toBe(1);
-    expect(JSON.stringify(stored)).not.toContain("Preview only");
+    expect(parsedChunks.filter((c) => c.type === "data-response")).toHaveLength(
+      1
+    );
+    expect(parsedChunks.filter((c) => c.type === "finish")).toHaveLength(1);
   });
   it("retries a lost initial response using the same body and capability", async () => {
     let calls = 0;
@@ -323,48 +297,5 @@ describe("reconnectable delivery transport", () => {
     headers.set("x-chat-execution-time", String(Date.now() - 120_001));
     expect(await verifyChatExecution(headers, "secret")).toBe(false);
     expect(await verifyChatExecution(headers, undefined)).toBe(false);
-  });
-  it("forwards data-status activity detail and clears it on persisting", () => {
-    const turn: ClientTurn = {
-      conversationId: crypto.randomUUID(),
-      startingConversationId: null,
-      turnId: crypto.randomUUID(),
-      claimId: crypto.randomUUID(),
-      userClientMessageId: crypto.randomUUID(),
-      assistantClientMessageId: crypto.randomUUID(),
-      userId: "owner",
-      locale: "en",
-      content: "Events",
-    };
-    const seen: Array<[string | null, string | null]> = [];
-    const lifecycle = createTurnLifecycle(turn, {
-      isCurrent: () => true,
-      onActivity: (activity, detail = null) => {
-        seen.push([activity, detail]);
-      },
-      onFailure: () => {},
-      onComplete: () => {},
-    });
-    lifecycle.think();
-    lifecycle.callbacks.onData?.({
-      type: "data-status",
-      id: "s1",
-      transient: true,
-      data: {
-        phase: "thinking",
-        activity: "searching",
-        detail: "Searching music in Palermo & nearby…",
-      },
-    } as never);
-    lifecycle.callbacks.onData?.({
-      type: "data-status",
-      id: "s1",
-      transient: true,
-      data: { phase: "persisting" },
-    } as never);
-    expect(seen).toEqual([
-      ["searching", "Searching music in Palermo & nearby…"],
-      [null, null],
-    ]);
   });
 });

@@ -1,5 +1,3 @@
-import { createActor, toPromise } from "xstate";
-
 import {
   addOutboxItem,
   deleteOutboxItem,
@@ -15,8 +13,7 @@ import type {
   MessageRole,
 } from "#shared/lib/types.ts";
 
-import { outboxAttemptMachine } from "./persistence-outbox.machine.ts";
-export { MAX_OUTBOX_ATTEMPTS } from "./persistence-outbox.machine.ts";
+export const MAX_OUTBOX_ATTEMPTS = 6;
 
 const BASE_RETRY_DELAY_MS = 2_000;
 const MAX_RETRY_DELAY_MS = 120_000;
@@ -46,6 +43,70 @@ export interface FlushOutboxResult {
   processed: number;
   persisted: number;
   terminalFailures: LocalOutboxItem[];
+}
+
+type OutboxAttemptOutcome =
+  | "persisted"
+  | "retry_wait"
+  | "failed"
+  | "receipt_unconfirmed"
+  | "cleanup_pending";
+
+interface OutboxAttemptInput {
+  attemptCount: number;
+  alreadyPersisted: boolean;
+  persist: () => Promise<unknown>;
+  acknowledge: () => Promise<void>;
+  cleanup: () => Promise<void>;
+}
+
+interface OutboxAttemptResult {
+  outcome: OutboxAttemptOutcome;
+  error: unknown;
+  attemptCount: number;
+}
+
+/** A local cleanup failure can never become a failed remote write. */
+async function runOutboxAttempt(
+  input: OutboxAttemptInput
+): Promise<OutboxAttemptResult> {
+  if (!input.alreadyPersisted) {
+    try {
+      await input.persist();
+    } catch (error) {
+      const nextAttempts = input.attemptCount + 1;
+      return {
+        outcome: nextAttempts >= MAX_OUTBOX_ATTEMPTS ? "failed" : "retry_wait",
+        error,
+        attemptCount: nextAttempts,
+      };
+    }
+
+    try {
+      await input.acknowledge();
+    } catch (error) {
+      return {
+        outcome: "receipt_unconfirmed",
+        error,
+        attemptCount: input.attemptCount,
+      };
+    }
+  }
+
+  try {
+    await input.cleanup();
+    return {
+      outcome: "persisted",
+      error: null,
+      attemptCount: input.attemptCount,
+    };
+  } catch (error) {
+    return {
+      outcome: "cleanup_pending",
+      error,
+      attemptCount: input.attemptCount,
+    };
+  }
 }
 
 export function getConversationTerminalFailures(
@@ -107,32 +168,29 @@ export async function persistMessageWithOutbox(
 ): Promise<MessagePersistenceResult> {
   let existing: LocalOutboxItem | undefined;
   let messageId: string | undefined;
-  const actor = createActor(outboxAttemptMachine, {
-    input: {
-      attemptCount: 0,
-      alreadyPersisted: false,
-      persist: async () => {
-        const result = await persistMessage(payload);
-        messageId =
-          result && typeof result.id === "string" ? result.id : undefined;
-      },
-      acknowledge: async () => {
-        existing = await getOutboxItemByClientMessageId(
-          payload.conversationId,
-          payload.clientMessageId
-        );
-        if (existing)
-          await updateOutboxItem(existing.id, {
-            status: "persisted",
-            last_error: null,
-          });
-      },
-      cleanup: async () => {
-        if (existing) await deleteOutboxItem(existing.id);
-      },
+  const result = await runOutboxAttempt({
+    attemptCount: 0,
+    alreadyPersisted: false,
+    persist: async () => {
+      const saved = await persistMessage(payload);
+      messageId = saved && typeof saved.id === "string" ? saved.id : undefined;
     },
-  }).start();
-  const result = await toPromise(actor);
+    acknowledge: async () => {
+      existing = await getOutboxItemByClientMessageId(
+        payload.conversationId,
+        payload.clientMessageId
+      );
+      if (existing) {
+        await updateOutboxItem(existing.id, {
+          status: "persisted",
+          last_error: null,
+        });
+      }
+    },
+    cleanup: async () => {
+      if (existing) await deleteOutboxItem(existing.id);
+    },
+  });
   if (result.outcome === "retry_wait" || result.outcome === "failed") {
     await ensureOutboxItem(payload);
     return { status: "queued" };
@@ -179,17 +237,14 @@ async function flushOutbox(
       attachedData: item.attached_data,
     };
 
-    const actor = createActor(outboxAttemptMachine, {
-      input: {
-        attemptCount: item.attempt_count,
-        alreadyPersisted: item.status === "persisted",
-        persist: () => persistMessage(payload),
-        acknowledge: () =>
-          updateOutboxItem(item.id, { status: "persisted", last_error: null }),
-        cleanup: () => deleteOutboxItem(item.id),
-      },
-    }).start();
-    const result = await toPromise(actor);
+    const result = await runOutboxAttempt({
+      attemptCount: item.attempt_count,
+      alreadyPersisted: item.status === "persisted",
+      persist: () => persistMessage(payload),
+      acknowledge: () =>
+        updateOutboxItem(item.id, { status: "persisted", last_error: null }),
+      cleanup: () => deleteOutboxItem(item.id),
+    });
     if (result.outcome !== "retry_wait" && result.outcome !== "failed") {
       // Receipt failure remains uncertain locally; stable client IDs make a later
       // retry idempotent. A recorded receipt skips the remote write on reload.
@@ -206,13 +261,14 @@ async function flushOutbox(
         ? item.next_retry_at
         : getNextRetryIso(result.attemptCount),
     });
-    if (failed)
+    if (failed) {
       terminalFailures.push({
         ...item,
         status: "failed",
         attempt_count: result.attemptCount,
         last_error: errorMessage,
       });
+    }
   }
 
   return {

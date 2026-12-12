@@ -1,13 +1,13 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { RequestEvent } from "@sveltejs/kit";
 import { Effect, Exit } from "effect";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { EXTERNAL_CHANNEL } from "#features/chat/api/channels.ts";
 import * as chat from "#features/chat/api/chat-d1.server.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
-import * as savedRoute from "../../../routes/api/saved/+server.ts";
+import * as savedRoute from "../../../server/routes/api/saved/+server.ts";
 import {
   betterAuthFor,
   createBetterAuth,

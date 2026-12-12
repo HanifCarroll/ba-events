@@ -40,7 +40,7 @@ import { purgeTelegramRetention } from "#features/telegram/retention.ts";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import { purgeGuestLifecycleRetention } from "../../../jobs-worker/guest-lifecycle-retention.ts";
-import { POST as postFeedback } from "../../../routes/api/feedback/+server.ts";
+import { POST as postFeedback } from "../../../server/routes/api/feedback/+server.ts";
 import { useD1Binding } from "./d1-binding.server.ts";
 import { checkRateLimitD1 } from "./rate-limit-d1.server.ts";
 

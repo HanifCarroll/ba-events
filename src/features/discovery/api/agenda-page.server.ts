@@ -1,5 +1,3 @@
-import { error } from "@sveltejs/kit";
-
 import { buildEventJsonLd } from "#features/events/lib/event-summary.ts";
 import {
   agendaDisplayDay,
@@ -9,6 +7,7 @@ import {
 } from "#features/events/lib/home-feed.ts";
 import { getEnabledInstagramSourceCount } from "#shared/lib/db/client.server.ts";
 import type { AgendaListing } from "#shared/lib/db/event-reads-d1.server.ts";
+import { error } from "#shared/lib/http/request-event.ts";
 import {
   getEventUrl,
   getSiteUrl,

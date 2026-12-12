@@ -1,4 +1,4 @@
-import { browser } from "$app/env";
+const browser = typeof document !== "undefined";
 
 import type { SavedEventWithDetails } from "#shared/lib/types.ts";
 

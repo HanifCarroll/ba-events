@@ -1,4 +1,4 @@
-import { browser } from "$app/env";
+const browser = () => typeof window !== "undefined";
 import type { CaptureResult } from "posthog-js";
 
 import { getLocale } from "#paraglide/runtime.js";
@@ -62,7 +62,7 @@ export function excludeInternalBrowser(): void {
 }
 
 export function isAnalyticsEnabled(): boolean {
-  return browser && ANALYTICS_HOSTS.has(window.location.hostname);
+  return browser() && ANALYTICS_HOSTS.has(window.location.hostname);
 }
 
 export function isPostHogEnabled(): boolean {

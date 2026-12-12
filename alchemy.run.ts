@@ -93,7 +93,6 @@ export default Alchemy.Stack(
       : undefined;
 
     const web = yield* Cloudflare.Website.EffectUI("Web", {
-      rootDir: "src/effect-ui",
       name: webWorkerName,
       compatibility: {
         date: "2026-08-25",

@@ -1,5 +1,6 @@
-import type { RequestEvent } from "@sveltejs/kit";
 import { describe, expect, it } from "vitest";
+
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import english from "../../../../messages/en.json";
 import spanish from "../../../../messages/es.json";

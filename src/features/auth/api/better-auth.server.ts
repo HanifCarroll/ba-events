@@ -1,5 +1,4 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { RequestEvent } from "@sveltejs/kit";
 /** Better Auth on D1 with Cloudflare Email Sending. */
 import { betterAuth } from "better-auth";
 import { parseSetCookieHeader, toCookieOptions } from "better-auth/cookies";
@@ -7,6 +6,7 @@ import { magicLink } from "better-auth/plugins";
 import { Effect } from "effect";
 
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type { Locale } from "#shared/lib/types.ts";
 
 import {

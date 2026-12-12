@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parseDeliveryIdentity } from "#features/chat/lib/delivery-protocol.ts";
 
 import { guestChatRequest } from "../../../../scripts/chat-smoke.ts";
-import { POST } from "../../../routes/api/chat/+server.ts";
+import { POST } from "../../../server/routes/api/chat/+server.ts";
 import { parseMainChatRequest } from "./main-request.ts";
 
 describe("chat-smoke guest request", () => {

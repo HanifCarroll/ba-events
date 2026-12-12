@@ -1,4 +1,3 @@
-import type { RequestEvent } from "@sveltejs/kit";
 import { Data, Effect } from "effect";
 
 import {
@@ -19,6 +18,7 @@ import {
   type RecoveryCheckpoint,
 } from "#features/chat/lib/delivery-protocol.ts";
 import { requestChatTiming } from "#features/chat/lib/timing.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import { failChatTurnEffect } from "./turns.server.ts";
 import { getUserToolContextEffect } from "./user-tools.server.ts";

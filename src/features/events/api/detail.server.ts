@@ -1,4 +1,3 @@
-import { error } from "@sveltejs/kit";
 import { Effect } from "effect";
 
 import { readDiscoveryAgenda } from "#features/discovery/api/read-agenda.server.ts";
@@ -15,6 +14,7 @@ import {
 import { readEventBackground } from "#shared/lib/background/store.server.ts";
 import type { StoredEventBackground } from "#shared/lib/background/types.ts";
 import { readPublicD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { error } from "#shared/lib/http/request-event.ts";
 
 import { getEventWithVenueByIdEffect } from "./crud.server.ts";
 

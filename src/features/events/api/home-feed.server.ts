@@ -60,7 +60,7 @@ export function homeFeedOptions(platform: App.Platform | undefined): Options {
   return {
     cache: platform?.caches?.default as unknown as PublicCache | undefined,
     retain: platform?.context
-      ? (task) => platform.context.waitUntil(task)
+      ? (task) => platform.context!.waitUntil(task)
       : undefined,
   };
 }

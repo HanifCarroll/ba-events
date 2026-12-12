@@ -23,7 +23,6 @@
  *     tools; the card heart remains the mutation surface.
  */
 
-import type { RequestEvent } from "@sveltejs/kit";
 import type { UIMessage } from "ai";
 import {
   generateId,
@@ -96,6 +95,7 @@ import {
   runRequestEventEffect,
   type WorkerServices,
 } from "#shared/lib/effect/worker-runtime.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   CanonicalChatResponse,
   ChatStreamActivity,

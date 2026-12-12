@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 // Bounded browser fixture, not an application dev server. Browser plugin not available.
-// Real Svelte ChatContainer, SDK, IndexedDB and Cloudflare SQLite Durable Object.
+// Real Effect UI ChatPage, IndexedDB and Cloudflare SQLite Durable Object.
 export async function dogfoodChatDelivery({
   browser,
   script,
@@ -24,16 +24,16 @@ export async function dogfoodChatDelivery({
     Bun.resolveSync("ai", root)
   );
   const { POST: startDelivery } = await import(
-    `${root}/src/routes/api/chat/+server.ts`
+    `${root}/src/server/routes/api/chat/+server.ts`
   );
   const { GET: attachDelivery } = await import(
-    `${root}/src/routes/api/chat/[turnId]/stream/+server.ts`
+    `${root}/src/server/routes/api/chat/[turnId]/stream/+server.ts`
   );
   const { POST: stopDelivery } = await import(
-    `${root}/src/routes/api/chat/[turnId]/stop/+server.ts`
+    `${root}/src/server/routes/api/chat/[turnId]/stop/+server.ts`
   );
   const { POST: executeDelivery } = await import(
-    `${root}/src/routes/api/chat/execute/+server.ts`
+    `${root}/src/server/routes/api/chat/execute/+server.ts`
   );
   const { ChatEventDecoder, eventData, workflowRequest } = await import(
     `${root}/src/features/chat/lib/delivery-protocol.ts`
@@ -276,12 +276,10 @@ export async function dogfoodChatDelivery({
     const url = new URL(request.url);
     if (
       request.method === "GET" &&
-      (url.pathname.startsWith("/_app/") ||
+      (url.pathname.startsWith("/assets/") ||
         /\.(?:png|jpg|jpeg|ico|svg|webp|css|js|json)$/.test(url.pathname))
     ) {
-      const file = Bun.file(
-        resolve(root, ".svelte-kit/cloudflare", `.${url.pathname}`)
-      );
+      const file = Bun.file(resolve(root, "dist/client", `.${url.pathname}`));
       if (await file.exists()) return new Response(file);
     }
     // Local production fixture preserves the app's canonical HTTPS origin and CSRF rules.
@@ -291,7 +289,8 @@ export async function dogfoodChatDelivery({
     const headers = new Headers(request.headers);
     headers.set("host", "baeventos.com");
     if (headers.has("origin")) headers.set("origin", "https://baeventos.com");
-    return production.respond(
+    globalThis.__baEventosTestEnv = platform().env;
+    return production(
       new Request(url, {
         method: request.method,
         headers,
@@ -299,11 +298,7 @@ export async function dogfoodChatDelivery({
         ...(!["GET", "HEAD"].includes(request.method)
           ? { body: await request.text() }
           : {}),
-      }),
-      {
-        platform: platform(),
-        getClientAddress: () => "127.0.0.1",
-      }
+      })
     );
   }
   const server = Bun.serve({
@@ -715,14 +710,8 @@ export async function dogfoodChatDelivery({
         `PASS live model/search dogfood: ${completed.ids.length} server-derived cards appeared ${completed.time - firstPreview.time}ms before final commit; exactly one canonical response. Evidence: ${evidence}`
       );
       if (process.argv.includes("--production")) {
-        const { Server } = await import(
-          `${root}/.svelte-kit/output/server/index.js`
-        );
-        const { manifest } = await import(
-          `${root}/.svelte-kit/output/server/manifest.js`
-        );
-        production = new Server(manifest);
-        await production.init({ env: process.env });
+        const { handler } = await import(`${root}/dist/server/index.js`);
+        production = handler;
         mode = "production";
         observed.length = 0;
         const appContext = await browser.newContext({
@@ -800,7 +789,7 @@ export async function dogfoodChatDelivery({
             JSON.stringify(
               {
                 environment:
-                  "Actual production SvelteKit build, real UI, real SDK/IndexedDB, workerd SQLite delivery, live model + local synthetic D1 catalog",
+                  "Actual production Effect UI build, real UI, IndexedDB, workerd SQLite delivery, live model + local synthetic D1 catalog",
                 previewLeadMs:
                   observed.find((item) => item.type === "data-response").time -
                   preview.time,

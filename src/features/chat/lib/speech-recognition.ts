@@ -18,7 +18,7 @@
  * recognition only behind a flag, off by default).
  */
 
-import { browser } from "$app/env";
+const browser = typeof document !== "undefined";
 
 export interface SpeechRecognitionAlternativeLike {
   transcript: string;

@@ -8,10 +8,10 @@
  * server write is recovered without ever duplicating a message.
  */
 
-import type { RequestEvent } from "@sveltejs/kit";
 import { Data, Effect } from "effect";
 
 import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import {
   CHAT_CONTRACT_VERSION,
   type CanonicalChatResponse,

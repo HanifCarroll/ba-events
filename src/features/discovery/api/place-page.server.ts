@@ -1,5 +1,3 @@
-import { error } from "@sveltejs/kit";
-
 import {
   agendaDisplayDay,
   selectHomeEvents,
@@ -7,6 +5,7 @@ import {
 import { readLatestCompletedVenueProfile } from "#shared/lib/background/store.server.ts";
 import { getDiscoveryVenues } from "#shared/lib/db/client.server.ts";
 import { readPublicD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { error } from "#shared/lib/http/request-event.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
 import { getSiteUrl } from "#shared/lib/utils/url.ts";
 

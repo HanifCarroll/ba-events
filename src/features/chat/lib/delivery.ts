@@ -1,6 +1,5 @@
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { Schema } from "effect";
-import { createActor } from "xstate";
 
 import {
   ChatEventDecoder,
@@ -16,8 +15,101 @@ import {
   parseDeliveryIdentity,
   type DeliveryIdentity,
 } from "./delivery-protocol.ts";
-import { deliveryMachine } from "./delivery.machine.ts";
-import type { ClientTurn } from "./turn-lifecycle.ts";
+
+export interface ClientTurn {
+  readonly conversationId: string;
+  readonly startingConversationId: string | null;
+  readonly turnId: string;
+  readonly userClientMessageId: string;
+  readonly assistantClientMessageId: string;
+  readonly claimId: string;
+  readonly userId: string | null;
+  readonly content: string;
+  readonly locale: "en" | "es";
+}
+
+type TransportPhase =
+  | "connecting"
+  | "connection_wait"
+  | "streaming"
+  | "reconnect_wait"
+  | "reconnecting"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+type TransportEvent =
+  | { type: "CONNECTED" }
+  | { type: "PASSTHROUGH" }
+  | { type: "LOST" }
+  | { type: "RETRY" }
+  | { type: "CANCEL"; by: "consumer" | "signal" }
+  | { type: "FRAME"; offset: number; finished: boolean };
+
+function createDeliveryTransportActor() {
+  let phase: TransportPhase = "connecting";
+  const context = {
+    failures: 0,
+    offset: -1,
+    cancelledBy: null as "consumer" | "signal" | null,
+  };
+  return {
+    getSnapshot: () => ({
+      context,
+      matches: (expected: TransportPhase) => phase === expected,
+    }),
+    send: (event: TransportEvent) => {
+      if (event.type === "CANCEL") {
+        if (
+          phase === "completed" ||
+          phase === "failed" ||
+          phase === "cancelled"
+        )
+          return;
+        phase = "cancelled";
+        context.cancelledBy = event.by;
+        return;
+      }
+      if (phase === "connecting") {
+        if (event.type === "CONNECTED") phase = "streaming";
+        else if (event.type === "PASSTHROUGH") phase = "completed";
+        else if (event.type === "LOST") {
+          if (context.failures >= 5) phase = "failed";
+          else {
+            context.failures += 1;
+            phase = "connection_wait";
+          }
+        }
+      } else if (phase === "connection_wait" && event.type === "RETRY") {
+        phase = "connecting";
+      } else if (phase === "streaming") {
+        if (event.type === "FRAME" && event.offset === context.offset + 1) {
+          context.offset = event.offset;
+          context.failures = 0;
+          if (event.finished) phase = "completed";
+        } else if (event.type === "LOST") {
+          if (context.failures >= 5) phase = "failed";
+          else {
+            context.failures += 1;
+            phase = "reconnect_wait";
+          }
+        }
+      } else if (phase === "reconnect_wait" && event.type === "RETRY") {
+        phase = "reconnecting";
+      } else if (phase === "reconnecting") {
+        if (event.type === "CONNECTED") phase = "streaming";
+        else if (event.type === "LOST") {
+          if (context.failures >= 5) phase = "failed";
+          else {
+            context.failures += 1;
+            phase = "reconnect_wait";
+          }
+        }
+      }
+    },
+    stop: () => {},
+  };
+}
 
 export type ClientDelivery = {
   turn: ClientTurn;
@@ -116,7 +208,7 @@ export function createDeliveryFetch(
   fetchFn: typeof fetch = globalThis.fetch
 ): typeof fetch {
   return async (input, init) => {
-    const actor = createActor(deliveryMachine).start();
+    const actor = createDeliveryTransportActor();
     const state = () => actor.getSnapshot();
     const connection = new AbortController();
     const signal = init?.signal
