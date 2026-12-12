@@ -7,6 +7,7 @@ import { FetchHttpClient } from "effect/http";
 import { App } from "./App.ts";
 import { AppRoute } from "./routes.ts";
 import { CatalogFeed } from "./services/CatalogFeed.ts";
+import { PwaController } from "./services/PwaInstall.ts";
 
 const Main = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -25,7 +26,8 @@ const Main = Layer.effectDiscard(
   Layer.provide([
     BrowserRouter.layer({ routes: AppRoute }),
     CatalogFeed.layerHttp.pipe(Layer.provide(FetchHttpClient.layer)),
+    PwaController.layerBrowser,
   ])
 );
 
-Layer.launch(Main).pipe(Effect.runFork);
+Effect.runFork(Layer.launch(Main));

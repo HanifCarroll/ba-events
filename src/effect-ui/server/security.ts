@@ -2,21 +2,23 @@
 import { readOnlyResponse } from "#shared/lib/db/read-only.ts";
 
 /**
- * Strict CSP without `script-src 'unsafe-inline'`.
- * `<script type="application/json" id="state">` emitted by `HtmlServer.document`
- * is a non-executable JSON data block, so browsers permit it under `script-src 'self'`.
+ * Strict CSP without `script-src unsafe-inline`.
+ * `<script type="application/json" id="state">` and `application/ld+json`
+ * emitted by `HtmlServer.document` / `HtmlHead.jsonLd` are non-executable
+ * JSON data blocks, so browsers permit them under `script-src self`.
  */
 export const EFFECT_UI_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
-  "font-src 'self' data:",
-  "connect-src 'self' https:",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "object-src 'none'",
+  "default-src self",
+  "script-src self",
+  "style-src self unsafe-inline https://fonts.googleapis.com",
+  "img-src self data: https:",
+  "font-src self data: https://fonts.gstatic.com",
+  "media-src self https:",
+  "connect-src self https:",
+  "frame-ancestors none",
+  "base-uri self",
+  "form-action self",
+  "object-src none",
 ].join("; ");
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -75,8 +77,6 @@ export function verifySameOriginRequest(
     originHeader || (refererHeader ? safeOrigin(refererHeader) : null);
 
   if (!candidateOrigin) {
-    // Allow non-browser same-site test calls without Origin only if Sec-Fetch-Site isn't hostile;
-    // reject explicit "null" origin.
     if (originHeader === "null") {
       return Response.json(
         { error: "Untrusted origin" },
@@ -104,9 +104,6 @@ function safeOrigin(value: string): string | null {
   }
 }
 
-/**
- * Builds allowed origins for the incoming request and configured canonical host.
- */
 export function allowedRequestOrigins(
   request: Request,
   canonicalHost?: string
@@ -125,9 +122,6 @@ export function allowedRequestOrigins(
   return origins;
 }
 
-/**
- * Attaches BA Eventos Effect UI security and CSP headers without dropping existing headers.
- */
 export function withSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
   for (const [key, value] of SECURITY_HEADERS) {
@@ -140,9 +134,6 @@ export function withSecurityHeaders(response: Response): Response {
   });
 }
 
-/**
- * Runs pre-dispatch guards: canonical host redirect, CSRF check, and D1 read-only freeze.
- */
 export function checkRequestSecurity(
   request: Request,
   options: SecurityCheckOptions = {}

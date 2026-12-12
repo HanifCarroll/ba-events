@@ -1,0 +1,360 @@
+// @vitest-environment happy-dom
+/* oxlint-disable no-redeclare */
+import { Router } from "@effect/ui";
+import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
+import { Locator, TestHost } from "@effect/ui/testing";
+import { Effect, Layer, Option } from "effect";
+import { TestClock } from "effect/testing";
+import { describe, expect, it } from "vitest";
+
+import type {
+  BarrioIndexPayload,
+  DiscoveryAgendaPayload,
+  FullEventDetailPayload,
+} from "./api/BaEventosApi.ts";
+import { App } from "./App.ts";
+import { FeedbackDialog } from "./components/FeedbackDialog.ts";
+import { t } from "./i18n.ts";
+import { AppRoute, localeOfRoute } from "./routes.ts";
+import { CatalogFeed, SAMPLE_HOME_AGENDA } from "./services/CatalogFeed.ts";
+import { PwaController } from "./services/PwaInstall.ts";
+
+const sampleBarrios: BarrioIndexPayload = {
+  lang: "es",
+  path: "/agenda/barrios",
+  canonical: "https://baeventos.com/agenda/barrios",
+  title: "Agenda por barrio en Buenos Aires | BA Eventos",
+  heading: "Agenda por barrio en Buenos Aires",
+  description: "Explorá los 48 barrios de Buenos Aires.",
+  updated: "Actualizado hoy",
+  intro: "Explorá los barrios de Buenos Aires con agenda cultural activa.",
+  barrios: [
+    {
+      slug: "palermo",
+      name: "Palermo",
+      href: "/agenda/barrio/palermo",
+      englishPage: true,
+      weeklyCount: 14,
+      todayCount: 3,
+      laterCount: 5,
+      totalCount: 19,
+      venueCount: 8,
+      nextDateLabel: "hoy 20:00",
+      kinds: ["music", "film"],
+      sampleVenues: ["Niceto Club", "MALBA"],
+    },
+    {
+      slug: "san-telmo",
+      name: "San Telmo",
+      href: "/agenda/barrio/san-telmo",
+      englishPage: true,
+      weeklyCount: 4,
+      todayCount: 1,
+      laterCount: 2,
+      totalCount: 6,
+      venueCount: 3,
+      nextDateLabel: "mañana 21:00",
+      kinds: ["theater"],
+      sampleVenues: ["La Viruta"],
+    },
+  ],
+  featured: [],
+  activeWeeklyCount: 2,
+  activeUpcomingCount: 2,
+  weeklyEventTotal: 18,
+};
+
+const sampleDiscovery: DiscoveryAgendaPayload = {
+  path: "/en/palermo",
+  lang: "en",
+  canonical: "https://baeventos.com/en/palermo",
+  title: "Things to do in Palermo, Buenos Aires | BA Eventos",
+  heading: "Things to do in Palermo",
+  description: "Independent culture in Palermo this week.",
+  updated: "Updated today",
+  intro: "Live music, art galleries, and theater in **Palermo**.",
+  day: "2026-12-12",
+  info: [
+    { label: "Neighborhood", value: "Palermo", href: "/en/neighborhoods" },
+  ],
+  venueProfile: null,
+  sections: [
+    {
+      heading: "This week",
+      cards: SAMPLE_HOME_AGENDA.homeAgenda?.view.events ?? [],
+    },
+  ],
+  faq: [
+    {
+      question: "Are there free events in Palermo?",
+      answer: "Yes, check **MALBA** and neighborhood galleries.",
+    },
+  ],
+  jsonLd: {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Things to do in Palermo",
+  },
+};
+
+const sampleEventDetail: FullEventDetailPayload = {
+  event: {
+    id: "evt-malba-1",
+    name: "Noche de Museos en MALBA",
+    description_display_es:
+      "## Lineup\n\n- **Puerta** 20:00\n- Entrada gratuita con inscripción.",
+    description_es:
+      "## Lineup\n\n- **Puerta** 20:00\n- Entrada gratuita con inscripción.",
+    summary: "Recorrido nocturno por las salas del museo.",
+    starts_at: "2026-12-12T20:00:00.000Z",
+    ends_at: null,
+    doors_at: "2026-12-12T19:30:00.000Z",
+    time_tba: false,
+    is_all_day: false,
+    image_url: "/og-image-2026.jpg",
+    image_width: 1200,
+    image_height: 630,
+    venue_id: "venue-malba",
+    venue_name: "MALBA",
+    venue_neighborhood: "Palermo",
+    venue_address: "Av. Pres. Figueroa Alcorta 3415",
+    venue_instagram_handle: "museomalba",
+    price: 0,
+    is_free: true,
+    pay_what_you_can: false,
+    price_advance: false,
+    location_hidden: false,
+    location_tba: false,
+    category: "arte",
+    event_kind: "exhibition",
+    source_url: "https://malba.org.ar/evento",
+    ticket_url: null,
+  },
+  meta: {
+    title: "Noche de Museos en MALBA | BA Eventos",
+    description: "Recorrido nocturno gratuito en Palermo.",
+    imageUrl: "https://baeventos.com/og-image-2026.jpg",
+    eventUrl: "https://baeventos.com/events/evt-malba-1",
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "Event",
+      name: "Noche de Museos en MALBA",
+    },
+  },
+  agendaFollowUp: {
+    href: "/agenda/barrio/palermo",
+    kind: "barrio",
+    ended: false,
+  },
+  relatedAgenda: null,
+  background: {
+    eyebrowKind: "exhibition",
+    contextEs: "Muestra especial de arte latinoamericano contemporáneo.",
+    contextEn: "Special contemporary Latin American art exhibition.",
+    facts: {
+      creator: "Colección MALBA",
+      genres: ["Arte contemporáneo"],
+      genresEn: ["Contemporary art"],
+      vibeTags: ["nocturno"],
+    },
+    previewLinks: {},
+    sources: [
+      {
+        title: "MALBA Oficial",
+        domain: "malba.org.ar",
+        url: "https://malba.org.ar",
+      },
+    ],
+  },
+};
+
+function makeWave5aLayer(url: string, signedIn = false) {
+  let saved = false;
+  return Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url }),
+    TestHost.layer(),
+    PwaController.layerSample,
+    TestClock.layer(),
+    Layer.succeed(
+      CatalogFeed,
+      CatalogFeed.of({
+        happeningSoon: Effect.succeed([]),
+        getHomeAgenda: () => Effect.succeed(SAMPLE_HOME_AGENDA),
+        getDiscoveryAgenda: () => Effect.succeed(sampleDiscovery),
+        getBarrioIndex: ({ lang }) =>
+          Effect.succeed({ ...sampleBarrios, lang }),
+        getAboutPage: ({ lang }) =>
+          Effect.succeed({
+            path: lang === "en" ? "/en/about" : "/que-es-ba-eventos",
+            lang,
+            canonical: `https://baeventos.com${lang === "en" ? "/en/about" : "/que-es-ba-eventos"}`,
+            title: "BA Eventos",
+            heading: lang === "en" ? "About BA Eventos" : "Qué es BA Eventos",
+            description: "Agenda cultural de Buenos Aires.",
+            updated: "Actualizado",
+            blocks: ["Agenda abierta de cultura en Buenos Aires."],
+          }),
+        getEventDetail: () => Effect.succeed(sampleEventDetail),
+        getSession: Effect.succeed(
+          signedIn
+            ? {
+                id: "user-1",
+                name: "Lucia",
+                email: "lucia@baeventos.com",
+                image: null,
+                locale: "es",
+                isAdmin: false,
+              }
+            : null
+        ),
+        getLocale: Effect.succeed(url.startsWith("/en") ? "en" : "es"),
+        isEventSaved: () => Effect.succeed(saved),
+        setEventSaved: ({ saved: next }) =>
+          Effect.sync(() => {
+            saved = next;
+            return saved;
+          }),
+        submitFeedback: () => Effect.void,
+        signOut: Effect.void,
+        updateLocalePreference: () => Effect.void,
+      })
+    )
+  );
+}
+
+describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", () => {
+  it("resolves bilingual ES/EN routes and /en/today redirect cleanly", () => {
+    const today = AppRoute.resolve("/en/today");
+    expect(Option.isSome(today)).toBe(true);
+    if (Option.isSome(today)) {
+      expect(today.value.redirected).toBe(true);
+      expect(AppRoute.print(today.value.route)).toBe("/en/things-to-do-today");
+    }
+
+    const palermoEn = AppRoute.resolve("/en/palermo");
+    expect(Option.isSome(palermoEn)).toBe(true);
+    if (Option.isSome(palermoEn)) {
+      expect(localeOfRoute(palermoEn.value.route, "es")).toBe("en");
+    }
+  });
+
+  it("renders BarrioIndexPage with interactive BarrioMiniMap, filter, and sort toggle", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          const router = yield* Router.Router;
+
+          yield* play
+            .expect(
+              HtmlLocator.role("heading", {
+                name: "Agenda por barrio en Buenos Aires",
+              })
+            )
+            .toExist();
+          yield* play.expect(Locator.text("San Telmo")).toExist();
+
+          yield* play.type(
+            HtmlLocator.role("searchbox", { name: "Buscar barrio" }),
+            "Palermo"
+          );
+          yield* play.expect(Locator.text("Palermo")).toExist();
+
+          yield* play.click(HtmlLocator.role("button", { name: "A–Z" }));
+          yield* play.click(
+            HtmlLocator.role("link", {
+              name: /Palermo: 14 eventos esta semana/i,
+            })
+          );
+          expect(router.location().url).toBe("/agenda/barrio/palermo");
+        }).pipe(Effect.provide(makeWave5aLayer("/agenda/barrios")))
+      )
+    ));
+
+  it('SSR renders English discovery page with hreflang links, <html lang="en">, and JSON-LD', () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const rendered = yield* ssr(App, Router.props(AppRoute), {
+            budget: "300 millis",
+          });
+          expect(rendered.html).toContain("Things to do in Palermo");
+          expect(JSON.stringify(rendered.head.links)).toContain("hreflang");
+          expect(rendered.head.jsonLd.length).toBeGreaterThan(0);
+          expect(rendered.head.html.lang).toBe("en");
+        }).pipe(Effect.provide(makeWave5aLayer("/en/palermo")))
+      )
+    ));
+
+  it("renders EventDetailPage markdown, EventBackgroundCard, and SaveEventButton toggle", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+
+          yield* play
+            .expect(
+              HtmlLocator.role("heading", { name: "Noche de Museos en MALBA" })
+            )
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Lineup" }))
+            .toExist();
+          yield* play.expect(Locator.text("Puerta")).toExist();
+          yield* play.expect(Locator.text("Colección MALBA")).toExist();
+
+          yield* play.click(
+            HtmlLocator.role("button", { name: t("es", "event_save") })
+          );
+          yield* play
+            .expect(
+              HtmlLocator.role("button", {
+                name: /Guardado|Quitar de guardados/i,
+              })
+            )
+            .toExist();
+          const renderedEvent = yield* ssr(App, Router.props(AppRoute), {
+            budget: "300 millis",
+          });
+          expect(renderedEvent.html).toContain(
+            'data-section="event-description"'
+          );
+          expect(renderedEvent.html).toContain("<h2>Lineup</h2>");
+          expect(renderedEvent.html).toContain(
+            'data-section="event-background"'
+          );
+        }).pipe(Effect.provide(makeWave5aLayer("/events/evt-malba-1", true)))
+      )
+    ));
+
+  it("renders McpPage endpoint and FeedbackDialog submission cleanly", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const renderedMcp = yield* ssr(App, Router.props(AppRoute), {
+            budget: "300 millis",
+          }).pipe(Effect.provide(makeWave5aLayer("/mcp")));
+          expect(renderedMcp.html).toContain(
+            "https://baeventos-mcp.paseaban-decorosa0m.workers.dev/mcp"
+          );
+
+          const play = yield* HtmlPlay.make(FeedbackDialog, {
+            open: true,
+            locale: "es",
+          }).pipe(Effect.provide(makeWave5aLayer("/")));
+          yield* play.type(
+            HtmlLocator.role("textbox", {
+              name: t("es", "feedback_prompt"),
+            }),
+            "Excelente agenda cultural!"
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: t("es", "feedback_send") })
+          );
+          yield* play
+            .expect(Locator.text(t("es", "feedback_thanks")))
+            .toExist();
+        })
+      )
+    ));
+});

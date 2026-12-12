@@ -9,6 +9,7 @@ const isAlchemyCloudflare =
   process.env.ALCHEMY_CLOUDFLARE_VITE_INJECTED === "1";
 
 export default defineConfig(({ command }) => ({
+  publicDir: "../../static",
   ...(!isAlchemyCloudflare ? { build: { outDir: "dist/client" } } : {}),
   resolve: {
     alias: {

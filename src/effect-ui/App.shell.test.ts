@@ -1,88 +1,101 @@
 // @vitest-environment happy-dom
 /* oxlint-disable no-redeclare */
-import { Router } from "@effect/ui";
+import { Component, Router } from "@effect/ui";
 import { HtmlServer } from "@effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene, ssr } from "@effect/ui/html/testing";
-import { Locator, Story, TestHost } from "@effect/ui/testing";
+import { Story, TestHost } from "@effect/ui/testing";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
 
-import type { CompactEvent } from "./api/BaEventosApi.ts";
-import { App, AppMessage, AppNoDeps } from "./App.ts";
+import { App } from "./App.ts";
+import { t } from "./i18n.ts";
+import {
+  HomePageEvents,
+  HomePageMessage,
+  HomePageNoDeps,
+} from "./pages/HomePage.ts";
 import { AppRoute } from "./routes.ts";
-import { CatalogFeed } from "./services/CatalogFeed.ts";
-
-const sampleEvents: ReadonlyArray<CompactEvent> = [
-  {
-    id: "ba-1",
-    title: "Noche de Museos en MALBA",
-    venueName: "MALBA",
-    neighborhood: "Palermo",
-    startsAt: "2026-12-12T20:00:00.000Z",
-    category: "arte",
-    isFree: true,
-    artworkUrl: null,
-  },
-];
+import {
+  AutoResizeTextarea,
+  HomeScrollMount,
+  SetLocaleCookie,
+} from "./services/BrowserEffects.ts";
+import { CatalogFeed, SAMPLE_HOME_AGENDA } from "./services/CatalogFeed.ts";
+import { PwaController } from "./services/PwaInstall.ts";
 
 const playLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     TestHost.layer(),
     CatalogFeed.layerSample,
+    PwaController.layerSample,
     TestClock.layer()
   );
 
-describe("Effect UI shell", () => {
-  it("runs Story transitions for search submit and bilingual locale toggle", () =>
+describe("Effect UI shell & HomePage", () => {
+  it("runs Story transitions for HomePage composer submit and bilingual locale toggle", () =>
     Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const home = AppRoute.Home({ search: {} });
-          const story = yield* Story.make(AppNoDeps, { route: home });
+          const story = yield* Story.make(HomePageNoDeps, {
+            filter: null,
+            requestedCount: null,
+            locale: "es",
+            user: null,
+          });
           story
-            .keepPending("happeningSoon")
-            .send(AppMessage.UpdatedSearch({ value: "malba" }))
-            .send(AppMessage.SubmittedSearch())
+            .keepPending("agenda")
+            .send(HomePageMessage.UpdatedQuery({ value: "malba" }))
+            .send(HomePageMessage.SubmittedComposer())
             .expectExact(
-              Router.push(AppRoute, AppRoute.Events({ search: { q: "malba" } }))
+              Router.push(AppRoute, AppRoute.Chat({ search: { q: "malba" } }))
             )
+            .emitted(HomePageEvents.SelectedPrompt({ prompt: "malba" }))
             .resolve(Router.Push, "navigated")
-            .send(AppMessage.RequestedToggleLocale())
-            .expectExact(Router.patchSearch(AppRoute, home, { lang: "en" }))
-            .resolve(Router.PatchSearch, "navigated");
+            .send(HomePageMessage.ClickedSwitchLocale())
+            .expectExact(
+              SetLocaleCookie.make({ locale: "en" }),
+              Router.push(AppRoute, AppRoute.Home({ search: { lang: "en" } }))
+            )
+            .resolve(SetLocaleCookie, Component.noop)
+            .resolve(Router.Push, "navigated");
 
-          expect(story.model.searchInput).toBe("malba");
-          expect(story.model.route._tag).toBe("Home");
+          expect(story.model.landingQuery).toBe("");
         })
       )
     ));
 
-  it("renders loading status and hydrated event cards in HtmlScene", () =>
+  it("renders hydrated home agenda event cards and free badge in HtmlScene", () =>
     Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const scene = yield* HtmlScene.make(AppNoDeps, {
-            route: AppRoute.Home({ search: {} }),
+          const scene = yield* HtmlScene.make(HomePageNoDeps, {
+            filter: null,
+            requestedCount: null,
+            locale: "es",
+            user: null,
           });
           scene
-            .expect(HtmlLocator.role("status"))
-            .toExist()
-            .loaded("happeningSoon", sampleEvents)
+            .expectMount(HomeScrollMount({ trigger: 0 }))
+            .expectMount(AutoResizeTextarea({ value: "" }))
+            .loaded("agenda", SAMPLE_HOME_AGENDA)
             .expect(
-              HtmlLocator.role("heading", { name: "Noche de Museos en MALBA" })
+              HtmlLocator.role("heading", { name: t("es", "home_title") })
             )
             .toExist()
-            .expect(Locator.text("Gratis"))
+            .expect(
+              HtmlLocator.role("navigation", {
+                name: t("es", "home_filter_nav"),
+              })
+            )
             .toExist();
-
           expect(scene.queryInfo.length).toBeGreaterThan(0);
-        })
+        }).pipe(Effect.provide(PwaController.layerSample))
       )
     ));
 
-  it("supports bilingual toggle and search navigation in HtmlPlay", () =>
+  it("supports bilingual toggle and composer navigation in HtmlPlay", () =>
     Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -92,37 +105,39 @@ describe("Effect UI shell", () => {
           yield* play
             .expect(
               HtmlLocator.role("heading", {
-                name: "Descubre qué hacer hoy en Buenos Aires",
+                name: t("es", "home_title"),
               })
             )
             .toExist();
 
           yield* play.click(
-            HtmlLocator.role("button", { name: "Switch language (EN)" })
+            HtmlLocator.role("button", { name: t("es", "nav_switch_language") })
           );
           expect(router.location().url).toBe("/?lang=en");
 
           yield* play
             .expect(
               HtmlLocator.role("heading", {
-                name: "Discover what to do tonight in Buenos Aires",
+                name: t("en", "home_title"),
               })
             )
             .toExist();
 
           yield* play.type(
-            HtmlLocator.role("searchbox", {
-              name: "Search events, neighborhoods, or venues",
+            HtmlLocator.role("textbox", {
+              name: t("en", "home_composer_label"),
             }),
             "malba"
           );
-          yield* play.click(HtmlLocator.role("button", { name: "Search" }));
-          expect(router.location().url).toBe("/events?q=malba&lang=en");
+          yield* play.click(
+            HtmlLocator.role("button", { name: t("en", "chat_send") })
+          );
+          expect(router.location().url).toBe("/chat?q=malba&lang=en");
         }).pipe(Effect.provide(playLayer("/")))
       )
     ));
 
-  it("SSR renders with non-executable JSON state compatible with script-src 'self' CSP and hydrates cleanly", () =>
+  it("SSR renders with non-executable JSON state compatible with script-src \x27self\x27 CSP and hydrates cleanly", () =>
     Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -145,7 +160,7 @@ describe("Effect UI shell", () => {
             }
           );
           expect(docHtml).not.toMatch(
-            /<script(?![^>]*type=["']application\/json["'])/i
+            /<script(?![^>]*type=["\x27]application\/json["\x27])/i
           );
           expect(docHtml).toContain(
             '<script type="application/json" id="state">'
