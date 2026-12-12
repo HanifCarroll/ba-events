@@ -15,6 +15,7 @@ import { Effect, Schema } from 'effect'
 import { boundD1Database } from '#shared/lib/db/d1.server.ts'
 import { isReadOnly } from '#shared/lib/db/read-only.ts'
 import { importTry, ImportOperationError } from '#features/import/core/effect-utils.ts'
+import { MAX_TIER1_CLAIM_LIMIT, claimPendingTier1Checks, verifyTier1Snapshot } from '#features/import/core/freshness-verifier.ts'
 import { describeImage, fetchInstagramImage, MAX_IMAGE_BYTES, signedUrlExpiry } from '#features/import/intake/collection.ts'
 import { decodeId, decodeReview, decodeSource, lookupEffect, pendingEffect, preflightEffect, publicReceipt } from '#features/import/intake/operations.ts'
 import type { RenderPage } from '#features/import/intake/official-page.ts'
@@ -33,6 +34,7 @@ export interface IntakeApiEnv {
   OPENAI_API_KEY?: string
   DEEPSEEK_API_KEY?: string
   DB_READ_ONLY?: string
+  FRESHNESS_AUTO_APPLY?: string
 }
 
 class BadRequest extends Error {}
@@ -96,6 +98,18 @@ const SourcePollsBody = Schema.Struct({
 const TriageBody = Schema.Struct({
   limit: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(MAX_TRIAGE_LIMIT)))),
   after: Schema.optional(Schema.Struct({ observed_at: Iso, id: Uuid })),
+})
+const FreshnessPendingBody = Schema.Struct({
+  limit: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(MAX_TIER1_CLAIM_LIMIT)))),
+})
+const FreshnessVerifyBody = Schema.Struct({
+  event_id: Uuid,
+  checked_url: Text(2048).pipe(Schema.check(Schema.isMinLength(8))),
+  final_url: Schema.optional(Schema.NullOr(Text(2048))),
+  http_status: Schema.NullOr(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(599)))),
+  page_title: Schema.optional(Schema.NullOr(Text(500))),
+  visible_text: Text(65_536),
+  force_verify: Schema.optional(Schema.Boolean),
 })
 const SourceImport = Schema.Struct({ sources: Schema.Array(Schema.Struct({
   username: Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z0-9_.]{1,30}$/))),
@@ -174,6 +188,26 @@ const OPERATIONS: Record<string, Handler> = {
   'collection/fetch-media': (store, body) => fromBadRequest(() => strict(MediaPosition, body)).pipe(Effect.flatMap(item => fetchStoredImage(store, item))),
   'collection/source-polls': (store, body) => fromBadRequest(() => strict(SourcePollsBody, body)).pipe(
     Effect.flatMap(({ updates }) => store.recordSourcePolls ? store.recordSourcePolls(updates) : Effect.void), Effect.as({ ok: true })),
+  'freshness/pending': (_store, body, _env, db) => fromBadRequest(() => strict(FreshnessPendingBody, body)).pipe(
+    Effect.flatMap(({ limit }) => importTry('intake.freshness', () => claimPendingTier1Checks(db, { limit })))),
+  'freshness/verify': (_store, body, env, db) => fromBadRequest(() => strict(FreshnessVerifyBody, body)).pipe(
+    Effect.flatMap((input) => importTry('intake.freshness', () => verifyTier1Snapshot(
+      db,
+      env.VECTORIZE ?? null,
+      {
+        eventId: input.event_id,
+        checkedUrl: input.checked_url,
+        finalUrl: input.final_url,
+        httpStatus: input.http_status,
+        pageTitle: input.page_title,
+        visibleText: input.visible_text,
+        forceVerify: input.force_verify,
+      },
+      {
+        autoApply: env.FRESHNESS_AUTO_APPLY === '1',
+        apiKey: env.DEEPSEEK_API_KEY,
+      }
+    )))),
 }
 
 async function run(effect: Effect.Effect<unknown, ImportOperationError>): Promise<Response> {

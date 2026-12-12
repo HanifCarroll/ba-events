@@ -13,7 +13,9 @@ import { isReadOnly } from '#shared/lib/db/read-only.ts'
 import { writeEvent } from '#shared/lib/db/event-write.ts'
 import {
   USER_AGENT,
+  cleanText,
   combineSignals,
+  decodeHtmlEntities,
   domainOf,
   fetchSafePublicUrl,
   parseSafePublicHttpsUrl,
@@ -23,7 +25,12 @@ import type { FetchLike } from '#shared/lib/background/types.ts'
 import { lumaSlug } from '../scrapers/luma/detail.ts'
 import { LUMA_API } from '../scrapers/luma/http.ts'
 import { extractMeetupDetailFromHtml } from '../scrapers/meetup/detail.ts'
-import { clearFreshnessQueueItem, type FreshnessPriority } from './freshness-queue.ts'
+import {
+  clearFreshnessQueueItem,
+  enqueueFreshnessCheck,
+  type FreshnessPriority,
+  type FreshnessReason,
+} from './freshness-queue.ts'
 
 export const DEFAULT_LIVENESS_WINDOW_HOURS = 48
 export const DEFAULT_LIVENESS_LIMIT = 10
@@ -74,6 +81,7 @@ export interface ImminentLivenessCandidate {
   starts_at: string
   prior_outcome: LivenessOutcome | null
   prior_consecutive_not_found: number
+  prior_content_hash: string | null
   queue_priority: FreshnessPriority | null
 }
 
@@ -87,6 +95,23 @@ export interface LivenessProbeResult {
   outcome: LivenessOutcome
   httpStatus: number | null
   signal: string | null
+  contentHash?: string | null
+  isJsShell?: boolean
+}
+
+export function extractNormalizedVisibleText(html: string): string {
+  const withoutNonText = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+  return cleanText(decodeHtmlEntities(withoutNonText))
+}
+
+export async function hashNormalizedText(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export interface BatchLivenessResult {
@@ -382,10 +407,23 @@ export async function probeLivenessTarget(
     }
 
     const jsonLd = extractJsonLdLiveness(html)
+    if (jsonLd.outcome === 'canceled' || jsonLd.outcome === 'postponed') {
+      return {
+        outcome: jsonLd.outcome,
+        httpStatus,
+        signal: jsonLd.signal,
+      }
+    }
+
+    const visibleText = extractNormalizedVisibleText(html)
+    const contentHash = visibleText.length > 0 ? await hashNormalizedText(visibleText) : null
+    const isJsShell = jsonLd.outcome === 'ok' && visibleText.length < 200
     return {
       outcome: jsonLd.outcome,
       httpStatus,
       signal: jsonLd.signal,
+      ...(contentHash ? { contentHash } : {}),
+      ...(isJsShell ? { isJsShell: true } : {}),
     }
   } catch (error) {
     if (options.abortSignal?.aborted) throw error
@@ -452,6 +490,7 @@ export async function checkImminentEventLiveness(
        SELECT e.id, e.source, e.link, e.ticket_url, e.starts_at,
               lc.outcome AS prior_outcome,
               coalesce(lc.consecutive_not_found, 0) AS prior_consecutive_not_found,
+              lc.content_hash AS prior_content_hash,
               q.priority AS queue_priority
        FROM events e
        LEFT JOIN event_liveness_checks lc ON lc.event_id = e.id
@@ -551,8 +590,8 @@ export async function checkImminentEventLiveness(
           .prepare(
             `INSERT INTO event_liveness_checks (
                event_id, checked_url, check_kind, outcome, http_status, signal,
-               consecutive_not_found, status_applied, checked_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               consecutive_not_found, status_applied, content_hash, verification_tier, checked_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'tier0', ?, ?)
              ON CONFLICT (event_id) DO UPDATE SET
                checked_url = excluded.checked_url,
                check_kind = excluded.check_kind,
@@ -561,6 +600,8 @@ export async function checkImminentEventLiveness(
                signal = excluded.signal,
                consecutive_not_found = excluded.consecutive_not_found,
                status_applied = excluded.status_applied,
+               content_hash = coalesce(excluded.content_hash, event_liveness_checks.content_hash),
+               verification_tier = 'tier0',
                checked_at = excluded.checked_at,
                updated_at = excluded.updated_at`
           )
@@ -573,12 +614,40 @@ export async function checkImminentEventLiveness(
             storedSignal,
             consecutiveNotFound,
             statusApplied ? 1 : 0,
+            probe.contentHash ?? null,
             nowIso,
             nowIso
           )
           .run()
 
-        if (row.queue_priority !== null && !(probe.outcome === 'not_found' && consecutiveNotFound === 1)) {
+        let escalateReason: FreshnessReason | null = null
+        if (target.kind !== 'luma_api' && probe.outcome !== 'canceled' && probe.outcome !== 'postponed') {
+          if (probe.outcome === 'blocked') {
+            escalateReason = 'blocked'
+          } else if (probe.isJsShell === true) {
+            escalateReason = 'js_shell'
+          } else if (probe.contentHash && row.prior_content_hash && probe.contentHash !== row.prior_content_hash) {
+            escalateReason = 'text_changed'
+          } else if (row.queue_priority !== null && probe.outcome === 'ok' && target.kind === 'ticket_or_event_page') {
+            escalateReason = 'text_changed'
+          }
+        }
+
+        if (escalateReason) {
+          const priority: FreshnessPriority =
+            row.queue_priority === 'urgent' || row.queue_priority === 'high'
+              ? row.queue_priority
+              : row.starts_at <= windowEndIso
+                ? 'high'
+                : 'normal'
+          await enqueueFreshnessCheck(db, {
+            eventId: row.id,
+            priority,
+            reason: escalateReason,
+            needsTier1: true,
+            nowMs,
+          })
+        } else if (row.queue_priority !== null && !(probe.outcome === 'not_found' && consecutiveNotFound === 1)) {
           await clearFreshnessQueueItem(db, row.id)
         }
       })
