@@ -75,7 +75,8 @@
     "test:api": "node scripts/run-fuzz.mjs api",
     "test:generative": "node scripts/run-fuzz.mjs search && bun run test:fuzz && bun run test:api",
     "format": "oxfmt --write src scripts evals .storybook vite.config.ts vitest.storybook.config.ts oxlint.config.ts oxfmt.config.ts traits.ts",
-    "format:check": "oxfmt --check src scripts evals .storybook vite.config.ts vitest.storybook.config.ts oxlint.config.ts oxfmt.config.ts traits.ts"
+    "format:check": "oxfmt --check src scripts evals .storybook vite.config.ts vitest.storybook.config.ts oxlint.config.ts oxfmt.config.ts traits.ts",
+    "test:tear": "tear test tests/tear/chat-delivery.system.ts --runs 200 && tear test tests/tear/telegram-inbox.system.ts --runs 200 && tear test tests/tear/chat-delivery-client-system.system.ts --runs 200"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.37",
@@ -118,6 +119,8 @@
     "xstate": "6.0.0-alpha.71"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.3.1",
+    "@anomaly/tear-cloudflare": "0.3.1",
     "@cloudflare/workers-types": "^5.20260901.1",
     "@effect/ai-openrouter": "4.2.1",
     "@effect/language-service": "0.87.5",

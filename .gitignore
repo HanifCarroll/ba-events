@@ -67,3 +67,6 @@ test-results/
 reel.mp4
 render.mp4
 cover.jpg
+
+# Tear failures
+.tear-failures/
