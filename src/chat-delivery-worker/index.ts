@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Clock, Data, Effect, Layer, Schema } from "effect";
 
 import {
   ChatEventDecoder,
@@ -33,6 +33,12 @@ import {
   type RecoveryCheckpoint,
 } from "#features/chat/lib/delivery-protocol.ts";
 import { createChatTiming } from "#features/chat/lib/timing.ts";
+import {
+  createDoCoreLayer,
+  createDoManagedRuntime,
+  type DoCoreServices,
+  type DoStateLike,
+} from "#shared/lib/effect/do-runtime.ts";
 
 import {
   canTransitionDelivery,
@@ -54,6 +60,7 @@ type Storage = {
 type State = {
   storage: Storage;
   waitUntil(promise: Promise<unknown>): void;
+  blockConcurrencyWhile?<T>(callback: () => Promise<T>): Promise<T>;
   abort?(reason: string): never;
 };
 export type ChatDeliveryEnv = {
@@ -112,6 +119,27 @@ async function digest(value: string): Promise<string> {
   ).join("");
 }
 
+export type ChatDeliveryServices = DoCoreServices;
+
+export class ChatDeliveryRuntimeError extends Data.TaggedError(
+  "ChatDeliveryRuntimeError"
+)<{
+  readonly operation: string;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+/**
+ * Builds the Effect layer for a ChatDelivery Durable Object instance,
+ * exported cleanly so @anomaly/tear-cloudflare can wire it in tests.
+ */
+export function createChatDeliveryLayer(
+  state: DoStateLike,
+  env: Partial<ChatDeliveryEnv> = {}
+): Layer.Layer<ChatDeliveryServices> {
+  return createDoCoreLayer(state, env);
+}
+
 /** One bounded producer per attempt, independently of its browser subscribers. */
 export class ChatDelivery {
   private queue: Promise<unknown> = Promise.resolve();
@@ -124,10 +152,26 @@ export class ChatDelivery {
     workflowJoined: boolean;
   } | null = null;
   private subscribers = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  private readonly runtime: ReturnType<
+    typeof createDoManagedRuntime<ChatDeliveryServices, never>
+  >;
+
   constructor(
     private readonly state: State,
-    private readonly env: ChatDeliveryEnv
-  ) {}
+    private readonly env: ChatDeliveryEnv,
+    buildLayer: (
+      doState: DoStateLike,
+      doEnv: ChatDeliveryEnv
+    ) => Layer.Layer<ChatDeliveryServices> = createChatDeliveryLayer
+  ) {
+    this.runtime = createDoManagedRuntime(this.state, this.env, (s, e) =>
+      buildLayer(s, (e ?? {}) as ChatDeliveryEnv)
+    );
+  }
+
+  private nowMs(): Promise<number> {
+    return this.runtime.runPromise(Clock.currentTimeMillis);
+  }
 
   private serialize<T>(run: () => Promise<T>): Promise<T> {
     const task = this.queue.then(run);
@@ -153,6 +197,21 @@ export class ChatDelivery {
   }
 
   async fetch(request: Request): Promise<Response> {
+    await this.runtime.ensure();
+    return this.runtime.runPromise(
+      Effect.tryPromise({
+        try: () => this.handleFetch(request),
+        catch: (cause) =>
+          new ChatDeliveryRuntimeError({
+            operation: "fetch",
+            message: cause instanceof Error ? cause.message : String(cause),
+            cause,
+          }),
+      }).pipe(Effect.withSpan("ChatDelivery.fetch"), Effect.orDie)
+    );
+  }
+
+  private async handleFetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (
       ["run", "workflow-fail", "inspect", "interrupt"].includes(
@@ -217,7 +276,7 @@ export class ChatDelivery {
         );
         const owner = request.headers.get(DELIVERY_OWNER_HEADER);
         if (!identity || !owner) return new Response(null, { status: 400 });
-        const now = Date.now();
+        const now = await this.nowMs();
         metadata = {
           owner,
           tokenHash: await digest(identity.token),
@@ -238,7 +297,7 @@ export class ChatDelivery {
       if (
         !metadata ||
         metadata.phase === "expired" ||
-        metadata.expiresAt <= Date.now()
+        metadata.expiresAt <= (await this.nowMs())
       )
         return new Response(null, { status: 410 });
       if (!(await this.authorize(request, metadata)))
@@ -275,13 +334,13 @@ export class ChatDelivery {
           // A short publication budget remains inside the original two-minute turn claim.
           metadata.deadline = Math.min(
             metadata.createdAt + DELIVERY_RUN_TIMEOUT_MS + 20_000,
-            Date.now() + 20_000
+            (await this.nowMs()) + 20_000
           );
           await this.state.storage.put({ metadata, checkpoint });
           await this.state.storage.setAlarm(
             metadata.workflowAdmitted
               ? metadata.deadline
-              : Math.min(Date.now() + 1000, metadata.deadline)
+              : Math.min((await this.nowMs()) + 1000, metadata.deadline)
           );
           return new Response(null, { status: 204 });
         }
@@ -345,7 +404,10 @@ export class ChatDelivery {
     return this.serialize(async () => {
       let metadata = await this.state.storage.get<StoredMetadata>("metadata");
       if (metadata) {
-        if (metadata.phase === "expired" || metadata.expiresAt <= Date.now())
+        if (
+          metadata.phase === "expired" ||
+          metadata.expiresAt <= (await this.nowMs())
+        )
           return new Response(null, { status: 410 });
         if (
           !(await this.authorize(request, metadata)) ||
@@ -358,7 +420,7 @@ export class ChatDelivery {
             "The response was interrupted. Please retry."
           );
       } else {
-        const now = Date.now();
+        const now = await this.nowMs();
         const name = `${identity.turnId}-${identity.attemptId}`;
         metadata = {
           owner,
@@ -484,7 +546,7 @@ export class ChatDelivery {
         await this.state.storage.setAlarm(
           admitted
             ? current.deadline!
-            : Math.min(Date.now() + 1000, current.deadline!)
+            : Math.min((await this.nowMs()) + 1000, current.deadline!)
         );
         return (
           admitted &&
@@ -531,7 +593,7 @@ export class ChatDelivery {
       );
       if (terminal(metadata))
         return { phase: metadata.phase, fence: metadata.fence ?? 0 };
-      if (metadata.deadline! <= Date.now()) {
+      if (metadata.deadline! <= (await this.nowMs())) {
         this.producer?.abort();
         await this.fail(metadata, "The response timed out. Please retry.");
         return { phase: "failed", fence: metadata.fence ?? 0 };
@@ -951,10 +1013,25 @@ export class ChatDelivery {
   }
 
   async alarm(): Promise<void> {
+    await this.runtime.ensure();
+    return this.runtime.runPromise(
+      Effect.tryPromise({
+        try: () => this.handleAlarm(),
+        catch: (cause) =>
+          new ChatDeliveryRuntimeError({
+            operation: "alarm",
+            message: cause instanceof Error ? cause.message : String(cause),
+            cause,
+          }),
+      }).pipe(Effect.withSpan("ChatDelivery.alarm"), Effect.orDie)
+    );
+  }
+
+  private async handleAlarm(): Promise<void> {
     await this.serialize(async () => {
       const metadata = await this.state.storage.get<StoredMetadata>("metadata");
       if (!metadata || metadata.phase === "expired") return;
-      if (metadata.expiresAt <= Date.now()) {
+      if (metadata.expiresAt <= (await this.nowMs())) {
         this.producer?.abort();
         this.closeSubscribers();
         await this.state.storage.deleteAll();
@@ -968,15 +1045,15 @@ export class ChatDelivery {
         if (
           metadata.workflowId &&
           !metadata.workflowAdmitted &&
-          metadata.deadline! > Date.now()
+          metadata.deadline! > (await this.nowMs())
         ) {
           this.state.waitUntil(this.ensureWorkflow(metadata));
           await this.state.storage.setAlarm(
-            Math.min(Date.now() + 1000, metadata.deadline!)
+            Math.min((await this.nowMs()) + 1000, metadata.deadline!)
           );
           return;
         }
-        if (metadata.deadline && metadata.deadline > Date.now()) {
+        if (metadata.deadline && metadata.deadline > (await this.nowMs())) {
           await this.state.storage.setAlarm(metadata.deadline);
           return;
         }

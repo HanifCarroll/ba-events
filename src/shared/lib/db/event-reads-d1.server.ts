@@ -1,5 +1,6 @@
 /** Public catalog reads on D1: home, event, artwork, venue, event facts, and the events API. */
 import type { D1Database } from "@cloudflare/workers-types";
+import { Schema } from "effect";
 
 import type { DiscoveryVenue } from "#features/discovery/lib/place-pages.ts";
 import { isPayWhatYouCan } from "#features/events/lib/admission.ts";
@@ -292,7 +293,9 @@ export async function discoveryAgendaD1(
 ): Promise<AgendaListing[]> {
   return (await selectAgendaRows<DiscoveryRow>(db, window, true)).map(
     ({ updated_at, source, ticket_url, facets, ...row }) => {
-      const parsed = eventFacetsSchema.safeParse(JSON.parse(facets));
+      const parsed = Schema.decodeUnknownResult(eventFacetsSchema)(
+        JSON.parse(facets)
+      );
       return {
         ...toAgendaEvent(row),
         details: {
@@ -300,7 +303,7 @@ export async function discoveryAgendaD1(
           source,
           ticket_url,
           description_es: row.description_es,
-          facets: parsed.data,
+          facets: parsed._tag === "Success" ? parsed.success : undefined,
         },
       };
     }

@@ -1,3 +1,5 @@
+import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
+
 /**
  * BA Tourism Venue Enrichment
  *
@@ -13,7 +15,7 @@ export async function extractBATourismVenueName(
   link: string
 ): Promise<string | null> {
   try {
-    const response = await fetch(link, {
+    const response = await fetchViaHttpLayer(link, {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",

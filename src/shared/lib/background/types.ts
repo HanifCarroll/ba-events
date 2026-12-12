@@ -3,7 +3,9 @@
  * background retrieval and ingest-time cultural enrichment.
  */
 
-import { z } from "zod";
+import { Effect, Schema } from "effect";
+
+import { UrlStringSchema } from "#shared/lib/effect/schema.ts";
 
 export type BackgroundKind = "work" | "artist" | "venue";
 
@@ -140,40 +142,47 @@ export interface ProviderSnippetMatch {
   metadata?: ProviderStructuredMetadata;
 }
 
-export const previewLinksSchema = z.object({
-  audioPreviewUrl: z.string().url().optional(),
-  appleMusicUrl: z.string().url().optional(),
-  bandcampUrl: z.string().url().optional(),
-  youtubeTrailerUrl: z.string().url().optional(),
+export const previewLinksSchema = Schema.Struct({
+  audioPreviewUrl: Schema.optionalKey(UrlStringSchema),
+  appleMusicUrl: Schema.optionalKey(UrlStringSchema),
+  bandcampUrl: Schema.optionalKey(UrlStringSchema),
+  youtubeTrailerUrl: Schema.optionalKey(UrlStringSchema),
 });
 
-export const backgroundSourceRefSchema = z.object({
-  title: z.string().min(1),
-  domain: z.string().min(1),
-  url: z.string().url(),
+export const backgroundSourceRefSchema = Schema.Struct({
+  title: Schema.String.check(Schema.isMinLength(1)),
+  domain: Schema.String.check(Schema.isMinLength(1)),
+  url: UrlStringSchema,
 });
 
-export type BackgroundSourceRef = z.infer<typeof backgroundSourceRefSchema>;
+export type BackgroundSourceRef = typeof backgroundSourceRefSchema.Type;
 
-export const eventBackgroundStructuredFactsSchema = z.object({
-  canonicalTitle: z.string().optional(),
-  originalTitle: z.string().optional(),
-  creator: z.string().optional(),
-  year: z.number().int().min(1880).max(2100).optional(),
-  country: z.string().optional(),
-  durationMinutes: z.number().int().min(1).max(1000).optional(),
-  originalLanguage: z.string().optional(),
-  subtitlesLanguage: z.string().optional(),
-  genres: z.array(z.string()).default([]),
-  genresEn: z.array(z.string()).optional(),
-  vibeTags: z.array(z.string()).default([]),
-  seating: z.enum(["seated", "standing", "mixed"]).optional(),
-  previewLinks: previewLinksSchema.optional(),
+export const eventBackgroundStructuredFactsSchema = Schema.Struct({
+  canonicalTitle: Schema.optionalKey(Schema.String),
+  originalTitle: Schema.optionalKey(Schema.String),
+  creator: Schema.optionalKey(Schema.String),
+  year: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1880, maximum: 2100 }))
+  ),
+  country: Schema.optionalKey(Schema.String),
+  durationMinutes: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
+  ),
+  originalLanguage: Schema.optionalKey(Schema.String),
+  subtitlesLanguage: Schema.optionalKey(Schema.String),
+  genres: Schema.mutable(Schema.Array(Schema.String)).pipe(
+    Schema.withDecodingDefault(Effect.succeed([]))
+  ),
+  genresEn: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))),
+  vibeTags: Schema.mutable(Schema.Array(Schema.String)).pipe(
+    Schema.withDecodingDefault(Effect.succeed([]))
+  ),
+  seating: Schema.optionalKey(Schema.Literals(["seated", "standing", "mixed"])),
+  previewLinks: Schema.optionalKey(previewLinksSchema),
 });
 
-export type EventBackgroundStructuredFacts = z.infer<
-  typeof eventBackgroundStructuredFactsSchema
->;
+export type EventBackgroundStructuredFacts =
+  typeof eventBackgroundStructuredFactsSchema.Type;
 
 export interface CulturalEntityRecord {
   entityKey: string;
@@ -241,15 +250,19 @@ export const VENUE_SPACE_TYPES = [
 
 export type VenueSpaceType = (typeof VENUE_SPACE_TYPES)[number];
 
-export const venueLogisticsSchema = z.object({
-  seating: z.enum(["seated", "standing", "mixed"]).optional(),
-  hasBarOrFood: z.boolean().optional(),
-  indoorOutdoor: z.enum(["indoor", "outdoor", "both"]).optional(),
-  accessibilityNotes: z.string().optional(),
-  vibeTags: z.array(z.string()).default([]),
+export const venueLogisticsSchema = Schema.Struct({
+  seating: Schema.optionalKey(Schema.Literals(["seated", "standing", "mixed"])),
+  hasBarOrFood: Schema.optionalKey(Schema.Boolean),
+  indoorOutdoor: Schema.optionalKey(
+    Schema.Literals(["indoor", "outdoor", "both"])
+  ),
+  accessibilityNotes: Schema.optionalKey(Schema.String),
+  vibeTags: Schema.mutable(Schema.Array(Schema.String)).pipe(
+    Schema.withDecodingDefault(Effect.succeed([]))
+  ),
 });
 
-export type VenueLogistics = z.infer<typeof venueLogisticsSchema>;
+export type VenueLogistics = typeof venueLogisticsSchema.Type;
 
 export type VenueProfileStatus = "completed" | "no_match" | "failed";
 

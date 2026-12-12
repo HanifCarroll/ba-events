@@ -5,7 +5,7 @@
  * Requires user authentication.
  */
 
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { listSavedEventsForUser } from "../user-tools.server.ts";
 import { defineTool } from "./types.ts";
@@ -18,16 +18,16 @@ import {
 // INPUT SCHEMA
 // ============================================================================
 
-export const listSavedEventsInputSchema = z.object({
-  filter: z
-    .enum(["all", "upcoming", "past"])
-    .optional()
-    .describe(
-      'Filter saved events: "upcoming" for future events, "past" for past events, "all" for everything'
-    ),
+export const listSavedEventsInputSchema = Schema.Struct({
+  filter: Schema.optionalKey(
+    Schema.Literals(["all", "upcoming", "past"]).annotate({
+      description:
+        'Filter saved events: "upcoming" for future events, "past" for past events, "all" for everything',
+    })
+  ),
 });
 
-export type ListSavedEventsInput = z.infer<typeof listSavedEventsInputSchema>;
+export type ListSavedEventsInput = typeof listSavedEventsInputSchema.Type;
 
 // ============================================================================
 // TOOL DEFINITION

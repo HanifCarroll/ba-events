@@ -27,9 +27,10 @@ import {
   resolve,
 } from "node:path";
 
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { intakePriceAdvance } from "#shared/lib/db/intake-admission.ts";
+import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
 import { isEventKind } from "#shared/lib/event-kind.ts";
 
 import { readArtworkBody, type Artwork } from "./artwork.ts";
@@ -798,7 +799,7 @@ async function readIntakeFlyer(key: string) {
   let response: Response;
   try {
     const token = readFileSync(CF_TOKEN_FILE, "utf8").trim();
-    response = await fetch(url, {
+    response = await fetchViaHttpLayer(url, {
       headers: { Authorization: `Bearer ${token}` },
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
@@ -964,7 +965,7 @@ export async function slackUploadFiles(
       "files.getUploadURLExternal",
       { filename, length: String(bytes.length) }
     );
-    const response = await fetch(uploadUrl, {
+    const response = await fetchViaHttpLayer(uploadUrl, {
       method: "POST",
       body: bytes,
       signal: AbortSignal.timeout(180_000),
@@ -1029,18 +1030,21 @@ export const slackPost = (
       : {}),
   });
 
-const reviewReceiptPage = z.object({
-  messages: z.array(
-    z.object({ ts: z.string(), metadata: z.unknown().optional() })
+const reviewReceiptPage = Schema.Struct({
+  messages: Schema.Array(
+    Schema.Struct({
+      ts: Schema.String,
+      metadata: Schema.optionalKey(Schema.Unknown),
+    })
   ),
-  has_more: z.boolean().optional(),
-  response_metadata: z
-    .object({ next_cursor: z.string().optional() })
-    .optional(),
+  has_more: Schema.optionalKey(Schema.Boolean),
+  response_metadata: Schema.optionalKey(
+    Schema.Struct({ next_cursor: Schema.optionalKey(Schema.String) })
+  ),
 });
-const reviewReceiptMetadata = z.object({
-  event_type: z.literal(REVIEW_PART_EVENT),
-  event_payload: z.object({ id: z.string() }),
+const reviewReceiptMetadata = Schema.Struct({
+  event_type: Schema.Literal(REVIEW_PART_EVENT),
+  event_payload: Schema.Struct({ id: Schema.String }),
 });
 
 /** Read the exact receipt before retrying an unclear write; an incomplete scan is not an absent message. */
@@ -1052,7 +1056,7 @@ export async function slackReviewReceipt(
 ) {
   let cursor: string | undefined;
   for (let page = 0; page < 5; page++) {
-    const result = reviewReceiptPage.parse(
+    const result = Schema.decodeUnknownSync(reviewReceiptPage)(
       await call(
         threadTs ? "conversations.replies" : "conversations.history",
         {
@@ -1066,10 +1070,16 @@ export async function slackReviewReceipt(
         process.env.BA_INSTAGRAM_SLACK_READ_API ?? SLACK_API
       )
     );
-    const match = result.messages.find(
-      (message) =>
-        reviewReceiptMetadata.safeParse(message.metadata).data?.event_payload
-          .id === receipt.id
+    const match = result.messages.find((message) =>
+      (() => {
+        const parsed = Schema.decodeUnknownResult(reviewReceiptMetadata)(
+          message.metadata
+        );
+        return (
+          parsed._tag === "Success" &&
+          parsed.success.event_payload.id === receipt.id
+        );
+      })()
     );
     if (match?.ts) return match.ts;
     cursor = result.response_metadata?.next_cursor || undefined;
@@ -1116,7 +1126,7 @@ const CONTENT_TYPES: Record<string, string> = {
 export async function r2Put(bucket: string, key: string, path: string) {
   const token = readFileSync(CF_TOKEN_FILE, "utf8").trim();
   const url = `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/r2/buckets/${bucket}/objects/${key.split("/").map(encodeURIComponent).join("/")}`;
-  const response = await fetch(url, {
+  const response = await fetchViaHttpLayer(url, {
     method: "PUT",
     headers: {
       Authorization: `Bearer ${token}`,

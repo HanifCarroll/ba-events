@@ -1,8 +1,7 @@
-import { Effect } from "effect";
-
 import { getConversationEffect } from "#features/chat/api/conversations.server.ts";
 import { getConversationTurnsEffect } from "#features/chat/api/turns.server.ts";
 import { getEventDetailDataEffect } from "#features/events/api/detail.server.ts";
+import { runRequestEventEffect } from "#shared/lib/effect/worker-runtime.ts";
 
 import type { PageServerLoad } from "./$types";
 
@@ -11,13 +10,19 @@ export const load: PageServerLoad = async (event) => {
   const eventId = event.untrack(() => event.url.searchParams.get("event"));
 
   const conversationPromise = event.locals.user
-    ? Effect.runPromise(getConversationEffect(event, { id: conversationId }))
+    ? runRequestEventEffect(
+        event,
+        getConversationEffect(event, { id: conversationId })
+      )
     : Promise.resolve(null);
   const turnsPromise = event.locals.user
-    ? Effect.runPromise(getConversationTurnsEffect(event, conversationId))
+    ? runRequestEventEffect(
+        event,
+        getConversationTurnsEffect(event, conversationId)
+      )
     : Promise.resolve([]);
   const selectedEventPromise = eventId
-    ? Effect.runPromise(getEventDetailDataEffect(eventId))
+    ? runRequestEventEffect(event, getEventDetailDataEffect(eventId))
     : Promise.resolve(undefined);
   const [conversation, turns, selectedEvent] = await Promise.all([
     conversationPromise,

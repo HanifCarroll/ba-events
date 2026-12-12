@@ -18,7 +18,6 @@ import {
   CANDIDATE_LIMIT,
 } from "./search-events.ts";
 import { applyDiversity } from "./search-ranking.ts";
-import type { ToolDefinition } from "./types.ts";
 
 vi.mock("#shared/lib/db/client.server.ts", () => ({
   getEventsHappeningNow: vi.fn(),
@@ -237,7 +236,7 @@ describe("search_events independent reads", () => {
 // ============================================================================
 
 describe("search_events Phase 1 — candidate limit vs display limit", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   // 50 minimal candidates so the tool under test can see a full candidate set.
   // Each carries a distinct category signature (and null venue) so the
@@ -336,7 +335,7 @@ describe("search_events Phase 1 — candidate limit vs display limit", () => {
 // venue is reported (not silently dropped).
 
 describe("search_events Phase 2 — canonicalized constraints", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   const candidates = Array.from({ length: 5 }, (_, i) => ({
     id: `candidate-${i}`,
@@ -406,7 +405,7 @@ describe("search_events Phase 2 — canonicalized constraints", () => {
 // ============================================================================
 
 describe("search_events token-boundary semantic routing", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -503,7 +502,7 @@ describe("search_events token-boundary semantic routing", () => {
 // ============================================================================
 
 describe("search_events generic discovery + temporal routing", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   // Distinct venues + categories so list diversity never collapses the 3
   // candidates while asserting filter-only routing (not surprise ranking).
@@ -660,7 +659,7 @@ describe("search_events exact multi-weekday retrieval", () => {
 // ============================================================================
 
 describe("search_events chill rerank disabled", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -728,7 +727,7 @@ describe("search_events chill rerank disabled", () => {
 });
 
 describe("search_events prefer rerank", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -779,7 +778,7 @@ describe("search_events prefer rerank", () => {
 });
 
 describe('search_events timeFilter "now" respects explicit date bounds', () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -837,7 +836,7 @@ describe('search_events timeFilter "now" respects explicit date bounds', () => {
 // ============================================================================
 
 describe("search_events Phase 9 — surprise-me and diversity", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -985,7 +984,7 @@ describe("search_events Phase 9 — surprise-me and diversity", () => {
 // ============================================================================
 
 describe("search_events Phase 9 review — surprise trigger + cardinality", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   const mk = (id: string, venueId: string | null, categories: string[]) => ({
     id,
@@ -1092,7 +1091,7 @@ describe("search_events Phase 9 review — surprise trigger + cardinality", () =
 });
 
 describe("search_events Phase 9 review — now-list and diversity counters", () => {
-  let tool: ToolDefinition;
+  let tool: typeof searchEventsTool;
 
   const nowCand = (
     id: string,

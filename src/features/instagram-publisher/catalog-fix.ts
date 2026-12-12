@@ -1,20 +1,19 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 import type { EventColumn } from "#shared/lib/db/event-columns.ts";
 
 import { baLocal } from "./format.ts";
 
-export const eventId = z
-  .string()
-  .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+export const eventId = Schema.String.check(
+  Schema.isPattern(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+);
 export const line = (max: number) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(max)
+  Schema.Trim.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(max),
     // oxlint-disable-next-line no-control-regex -- intentional control-character rejection
-    .regex(/^[^\x00-\x1f\x7f]+$/u);
+    Schema.isPattern(/^[^\x00-\x1f\x7f]+$/u)
+  );
 export const fixFields = [
   "description_display_es",
   "description_display_en",
@@ -33,32 +32,23 @@ const utcTime = (value: string | null): value is string =>
     Number.isFinite(Date.parse(value)) &&
     new Date(value).toISOString() === value
   );
-export const fixInput = z
-  .strictObject({
-    id: eventId,
-    field: z.enum(fixFields),
-    from: z.string().max(4000).nullable(),
-    to: z.string().max(4000).nullable(),
-    evidence: line(500),
-    allOccurrences: z.boolean(),
-  })
-  .superRefine(({ field, from, to }, ctx) => {
-    if (field !== "ends_at") return;
+export const fixInput = Schema.Struct({
+  id: eventId,
+  field: Schema.Literals(fixFields),
+  from: Schema.NullOr(Schema.String.check(Schema.isMaxLength(4000))),
+  to: Schema.NullOr(Schema.String.check(Schema.isMaxLength(4000))),
+  evidence: line(500),
+  allOccurrences: Schema.Boolean,
+}).check(
+  Schema.makeFilter(({ field, from, to }) => {
+    if (field !== "ends_at") return true;
     if (!utcTime(from))
-      ctx.addIssue({
-        code: "custom",
-        path: ["from"],
-        message:
-          "Use the current end time as a UTC ISO timestamp with milliseconds.",
-      });
-    if (to !== null)
-      ctx.addIssue({
-        code: "custom",
-        path: ["to"],
-        message: "An end time can only be cleared to null.",
-      });
-  });
-export type FixInput = z.infer<typeof fixInput>;
+      return "from: Use the current end time as a UTC ISO timestamp with milliseconds.";
+    if (to !== null) return "to: An end time can only be cleared to null.";
+    return true;
+  })
+);
+export type FixInput = typeof fixInput.Type;
 export interface FixReceipt extends FixInput {
   operation: string;
   at: string;
@@ -102,7 +92,7 @@ const targets = (all: boolean) =>
   `WHERE e.status = 'scheduled' AND ${eligible} AND ${all ? sameProduction : "e.id = ?"}`;
 
 export const catalogRowSql = (id: string, occurrences = false) => {
-  const uuid = eventId.parse(id);
+  const uuid = Schema.decodeSync(eventId)(id);
   return (
     occurrences
       ? `${select} ${targets(true)} ORDER BY e.starts_at LIMIT 41`
@@ -128,30 +118,30 @@ function value(field: FixInput["field"], raw: string | null) {
   return raw;
 }
 
-const rowSchema = z.object({
+const rowSchema = Schema.Struct({
   id: eventId,
-  name: z.string(),
-  starts_at: z.string(),
-  ends_at: z.string().nullable(),
-  price: z.number().nullable(),
-  is_free: z.number(),
-  status: z.string(),
-  time_tba: z.number(),
-  is_all_day: z.number(),
-  description_es: z.string().nullable(),
-  description_en: z.string().nullable(),
-  description_display_es: z.string().nullable(),
-  description_display_en: z.string().nullable(),
-  description_summary_es: z.string().nullable(),
-  description_summary_en: z.string().nullable(),
-  venue_id: z.string().nullable(),
-  venue: z.string().nullable(),
-  barrio: z.string().nullable(),
-  categories: z.string(),
-  facets: z.string(),
-  search_document: z.string().nullable(),
-  embedding_version: z.number(),
-  updated_at: z.string(),
+  name: Schema.String,
+  starts_at: Schema.String,
+  ends_at: Schema.NullOr(Schema.String),
+  price: Schema.NullOr(Schema.Finite),
+  is_free: Schema.Finite,
+  status: Schema.String,
+  time_tba: Schema.Finite,
+  is_all_day: Schema.Finite,
+  description_es: Schema.NullOr(Schema.String),
+  description_en: Schema.NullOr(Schema.String),
+  description_display_es: Schema.NullOr(Schema.String),
+  description_display_en: Schema.NullOr(Schema.String),
+  description_summary_es: Schema.NullOr(Schema.String),
+  description_summary_en: Schema.NullOr(Schema.String),
+  venue_id: Schema.NullOr(Schema.String),
+  venue: Schema.NullOr(Schema.String),
+  barrio: Schema.NullOr(Schema.String),
+  categories: Schema.String,
+  facets: Schema.String,
+  search_document: Schema.NullOr(Schema.String),
+  embedding_version: Schema.Finite,
+  updated_at: Schema.String,
 });
 
 /** Compare the full occurrence set and its search inputs inside the single statement that authorizes the fix. */
@@ -160,21 +150,25 @@ export async function applyCatalogFix(
   input: FixInput,
   beforeCommit: (changes: FixReceipt["changes"]) => string | Promise<string>
 ) {
-  const { field, id, from, to, allOccurrences } = fixInput.parse(input);
+  const { field, id, from, to, allOccurrences } = Schema.decodeSync(fixInput)(
+    input,
+    { onExcessProperty: "error" }
+  );
   const old = value(field, from);
   const next = value(field, to);
   if (
     old === next ||
-    (field === "name" && !line(300).safeParse(next).success) ||
+    (field === "name" &&
+      Schema.decodeUnknownExit(line(300))(next)._tag !== "Success") ||
     (field === "status" && (old !== "scheduled" || next !== "canceled"))
   ) {
     throw new Error("Invalid catalog correction.");
   }
   const filter = targets(allOccurrences);
   const ids = allOccurrences ? [id, id, id] : [id];
-  const rows = z
-    .array(rowSchema)
-    .parse(await query(`${select} ${filter} ORDER BY e.id LIMIT 41`, ids));
+  const rows = Schema.decodeUnknownSync(
+    Schema.mutable(Schema.Array(rowSchema))
+  )(await query(`${select} ${filter} ORDER BY e.id LIMIT 41`, ids));
   const anchor = rows.find((row) => row.id === id);
   if (!anchor || rows.length > 40 || anchor[field] !== old)
     throw new Error(
@@ -229,7 +223,10 @@ export async function applyCatalogFix(
       throw new Error(
         "Catalog correction refused: stale --from on an occurrence."
       );
-    const updated = rowSchema.parse({ ...row, [field]: replacement });
+    const updated = Schema.decodeSync(rowSchema)({
+      ...row,
+      [field]: replacement,
+    });
     if (
       (field === "price" || field === "is_free") &&
       updated.is_free &&
@@ -263,8 +260,9 @@ export async function applyCatalogFix(
       "Catalog correction refused: the catalog changed before the write."
     );
   if (
-    z.array(z.object({ operation: eventId })).parse(acknowledgement)[0]
-      ?.operation !== operation
+    Schema.decodeUnknownSync(
+      Schema.Array(Schema.Struct({ operation: eventId }))
+    )(acknowledgement)[0]?.operation !== operation
   )
     throw new Error("Unexpected catalog correction acknowledgement.");
   return changes;

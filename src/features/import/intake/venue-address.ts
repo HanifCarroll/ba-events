@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 
+import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
 import { NEIGHBORHOODS } from "#shared/lib/types.ts";
 
 import { addressKey as catalogAddressKey } from "../core/venue-identity.ts";
@@ -102,10 +103,13 @@ async function readUsig(
   base: string,
   params: Record<string, string>
 ): Promise<unknown> {
-  const response = await fetch(`${base}?${new URLSearchParams(params)}`, {
-    redirect: "manual",
-    signal: AbortSignal.timeout(5000),
-  });
+  const response = await fetchViaHttpLayer(
+    `${base}?${new URLSearchParams(params)}`,
+    {
+      redirect: "manual",
+      signal: AbortSignal.timeout(5000),
+    }
+  );
   if (
     !response.ok ||
     !response.body ||

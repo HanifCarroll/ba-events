@@ -558,21 +558,19 @@ export const resolveIntakeVenueEffect = Effect.fn("intake.venue")(function* (
 
   const located = yield* locate(request.neighborhood ?? null);
   if ("outcome" in located) return located satisfies VenueOutcome;
-  const parsed = createVenueSchema.safeParse({
+  const parsed = Schema.decodeResult(createVenueSchema)({
     name,
     address,
     neighborhood: located.neighborhood,
     website: normalizedWebsite ?? "",
     instagram_handle: normalizedHandle ?? "",
   });
-  if (!parsed.success)
+  if (parsed._tag !== "Success")
     return {
       outcome: "rejected",
-      reasons: parsed.error.issues.map(
-        (issue) => `${issue.path.join(".")}: ${issue.message}`
-      ),
+      reasons: [String(parsed.failure)],
     } satisfies VenueOutcome;
-  const venue = yield* store.createVenue(parsed.data);
+  const venue = yield* store.createVenue(parsed.success);
   yield* recordEvidenceEffect(store, venue, request, "created", located);
   return {
     outcome: "created",

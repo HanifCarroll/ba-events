@@ -1,6 +1,5 @@
 import { dev } from "$app/env";
 import { sequence, type Handle } from "@sveltejs/kit/hooks";
-import { Effect } from "effect";
 
 import { getSessionUserEffect } from "#features/auth/api/session.server.ts";
 import { requestChatTiming } from "#features/chat/lib/timing.ts";
@@ -15,6 +14,7 @@ import { paraglideMiddleware } from "#lib/paraglide/server.js";
 import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
 import { readOnlyResponse } from "#shared/lib/db/read-only.ts";
 import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
+import { runRequestEventEffect } from "#shared/lib/effect/worker-runtime.ts";
 import {
   isRetiredBloggerPath,
   PROXY_PREFIX,
@@ -59,7 +59,10 @@ const handleSession: Handle = async ({ event, resolve }) => {
   }
   const timing = requestChatTiming(event);
   timing.mark("request_entry");
-  const session = await Effect.runPromise(getSessionUserEffect(event));
+  const session = await runRequestEventEffect(
+    event,
+    getSessionUserEffect(event)
+  );
   timing.mark("session_ready");
   if (!session) {
     event.locals.user = null;

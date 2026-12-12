@@ -130,15 +130,19 @@ export class DailyScrapeWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
           `enrich batch ${batchNumber}`,
           policy("30 minutes"),
           () =>
-            runDailyEnrichmentBatch(catalogStoreFor(this.env), {
-              runId: event.instanceId,
-              scrapeRunId: run.id,
-              createdAfter: run.startedAt,
-              eligible,
-              batchNumber,
-              maxBatches,
-              ...currentTotals,
-            })
+            runDailyEnrichmentBatch(
+              catalogStoreFor(this.env),
+              {
+                runId: event.instanceId,
+                scrapeRunId: run.id,
+                createdAfter: run.startedAt,
+                eligible,
+                batchNumber,
+                maxBatches,
+                ...currentTotals,
+              },
+              this.env
+            )
         );
         totals = {
           enrichedSoFar: batch.enrichedSoFar,
@@ -181,7 +185,8 @@ export class EnrichmentCatchupWorkflow extends WorkflowEntrypoint<
               catalogStoreFor(this.env),
               event.instanceId,
               stepBatch,
-              maxBatches
+              maxBatches,
+              this.env
             )
         );
         if (!batch.chainNext) break;

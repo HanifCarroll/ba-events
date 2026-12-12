@@ -10,7 +10,7 @@
  * event categories. Extend these lists only from eval failures, never
  * ad hoc per event.
  */
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
 export const EVENT_TYPE_VALUES = [
   "concert",
@@ -79,8 +79,8 @@ export const SETTING_VALUES = [
 ] as const;
 export type EventFacetSetting = (typeof SETTING_VALUES)[number];
 
-const ENERGY_VALUES = ["low", "medium", "high"] as const;
-const SOCIAL_INTERACTION_VALUES = ["low", "medium", "high"] as const;
+export const ENERGY_VALUES = ["low", "medium", "high"] as const;
+export const SOCIAL_INTERACTION_VALUES = ["low", "medium", "high"] as const;
 
 /**
  * Zod schema for `events.facets`. All array fields default to `[]` so that
@@ -88,28 +88,44 @@ const SOCIAL_INTERACTION_VALUES = ["low", "medium", "high"] as const;
  * the extractor only assigns keys the source text supports). `energy` and
  * `socialInteraction` are optional single enum values.
  */
-export const eventFacetsSchema = z.object({
-  eventType: z.array(z.enum(EVENT_TYPE_VALUES)).default([]),
-  genres: z.array(z.enum(GENRE_VALUES)).default([]),
-  activities: z.array(z.enum(ACTIVITY_VALUES)).default([]),
-  vibes: z.array(z.enum(VIBE_VALUES)).default([]),
-  audience: z.array(z.enum(AUDIENCE_VALUES)).default([]),
-  setting: z.array(z.enum(SETTING_VALUES)).default([]),
-  energy: z.enum(ENERGY_VALUES).optional(),
-  socialInteraction: z.enum(SOCIAL_INTERACTION_VALUES).optional(),
+export const eventFacetsSchema = Schema.Struct({
+  eventType: Schema.mutable(
+    Schema.Array(Schema.Literals(EVENT_TYPE_VALUES))
+  ).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  genres: Schema.mutable(Schema.Array(Schema.Literals(GENRE_VALUES))).pipe(
+    Schema.withDecodingDefault(Effect.succeed([]))
+  ),
+  activities: Schema.mutable(
+    Schema.Array(Schema.Literals(ACTIVITY_VALUES))
+  ).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  vibes: Schema.mutable(Schema.Array(Schema.Literals(VIBE_VALUES))).pipe(
+    Schema.withDecodingDefault(Effect.succeed([]))
+  ),
+  audience: Schema.mutable(Schema.Array(Schema.Literals(AUDIENCE_VALUES))).pipe(
+    Schema.withDecodingDefault(Effect.succeed([]))
+  ),
+  setting: Schema.mutable(Schema.Array(Schema.Literals(SETTING_VALUES))).pipe(
+    Schema.withDecodingDefault(Effect.succeed([]))
+  ),
+  energy: Schema.optionalKey(Schema.Literals(ENERGY_VALUES)),
+  socialInteraction: Schema.optionalKey(
+    Schema.Literals(SOCIAL_INTERACTION_VALUES)
+  ),
 });
 
-export type EventFacets = z.infer<typeof eventFacetsSchema>;
+export type EventFacets = typeof eventFacetsSchema.Type;
 
 /** The empty facets object used as the DB default / safe fallback. */
-export const EMPTY_FACETS: EventFacets = eventFacetsSchema.parse({});
+export const EMPTY_FACETS: EventFacets = Schema.decodeSync(eventFacetsSchema)(
+  {}
+);
 
 /**
  * Parse a raw object into a valid `EventFacets`, dropping unknown keys and
  * rejecting unknown enum values. Unknown genre → throws (schema reject).
  */
 export function parseEventFacets(value: unknown): EventFacets {
-  return eventFacetsSchema.parse(value);
+  return Schema.decodeUnknownSync(eventFacetsSchema)(value);
 }
 
 /**

@@ -16,6 +16,10 @@
 import { Effect, Schema } from "effect";
 
 import type { EventSearchPrefer } from "#features/chat/api/tools/search-intent.ts";
+import {
+  effectFetchOrDefault,
+  httpErrorMessage,
+} from "#shared/lib/effect/http.ts";
 
 const VOYAGE_RERANK_URL = "https://api.voyageai.com/v1/rerank";
 const RERANK_TIMEOUT_MS = 1200;
@@ -255,20 +259,17 @@ export async function rerankEvents<T extends { id: string }>(
     : AbortSignal.timeout(RERANK_TIMEOUT_MS);
 
   const program = Effect.gen(function* () {
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        fetch(VOYAGE_RERANK_URL, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ query: builtQuery, documents, model }),
-          signal: requestSignal,
-        }),
-      catch: (error) =>
-        new RerankError(error instanceof Error ? error.message : String(error)),
-    });
+    const response = yield* effectFetchOrDefault(VOYAGE_RERANK_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query: builtQuery, documents, model }),
+      signal: requestSignal,
+    }).pipe(
+      Effect.mapError((error) => new RerankError(httpErrorMessage(error)))
+    );
 
     const latencyMs = Math.round(performance.now() - startedAt);
 

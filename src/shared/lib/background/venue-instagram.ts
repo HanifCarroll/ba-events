@@ -5,7 +5,7 @@
 
 import type { D1Database } from "@cloudflare/workers-types";
 import { generateObject } from "ai";
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { isAddressLikeVenueName } from "#features/import/core/nominatim.ts";
 import {
@@ -14,6 +14,8 @@ import {
 } from "#features/import/core/venue-settlement.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
+import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
 
 import {
@@ -247,10 +249,12 @@ export async function matchVenueInstagramFromD1(
   return null;
 }
 
-const verificationSchema = z.object({
-  handle: z.string().nullable(),
-  confident: z.boolean(),
-});
+const verificationSchema = toStandardToolSchema(
+  Schema.Struct({
+    handle: Schema.NullOr(Schema.String),
+    confident: Schema.Boolean,
+  })
+);
 
 async function defaultVerifyVenueInstagram(input: {
   venue: VenueInstagramCandidate;
@@ -343,7 +347,7 @@ export async function discoverVenueInstagramFromSerper(
     return { handle: null };
   }
 
-  const fetchFn: FetchLike = options.fetchFn ?? fetch;
+  const fetchFn: FetchLike = options.fetchFn ?? fetchViaHttpLayer;
   const verifyFn: VerifyVenueInstagramFn =
     options.verifyFn ?? defaultVerifyVenueInstagram;
   const shortName = significantTokens(venue.name).length < 2;
@@ -476,7 +480,7 @@ export async function discoverVenueInstagramHandle(
     try {
       const fetched = await fetchSafePublicUrl(
         venue.website,
-        options.fetchFn ?? fetch,
+        options.fetchFn ?? fetchViaHttpLayer,
         {
           allowAnyDomain: true,
           timeoutMs: 3_000,

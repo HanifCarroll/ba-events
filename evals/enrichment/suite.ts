@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+
 import { eventFacetsSchema } from "#shared/lib/search-facets.ts";
 
 import { detectReplyLanguage } from "../concierge/language.ts";
@@ -204,9 +206,9 @@ export function scoreEnrichmentCase(
       ? []
       : ["missing-source result is not empty"];
   if (test.task === "facets") {
-    const parsed = eventFacetsSchema.safeParse(output);
-    if (!parsed.success) return ["invalid facet contract"];
-    const facets = parsed.data as unknown as Record<string, unknown>;
+    const parsed = Schema.decodeUnknownResult(eventFacetsSchema)(output);
+    if (parsed._tag !== "Success") return ["invalid facet contract"];
+    const facets = parsed.success as unknown as Record<string, unknown>;
     const failures: string[] = [];
     for (const [key, expected] of Object.entries(
       test.expected.requiredScalarFacets ?? {}

@@ -5,7 +5,7 @@
  * Can search by venue ID or venue name.
  */
 
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { placeSlug } from "#features/discovery/lib/place-pages.ts";
 import { readVenueProfile } from "#shared/lib/background/store.server.ts";
@@ -23,23 +23,27 @@ import { formatVenueForClaude } from "./utils.ts";
 // INPUT SCHEMA
 // ============================================================================
 
-export const getVenueDetailsInputSchema = z
-  .object({
-    venueId: z
-      .string()
-      .optional()
-      .describe("The venue ID (if known from a previous event search)"),
-    venueName: z
-      .string()
-      .optional()
-      .describe("The name of the venue to search for"),
-  })
-  .refine(
-    (data) => data.venueId !== undefined || data.venueName !== undefined,
-    { message: "At least one of venueId or venueName must be provided" }
-  );
+export const getVenueDetailsInputSchema = Schema.Struct({
+  venueId: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The venue ID (if known from a previous event search)",
+    })
+  ),
+  venueName: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The name of the venue to search for",
+    })
+  ),
+}).check(
+  Schema.makeFilter(
+    (data) =>
+      data.venueId !== undefined ||
+      data.venueName !== undefined ||
+      "At least one of venueId or venueName must be provided"
+  )
+);
 
-export type GetVenueDetailsInput = z.infer<typeof getVenueDetailsInputSchema>;
+export type GetVenueDetailsInput = typeof getVenueDetailsInputSchema.Type;
 
 // ============================================================================
 // TOOL DEFINITION

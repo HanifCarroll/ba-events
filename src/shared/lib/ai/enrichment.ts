@@ -11,11 +11,12 @@
  */
 
 import { generateObject, generateText, NoObjectGeneratedError } from "ai";
-import { Effect } from "effect";
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
 import { preserveExactTextGuard } from "#features/events/lib/description-presentation.ts";
 
+import { effectFetchOrDefault, httpErrorMessage } from "../effect/http.ts";
+import { toStandardToolSchema } from "../effect/schema.ts";
 import { HttpError } from "../errors.ts";
 import { textModel, NO_THINKING } from "./providers.ts";
 
@@ -23,10 +24,18 @@ import { textModel, NO_THINKING } from "./providers.ts";
 // SCHEMAS
 // ============================================================================
 
-const LANGUAGE_SCHEMA = z.object({ language: z.enum(["spanish", "english"]) });
-const DESCRIPTION_SCHEMA = z.object({ description: z.string() });
-const SUMMARY_SCHEMA = z.object({ summary: z.string() });
-const VENUE_SCHEMA = z.object({ venue_name: z.string().nullable() });
+const LANGUAGE_SCHEMA = toStandardToolSchema(
+  Schema.Struct({ language: Schema.Literals(["spanish", "english"]) })
+);
+const DESCRIPTION_SCHEMA = toStandardToolSchema(
+  Schema.Struct({ description: Schema.String })
+);
+const SUMMARY_SCHEMA = toStandardToolSchema(
+  Schema.Struct({ summary: Schema.String })
+);
+const VENUE_SCHEMA = toStandardToolSchema(
+  Schema.Struct({ venue_name: Schema.NullOr(Schema.String) })
+);
 
 // ============================================================================
 // SHARED UTILITIES
@@ -218,13 +227,11 @@ export async function fetchWithJina(url: string): Promise<string | null> {
   const jinaUrl = `https://r.jina.ai/${url}`;
 
   const program = Effect.gen(function* () {
-    const response = yield* Effect.tryPromise({
-      try: () => fetch(jinaUrl, { headers: { Accept: "text/markdown" } }),
-      catch: (error) =>
-        new JinaFetchError(
-          error instanceof Error ? error.message : String(error)
-        ),
-    });
+    const response = yield* effectFetchOrDefault(jinaUrl, {
+      headers: { Accept: "text/markdown" },
+    }).pipe(
+      Effect.mapError((error) => new JinaFetchError(httpErrorMessage(error)))
+    );
 
     if (!response.ok) {
       return yield* Effect.fail(

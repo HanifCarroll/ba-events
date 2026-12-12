@@ -23,6 +23,10 @@ import {
   type EnrichmentStats,
   type EventEnrichmentResult,
 } from "#features/import/core/event-enrichment.ts";
+import {
+  makeRequestLayer,
+  type WorkerEnvLike,
+} from "#shared/lib/effect/worker-runtime.ts";
 
 import {
   recordEnrichmentAudit,
@@ -93,39 +97,41 @@ async function enrichBatch(
   acquisitionId: string,
   label: string,
   batchNumber: number,
-  query: Parameters<typeof getEventsNeedingEnrichmentEffect>[1]
+  query: Parameters<typeof getEventsNeedingEnrichmentEffect>[1],
+  env: WorkerEnvLike = {}
 ): Promise<BatchStats> {
-  return withAcquisitionRun(acquisitionId, async () => {
-    const events = await Effect.runPromise(
-      Effect.catchEager(
-        getEventsNeedingEnrichmentEffect(catalog, query),
-        (error) => {
-          console.error(`[${label}] Failed to get events:`, error);
-          return Effect.succeed([]);
+  return withAcquisitionRun(acquisitionId, () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const events = yield* Effect.catchEager(
+          getEventsNeedingEnrichmentEffect(catalog, query),
+          (error) => {
+            console.error(`[${label}] Failed to get events:`, error);
+            return Effect.succeed([]);
+          }
+        );
+        if (events.length === 0) {
+          return {
+            total: 0,
+            enriched: 0,
+            skipped: 0,
+            failed: 0,
+            canceled: 0,
+            errors: 0,
+          };
         }
-      )
-    );
-    if (events.length === 0)
-      return {
-        total: 0,
-        enriched: 0,
-        skipped: 0,
-        failed: 0,
-        canceled: 0,
-        errors: 0,
-      };
-    console.log(
-      `[${label}] Found ${events.length} events to enrich (batch ${batchNumber})`
-    );
-    const stats = await Effect.runPromise(
-      enrichEventsEffect(catalog, events, {
-        concurrency: 4,
-        delayMs: 0,
-        onProgress: logProgress(label, batchNumber),
-      })
-    );
-    return { ...stats, errors: stats.errors.length };
-  });
+        console.log(
+          `[${label}] Found ${events.length} events to enrich (batch ${batchNumber})`
+        );
+        const stats = yield* enrichEventsEffect(catalog, events, {
+          concurrency: 4,
+          delayMs: 0,
+          onProgress: logProgress(label, batchNumber),
+        });
+        return { ...stats, errors: stats.errors.length };
+      }).pipe(Effect.provide(makeRequestLayer(env)))
+    )
+  );
 }
 
 export interface DailyBatchInput {
@@ -148,7 +154,8 @@ export interface DailyBatchResult extends BatchStats {
 
 export async function runDailyEnrichmentBatch(
   catalog: CatalogStore,
-  input: DailyBatchInput
+  input: DailyBatchInput,
+  env: WorkerEnvLike = {}
 ): Promise<DailyBatchResult> {
   const stats = await enrichBatch(
     catalog,
@@ -159,7 +166,8 @@ export async function runDailyEnrichmentBatch(
       limit: DAILY_BATCH_SIZE,
       createdAfter: input.createdAfter,
       statuses: ["pending"],
-    }
+    },
+    env
   );
   // Failed rows are no longer pending, so an attempted row never keeps the chain alive.
   const pendingRemaining =
@@ -214,7 +222,8 @@ export async function runCatchupBatch(
   catalog: CatalogStore,
   runId: string,
   batchNumber: number,
-  maxBatches: number
+  maxBatches: number,
+  env: WorkerEnvLike = {}
 ): Promise<CatchupBatchResult> {
   const stats = await enrichBatch(
     catalog,
@@ -224,7 +233,8 @@ export async function runCatchupBatch(
     {
       limit: CATCHUP_BATCH_SIZE,
       statuses: catchupStatusesForBatch(batchNumber),
-    }
+    },
+    env
   );
   if (stats.total === 0)
     return {

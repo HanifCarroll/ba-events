@@ -73,16 +73,20 @@ async function main(argv: string[]) {
       evidence === undefined
     )
       throw new Error(USAGE);
+    const { Schema } = await import("effect");
     const { fixInput } =
       await import("../src/features/instagram-publisher/catalog-fix.ts");
-    const input = fixInput.parse({
-      id,
-      field,
-      from: from === "null" ? null : from,
-      to: to === "null" ? null : to,
-      evidence,
-      allOccurrences: values["all-occurrences"] === true,
-    });
+    const input = Schema.decodeUnknownSync(fixInput)(
+      {
+        id,
+        field,
+        from: from === "null" ? null : from,
+        to: to === "null" ? null : to,
+        evidence,
+        allOccurrences: values["all-occurrences"] === true,
+      },
+      { onExcessProperty: "error" }
+    );
     console.log(JSON.stringify(await catalogFix(dir, input)));
     return;
   }

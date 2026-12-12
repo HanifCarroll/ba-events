@@ -1,4 +1,6 @@
-import { z } from "zod";
+import { Schema } from "effect";
+
+import { toStrictJsonSchema } from "#shared/lib/effect/schema.ts";
 
 import { line } from "./catalog-fix.ts";
 import { recordedEvidenceNotes, type RecordedCheck } from "./investigation.ts";
@@ -15,48 +17,61 @@ import {
   type ReviewInput,
 } from "./review.ts";
 
-const citation = z.strictObject({
+const citation = Schema.Struct({
   url: line(2048),
-  quote: z.string().trim().min(1).max(400),
+  quote: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
 });
-const researchExcerpt = citation.extend({ quote: line(500) });
-const address = citation.extend({
+const researchExcerpt = Schema.Struct({
+  url: line(2048),
+  quote: line(500),
+});
+const address = Schema.Struct({
+  ...citation.fields,
   street: line(120),
-  number: z.string().regex(/^[1-9]\d{0,4}$/u),
-  role: z.literal("performance_venue"),
+  number: Schema.String.check(Schema.isPattern(/^[1-9]\d{0,4}$/u)),
+  role: Schema.Literal("performance_venue"),
 });
-const decision = z.strictObject({
-  id: z.string(),
-  verdict: z.enum(["ok", "wrong"]),
+const decision = Schema.Struct({
+  id: Schema.String,
+  verdict: Schema.Literals(["ok", "wrong"]),
   field: line(40),
   reason: line(300),
-  citations: z.array(citation).min(1).max(3),
+  citations: Schema.mutable(Schema.Array(citation)).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(3)
+  ),
 });
-const selection = z.strictObject({
-  id: z.string(),
-  topic: z.enum(["barrio", "address", "other"]),
-  quotes: z.array(citation),
-  addresses: z.array(address),
-  conflictingAddresses: z.boolean(),
+const selection = Schema.Struct({
+  id: Schema.String,
+  topic: Schema.Literals(["barrio", "address", "other"]),
+  quotes: Schema.mutable(Schema.Array(citation)),
+  addresses: Schema.mutable(Schema.Array(address)),
+  conflictingAddresses: Schema.Boolean,
 });
-const reviewFix = z.strictObject({ shown: line(180), correction: line(180) });
-const resultSchema = z.strictObject({
-  resolved: z.array(decision.extend({ fix: reviewFix.nullable() })),
-  selections: z.array(selection),
+const reviewFix = Schema.Struct({ shown: line(180), correction: line(180) });
+const resultSchema = Schema.Struct({
+  resolved: Schema.mutable(
+    Schema.Array(
+      Schema.Struct({
+        ...decision.fields,
+        fix: Schema.NullOr(reviewFix),
+      })
+    )
+  ),
+  selections: Schema.mutable(Schema.Array(selection)),
 });
-const { $schema: _version, ...schema } = z.toJSONSchema(resultSchema);
-const citationCheck = z.strictObject({
-  direct: z.array(z.string()),
-  venue: z.array(z.string()),
+const schema = toStrictJsonSchema(resultSchema);
+const citationCheck = Schema.Struct({
+  direct: Schema.mutable(Schema.Array(Schema.String)),
+  venue: Schema.mutable(Schema.Array(Schema.String)),
 });
-const { $schema: _citationVersion, ...citationSchema } =
-  z.toJSONSchema(citationCheck);
+const citationSchema = toStrictJsonSchema(citationCheck);
 
-export type ReviewCitation = z.infer<typeof citation>;
-export type VenueAddress = z.infer<typeof address>;
-type Resolution = z.infer<typeof decision> & {
+export type ReviewCitation = typeof citation.Type;
+export type VenueAddress = typeof address.Type;
+type Resolution = typeof decision.Type & {
   question: string;
-  fix?: z.infer<typeof reviewFix> | null;
+  fix?: typeof reviewFix.Type | null;
   proseLanguage?: "en";
 };
 export interface ReviewSubject {
@@ -69,7 +84,7 @@ export interface ReviewQuestion extends ReviewSubject {
   history?: RecordedCheck[];
 }
 export interface ReviewSelection extends ReviewSubject {
-  topic: z.infer<typeof selection>["topic"];
+  topic: (typeof selection.Type)["topic"];
   quotes: ReviewCitation[];
   address?: VenueAddress;
   conflictingAddresses?: boolean;
@@ -235,13 +250,16 @@ function researchExcerpts(history: RecordedCheck[] = []) {
       [
         ...(note ?? "").matchAll(/(https?:\/\/[^\s<>|“”]+)\s+—\s+“([^”]+)”/gu),
       ].flatMap(([, url, quote]) => {
-        const parsed = researchExcerpt.safeParse({ url, quote });
-        return parsed.success && publicReviewUrl(parsed.data.url)
+        const parsed = Schema.decodeResult(researchExcerpt)({
+          url,
+          quote,
+        });
+        return parsed._tag === "Success" && publicReviewUrl(parsed.success.url)
           ? [
               {
                 revision: check.revision,
-                url: parsed.data.url,
-                excerpt: parsed.data.quote,
+                url: parsed.success.url,
+                excerpt: parsed.success.quote,
               },
             ]
           : [];
@@ -328,14 +346,16 @@ export async function resolveReviewQuestionsWithOpenAI(
     fetchImpl,
     25_000
   );
-  const parsed = resultSchema.safeParse(output);
-  if (!parsed.success || !model.trim())
+  const parsed = Schema.decodeUnknownResult(resultSchema)(output, {
+    onExcessProperty: "error",
+  });
+  if (parsed._tag !== "Success" || !model.trim())
     throw new Error(
       "OpenAI did not return valid publisher question resolutions."
     );
   const selections: ReviewSelection[] = [];
   const checks = events.flatMap((event) => {
-    const { resolved, selections: selected } = parsed.data;
+    const { resolved, selections: selected } = parsed.success;
     const possible = resolved.filter((item) => item.id === event.id);
     const found = selected.filter((item) => item.id === event.id);
     const proposed = found.length === 1 ? found[0] : undefined;
@@ -397,12 +417,15 @@ export async function resolveReviewQuestionsWithOpenAI(
         fetchImpl,
         15_000
       );
-      const checked = citationCheck.safeParse(verification.output);
-      if (checked.success) {
+      const checked = Schema.decodeUnknownResult(citationCheck)(
+        verification.output,
+        { onExcessProperty: "error" }
+      );
+      if (checked._tag === "Success") {
         for (const { event, detail, decision, venue } of checks) {
-          if (venue && checked.data.venue.includes(event.id))
+          if (venue && checked.success.venue.includes(event.id))
             detail.address = venue;
-          if (decision && checked.data.direct.includes(event.id))
+          if (decision && checked.success.direct.includes(event.id))
             resolved.push({
               ...decision,
               question: event.question,

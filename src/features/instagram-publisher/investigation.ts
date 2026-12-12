@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { line, type FixReceipt } from "./catalog-fix.ts";
 import type { Draft } from "./job.ts";
@@ -29,49 +29,70 @@ export interface InvestigationRequest {
   events: Array<Verdict & { id: string; title: string }>;
 }
 
-const webUrl = z.url({ protocol: /^https?$/u }).max(500);
+const webUrl = Schema.String.check(
+  Schema.isMaxLength(500),
+  Schema.makeFilter((val) => {
+    const u = URL.parse(val);
+    return (
+      (u !== null && (u.protocol === "http:" || u.protocol === "https:")) ||
+      "Invalid URL"
+    );
+  })
+);
 const checked = line(500);
 const repair = {
-  hermes: line(300).optional(),
-  hermes_field: line(40).optional(),
+  hermes: Schema.optionalKey(line(300)),
+  hermes_field: Schema.optionalKey(line(40)),
 };
-const prose = { proseLanguage: z.literal("en").optional() };
-export const finding = z.discriminatedUnion("verdict", [
-  z.strictObject({
-    verdict: z.literal("ok"),
+const prose = { proseLanguage: Schema.optionalKey(Schema.Literal("en")) };
+const uuidPattern = Schema.String.check(
+  Schema.isPattern(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  )
+);
+export const finding = Schema.Union([
+  Schema.Struct({
+    verdict: Schema.Literal("ok"),
     reason: line(300),
     url: webUrl,
-    checked: checked.optional(),
+    checked: Schema.optionalKey(checked),
     ...prose,
   }),
-  z.strictObject({
-    verdict: z.literal("fixed"),
-    fixes: z.array(z.uuid()).min(1).max(12),
-    checked: checked.optional(),
+  Schema.Struct({
+    verdict: Schema.Literal("fixed"),
+    fixes: Schema.mutable(Schema.Array(uuidPattern)).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(12)
+    ),
+    checked: Schema.optionalKey(checked),
     ...prose,
   }),
-  z.strictObject({
-    verdict: z.literal("exclude"),
+  Schema.Struct({
+    verdict: Schema.Literal("exclude"),
     reason: line(300),
-    checked: checked.optional(),
+    checked: Schema.optionalKey(checked),
     ...prose,
     ...repair,
   }),
-  z.strictObject({
-    verdict: z.literal("ask"),
+  Schema.Struct({
+    verdict: Schema.Literal("ask"),
     question: line(300),
-    field: line(40).optional(),
+    field: Schema.optionalKey(line(40)),
     checked,
     ...prose,
     ...repair,
   }),
 ]);
 // Saved results predate the repair field. Only new tool submissions require it.
-export const submittedFinding = finding.refine(
-  (item) => !("hermes" in item && item.hermes) || Boolean(item.hermes_field),
-  { path: ["hermes_field"], message: "Name the field Hermes needs to correct." }
+export const submittedFinding = finding.check(
+  Schema.makeFilter(
+    (item) =>
+      !("hermes" in item && item.hermes) ||
+      Boolean(item.hermes_field) ||
+      "hermes_field: Name the field Hermes needs to correct."
+  )
 );
-export type Finding = z.infer<typeof finding>;
+export type Finding = typeof finding.Type;
 export type Findings = Record<string, Finding>;
 export interface Investigation {
   request: InvestigationRequest;
@@ -145,27 +166,27 @@ export function readFindings(
   request: InvestigationRequest,
   now: number
 ): Findings | null {
-  const completed = z
-    .object({ at: z.number() })
-    .safeParse(readJson(join(dir, "completed.json")));
+  const completed = Schema.decodeUnknownResult(
+    Schema.Struct({ at: Schema.Finite })
+  )(readJson(join(dir, "completed.json")));
   if (
-    !completed.success ||
-    completed.data.at < request.startsAt ||
-    completed.data.at > Math.min(now, request.endsAt)
+    completed._tag !== "Success" ||
+    completed.success.at < request.startsAt ||
+    completed.success.at > Math.min(now, request.endsAt)
   )
     return null;
   const results: Findings = {};
   for (const { id } of request.events) {
-    const result = z
-      .object({ at: z.number(), finding })
-      .safeParse(readJson(join(dir, `${id}.result.json`)));
+    const result = Schema.decodeUnknownResult(
+      Schema.Struct({ at: Schema.Finite, finding })
+    )(readJson(join(dir, `${id}.result.json`)));
     if (
-      !result.success ||
-      result.data.at < request.startsAt ||
-      result.data.at > completed.data.at
+      result._tag !== "Success" ||
+      result.success.at < request.startsAt ||
+      result.success.at > completed.success.at
     )
       return null;
-    results[id] = result.data.finding;
+    results[id] = result.success.finding;
   }
   return results;
 }
@@ -173,14 +194,14 @@ export function readFindings(
 export const hasCompleted = (dir: string) =>
   existsSync(join(dir, "completed.json"));
 
-const recordedRequest = z.object({
-  id: z.string(),
-  revision: z.number(),
-  startsAt: z.number(),
-  endsAt: z.number(),
-  events: z.array(z.object({ id: z.string() })),
+const recordedRequest = Schema.Struct({
+  id: Schema.String,
+  revision: Schema.Finite,
+  startsAt: Schema.Finite,
+  endsAt: Schema.Finite,
+  events: Schema.Array(Schema.Struct({ id: Schema.String })),
 });
-const recordedResult = z.object({ at: z.number(), finding });
+const recordedResult = Schema.Struct({ at: Schema.Finite, finding });
 export type RecordedCheck = {
   revision: number;
   finding: Finding;
@@ -228,33 +249,33 @@ export function readRecordedChecks(
     .sort((a, b) => a - b);
   for (const revision of revisions) {
     const dir = location(stateDir, { id: draft.id, revision });
-    const request = recordedRequest.safeParse(
+    const request = Schema.decodeUnknownResult(recordedRequest)(
       readJson(join(dir, "request.json"))
     );
     if (
-      !request.success ||
-      request.data.id !== draft.id ||
-      request.data.revision !== revision
+      request._tag !== "Success" ||
+      request.success.id !== draft.id ||
+      request.success.revision !== revision
     )
       continue;
-    const { startsAt, endsAt, events } = request.data;
+    const { startsAt, endsAt, events } = request.success;
     for (const id of ids) {
       if (
         !/^[\da-f-]{36}$/u.test(id) ||
         !events.some((event) => event.id === id)
       )
         continue;
-      const saved = recordedResult.safeParse(
+      const saved = Schema.decodeUnknownResult(recordedResult)(
         readJson(join(dir, `${id}.result.json`))
       );
       if (
-        !saved.success ||
-        saved.data.at < startsAt ||
-        saved.data.at > Math.min(now, endsAt)
+        saved._tag !== "Success" ||
+        saved.success.at < startsAt ||
+        saved.success.at > Math.min(now, endsAt)
       )
         continue;
       const items = checks.get(id) ?? [];
-      const { finding } = saved.data;
+      const { finding } = saved.success;
       const fixEvidence =
         finding.verdict === "fixed"
           ? (draft.catalogFixes ?? [])

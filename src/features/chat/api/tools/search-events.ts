@@ -7,7 +7,7 @@
  * intent (must = non-negotiable SQL filters, semanticQuery = retrieval text).
  */
 
-import { z } from "zod";
+import { Schema } from "effect";
 
 import {
   readConfirmedEventBackgrounds,
@@ -75,91 +75,93 @@ const TIME_FILTER_DESCRIPTION =
 // INPUT SCHEMA
 // ============================================================================
 
-export const searchEventsInputSchema = z.object({
-  query: z
-    .string()
-    .optional()
-    .describe(
-      `Natural language search query for semantic matching. Use for descriptive/vibe text, and for named days / weekday-only asks ("Saturday", "Monday or Tuesday", "during the week", "on weekdays") which the tool resolves to Buenos Aires date windows. Put other resolvable specifics in their own fields: "free"/"gratis" → isFree, named neighborhoods → neighborhoods, a named venue → venueName, explicit calendar dates → dateFrom/dateTo, exclusions ("except techno") → avoid.`
-    ),
-  categories: z
-    .array(z.string())
-    .optional()
-    .describe(
-      `Event categories to filter by. Options: ${CATEGORIES.join(", ")}`
-    ),
-  neighborhoods: z
-    .array(z.string())
-    .optional()
-    .describe(
-      'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.'
-    ),
-  includeNearby: z
-    .boolean()
-    .optional()
-    .describe(
-      'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood (or asks for similar events nearby). Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios. Omit or set false when the user asks strictly for a specific barrio.'
-    ),
-  venueName: z
-    .string()
-    .optional()
-    .describe(
-      'A named venue / venue alias to search for (e.g. "Niceto"). Resolves to venue ids via venue lookup.'
-    ),
-  venueIds: z
-    .array(z.string())
-    .optional()
-    .describe("Explicit venue database ids to filter by."),
-  dateFrom: z
-    .string()
-    .optional()
-    .describe(
-      "Earliest start date/datetime (ISO) to include events from. Use for explicit calendar dates and ranges the user names."
-    ),
-  dateTo: z
-    .string()
-    .optional()
-    .describe(
-      "Latest start date/datetime (ISO) to include events up to. Use for explicit calendar dates and ranges the user names."
-    ),
-  isFree: z
-    .boolean()
-    .optional()
-    .describe(
-      "Set true for free events, false to exclude free events; omit for either"
-    ),
-  maxPrice: z.number().optional().describe("Maximum price in ARS"),
-  minAge: z
-    .number()
-    .optional()
-    .describe(
-      `The attendee's age (0-99). Filters out events with a higher minimum-age restriction — e.g. set to 18 to exclude events requiring guests over 18. Set this when the user gives an age or asks for events they can attend given their age.`
-    ),
-  timeFilter: z
-    .enum(SEARCH_TIME_FILTERS)
-    .optional()
-    .describe(TIME_FILTER_DESCRIPTION),
-  avoid: z
-    .array(z.string())
-    .optional()
-    .describe(
-      `Free-text exclusions — things the user explicitly does NOT want (e.g. ["techno"]). Do not search for excluded genres.`
-    ),
-  objective: z
-    .enum(["search", "surprise"])
-    .optional()
-    .describe(
-      `Set to "surprise" for a decisive pick when the user says "surprise me" / "pick for me" — returns one event chosen for quality and near-term timing (not "the soonest"), with no query or hard filters required. Defaults to a derived objective when omitted.`
-    ),
-  limit: z
-    .number()
-    .optional()
-    .describe(
-      'Maximum number of events to return and display (1-5). Use this to match the user\'s request - e.g., if they ask for "top 3 events", set limit to 3.'
-    ),
+export const searchEventsInputSchema = Schema.Struct({
+  query: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        'Natural language search query for semantic matching. Use for descriptive/vibe text, and for named days / weekday-only asks ("Saturday", "Monday or Tuesday", "during the week", "on weekdays") which the tool resolves to Buenos Aires date windows. Put other resolvable specifics in their own fields: "free"/"gratis" → isFree, named neighborhoods → neighborhoods, a named venue → venueName, explicit calendar dates → dateFrom/dateTo, exclusions ("except techno") → avoid.',
+    })
+  ),
+  categories: Schema.optionalKey(
+    Schema.mutable(Schema.Array(Schema.String)).annotate({
+      description: `Event categories to filter by. Options: ${CATEGORIES.join(", ")}`,
+    })
+  ),
+  neighborhoods: Schema.optionalKey(
+    Schema.mutable(Schema.Array(Schema.String)).annotate({
+      description:
+        'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.',
+    })
+  ),
+  includeNearby: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood (or asks for similar events nearby). Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios. Omit or set false when the user asks strictly for a specific barrio.',
+    })
+  ),
+  venueName: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        'A named venue / venue alias to search for (e.g. "Niceto"). Resolves to venue ids via venue lookup.',
+    })
+  ),
+  venueIds: Schema.optionalKey(
+    Schema.mutable(Schema.Array(Schema.String)).annotate({
+      description: "Explicit venue database ids to filter by.",
+    })
+  ),
+  dateFrom: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Earliest start date/datetime (ISO) to include events from. Use for explicit calendar dates and ranges the user names.",
+    })
+  ),
+  dateTo: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Latest start date/datetime (ISO) to include events up to. Use for explicit calendar dates and ranges the user names.",
+    })
+  ),
+  isFree: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Set true for free events, false to exclude free events; omit for either",
+    })
+  ),
+  maxPrice: Schema.optionalKey(
+    Schema.Finite.annotate({ description: "Maximum price in ARS" })
+  ),
+  minAge: Schema.optionalKey(
+    Schema.Finite.annotate({
+      description:
+        "The attendee's age (0-99). Filters out events with a higher minimum-age restriction — e.g. set to 18 to exclude events requiring guests over 18. Set this when the user gives an age or asks for events they can attend given their age.",
+    })
+  ),
+  timeFilter: Schema.optionalKey(
+    Schema.Literals(SEARCH_TIME_FILTERS).annotate({
+      description: TIME_FILTER_DESCRIPTION,
+    })
+  ),
+  avoid: Schema.optionalKey(
+    Schema.mutable(Schema.Array(Schema.String)).annotate({
+      description:
+        'Free-text exclusions — things the user explicitly does NOT want (e.g. ["techno"]). Do not search for excluded genres.',
+    })
+  ),
+  objective: Schema.optionalKey(
+    Schema.Literals(["search", "surprise"]).annotate({
+      description:
+        'Set to "surprise" for a decisive pick when the user says "surprise me" / "pick for me" — returns one event chosen for quality and near-term timing (not "the soonest"), with no query or hard filters required. Defaults to a derived objective when omitted.',
+    })
+  ),
+  limit: Schema.optionalKey(
+    Schema.Finite.annotate({
+      description: `Maximum number of events to return and display (1-5). Use this to match the user's request - e.g., if they ask for "top 3 events", set limit to 3.`,
+    })
+  ),
 });
 
-export type SearchEventsInput = z.infer<typeof searchEventsInputSchema>;
+export type SearchEventsInput = typeof searchEventsInputSchema.Type;
 
 // ============================================================================
 // TOOL DEFINITION

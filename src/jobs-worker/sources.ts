@@ -19,6 +19,10 @@ import { scrapeBATourismEventsWithBrowser } from "#features/import/scrapers/ba-t
 import { fetchLumaEvents } from "#features/import/scrapers/luma/api.ts";
 import { fetchLumaEventDetail } from "#features/import/scrapers/luma/detail.ts";
 import { scrapeMeetupCatalog } from "#features/import/scrapers/meetup/browser-scraper.ts";
+import {
+  makeRequestLayer,
+  type WorkerEnvLike,
+} from "#shared/lib/effect/worker-runtime.ts";
 
 import { cloudflareBrowser } from "./browser.ts";
 import type { SourceId } from "./source-health.ts";
@@ -34,25 +38,26 @@ export function importSource(
   catalog: CatalogStore,
   browser: BrowserWorker,
   runId: string,
-  scrapeRunId: string
+  scrapeRunId: string,
+  env: WorkerEnvLike = {}
 ): Promise<SourceImportResult> {
+  const layer = makeRequestLayer(env);
   return withAcquisitionRun<SourceImportResult>(`${runId}:${id}`, () =>
-    id === "meetup"
-      ? Effect.runPromise(
-          processMeetupImportEffect(catalog, {
+    Effect.runPromise(
+      (id === "meetup"
+        ? processMeetupImportEffect(catalog, {
             daysAhead: 14,
             scrapeRunId,
             openBrowser: cloudflareBrowser(browser, id),
           })
-        )
-      : id === "ba-tourism"
-        ? Effect.runPromise(
-            processBATourismImportEffect(catalog, {
+        : id === "ba-tourism"
+          ? processBATourismImportEffect(catalog, {
               scrapeRunId,
               openBrowser: cloudflareBrowser(browser, id),
             })
-          )
-        : Effect.runPromise(processLumaImportEffect(catalog, { scrapeRunId }))
+          : processLumaImportEffect(catalog, { scrapeRunId })
+      ).pipe(Effect.provide(layer))
+    )
   );
 }
 

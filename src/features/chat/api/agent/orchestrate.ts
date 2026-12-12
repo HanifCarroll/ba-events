@@ -8,8 +8,7 @@ import type {
   ToolSet,
   ToolExecutionOptions,
 } from "ai";
-import { Data, Effect } from "effect";
-import { z } from "zod";
+import { Data, Effect, Schema } from "effect";
 
 import {
   traceConcierge,
@@ -22,6 +21,7 @@ import {
 } from "#shared/lib/background/store.server.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import { logger } from "#shared/lib/logger.ts";
 import {
   extractRecommendationFraming,
@@ -122,160 +122,209 @@ class PlannerExecutionError extends Data.TaggedError("PlannerExecutionError")<{
   readonly cause?: unknown;
 }> {}
 
-const replyLocaleField = z
-  .enum(["en", "es"])
-  .optional()
-  .describe(
-    'Language of the user’s latest message ("en" or "es"), ignoring Spanish/English event, artist, venue, or neighborhood names. Omit if language-neutral.'
-  );
+const replyLocaleField = Schema.optionalKey(
+  Schema.Literals(["en", "es"]).annotate({
+    description:
+      'Language of the user’s latest message ("en" or "es"), ignoring Spanish/English event, artist, venue, or neighborhood names. Omit if language-neutral.',
+  })
+);
 
-const agentSearchSchema = searchEventsInputSchema
-  .omit({ venueIds: true, objective: true })
-  .extend({
-    objective: z.enum(["search", "surprise"]),
-    excludePinned: z
-      .boolean()
-      .optional()
-      .describe(
-        "Set true when finding similar events or alternatives to the pinned event so the pinned event itself is omitted."
-      ),
-    replyLocale: replyLocaleField,
+const {
+  venueIds: _omittedVenueIds,
+  objective: _omittedObjective,
+  ...agentSearchBaseFields
+} = searchEventsInputSchema.fields;
+
+const searchEventsPublicInputSchema = Schema.Struct({
+  ...agentSearchBaseFields,
+  objective: searchEventsInputSchema.fields.objective,
+});
+
+const agentSearchSchema = Schema.Struct({
+  ...agentSearchBaseFields,
+  objective: Schema.Literals(["search", "surprise"]),
+  excludePinned: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Set true when finding similar events or alternatives to the pinned event so the pinned event itself is omitted.",
+    })
+  ),
+  replyLocale: replyLocaleField,
+});
+const agentSearchToolSchema = toStandardToolSchema(agentSearchSchema);
+
+const eventRefSchema = Schema.Struct({
+  eventRef: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
+  purpose: Schema.optionalKey(
+    Schema.Literals(["details", "save", "unsave", "recommendation"])
+  ),
+  replyLocale: replyLocaleField,
+});
+const eventRefToolSchema = toStandardToolSchema(eventRefSchema);
+
+const directionRefSchema = Schema.Struct({
+  eventRef: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+  ),
+  venueRef: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+  ),
+  origin: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(160)
+    ).annotate({
+      description:
+        "Optional starting neighborhood, station, landmark, or address in Buenos Aires when the user says where they are coming from.",
+    })
+  ),
+  replyLocale: replyLocaleField,
+}).check(
+  Schema.makeFilter(
+    (value) =>
+      value.eventRef !== undefined ||
+      value.venueRef !== undefined ||
+      "eventRef or venueRef is required"
+  )
+);
+const directionRefToolSchema = toStandardToolSchema(directionRefSchema);
+
+const completeDirectionRefSchema = Schema.Struct({
+  eventRef: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+  ),
+  venueRef: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+  ),
+  origin: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(160)
+    ).annotate({
+      description:
+        "Optional starting neighborhood, station, landmark, or address in Buenos Aires when the user says where they are coming from.",
+    })
+  ),
+  replyLocale: replyLocaleField,
+  completeAnswer: Schema.Boolean.annotate({
+    description:
+      "True only when verified directions alone fully answer the entire request. False for assessments, comparisons or other remaining tasks.",
+  }),
+}).check(
+  Schema.makeFilter(
+    (value) =>
+      value.eventRef !== undefined ||
+      value.venueRef !== undefined ||
+      "eventRef or venueRef is required"
+  )
+);
+const completeDirectionRefToolSchema = toStandardToolSchema(
+  completeDirectionRefSchema
+);
+
+const venueRefSchema = Schema.Struct({
+  venueRef: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+  ),
+  venueName: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+  ),
+  replyLocale: replyLocaleField,
+}).check(
+  Schema.makeFilter(
+    (value) =>
+      value.venueRef !== undefined ||
+      value.venueName !== undefined ||
+      "venueRef or venueName is required"
+  )
+);
+const venueRefToolSchema = toStandardToolSchema(venueRefSchema);
+
+const lookupBackgroundRefSchema = Schema.Struct({
+  subject: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(160)
+  ).annotate({
+    description:
+      "The work title (film, play, exhibition, book), artist/performer, or venue name to look up background info for.",
+  }),
+  kind: Schema.Literals(["work", "artist", "venue"]).annotate({
+    description:
+      "Whether the subject is a creative work (film, play, exhibition, book, show), an artist/performer, or a venue.",
+  }),
+  workType: Schema.optionalKey(
+    Schema.Literals(WORK_TYPE_VALUES).annotate({
+      description:
+        'Optional event_kind when kind is "work" (for example film, theater, music, exhibition, dance, literature).',
+    })
+  ),
+  creator: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(160)
+    ).annotate({
+      description:
+        "Optional director, playwright, author, or main performer explicitly named in the listing.",
+    })
+  ),
+  eventRef: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+  ).annotate({
+    description:
+      "An eventRef from server context or a prior read that features this work, artist, or venue.",
+  }),
+  venueRef: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160))
+  ).annotate({
+    description:
+      "A venueRef from server context or a prior read for this venue.",
+  }),
+  replyLocale: replyLocaleField,
+}).check(
+  Schema.makeFilter(
+    (value) =>
+      value.eventRef !== undefined ||
+      value.venueRef !== undefined ||
+      "eventRef or venueRef is required"
+  )
+);
+const lookupBackgroundRefToolSchema = toStandardToolSchema(
+  lookupBackgroundRefSchema
+);
+
+const listSavedToolSchema = toStandardToolSchema(
+  Schema.Struct({
+    filter: Schema.optionalKey(Schema.Literals(["upcoming", "past", "all"])),
   })
-  .strict();
-const eventRefSchema = z
-  .object({
-    eventRef: z.string().min(1).max(160),
-    purpose: z.enum(["details", "save", "unsave", "recommendation"]).optional(),
-    replyLocale: replyLocaleField,
-  })
-  .strict();
-const directionRefSchema = z
-  .object({
-    eventRef: z.string().min(1).max(160).optional(),
-    venueRef: z.string().min(1).max(160).optional(),
-    origin: z
-      .string()
-      .min(1)
-      .max(160)
-      .optional()
-      .describe(
-        "Optional starting neighborhood, station, landmark, or address in Buenos Aires when the user says where they are coming from."
-      ),
-    replyLocale: replyLocaleField,
-  })
-  .strict()
-  .refine(
-    (value) => value.eventRef !== undefined || value.venueRef !== undefined,
-    "eventRef or venueRef is required"
-  );
-const completeDirectionRefSchema = z
-  .object({
-    eventRef: z.string().min(1).max(160).optional(),
-    venueRef: z.string().min(1).max(160).optional(),
-    origin: z
-      .string()
-      .min(1)
-      .max(160)
-      .optional()
-      .describe(
-        "Optional starting neighborhood, station, landmark, or address in Buenos Aires when the user says where they are coming from."
-      ),
-    replyLocale: replyLocaleField,
-    completeAnswer: z
-      .boolean()
-      .describe(
-        "True only when verified directions alone fully answer the entire request. False for assessments, comparisons or other remaining tasks."
-      ),
-  })
-  .strict()
-  .refine(
-    (value) => value.eventRef !== undefined || value.venueRef !== undefined,
-    "eventRef or venueRef is required"
-  );
-const venueRefSchema = z
-  .object({
-    venueRef: z.string().min(1).max(160).optional(),
-    venueName: z.string().min(1).max(200).optional(),
-    replyLocale: replyLocaleField,
-  })
-  .strict()
-  .refine(
-    (value) => value.venueRef !== undefined || value.venueName !== undefined,
-    "venueRef or venueName is required"
-  );
-const lookupBackgroundRefSchema = z
-  .object({
-    subject: z
-      .string()
-      .min(1)
-      .max(160)
-      .describe(
-        "Work title (film, play, exhibition, book), artist/performer, or venue name to look up public background info for."
-      ),
-    kind: z
-      .enum(["work", "artist", "venue"])
-      .describe(
-        "Whether the subject is a creative work (film, play, exhibition, book, show), an artist/performer, or a venue."
-      ),
-    workType: z
-      .enum(WORK_TYPE_VALUES)
-      .optional()
-      .describe(
-        'Optional event_kind when kind is "work" (for example film, theater, music, exhibition, dance, literature).'
-      ),
-    creator: z
-      .string()
-      .min(1)
-      .max(160)
-      .optional()
-      .describe(
-        "Optional director, playwright, author, or main performer explicitly named in the listing."
-      ),
-    eventRef: z
-      .string()
-      .min(1)
-      .max(160)
-      .optional()
-      .describe(
-        "An eventRef from server context or a prior read that features this work, artist, or venue."
-      ),
-    venueRef: z
-      .string()
-      .min(1)
-      .max(160)
-      .optional()
-      .describe(
-        "A venueRef from server context or a prior read for this venue."
-      ),
-    replyLocale: replyLocaleField,
-  })
-  .strict()
-  .refine(
-    (value) => value.eventRef !== undefined || value.venueRef !== undefined,
-    "eventRef or venueRef is required"
-  );
-const clarificationSchema = z
-  .object({
-    key: z.enum([
-      "which_event",
-      "which_venue",
-      "which_day",
-      "which_time",
-      "which_neighborhood",
-      "which_category",
-      "budget",
-    ]),
-    reason: z.string().min(1).max(240),
-    replyLocale: replyLocaleField,
-  })
-  .strict();
-const recommendationsMismatchSchema = z
-  .object({
-    reason: z
-      .string()
-      .refine(isValidRecommendationReason, "invalid recommendation reason"),
-  })
-  .strict();
+);
+
+const clarificationSchema = Schema.Struct({
+  key: Schema.Literals([
+    "which_event",
+    "which_venue",
+    "which_day",
+    "which_time",
+    "which_neighborhood",
+    "which_category",
+    "budget",
+  ]),
+  reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(240)),
+  replyLocale: replyLocaleField,
+});
+const clarificationToolSchema = toStandardToolSchema(clarificationSchema);
+
+const recommendationsMismatchSchema = Schema.Struct({
+  reason: Schema.String.check(
+    Schema.makeFilter(
+      (val) =>
+        isValidRecommendationReason(val) || "invalid recommendation reason"
+    )
+  ),
+});
+const recommendationsMismatchToolSchema = toStandardToolSchema(
+  recommendationsMismatchSchema
+);
+
 const CLARIFICATION_LABELS: Record<
   ClarificationKey,
   { en: string; es: string }
@@ -705,10 +754,10 @@ function publicOutput(
       })()
     : raw.venue;
   const { eventIds: _eventIds, toolInput, ...metadata } = raw.metadata ?? {};
-  const parsedInput = searchEventsInputSchema
-    .omit({ venueIds: true })
-    .safeParse(toolInput);
-  if (parsedInput.success) metadata.toolInput = parsedInput.data;
+  const parsedInput = Schema.decodeUnknownResult(searchEventsPublicInputSchema)(
+    toolInput
+  );
+  if (parsedInput._tag === "Success") metadata.toolInput = parsedInput.success;
   return {
     success: raw.success,
     events,
@@ -941,7 +990,7 @@ function buildTools(
   return {
     search_events: tool({
       description: `${searchEventsTool.description}\nUse returned eventRef and venueRef handles for follow-up reads in displayed order.`,
-      inputSchema: agentSearchSchema,
+      inputSchema: agentSearchToolSchema,
       execute: ({ replyLocale, excludePinned, ...proposed }, options) => {
         const input = normalizeSearch(proposed);
         const ledgerInput = replyLocale ? { ...input, replyLocale } : input;
@@ -1016,7 +1065,7 @@ function buildTools(
     }),
     get_event_details: tool({
       description: getEventDetailsTool.description,
-      inputSchema: eventRefSchema,
+      inputSchema: eventRefToolSchema,
       execute: (input, options) =>
         execute(options, "get_event_details", input, async (readContext) => {
           const eventId = resolve(input.eventRef, "eventId");
@@ -1035,7 +1084,7 @@ function buildTools(
     get_directions: tool({
       description:
         "Create trusted directions for an eventRef or venueRef returned by server context or a successful read. Pass origin when the user says where they are coming from to build a public transit route.",
-      inputSchema: directionRefSchema,
+      inputSchema: directionRefToolSchema,
       execute: (input, options) =>
         execute(options, "get_directions", input, async (readContext) => {
           const eventId = input.eventRef
@@ -1067,7 +1116,7 @@ function buildTools(
     get_venue_details: tool({
       description:
         "Get trusted venue details using a venueRef returned by server context or a prior tool result, or a venue name supplied by the user.",
-      inputSchema: venueRefSchema,
+      inputSchema: venueRefToolSchema,
       execute: (input, options) =>
         execute(options, "get_venue_details", input, async (readContext) => {
           const venueId = input.venueRef
@@ -1111,7 +1160,7 @@ function buildTools(
     lookup_background: tool({
       description:
         "Look up brief public background context (work synopsis for films/plays/books/exhibitions, artist style/bio, or venue vibe/history) for an eventRef or venueRef already in context. Strictly read-only background only — never use for dates, times, prices, addresses, or off-topic web search.",
-      inputSchema: lookupBackgroundRefSchema,
+      inputSchema: lookupBackgroundRefToolSchema,
       execute: (input, options) =>
         execute(
           options,
@@ -1336,9 +1385,7 @@ function buildTools(
     }),
     list_saved_events: tool({
       description: listSavedEventsTool.description,
-      inputSchema: z
-        .object({ filter: z.enum(["upcoming", "past", "all"]).optional() })
-        .strict(),
+      inputSchema: listSavedToolSchema,
       execute: (input, options) =>
         execute(options, "list_saved_events", input, async (readContext) =>
           (
@@ -1354,7 +1401,7 @@ function buildTools(
     ask_clarification: tool({
       description:
         "Ask one concise clarification when event or venue reference is genuinely ambiguous. Do not use for a clear request.",
-      inputSchema: clarificationSchema,
+      inputSchema: clarificationToolSchema,
       execute: (input, options) =>
         execute(options, "ask_clarification", input, async (_readContext) => ({
           success: true,
@@ -1365,7 +1412,7 @@ function buildTools(
     recommendations_mismatch: tool({
       description:
         "Signal that no inspected prior option has explicit source-description evidence for the user’s key criterion. Use this instead of forcing a pick. Keep reason concise and source-grounded; do not use title, category, venue, or facets as evidence. This always renders no event card.",
-      inputSchema: recommendationsMismatchSchema,
+      inputSchema: recommendationsMismatchToolSchema,
       execute: (input, options) =>
         execute(
           options,
@@ -1518,7 +1565,7 @@ async function generateToolLoop(
     const original = tools.get_directions;
     tools.get_directions = tool({
       description: `${typeof original.description === "string" ? original.description : ""} Set completeAnswer=true only if a successful directions card satisfies the whole user request; this ends the turn without further prose. Use false when anything else remains to answer.`,
-      inputSchema: completeDirectionRefSchema,
+      inputSchema: completeDirectionRefToolSchema,
       execute: async ({ completeAnswer, ...target }, execution) => {
         const output = (await original.execute!(
           target,
@@ -2072,8 +2119,8 @@ function searchInputFor(read: LedgerRecord): SearchEventsInput | undefined {
           return rest;
         })()
       : candidate;
-  const parsed = searchEventsInputSchema.safeParse(stripped);
-  return parsed.success ? parsed.data : undefined;
+  const parsed = Schema.decodeUnknownResult(searchEventsInputSchema)(stripped);
+  return parsed._tag === "Success" ? parsed.success : undefined;
 }
 
 function resolvePlannerTimeFilter(

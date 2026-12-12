@@ -1,10 +1,10 @@
 import type { RequestEvent } from "@sveltejs/kit";
-import { Effect } from "effect";
 
 import { forwardChatDeliveryEffect } from "#features/chat/api/delivery.server.ts";
 import { parseMainChatRequest } from "#features/chat/api/main-request.ts";
 import { parseDeliveryIdentity } from "#features/chat/lib/delivery-protocol.ts";
 import { requestChatTiming } from "#features/chat/lib/timing.ts";
+import { runRequestEventEffect } from "#shared/lib/effect/worker-runtime.ts";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,7 +32,8 @@ export const POST = async (event: RequestEvent): Promise<Response> => {
     ].every((value) => typeof value === "string" && uuid.test(value))
   )
     return new Response(null, { status: 400 });
-  return Effect.runPromise(
+  return runRequestEventEffect(
+    event,
     forwardChatDeliveryEffect(event, identity, "start", text)
   );
 };

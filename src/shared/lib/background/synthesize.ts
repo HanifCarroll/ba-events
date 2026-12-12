@@ -5,9 +5,10 @@
  */
 
 import { generateObject, type LanguageModel } from "ai";
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
+import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 
 import { cleanText, combineSignals, normalizeForMatch } from "./http.ts";
 import type { RetrievedBackgroundResult } from "./retrieve.ts";
@@ -27,72 +28,96 @@ import {
   type VenueSpaceType,
 } from "./types.ts";
 
-export const eventSynthesisOutputSchema = z.object({
-  usable: z
-    .boolean()
-    .describe(
-      "True ONLY when the retrieved sources provide genuine, relevant background context for this work, artist, or event. False if sources are unrelated, conflate different works (homonym collision), or lack usable premise/bio info."
-    ),
-  confirmed: z
-    .boolean()
-    .describe(
-      "True ONLY when the retrieved background clearly refers to the same creative work, artist, or event as the listing. False if ambiguous, generic title collision, or unrelated."
-    ),
-  context_es: z
-    .string()
-    .max(340)
-    .nullable()
-    .describe(
-      "1-2 concise sentences in natural Rioplatense Spanish summarizing what the work/artist is about or their style, written in fresh original words (never verbatim copy-paste). Set to null when usable is false. Never include dates, times, ticket prices, or venue addresses."
-    ),
-  context_en: z
-    .string()
-    .max(340)
-    .nullable()
-    .describe(
-      "1-2 concise sentences in natural English summarizing what the work/artist is about or their style, written in fresh original words. Set to null when usable is false. Never include dates, times, ticket prices, or venue addresses."
-    ),
-  genres_es: z.array(z.string().min(1).max(40)).max(5).default([]),
-  genres_en: z.array(z.string().min(1).max(40)).max(5).default([]),
-  vibeTags: z.array(z.enum(BACKGROUND_VIBE_TAGS)).max(4).default([]),
-  originalLanguage: z.string().min(2).max(40).nullable().optional(),
-  subtitlesLanguage: z.string().min(2).max(40).nullable().optional(),
-  seating: z.enum(["seated", "standing", "mixed"]).nullable().optional(),
+export const eventSynthesisOutputSchema = Schema.Struct({
+  usable: Schema.Boolean.annotate({
+    description:
+      "True ONLY when the retrieved sources provide genuine, relevant background context for this work, artist, or event. False if sources are unrelated, conflate different works (homonym collision), or lack usable premise/bio info.",
+  }),
+  confirmed: Schema.Boolean.annotate({
+    description:
+      "True ONLY when the retrieved background clearly refers to the same creative work, artist, or event as the listing. False if ambiguous, generic title collision, or unrelated.",
+  }),
+  context_es: Schema.NullOr(
+    Schema.String.check(Schema.isMaxLength(340))
+  ).annotate({
+    description:
+      "1-2 concise sentences in natural Rioplatense Spanish summarizing what the work/artist is about or their style, written in fresh original words (never verbatim copy-paste). Set to null when usable is false. Never include dates, times, ticket prices, or venue addresses.",
+  }),
+  context_en: Schema.NullOr(
+    Schema.String.check(Schema.isMaxLength(340))
+  ).annotate({
+    description:
+      "1-2 concise sentences in natural English summarizing what the work/artist is about or their style, written in fresh original words. Set to null when usable is false. Never include dates, times, ticket prices, or venue addresses.",
+  }),
+  genres_es: Schema.optionalKey(
+    Schema.Array(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))
+    ).check(Schema.isMaxLength(5))
+  ),
+  genres_en: Schema.optionalKey(
+    Schema.Array(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))
+    ).check(Schema.isMaxLength(5))
+  ),
+  vibeTags: Schema.optionalKey(
+    Schema.Array(Schema.Literals(BACKGROUND_VIBE_TAGS)).check(
+      Schema.isMaxLength(4)
+    )
+  ),
+  originalLanguage: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(40))
+    )
+  ),
+  subtitlesLanguage: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(40))
+    )
+  ),
+  seating: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(["seated", "standing", "mixed"]))
+  ),
 });
 
-export type EventSynthesisOutput = z.infer<typeof eventSynthesisOutputSchema>;
+export type EventSynthesisOutput = typeof eventSynthesisOutputSchema.Type;
 
-export const venueProfileSynthesisSchema = z.object({
-  usable: z
-    .boolean()
-    .describe(
-      "True ONLY when the retrieved sources genuinely describe this Buenos Aires cultural venue (NOT an unrelated homonym such as an athlete, person, or foreign place)."
-    ),
-  summary_es: z
-    .string()
-    .max(320)
-    .nullable()
-    .describe(
-      "1-2 concise sentences in natural Rioplatense Spanish describing the venue vibe, scale, and focus, written in fresh original words. Set to null when usable is false. Never invent capacity or amenities not supported by the sources."
-    ),
-  summary_en: z
-    .string()
-    .max(320)
-    .nullable()
-    .describe(
-      "1-2 concise sentences in natural English describing the venue vibe, scale, and focus, written in fresh original words. Set to null when usable is false."
-    ),
-  space_type: z.enum(VENUE_SPACE_TYPES).nullable(),
-  seating: z.enum(["seated", "standing", "mixed"]).nullable().optional(),
-  hasBarOrFood: z.boolean().nullable().optional(),
-  indoorOutdoor: z.enum(["indoor", "outdoor", "both"]).nullable().optional(),
-  accessibilityNotes: z.string().max(160).nullable().optional(),
-  vibeTags: z.array(z.enum(BACKGROUND_VIBE_TAGS)).max(4).default([]),
+export const venueProfileSynthesisSchema = Schema.Struct({
+  usable: Schema.Boolean.annotate({
+    description:
+      "True ONLY when the retrieved sources genuinely describe this Buenos Aires cultural venue (NOT an unrelated homonym such as an athlete, person, or foreign place).",
+  }),
+  summary_es: Schema.NullOr(
+    Schema.String.check(Schema.isMaxLength(320))
+  ).annotate({
+    description:
+      "1-2 concise sentences in natural Rioplatense Spanish describing the venue vibe, scale, and focus, written in fresh original words. Set to null when usable is false. Never invent capacity or amenities not supported by the sources.",
+  }),
+  summary_en: Schema.NullOr(
+    Schema.String.check(Schema.isMaxLength(320))
+  ).annotate({
+    description:
+      "1-2 concise sentences in natural English describing the venue vibe, scale, and focus, written in fresh original words. Set to null when usable is false.",
+  }),
+  space_type: Schema.NullOr(Schema.Literals(VENUE_SPACE_TYPES)),
+  seating: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(["seated", "standing", "mixed"]))
+  ),
+  hasBarOrFood: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  indoorOutdoor: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(["indoor", "outdoor", "both"]))
+  ),
+  accessibilityNotes: Schema.optionalKey(
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(160)))
+  ),
+  vibeTags: Schema.optionalKey(
+    Schema.Array(Schema.Literals(BACKGROUND_VIBE_TAGS)).check(
+      Schema.isMaxLength(4)
+    )
+  ),
 });
 
-export type VenueProfileSynthesisOutput = z.infer<
-  typeof venueProfileSynthesisSchema
->;
+export type VenueProfileSynthesisOutput =
+  typeof venueProfileSynthesisSchema.Type;
 
 export interface EventSynthesisInput {
   eventName: string;
@@ -179,7 +204,7 @@ export async function defaultEventSynthesizer(
     abortSignal?.throwIfAborted();
     const { object } = await generateObject({
       model,
-      schema: eventSynthesisOutputSchema,
+      schema: toStandardToolSchema(eventSynthesisOutputSchema),
       prompt: buildEventSynthesisPrompt(input),
       ...NO_THINKING,
       maxRetries: 1,
@@ -314,14 +339,14 @@ export async function synthesizeEventBackground(
 
   const meta = input.retrieved.metadata;
   const genres = normalizeTagList(
-    [...(meta.genres ?? []), ...ai.genres_es],
+    [...(meta.genres ?? []), ...(ai.genres_es ?? [])],
     6
   ).filter((g) => Boolean(sanitizeDisplayTag(g)));
-  const genresEn = normalizeTagList(ai.genres_en, 6).filter((g) =>
+  const genresEn = normalizeTagList(ai.genres_en ?? [], 6).filter((g) =>
     Boolean(sanitizeDisplayTag(g))
   );
   const vibeTags = normalizeVibeTags(
-    [...(meta.vibeTags ?? []), ...ai.vibeTags],
+    [...(meta.vibeTags ?? []), ...(ai.vibeTags ?? [])],
     4
   );
 
@@ -385,7 +410,7 @@ export async function defaultVenueSynthesizer(
     abortSignal?.throwIfAborted();
     const { object } = await generateObject({
       model,
-      schema: venueProfileSynthesisSchema,
+      schema: toStandardToolSchema(venueProfileSynthesisSchema),
       prompt: buildVenueSynthesisPrompt(input),
       ...NO_THINKING,
       maxRetries: 1,
@@ -432,7 +457,7 @@ export async function synthesizeVenueProfile(
       ...(ai.accessibilityNotes
         ? { accessibilityNotes: cleanText(ai.accessibilityNotes, 160) }
         : {}),
-      vibeTags: normalizeVibeTags(ai.vibeTags, 4),
+      vibeTags: normalizeVibeTags(ai.vibeTags ?? [], 4),
     },
   };
 }
