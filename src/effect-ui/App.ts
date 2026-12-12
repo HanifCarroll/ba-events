@@ -1,105 +1,42 @@
 /* oxlint-disable no-redeclare */
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
-import { Button, NavigationLinks } from "@effect/ui-kit";
+import { Toaster, ToasterRelay, ToastProvider } from "@effect/ui-kit";
 import { Html, HtmlHead } from "@effect/ui/html";
-import { Effect, Schema } from "effect";
+import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
+import { MainLayoutChrome } from "./components/MainLayout.ts";
+import { t, type AppLocale } from "./i18n.ts";
+import { AboutPage } from "./pages/AboutPage.ts";
+import { AgendaPage } from "./pages/AgendaPage.ts";
+import { BarrioIndexPage } from "./pages/BarrioIndexPage.ts";
+import { EventDetailPage } from "./pages/EventDetailPage.ts";
+import { HomePage } from "./pages/HomePage.ts";
+import { McpPage, NotFoundPage, PrivacyPage } from "./pages/StaticPages.ts";
 import {
   AppRoute,
+  homeFilterOfRoute,
+  homeRequestedCountOfRoute,
   localeOfRoute,
-  searchQueryOfRoute,
-  type AppLocale,
 } from "./routes.ts";
-import { HappeningSoonQuery } from "./services/CatalogFeed.ts";
+import {
+  CatalogQueriesLayer,
+  HappeningSoonQuery,
+  LocalePreferenceQuery,
+  SessionStatusQuery,
+} from "./services/CatalogFeed.ts";
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
-  UpdatedSearch: { value: Schema.String },
-  SubmittedSearch: {},
-  RequestedToggleLocale: {},
-  RequestedRefreshFeed: {},
+  DismissedToast: { id: Schema.String },
+  RequestedStartNewChat: {},
 });
 export type AppMessage = typeof AppMessage.Type;
 
 export const AppModel = Schema.Struct({
   route: AppRoute,
-  searchInput: Schema.String,
 });
 export type AppModel = typeof AppModel.Type;
-
-const RefreshHappeningSoon = Command.make(
-  "ba-events/RefreshHappeningSoon",
-  { args: {} },
-  () => Effect.as(HappeningSoonQuery.invalidate(), Component.noop)
-);
-
-const copy = {
-  es: {
-    brand: "BA Eventos",
-    navHome: "Inicio",
-    navEvents: "Agenda",
-    navSaved: "Guardados",
-    navPrivacy: "Privacidad",
-    langButton: "EN",
-    heroTitle: "Descubre qué hacer hoy en Buenos Aires",
-    heroSubtitle:
-      "Música, arte, cine y vida nocturna curados cada día en toda la ciudad.",
-    searchPlaceholder: "Buscar eventos, barrios o salas",
-    searchButton: "Buscar",
-    refreshButton: "Actualizar",
-    loadingFeed: "Cargando agenda...",
-    emptyFeed: "No hay eventos próximos todavía.",
-    freeTag: "Gratis",
-    eventsTitle: "Agenda de eventos",
-    searchEmpty: "Ingresá un término para buscar en la agenda.",
-    eventDetailTitle: "Detalle del evento",
-    savedTitle: "Eventos guardados",
-    savedBody: "Tus eventos guardados aparecen aquí cuando iniciás sesión.",
-    privacyTitle: "Política de privacidad",
-    privacyBody:
-      "BA Eventos solo almacena tu sesión, idioma preferido y eventos guardados.",
-    notFoundTitle: "Página no encontrada",
-  },
-  en: {
-    brand: "BA Eventos",
-    navHome: "Home",
-    navEvents: "Events",
-    navSaved: "Saved",
-    navPrivacy: "Privacy",
-    langButton: "ES",
-    heroTitle: "Discover what to do tonight in Buenos Aires",
-    heroSubtitle:
-      "Music, art, cinema, and nightlife curated every day across the city.",
-    searchPlaceholder: "Search events, neighborhoods, or venues",
-    searchButton: "Search",
-    refreshButton: "Refresh",
-    loadingFeed: "Loading agenda...",
-    emptyFeed: "No upcoming events yet.",
-    freeTag: "Free",
-    eventsTitle: "Events agenda",
-    searchEmpty: "Enter a query to search the Buenos Aires agenda.",
-    eventDetailTitle: "Event detail",
-    savedTitle: "Saved events",
-    savedBody: "Your saved events appear here once you sign in.",
-    privacyTitle: "Privacy policy",
-    privacyBody:
-      "BA Eventos only stores your session, preferred language, and saved events.",
-    notFoundTitle: "Page not found",
-  },
-} as const;
-
-const routeTitle = (route: AppRoute, locale: AppLocale): string => {
-  const t = copy[locale];
-  return AppRoute.match(route, {
-    Home: () => `${t.brand} — ${t.navHome}`,
-    Events: () => `${t.eventsTitle} | ${t.brand}`,
-    EventDetail: ({ params }) => `${params.id} | ${t.brand}`,
-    Saved: () => `${t.savedTitle} | ${t.brand}`,
-    Privacy: () => `${t.privacyTitle} | ${t.brand}`,
-    NotFound: () => `${t.notFoundTitle} | ${t.brand}`,
-  });
-};
 
 const AppDef = Html.component({
   name: "App",
@@ -107,66 +44,53 @@ const AppDef = Html.component({
   model: AppModel,
   message: AppMessage,
   queries: {
+    localePref: {
+      query: LocalePreferenceQuery,
+      args: () => ({}),
+    },
+    session: {
+      query: SessionStatusQuery,
+      args: () => ({}),
+    },
     happeningSoon: {
       query: HappeningSoonQuery,
-      args: ({ model }) =>
-        model.route._tag === "Home" || model.route._tag === "Events"
-          ? {}
-          : undefined,
+      args: ({ model }) => (model.route._tag === "Events" ? {} : undefined),
     },
   },
 });
 
+const renderWave5bPlaceholder = <M>(
+  h: Html.H<M>,
+  title: string,
+  subtitle: string
+) =>
+  h.section
+    .class("mx-auto max-w-3xl space-y-3 px-4 py-12 text-[#eeeeef] sm:px-8")
+    .children(
+      h.h1
+        .class("font-display text-3xl font-semibold tracking-tight")
+        .children(title),
+      h.p.class("text-sm text-[#ccccd4]").children(subtitle),
+      h.a
+        .attr("href", "/")
+        .class(
+          "inline-flex min-h-11 items-center text-sm font-medium text-[#d0ff36] underline underline-offset-4"
+        )
+        .children("BA Eventos")
+    );
+
 export const AppNoDeps = AppDef.make({
-  init: ($) => ({
-    route: $.props.route,
-    searchInput: searchQueryOfRoute($.props.route),
-  }),
+  init: ($) => ({ route: $.props.route }),
 
   update: {
-    ChangedRoute: ($, { route }) =>
-      $.evolve({
-        route,
-        searchInput: searchQueryOfRoute(route),
-      }),
-
-    UpdatedSearch: ($, { value }) => $.evolve({ searchInput: value }),
-
-    SubmittedSearch: ($) => {
-      const q = $.model.searchInput.trim();
-      const lang = localeOfRoute($.model.route);
-      return $.run(
-        Router.push(
-          AppRoute,
-          AppRoute.Events({
-            search: {
-              ...(q ? { q } : {}),
-              ...(lang === "en" ? { lang } : {}),
-            },
-          })
-        ).pipe(Command.asNoop)
-      );
-    },
-
-    RequestedToggleLocale: ($) => {
-      const current = localeOfRoute($.model.route);
-      const next: AppLocale = current === "es" ? "en" : "es";
-      if ($.model.route._tag === "NotFound") {
-        return $.run(
-          Router.push(
-            AppRoute,
-            AppRoute.Home({ search: next === "en" ? { lang: "en" } : {} })
-          ).pipe(Command.asNoop)
-        );
-      }
-      return $.run(
-        Router.patchSearch(AppRoute, $.model.route, {
-          lang: next === "en" ? "en" : undefined,
-        }).pipe(Command.asNoop)
-      );
-    },
-
-    RequestedRefreshFeed: ($) => $.run(RefreshHappeningSoon.make({})),
+    ChangedRoute: ($, { route }) => $.evolve({ route }),
+    DismissedToast: ($) => $.model,
+    RequestedStartNewChat: ($) =>
+      $.run(
+        Router.push(AppRoute, AppRoute.Chat({ search: {} })).pipe(
+          Command.asNoop
+        )
+      ),
   },
 
   subscriptions: ({ model }) => [
@@ -175,279 +99,338 @@ export const AppNoDeps = AppDef.make({
     ),
   ],
 
-  head: ({ model }) => {
-    const locale = localeOfRoute(model.route);
+  head: ({ model, queries }) => {
+    const baseLocale: AppLocale =
+      queries.localePref._tag === "Success" ? queries.localePref.value : "es";
+    const locale = localeOfRoute(model.route, baseLocale);
     return [
-      Head.title(routeTitle(model.route, locale)),
+      Head.title("BA Eventos"),
       HtmlHead.lang(locale),
-      HtmlHead.meta({ name: "color-scheme", content: "dark" }),
-      HtmlHead.meta({ name: "theme-color", content: "#0c0a09" }),
-      HtmlHead.meta({
-        name: "description",
-        content: copy[locale].heroSubtitle,
-      }),
+      HtmlHead.dir("ltr"),
     ];
   },
 
   view: (h, model) => {
-    const locale = localeOfRoute(model.route);
-    const t = copy[locale];
-    const langSuffix = locale === "en" ? "?lang=en" : "";
-
-    const navItems = [
-      {
-        label: t.navHome,
-        href: AppRoute.Home.href() + langSuffix,
-        active: model.route._tag === "Home",
-      },
-      {
-        label: t.navEvents,
-        href: AppRoute.Events.href() + langSuffix,
-        active:
-          model.route._tag === "Events" || model.route._tag === "EventDetail",
-      },
-      {
-        label: t.navSaved,
-        href: AppRoute.Saved.href() + langSuffix,
-        active: model.route._tag === "Saved",
-      },
-      {
-        label: t.navPrivacy,
-        href: AppRoute.Privacy.href() + langSuffix,
-        active: model.route._tag === "Privacy",
-      },
-    ];
-
-    const feedResult = h.queries.happeningSoon;
-    const renderFeed = () => {
-      if (
-        AsyncResult.isInitial(feedResult) ||
-        AsyncResult.isWaiting(feedResult)
-      ) {
-        return h.p
-          .attr("role", "status")
-          .class("text-sm text-stone-400")
-          .children(t.loadingFeed);
-      }
-      if (AsyncResult.isFailure(feedResult)) {
-        return h.p
-          .attr("role", "alert")
-          .class("text-sm text-amber-400")
-          .children(t.emptyFeed);
-      }
-      const events = feedResult.value;
-      if (events.length === 0) {
-        return h.p.class("text-sm text-stone-400").children(t.emptyFeed);
-      }
-      return h.ul
-        .attr("aria-label", t.eventsTitle)
-        .class("grid gap-4 sm:grid-cols-2")
-        .children(
-          events.map((event) =>
-            h.li
-              .key(event.id)
-              .class(
-                "rounded-xl border border-stone-800 bg-stone-900/70 p-4 transition hover:border-stone-700"
-              )
-              .children(
-                h.a
-                  .attr(
-                    "href",
-                    `/events/${encodeURIComponent(event.id)}${langSuffix}`
-                  )
-                  .class("block space-y-1")
-                  .children(
-                    h.h3
-                      .class("text-base font-semibold text-stone-100")
-                      .children(event.title),
-                    h.p
-                      .class("text-xs text-stone-400")
-                      .children(
-                        [event.venueName, event.neighborhood]
-                          .filter(Boolean)
-                          .join(" · ") || "Buenos Aires"
-                      ),
-                    event.isFree &&
-                      h.span
-                        .class(
-                          "inline-block rounded-full bg-emerald-950 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
-                        )
-                        .children(t.freeTag)
-                  )
-              )
-          )
-        );
-    };
+    const queries = h.queries;
+    const baseLocale: AppLocale = AsyncResult.match(queries.localePref, {
+      onInitial: () => "es",
+      onFailure: () => "es",
+      onSuccess: (s) => s.value,
+    });
+    const locale = localeOfRoute(model.route, baseLocale);
+    const user = AsyncResult.match(queries.session, {
+      onInitial: () => null,
+      onFailure: () => null,
+      onSuccess: (s) => s.value,
+    });
 
     const renderPage = () =>
       AppRoute.match(model.route, {
-        Home: () =>
-          h.section.class("space-y-8").children(
-            h.div
-              .class("space-y-3")
-              .children(
-                h.h1
-                  .class("text-3xl font-semibold tracking-tight text-stone-50")
-                  .children(t.heroTitle),
-                h.p.class("text-base text-stone-300").children(t.heroSubtitle)
-              ),
-            h.form
-              .attr("role", "search")
-              .class("flex gap-2")
-              .on("submit", AppMessage.SubmittedSearch(), {
-                preventDefault: true,
-              })
-              .children(
-                h.input
-                  .attrs({
-                    type: "search",
-                    name: "q",
-                    "aria-label": t.searchPlaceholder,
-                    placeholder: t.searchPlaceholder,
-                  })
-                  .class(
-                    "flex-1 rounded-lg border border-stone-700 bg-stone-900 px-3 py-2 text-sm text-stone-100 placeholder:text-stone-500"
-                  )
-                  .value(model.searchInput)
-                  .on("input", ({ value }) =>
-                    AppMessage.UpdatedSearch({ value })
-                  ),
-                Button(h, {
-                  props: { type: "submit" },
-                })
-                  .class(
-                    "rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-stone-950 hover:bg-amber-400"
-                  )
-                  .children(t.searchButton)
-              ),
-            h.div.class("space-y-3").children(
-              h.div.class("flex items-center justify-between").children(
-                h.h2
-                  .class("text-lg font-medium text-stone-200")
-                  .children(t.eventsTitle),
-                Button(h, {
-                  onPress: AppMessage.RequestedRefreshFeed(),
-                })
-                  .class(
-                    "rounded-md border border-stone-700 px-2.5 py-1 text-xs text-stone-300 hover:border-stone-500"
-                  )
-                  .children(t.refreshButton)
-              ),
-              renderFeed()
-            )
-          ),
+        Home: ({ search }) =>
+          HomePage(h, {
+            key: `home-${locale}-${search.f ?? "all"}-${search.n ?? "24"}`,
+            props: {
+              filter: homeFilterOfRoute(model.route),
+              requestedCount: homeRequestedCountOfRoute(model.route),
+              locale,
+              ...(search.lang ? { langParam: search.lang } : {}),
+              user,
+            },
+          }),
 
-        Events: ({ search }) =>
-          h.section
-            .class("space-y-6")
-            .children(
-              h.h1
-                .class("text-2xl font-semibold text-stone-50")
-                .children(
-                  search.q ? `${t.eventsTitle}: ${search.q}` : t.eventsTitle
-                ),
-              !search.q &&
-                h.p.class("text-sm text-stone-400").children(t.searchEmpty),
-              renderFeed()
-            ),
+        AgendaSlug: ({ params }) =>
+          AgendaPage(h, {
+            key: `agenda-${params.slug}`,
+            props: {
+              kind: "agenda",
+              slug: `/agenda/${params.slug}`,
+              fallbackLocale: "es",
+            },
+          }),
 
-        EventDetail: ({ params }) =>
-          h.section
-            .class("space-y-4")
-            .children(
-              h.h1
-                .class("text-2xl font-semibold text-stone-50")
-                .children(`${t.eventDetailTitle}: ${params.id}`)
-            ),
+        AgendaBarrios: () =>
+          BarrioIndexPage(h, {
+            key: "barrios-es",
+            props: { lang: "es" },
+          }),
 
-        Saved: () =>
-          h.section
-            .class("space-y-3")
-            .children(
-              h.h1
-                .class("text-2xl font-semibold text-stone-50")
-                .children(t.savedTitle),
-              h.p.class("text-sm text-stone-300").children(t.savedBody)
-            ),
+        AgendaBarrio: ({ params }) =>
+          AgendaPage(h, {
+            key: `barrio-${params.slug}`,
+            props: {
+              kind: "barrio",
+              slug: params.slug,
+              fallbackLocale: "es",
+            },
+          }),
+
+        EnAbout: () =>
+          AboutPage(h, {
+            key: "about-en",
+            props: { lang: "en" },
+          }),
+
+        EnFreeEvents: () =>
+          AgendaPage(h, {
+            key: "en-free",
+            props: {
+              kind: "agenda",
+              slug: "/en/free-events-this-week",
+              fallbackLocale: "en",
+            },
+          }),
+
+        EnNeighborhoods: () =>
+          BarrioIndexPage(h, {
+            key: "barrios-en",
+            props: { lang: "en" },
+          }),
+
+        EnPalermo: () =>
+          AgendaPage(h, {
+            key: "en-palermo",
+            props: {
+              kind: "en-barrio",
+              slug: "palermo",
+              fallbackLocale: "en",
+            },
+          }),
+
+        EnRecoleta: () =>
+          AgendaPage(h, {
+            key: "en-recoleta",
+            props: {
+              kind: "en-barrio",
+              slug: "recoleta",
+              fallbackLocale: "en",
+            },
+          }),
+
+        EnSanTelmo: () =>
+          AgendaPage(h, {
+            key: "en-san-telmo",
+            props: {
+              kind: "en-barrio",
+              slug: "san-telmo",
+              fallbackLocale: "en",
+            },
+          }),
+
+        EnWeekend: () =>
+          AgendaPage(h, {
+            key: "en-weekend",
+            props: {
+              kind: "agenda",
+              slug: "/en/things-to-do-this-weekend",
+              fallbackLocale: "en",
+            },
+          }),
+
+        EnToday: () =>
+          AgendaPage(h, {
+            key: "en-today",
+            props: {
+              kind: "agenda",
+              slug: "/en/things-to-do-today",
+              fallbackLocale: "en",
+            },
+          }),
+
+        EnThisWeek: () =>
+          AgendaPage(h, {
+            key: "en-week",
+            props: {
+              kind: "agenda",
+              slug: "/en/this-week",
+              fallbackLocale: "en",
+            },
+          }),
+
+        EventDetail: ({ params, search }) =>
+          EventDetailPage(h, {
+            key: `event-${params.id}-${locale}`,
+            props: {
+              eventId: params.id,
+              locale,
+              user,
+              fromChat: search.from === "chat",
+            },
+          }),
+
+        VenueDetail: ({ params }) =>
+          AgendaPage(h, {
+            key: `venue-${params.slug}`,
+            props: {
+              kind: "venue",
+              slug: params.slug,
+              fallbackLocale: "es",
+            },
+          }),
+
+        AboutEs: () =>
+          AboutPage(h, {
+            key: "about-es",
+            props: { lang: "es" },
+          }),
 
         Privacy: () =>
-          h.section
-            .class("space-y-3")
+          PrivacyPage(h, {
+            key: `privacy-${locale}`,
+            props: { locale },
+          }),
+
+        Mcp: () =>
+          McpPage(h, {
+            key: `mcp-${locale}`,
+            props: { locale },
+          }),
+
+        Events: ({ search }) => {
+          const items = AsyncResult.match(queries.happeningSoon, {
+            onInitial: () => [],
+            onFailure: () => [],
+            onSuccess: (s) => s.value,
+          });
+          const queryText = search.q?.trim().toLowerCase() ?? "";
+          const filtered = queryText
+            ? items.filter(
+                (item) =>
+                  item.title.toLowerCase().includes(queryText) ||
+                  (item.venueName ?? "").toLowerCase().includes(queryText) ||
+                  (item.neighborhood ?? "").toLowerCase().includes(queryText)
+              )
+            : items;
+
+          return h.section
+            .class("mx-auto max-w-4xl space-y-6 px-4 py-8")
             .children(
               h.h1
-                .class("text-2xl font-semibold text-stone-50")
-                .children(t.privacyTitle),
-              h.p.class("text-sm text-stone-300").children(t.privacyBody)
-            ),
+                .class("font-display text-3xl font-semibold text-[#f6f6f7]")
+                .children(
+                  search.q
+                    ? `${t(locale, "nav_saved")}: ${search.q}`
+                    : t(locale, "home_title")
+                ),
+              filtered.length === 0
+                ? h.p
+                    .class("text-sm text-[#ccccd4]")
+                    .children(t(locale, "home_empty_feed"))
+                : h.ul.class("grid gap-4 sm:grid-cols-2").children(
+                    filtered.map((item) =>
+                      h.li
+                        .key(item.id)
+                        .class(
+                          "rounded-xl border border-[#3b3b42] bg-[#19191d] p-4"
+                        )
+                        .children(
+                          h.a
+                            .attr(
+                              "href",
+                              `/events/${encodeURIComponent(item.id)}`
+                            )
+                            .class(
+                              "font-semibold text-[#f6f6f7] hover:text-[#d0ff36]"
+                            )
+                            .children(item.title),
+                          h.p
+                            .class("mt-1 text-xs text-[#ccccd4]")
+                            .children(
+                              [item.venueName, item.neighborhood]
+                                .filter(Boolean)
+                                .join(" · ")
+                            )
+                        )
+                    )
+                  )
+            );
+        },
+
+        Login: () =>
+          renderWave5bPlaceholder(
+            h,
+            t(locale, "login_welcome"),
+            t(locale, "login_subtitle")
+          ),
+        AuthCallback: () =>
+          renderWave5bPlaceholder(
+            h,
+            t(locale, "auth_sign_in"),
+            "Auth callback"
+          ),
+        Profile: () =>
+          renderWave5bPlaceholder(h, t(locale, "nav_settings"), ""),
+        Saved: () => renderWave5bPlaceholder(h, t(locale, "nav_saved"), ""),
+        Chat: () => renderWave5bPlaceholder(h, t(locale, "nav_ask_chat"), ""),
+        ChatConversation: () =>
+          renderWave5bPlaceholder(h, t(locale, "nav_ask_chat"), ""),
 
         NotFound: () =>
-          h.section
-            .class("space-y-3")
-            .children(
-              h.h1
-                .class("text-2xl font-semibold text-stone-50")
-                .children(t.notFoundTitle),
-              h.p
-                .class("text-sm text-stone-400")
-                .children(AppRoute.printPath(model.route))
-            ),
+          NotFoundPage(h, {
+            key: `not-found-${AppRoute.printPath(model.route)}`,
+            props: {
+              path: AppRoute.printPath(model.route),
+              locale,
+            },
+          }),
       });
 
-    return h.div
-      .class("min-h-screen bg-stone-950 text-stone-100 antialiased")
-      .attr("data-ba-shell", "effect-ui")
-      .children(
-        h.header.class("border-b border-stone-800/80 bg-stone-950/90").children(
-          h.div
-            .class(
-              "mx-auto flex max-w-4xl items-center justify-between px-4 py-3"
-            )
-            .children(
-              h.a
-                .attr("href", AppRoute.Home.href() + langSuffix)
-                .class("text-base font-semibold tracking-tight text-amber-400")
-                .children(t.brand),
-              NavigationLinks(h, {
-                view: (navigationLinks) =>
-                  navigationLinks
-                    .root(h.nav.attr("aria-label", "Primary"))
-                    .children(
-                      navigationLinks
-                        .list(h.ul.class("flex items-center gap-4 list-none"))
-                        .children(
-                          navItems.map((item) =>
-                            navigationLinks.item(h.li.key(item.label)).children(
-                              navigationLinks
-                                .link({
-                                  element: h.a
-                                    .attr("href", item.href)
-                                    .class(
-                                      "text-sm text-stone-300 transition hover:text-stone-50 data-active:font-semibold data-active:text-amber-300"
-                                    ),
-                                  active: item.active,
-                                })
-                                .children(item.label)
-                            )
-                          )
-                        )
-                    ),
-              }),
-              Button(h, {
-                onPress: AppMessage.RequestedToggleLocale(),
-              })
-                .attr("aria-label", `Switch language (${t.langButton})`)
-                .class(
-                  "rounded border border-stone-700 px-2 py-1 text-xs font-medium text-stone-200 hover:border-stone-500"
+    return ToastProvider(h, {
+      props: { timeout: 4000, limit: 4 },
+      onEmit: {
+        Dismissed: ({ id }) => AppMessage.DismissedToast({ id }),
+      },
+      view: (toastProvider) =>
+        h.div
+          .attr("data-ba-shell", "effect-ui")
+          .class("relative flex h-full flex-col overflow-hidden bg-[#101012]")
+          .children(
+            ToasterRelay(h, {}),
+            MainLayoutChrome(h, {
+              key: "main-layout-chrome",
+              props: { route: model.route, locale, user },
+              onEmit: {
+                RequestedStartNewChat: () => AppMessage.RequestedStartNewChat(),
+              },
+            }),
+            h.main
+              .attr("id", "main")
+              .class("relative flex min-h-0 flex-1 flex-col overflow-hidden")
+              .children(renderPage()),
+            toastProvider
+              .viewport(
+                h.div.class(
+                  "fixed right-4 bottom-4 z-50 flex max-w-sm flex-col gap-2"
                 )
-                .children(t.langButton)
-            )
-        ),
-        h.main
-          .attr("id", "main")
-          .class("mx-auto max-w-4xl px-4 py-8")
-          .children(renderPage())
-      );
+              )
+              .children(
+                toastProvider.toasts.map((toast) =>
+                  toastProvider
+                    .root({
+                      element: h.div.class(
+                        "rounded-xl border border-[#3b3b42] bg-[#19191d] px-4 py-3 text-sm text-[#f6f6f7] shadow-xl"
+                      ),
+                      toast,
+                    })
+                    .children(
+                      toast.title !== undefined &&
+                        toastProvider
+                          .title({ element: h.p.class("font-medium"), toast })
+                          .children(toast.title),
+                      toast.description !== undefined &&
+                        toastProvider
+                          .description({
+                            element: h.p.class("text-xs text-[#ccccd4]"),
+                            toast,
+                          })
+                          .children(toast.description)
+                    )
+                )
+              )
+          ),
+    });
   },
 });
 
-export const App = AppNoDeps.pipe(Component.provide(HappeningSoonQuery.layer));
+export const App = AppNoDeps.pipe(
+  Component.provide(Layer.mergeAll(CatalogQueriesLayer, Toaster.layer))
+);

@@ -1,3 +1,4 @@
+/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
 import { Context, Effect, Layer } from "effect";
 import {
   HttpRouter,
@@ -20,12 +21,45 @@ import {
 } from "#features/chat/api/conversations.server.ts";
 import { generateAndSaveTitle } from "#features/chat/api/generate-title.server.ts";
 import { addMessageEffect } from "#features/chat/api/messages.server.ts";
-import { getEventDetailDataEffect } from "#features/events/api/detail.server.ts";
-import { readHomeFeed } from "#features/events/api/home-feed.server.ts";
-import type { HomeAgendaEvent } from "#features/events/lib/home-feed.ts";
-import { searchEventsWithFilters } from "#shared/lib/db/client.server.ts";
-import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { loadAboutPage } from "#features/discovery/api/about-page.server.ts";
+import { loadAgendaPage } from "#features/discovery/api/agenda-page.server.ts";
+import {
+  loadBarrioIndex,
+  loadBarrioPage,
+  loadEnglishBarrioPage,
+  loadVenuePage,
+} from "#features/discovery/api/place-page.server.ts";
+import {
+  serveArtwork,
+  type ArtworkBucket,
+  type ArtworkImages,
+} from "#features/events/api/artwork.server.ts";
+import {
+  getEventDetailDataEffect,
+  getStandaloneEventDetailDataEffect,
+} from "#features/events/api/detail.server.ts";
+import {
+  homeFeedOptions,
+  readHomeFeed,
+} from "#features/events/api/home-feed.server.ts";
+import {
+  nextHomeViewChange,
+  pageHomeView,
+  parseHomeFilter,
+  selectHomeCollage,
+  selectHomeView,
+  type HomeAgendaEvent,
+} from "#features/events/lib/home-feed.ts";
+import { readSitemapUrls } from "#features/sitemap/api/sitemap-urls.server.ts";
+import { renderSitemapXml } from "#features/sitemap/lib/sitemap-xml.ts";
+import {
+  getEnabledInstagramSourceCount,
+  getEventArtwork,
+  searchEventsWithFilters,
+} from "#shared/lib/db/client.server.ts";
+import { boundD1, useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
 import {
   feedbackAlertConfig,
   sendFeedbackAlert,
@@ -40,14 +74,26 @@ import {
   ApiUnavailableError,
   ApiValidationError,
   BaEventosApi,
+  type AboutPagePayload,
+  type BarrioIndexPayload,
   type CompactEvent,
+  type DiscoveryAgendaPayload,
   type EventDetail,
+  type FullEventDetailPayload,
+  type HomeAgendaPayload,
 } from "../api/BaEventosApi.ts";
 import {
   BaEventosRpc,
   type RpcDomainError,
   type UserProfile,
 } from "../api/BaEventosRpc.ts";
+import {
+  CatalogFeed,
+  CatalogNotFoundError,
+  CatalogUnavailableError,
+  FeedbackFailedError,
+  SavedMutationError,
+} from "../services/CatalogFeed.ts";
 import {
   checkRequestSecurity,
   SECURITY_HEADERS_RECORD,
@@ -69,6 +115,20 @@ export interface BaEventosBackendService {
     request: Request
   ) => Effect.Effect<SessionActor | null>;
   readonly getHappeningSoon: Effect.Effect<ReadonlyArray<CompactEvent>>;
+  readonly getHomeAgenda: (query: {
+    readonly f?: string | undefined;
+    readonly n?: string | undefined;
+  }) => Effect.Effect<HomeAgendaPayload>;
+  readonly getDiscoveryAgenda: (query: {
+    readonly kind: "agenda" | "barrio" | "en-barrio" | "venue";
+    readonly slug: string;
+  }) => Effect.Effect<DiscoveryAgendaPayload | null>;
+  readonly getBarrioIndex: (query: {
+    readonly lang: "es" | "en";
+  }) => Effect.Effect<BarrioIndexPayload>;
+  readonly getAboutPage: (query: {
+    readonly lang: "es" | "en";
+  }) => Effect.Effect<AboutPagePayload>;
   readonly listEvents: (query: {
     readonly q?: string | undefined;
     readonly neighborhood?: string | undefined;
@@ -76,6 +136,10 @@ export interface BaEventosBackendService {
     readonly limit?: number | undefined;
   }) => Effect.Effect<ReadonlyArray<CompactEvent>>;
   readonly getEventById: (id: string) => Effect.Effect<EventDetail | null>;
+  readonly getFullEventDetail: (
+    id: string
+  ) => Effect.Effect<FullEventDetailPayload | null>;
+  readonly getSitemapXml: Effect.Effect<string>;
   readonly listSaved: (input: {
     readonly userId: string;
     readonly ids?: ReadonlyArray<string> | undefined;
@@ -229,6 +293,33 @@ export interface BaEventosBackendService {
   ) => Effect.Effect<Response>;
 }
 
+const EMPTY_BARRIO_INDEX: BarrioIndexPayload = {
+  lang: "es",
+  path: "/agenda/barrios",
+  canonical: "https://baeventos.com/agenda/barrios",
+  title: "Agenda por barrio en Buenos Aires | BA Eventos",
+  heading: "Agenda por barrio en Buenos Aires",
+  description: "Explorá los 48 barrios de Buenos Aires.",
+  updated: "",
+  intro: "",
+  barrios: [],
+  featured: [],
+  activeWeeklyCount: 0,
+  activeUpcomingCount: 0,
+  weeklyEventTotal: 0,
+};
+
+const EMPTY_ABOUT_PAGE: AboutPagePayload = {
+  path: "/que-es-ba-eventos",
+  lang: "es",
+  canonical: "https://baeventos.com/que-es-ba-eventos",
+  title: "Qué es BA Eventos | BA Eventos",
+  heading: "Qué es BA Eventos",
+  description: "Agenda de cultura independiente en Buenos Aires.",
+  updated: "",
+  blocks: [],
+};
+
 export class BaEventosBackend extends Context.Service<
   BaEventosBackend,
   BaEventosBackendService
@@ -242,8 +333,19 @@ export class BaEventosBackend extends Context.Service<
         readOnly: () => false,
         currentSession: () => Effect.succeed(null),
         getHappeningSoon: Effect.succeed([]),
+        getHomeAgenda: () =>
+          Effect.succeed({ homeAgenda: null, sourceCount: 0 }),
+        getDiscoveryAgenda: () => Effect.succeed(null),
+        getBarrioIndex: ({ lang }) =>
+          Effect.succeed({ ...EMPTY_BARRIO_INDEX, lang }),
+        getAboutPage: ({ lang }) =>
+          Effect.succeed({ ...EMPTY_ABOUT_PAGE, lang }),
         listEvents: () => Effect.succeed([]),
         getEventById: () => Effect.succeed(null),
+        getFullEventDetail: () => Effect.succeed(null),
+        getSitemapXml: Effect.succeed(
+          '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
+        ),
         listSaved: () => Effect.succeed({ events: [] }),
         saveEvent: () => Effect.succeed("saved"),
         unsaveEvent: () => Effect.void,
@@ -327,21 +429,37 @@ const rpcAuth = (message = "Not authenticated"): RpcDomainError => ({
   message,
 });
 
-async function loadWorkerBetterAuth(request: Request) {
+interface WorkerBindingsEnv {
+  readonly DB?: Parameters<
+    typeof import("#features/auth/api/better-auth.server.ts").createBetterAuth
+  >[1]["DB"];
+  readonly AUTH_SECRET?: string;
+  readonly GOOGLE_CLIENT_ID?: string;
+  readonly GOOGLE_CLIENT_SECRET?: string;
+  readonly EMAIL?: Parameters<
+    typeof import("#features/auth/api/better-auth.server.ts").createBetterAuth
+  >[1]["EMAIL"];
+  readonly IMAGES?: ArtworkImages;
+  readonly ARTWORK?: ArtworkBucket;
+  readonly VECTORIZE?: unknown;
+  readonly DB_READ_ONLY?: string;
+  readonly CANONICAL_HOST?: string;
+}
+
+async function getWorkerEnv(): Promise<WorkerBindingsEnv | undefined> {
   const cfWorkers = (await import("cloudflare:workers").catch(() => null)) as {
-    readonly env?: {
-      DB?: Parameters<
-        typeof import("#features/auth/api/better-auth.server.ts").createBetterAuth
-      >[1]["DB"];
-      AUTH_SECRET?: string;
-      GOOGLE_CLIENT_ID?: string;
-      GOOGLE_CLIENT_SECRET?: string;
-      EMAIL?: Parameters<
-        typeof import("#features/auth/api/better-auth.server.ts").createBetterAuth
-      >[1]["EMAIL"];
-    };
+    readonly env?: WorkerBindingsEnv;
   } | null;
   const env = cfWorkers?.env;
+  if (env) {
+    useCloudflareBindings(env);
+    useD1Binding(env);
+  }
+  return env;
+}
+
+async function loadWorkerBetterAuth(request: Request) {
+  const env = await getWorkerEnv();
   if (!env?.DB || !env.AUTH_SECRET) return null;
   const { createBetterAuth } =
     await import("#features/auth/api/better-auth.server.ts");
@@ -358,11 +476,15 @@ async function loadWorkerBetterAuth(request: Request) {
   });
 }
 
-/**
- * Live Cloudflare / Node backend service backed by BA Eventos's D1, Vectorize,
- * Better Auth, and ChatDelivery services. Imports `cloudflare:workers` only lazily
- * on request so Vite Node prerendering never loads Worker-only builtins.
- */
+function isNotFoundThrown(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "status" in err &&
+    (err as { status?: unknown }).status === 404
+  );
+}
+
 export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
   Layer.succeed(
     BaEventosBackend,
@@ -392,8 +514,12 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           }).pipe(Effect.orElseSucceed(() => null));
         }
       ),
+
       getHappeningSoon: Effect.tryPromise({
-        try: () => readHomeFeed({}),
+        try: async () => {
+          await getWorkerEnv();
+          return await readHomeFeed({});
+        },
         catch: () => ({ events: [] as HomeAgendaEvent[] }),
       }).pipe(
         Effect.orElseSucceed(() => ({ events: [] as HomeAgendaEvent[] })),
@@ -402,18 +528,127 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         ),
         Effect.withSpan("BaEventosBackend.getHappeningSoon")
       ),
+
+      getHomeAgenda: Effect.fn("BaEventosBackend.getHomeAgenda")(
+        function* (query) {
+          return yield* Effect.tryPromise({
+            try: async () => {
+              await getWorkerEnv();
+              const filter = parseHomeFilter(query.f ?? null);
+              const requested = query.n ?? null;
+              const sourceCountPromise = getEnabledInstagramSourceCount().catch(
+                () => 0
+              );
+              const [agenda, sourceCount] = await Promise.all([
+                readHomeFeed(homeFeedOptions(undefined)).catch(() => null),
+                sourceCountPromise,
+              ]);
+              if (!agenda) {
+                return { homeAgenda: null, sourceCount };
+              }
+              return {
+                homeAgenda: {
+                  day: agenda.window.day,
+                  view: pageHomeView(selectHomeView(agenda, filter), requested),
+                  flyers: selectHomeCollage(agenda),
+                  refreshInMs:
+                    nextHomeViewChange(agenda, agenda.asOf) - agenda.asOf,
+                },
+                sourceCount,
+              };
+            },
+            catch: () => ({ homeAgenda: null, sourceCount: 0 }),
+          }).pipe(
+            Effect.orElseSucceed(() => ({ homeAgenda: null, sourceCount: 0 }))
+          );
+        }
+      ),
+
+      getDiscoveryAgenda: Effect.fn("BaEventosBackend.getDiscoveryAgenda")(
+        function* ({ kind, slug }) {
+          return yield* Effect.tryPromise({
+            try: async (): Promise<DiscoveryAgendaPayload | null> => {
+              await getWorkerEnv();
+              const noopHeaders = () => {};
+              if (kind === "agenda") {
+                return (await loadAgendaPage(
+                  slug,
+                  noopHeaders,
+                  false
+                )) as unknown as DiscoveryAgendaPayload;
+              }
+              if (kind === "barrio") {
+                return (await loadBarrioPage(
+                  slug,
+                  noopHeaders,
+                  false
+                )) as unknown as DiscoveryAgendaPayload;
+              }
+              if (kind === "en-barrio") {
+                return (await loadEnglishBarrioPage(
+                  slug as "palermo" | "recoleta" | "san-telmo",
+                  noopHeaders,
+                  false
+                )) as unknown as DiscoveryAgendaPayload;
+              }
+              return (await loadVenuePage(
+                slug,
+                noopHeaders,
+                false
+              )) as unknown as DiscoveryAgendaPayload;
+            },
+            catch: (err) => (isNotFoundThrown(err) ? null : null),
+          }).pipe(Effect.orElseSucceed(() => null));
+        }
+      ),
+
+      getBarrioIndex: Effect.fn("BaEventosBackend.getBarrioIndex")(function* ({
+        lang,
+      }) {
+        return yield* Effect.tryPromise({
+          try: async () => {
+            await getWorkerEnv();
+            return (await loadBarrioIndex(
+              () => {},
+              false,
+              lang
+            )) as unknown as BarrioIndexPayload;
+          },
+          catch: () => ({ ...EMPTY_BARRIO_INDEX, lang }),
+        }).pipe(Effect.orElseSucceed(() => ({ ...EMPTY_BARRIO_INDEX, lang })));
+      }),
+
+      getAboutPage: Effect.fn("BaEventosBackend.getAboutPage")(function* ({
+        lang,
+      }) {
+        return yield* Effect.tryPromise({
+          try: async () => {
+            await getWorkerEnv();
+            const path = lang === "en" ? "/en/about" : "/que-es-ba-eventos";
+            return (await loadAboutPage(
+              path,
+              () => {},
+              false
+            )) as unknown as AboutPagePayload;
+          },
+          catch: () => ({ ...EMPTY_ABOUT_PAGE, lang }),
+        }).pipe(Effect.orElseSucceed(() => ({ ...EMPTY_ABOUT_PAGE, lang })));
+      }),
+
       listEvents: Effect.fn("BaEventosBackend.listEvents")(function* (query) {
         const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
         const rows = yield* Effect.tryPromise({
-          try: () =>
-            searchEventsWithFilters({
+          try: async () => {
+            await getWorkerEnv();
+            return await searchEventsWithFilters({
               ...(query.neighborhood !== undefined
                 ? { neighborhoods: [query.neighborhood as Neighborhood] }
                 : {}),
               ...(query.category !== undefined
                 ? { categories: [query.category] }
                 : {}),
-            }),
+            });
+          },
           catch: () => [],
         }).pipe(Effect.orElseSucceed(() => []));
         return rows.slice(0, limit).map((row) => ({
@@ -427,8 +662,10 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           artworkUrl: row.image_url ?? null,
         }));
       }),
+
       getEventById: Effect.fn("BaEventosBackend.getEventById")(function* (id) {
-        return yield* getEventDetailDataEffect(id).pipe(
+        return yield* Effect.promise(() => getWorkerEnv()).pipe(
+          Effect.flatMap(() => getEventDetailDataEffect(id)),
           Effect.map((detail): EventDetail | null =>
             detail
               ? {
@@ -450,13 +687,41 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
                 }
               : null
           ),
+          Effect.catchDefect(() => Effect.succeed(null)),
           Effect.orElseSucceed(() => null)
         );
       }),
+
+      getFullEventDetail: Effect.fn("BaEventosBackend.getFullEventDetail")(
+        function* (id) {
+          return yield* Effect.promise(() => getWorkerEnv()).pipe(
+            Effect.flatMap(() => getStandaloneEventDetailDataEffect(id)),
+            Effect.map((detail) => detail as unknown as FullEventDetailPayload),
+            Effect.catchDefect(() => Effect.succeed(null)),
+            Effect.orElseSucceed(() => null)
+          );
+        }
+      ),
+
+      getSitemapXml: Effect.tryPromise({
+        try: async () => {
+          await getWorkerEnv();
+          return renderSitemapXml(await readSitemapUrls(new Date()));
+        },
+        catch: () =>
+          '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
+      }).pipe(
+        Effect.orElseSucceed(
+          () =>
+            '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
+        )
+      ),
+
       listSaved: Effect.fn("BaEventosBackend.listSaved")(function* ({
         userId,
         ids,
       }) {
+        yield* Effect.promise(() => getWorkerEnv());
         const db = boundD1();
         if (!db) return { events: [] };
         const store = d1UserStore(db);
@@ -484,8 +749,10 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           })),
         };
       }),
+
       saveEvent: Effect.fn("BaEventosBackend.saveEvent")(
         function* (userId, eventId) {
+          yield* Effect.promise(() => getWorkerEnv());
           const db = boundD1();
           if (!db) return "event_not_found" as const;
           return yield* Effect.tryPromise({
@@ -494,8 +761,10 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           }).pipe(Effect.orElseSucceed(() => "event_not_found" as const));
         }
       ),
+
       unsaveEvent: Effect.fn("BaEventosBackend.unsaveEvent")(
         function* (userId, eventId) {
+          yield* Effect.promise(() => getWorkerEnv());
           const db = boundD1();
           if (!db) return;
           yield* Effect.tryPromise({
@@ -504,11 +773,13 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           }).pipe(Effect.orElseSucceed(() => undefined));
         }
       ),
+
       submitFeedback: Effect.fn("BaEventosBackend.submitFeedback")(function* ({
         ip,
         userId,
         message,
       }) {
+        yield* Effect.promise(() => getWorkerEnv());
         const limit = yield* Effect.tryPromise({
           try: () => checkApiRateLimit(ip),
           catch: () => null,
@@ -534,8 +805,10 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         }).pipe(Effect.orElseSucceed(() => undefined));
         return "ok" as const;
       }),
+
       updateDisplayName: Effect.fn("BaEventosBackend.updateDisplayName")(
         function* (userId, displayName) {
+          yield* Effect.promise(() => getWorkerEnv());
           const db = boundD1();
           if (!db) return false;
           return yield* Effect.tryPromise({
@@ -549,8 +822,10 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           }).pipe(Effect.orElseSucceed(() => false));
         }
       ),
+
       updateLocale: Effect.fn("BaEventosBackend.updateLocale")(
         function* (userId, locale) {
+          yield* Effect.promise(() => getWorkerEnv());
           const db = boundD1();
           if (!db) return false;
           return yield* Effect.tryPromise({
@@ -562,6 +837,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           }).pipe(Effect.orElseSucceed(() => false));
         }
       ),
+
       signOut: Effect.fn("BaEventosBackend.signOut")(function* (request) {
         return yield* Effect.tryPromise({
           try: async () => {
@@ -573,8 +849,10 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           catch: () => true,
         }).pipe(Effect.orElseSucceed(() => true));
       }),
+
       deleteAccount: Effect.fn("BaEventosBackend.deleteAccount")(
         function* (userId) {
+          yield* Effect.promise(() => getWorkerEnv());
           const db = boundD1();
           if (!db) return false;
           return yield* Effect.tryPromise({
@@ -586,8 +864,10 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           }).pipe(Effect.orElseSucceed(() => false));
         }
       ),
+
       listConversations: (user, limit) =>
         Effect.gen(function* () {
+          yield* Effect.promise(() => getWorkerEnv());
           const result = yield* listConversationsEffect(
             toMinimalEvent(user),
             limit !== undefined ? { limit } : {}
@@ -599,11 +879,15 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
             ...(item.preview !== undefined ? { preview: item.preview } : {}),
           }));
         }).pipe(Effect.mapError((error) => rpcInternal(error.message))),
+
       searchConversations: (user, query, limit) =>
-        searchConversationsEffect(toMinimalEvent(user), {
-          query,
-          ...(limit !== undefined ? { limit } : {}),
-        }).pipe(
+        Effect.promise(() => getWorkerEnv()).pipe(
+          Effect.flatMap(() =>
+            searchConversationsEffect(toMinimalEvent(user), {
+              query,
+              ...(limit !== undefined ? { limit } : {}),
+            })
+          ),
           Effect.map((items) =>
             items.map((item) => ({
               id: item.id,
@@ -614,8 +898,12 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           ),
           Effect.mapError((error) => rpcInternal(error.message))
         ),
+
       getConversation: (user, id) =>
-        getConversationEffect(toMinimalEvent(user), { id }).pipe(
+        Effect.promise(() => getWorkerEnv()).pipe(
+          Effect.flatMap(() =>
+            getConversationEffect(toMinimalEvent(user), { id })
+          ),
           Effect.map((detail) =>
             detail
               ? {
@@ -638,11 +926,15 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           ),
           Effect.mapError((error) => rpcInternal(error.message))
         ),
+
       createConversation: (user, input) =>
-        createConversationEffect(toMinimalEvent(user), {
-          id: input.id ?? crypto.randomUUID(),
-          ...(input.title !== undefined ? { title: input.title } : {}),
-        }).pipe(
+        Effect.promise(() => getWorkerEnv()).pipe(
+          Effect.flatMap(() =>
+            createConversationEffect(toMinimalEvent(user), {
+              id: input.id ?? crypto.randomUUID(),
+              ...(input.title !== undefined ? { title: input.title } : {}),
+            })
+          ),
           Effect.map((conv) => ({
             id: conv.id,
             user_id: conv.user_id ?? user.id,
@@ -652,11 +944,15 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           })),
           Effect.mapError((error) => rpcInternal(error.message))
         ),
+
       updateConversation: (user, input) =>
-        updateConversationEffect(toMinimalEvent(user), {
-          id: input.id,
-          updates: input.title !== undefined ? { title: input.title } : {},
-        }).pipe(
+        Effect.promise(() => getWorkerEnv()).pipe(
+          Effect.flatMap(() =>
+            updateConversationEffect(toMinimalEvent(user), {
+              id: input.id,
+              updates: input.title !== undefined ? { title: input.title } : {},
+            })
+          ),
           Effect.map((conv) => ({
             id: conv.id,
             user_id: conv.user_id ?? user.id,
@@ -666,13 +962,19 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           })),
           Effect.mapError((error) => rpcInternal(error.message))
         ),
+
       deleteConversation: (user, id) =>
-        deleteConversationEffect(toMinimalEvent(user), { id }).pipe(
+        Effect.promise(() => getWorkerEnv()).pipe(
+          Effect.flatMap(() =>
+            deleteConversationEffect(toMinimalEvent(user), { id })
+          ),
           Effect.map(({ success }) => success),
           Effect.mapError((error) => rpcInternal(error.message))
         ),
+
       addMessage: (user, input) =>
-        addMessageEffect(toMinimalEvent(user), input).pipe(
+        Effect.promise(() => getWorkerEnv()).pipe(
+          Effect.flatMap(() => addMessageEffect(toMinimalEvent(user), input)),
           Effect.map((message) => ({
             id: message.id,
             conversation_id: message.conversation_id,
@@ -682,9 +984,11 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           })),
           Effect.mapError((error) => rpcInternal(error.message))
         ),
+
       generateAndSaveTitle: (user, input) =>
         Effect.tryPromise({
           try: async () => {
+            await getWorkerEnv();
             const result = await generateAndSaveTitle(
               toMinimalEvent(user),
               input
@@ -698,6 +1002,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
                 : "Failed to generate title"
             ),
         }),
+
       passthroughAuth: Effect.fn("BaEventosBackend.passthroughAuth")(
         function* (request) {
           return yield* Effect.tryPromise({
@@ -718,6 +1023,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           );
         }
       ),
+
       passthroughChat: (_request, action) =>
         Effect.succeed(
           new Response(
@@ -727,8 +1033,29 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
             { status: 503, headers: { "content-type": "application/json" } }
           )
         ),
-      passthroughArtwork: () =>
-        Effect.succeed(new Response("Artwork unavailable", { status: 404 })),
+
+      passthroughArtwork: Effect.fn("BaEventosBackend.passthroughArtwork")(
+        function* (request, id, variant) {
+          return yield* Effect.tryPromise({
+            try: async () => {
+              const env = await getWorkerEnv();
+              return await serveArtwork({
+                request,
+                id,
+                variant,
+                images: env?.IMAGES,
+                bucket: env?.ARTWORK,
+                lookup: getEventArtwork,
+              });
+            },
+            catch: () => new Response("Artwork unavailable", { status: 404 }),
+          }).pipe(
+            Effect.orElseSucceed(
+              () => new Response("Artwork unavailable", { status: 404 })
+            )
+          );
+        }
+      ),
     })
   );
 
@@ -740,13 +1067,23 @@ const SystemHandlers = HttpApiBuilder.group(
   "system",
   Effect.fn(function* (handlers) {
     const backend = yield* BaEventosBackend;
-    return handlers.handle("health", () =>
-      Effect.succeed({
-        ok: true,
-        runtime: "effect-ui" as const,
-        readOnly: backend.readOnly(),
-      })
-    );
+    return handlers
+      .handle("health", () =>
+        Effect.succeed({
+          ok: true,
+          runtime: "effect-ui" as const,
+          readOnly: backend.readOnly(),
+        })
+      )
+      .handle("session", ({ request }) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const user = yield* backend.currentSession(webRequest);
+          return { user };
+        })
+      );
   })
 );
 
@@ -764,6 +1101,12 @@ const EventsHandlers = HttpApiBuilder.group(
             meta: { total: data.length },
           }))
         )
+      )
+      .handle("homeAgenda", ({ query }) =>
+        backend.getHomeAgenda({
+          ...(query.f !== undefined ? { f: query.f } : {}),
+          ...(query.n !== undefined ? { n: query.n } : {}),
+        })
       )
       .handle("list", ({ query }) => {
         const parsedLimit = query.limit ? Number(query.limit) : undefined;
@@ -795,6 +1138,37 @@ const EventsHandlers = HttpApiBuilder.group(
             () => new ApiNotFoundError({ error: "Event not found" })
           )
         )
+      )
+      .handle("discoveryEvent", ({ params }) =>
+        backend.getFullEventDetail(params.id).pipe(
+          Effect.filterOrFail(
+            (detail): detail is FullEventDetailPayload => detail !== null,
+            () => new ApiNotFoundError({ error: "Event not found" })
+          )
+        )
+      );
+  })
+);
+
+const DiscoveryHandlers = HttpApiBuilder.group(
+  BaEventosApi,
+  "discovery",
+  Effect.fn(function* (handlers) {
+    const backend = yield* BaEventosBackend;
+    return handlers
+      .handle("agenda", ({ query }) =>
+        backend.getDiscoveryAgenda(query).pipe(
+          Effect.filterOrFail(
+            (data): data is DiscoveryAgendaPayload => data !== null,
+            () => new ApiNotFoundError({ error: "Discovery agenda not found" })
+          )
+        )
+      )
+      .handle("barrios", ({ query }) =>
+        backend.getBarrioIndex({ lang: query.lang })
+      )
+      .handle("about", ({ query }) =>
+        backend.getAboutPage({ lang: query.lang })
       );
   })
 );
@@ -819,7 +1193,9 @@ const SavedHandlers = HttpApiBuilder.group(
           });
         }
         if (expectedUserId && expectedUserId !== user.id) {
-          return yield* new ApiConflictError({ error: "Account changed" });
+          return yield* new ApiConflictError({
+            error: "Session user does not match page user",
+          });
         }
         return user;
       });
@@ -828,23 +1204,24 @@ const SavedHandlers = HttpApiBuilder.group(
       .handle("list", ({ query, request }) =>
         Effect.gen(function* () {
           const user = yield* requireSession(request, query.expectedUserId);
-          if (query.ids !== undefined) {
-            const ids = query.ids.split(",").filter(Boolean);
-            if (ids.length > MAX_SAVED_IDS) {
-              return yield* new ApiValidationError({
-                error: `At most ${MAX_SAVED_IDS} ids`,
-              });
-            }
-            return yield* backend.listSaved({ userId: user.id, ids });
-          }
-          return yield* backend.listSaved({ userId: user.id });
+          const ids = query.ids
+            ? query.ids
+                .split(",")
+                .map((id) => id.trim())
+                .filter(Boolean)
+                .slice(0, MAX_SAVED_IDS)
+            : undefined;
+          return yield* backend.listSaved({
+            userId: user.id,
+            ...(ids !== undefined ? { ids } : {}),
+          });
         })
       )
       .handle("save", ({ payload, request }) =>
         Effect.gen(function* () {
           const user = yield* requireSession(request, payload.expectedUserId);
-          const result = yield* backend.saveEvent(user.id, payload.eventId);
-          if (result === "event_not_found") {
+          const outcome = yield* backend.saveEvent(user.id, payload.eventId);
+          if (outcome === "event_not_found") {
             return yield* new ApiNotFoundError({ error: "Event not found" });
           }
           return { saved: true };
@@ -868,9 +1245,14 @@ const FeedbackHandlers = HttpApiBuilder.group(
     return handlers.handle("submit", ({ payload, request }) =>
       Effect.gen(function* () {
         const message = payload.message?.trim() ?? "";
-        if (!message || message.length > MAX_FEEDBACK_LENGTH) {
+        if (!message) {
           return yield* new ApiValidationError({
-            error: `Feedback must be between 1 and ${MAX_FEEDBACK_LENGTH} characters.`,
+            error: "Feedback message is required",
+          });
+        }
+        if (message.length > MAX_FEEDBACK_LENGTH) {
+          return yield* new ApiValidationError({
+            error: "Feedback message is too long",
           });
         }
         const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
@@ -880,8 +1262,7 @@ const FeedbackHandlers = HttpApiBuilder.group(
         const ip =
           webRequest.headers.get("cf-connecting-ip") ??
           webRequest.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-          webRequest.headers.get("x-real-ip") ??
-          "unknown";
+          "127.0.0.1";
         const status = yield* backend.submitFeedback({
           ip,
           userId: user?.id ?? null,
@@ -889,12 +1270,12 @@ const FeedbackHandlers = HttpApiBuilder.group(
         });
         if (status === "rate_limited") {
           return yield* new ApiRateLimitError({
-            error: "Please wait before sending more feedback.",
+            error: "Too many feedback submissions",
           });
         }
         if (status === "unavailable") {
           return yield* new ApiUnavailableError({
-            error: "Feedback is temporarily unavailable. Please try again.",
+            error: "Service unavailable",
           });
         }
         return { success: true as const };
@@ -914,7 +1295,7 @@ const rpcSyntheticRequest = (
   return new Request(`https://${host}/api/rpc`, { headers: webHeaders });
 };
 
-export const BaEventosRpcHandlers = BaEventosRpc.toLayer(
+const BaEventosRpcHandlers = BaEventosRpc.toLayer(
   Effect.gen(function* () {
     const backend = yield* BaEventosBackend;
     const currentUser = (
@@ -949,7 +1330,7 @@ export const BaEventosRpcHandlers = BaEventosRpc.toLayer(
       updateDisplayName: ({ displayName }, { headers }) =>
         requireUser(headers).pipe(
           Effect.flatMap((user) =>
-            backend.updateDisplayName(user.id, displayName)
+            backend.updateDisplayName(user.id, displayName.trim())
           ),
           Effect.map((ok) => ({ ok }))
         ),
@@ -1095,6 +1476,16 @@ const PassthroughRoutes = HttpRouter.addAll(
           return HttpServerResponse.fromWeb(response);
         })
       ),
+      HttpRouter.route("GET", "/sitemap.xml", () =>
+        Effect.gen(function* () {
+          const xml = yield* backend.getSitemapXml;
+          return HttpServerResponse.text(xml, {
+            status: 200,
+            contentType: "application/xml",
+            headers: { "cache-control": "public, max-age=3600" },
+          });
+        })
+      ),
       HttpRouter.route("*", "/ingest/*", () =>
         Effect.succeed(
           HttpServerResponse.jsonUnsafe({ status: "disabled" }, { status: 204 })
@@ -1116,6 +1507,7 @@ export const BaEventosApiLayer = HttpApiBuilder.layer(BaEventosApi).pipe(
   Layer.provide([
     SystemHandlers,
     EventsHandlers,
+    DiscoveryHandlers,
     SavedHandlers,
     FeedbackHandlers,
     HttpServer.layerServices,
@@ -1134,10 +1526,88 @@ export const BaEventosServerRoutes = Layer.mergeAll(
   PassthroughRoutes
 );
 
-/**
- * Wraps a Web Fetch handler from `HttpRouter.toWebHandler` with BA Eventos
- * CSRF/Origin checks, read-only D1 freeze protection, and strict CSP/security headers.
- */
+export function makeRequestCatalogFeedLayer(
+  backend: BaEventosBackendService,
+  options: {
+    readonly request: Request;
+    readonly locale: "es" | "en";
+    readonly session: SessionActor | null;
+  }
+): Layer.Layer<CatalogFeed> {
+  return Layer.succeed(
+    CatalogFeed,
+    CatalogFeed.of({
+      happeningSoon: backend.getHappeningSoon,
+      getHomeAgenda: (args) => backend.getHomeAgenda(args),
+      getDiscoveryAgenda: (args) =>
+        backend.getDiscoveryAgenda(args).pipe(
+          Effect.filterOrFail(
+            (data): data is DiscoveryAgendaPayload => data !== null,
+            () => new CatalogNotFoundError({ message: "Not found" })
+          )
+        ),
+      getBarrioIndex: (args) => backend.getBarrioIndex(args),
+      getAboutPage: (args) => backend.getAboutPage(args),
+      getEventDetail: ({ id }) =>
+        backend.getFullEventDetail(id).pipe(
+          Effect.filterOrFail(
+            (detail): detail is FullEventDetailPayload => detail !== null,
+            () => new CatalogNotFoundError({ message: "Event not found" })
+          )
+        ),
+      getSession: Effect.succeed(options.session),
+      getLocale: Effect.succeed(options.locale),
+      isEventSaved: ({ eventId, userId }) =>
+        backend.listSaved({ userId, ids: [eventId] }).pipe(
+          Effect.map((res) => (res.savedIds ?? []).includes(eventId)),
+          Effect.mapError(
+            () =>
+              new CatalogUnavailableError({
+                message: "Unable to read saved status",
+              })
+          )
+        ),
+      setEventSaved: ({ eventId, userId, saved }) =>
+        saved
+          ? backend
+              .saveEvent(userId, eventId)
+              .pipe(
+                Effect.flatMap((outcome) =>
+                  outcome === "event_not_found"
+                    ? Effect.fail(
+                        new SavedMutationError({ message: "Event not found" })
+                      )
+                    : Effect.succeed(true)
+                )
+              )
+          : backend.unsaveEvent(userId, eventId).pipe(Effect.as(false)),
+      submitFeedback: ({ message }) =>
+        backend
+          .submitFeedback({
+            ip: options.request.headers.get("cf-connecting-ip") ?? "127.0.0.1",
+            userId: options.session?.id ?? null,
+            message,
+          })
+          .pipe(
+            Effect.flatMap((status) =>
+              status === "ok"
+                ? Effect.void
+                : Effect.fail(
+                    new FeedbackFailedError({
+                      message: "Feedback submission failed",
+                    })
+                  )
+            )
+          ),
+      signOut: backend.signOut(options.request).pipe(Effect.asVoid),
+      updateLocalePreference: ({ locale }) =>
+        options.session
+          ? backend.updateLocale(options.session.id, locale).pipe(Effect.asVoid)
+          : Effect.void,
+    })
+  );
+}
+
 export function wrapWithBaEventosSecurity(
   inner: (request: Request) => Promise<Response>,
   options: {

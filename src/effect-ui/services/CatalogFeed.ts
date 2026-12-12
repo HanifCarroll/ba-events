@@ -1,11 +1,25 @@
-import { Query } from "@effect/ui";
+/* oxlint-disable no-redeclare */
+/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http client boundary (see docs/effect-4.md) */
+import { Command, Query } from "@effect/ui";
 import { Context, Effect, Layer, Schema } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import {
+  AboutPagePayloadSchema,
+  BarrioIndexPayloadSchema,
   CompactEventSchema,
+  DiscoveryAgendaPayloadSchema,
+  FullEventDetailPayloadSchema,
   HappeningSoonResponseSchema,
+  HomeAgendaPayloadSchema,
+  SessionUserSchema,
+  type AboutPagePayload,
+  type BarrioIndexPayload,
   type CompactEvent,
+  type DiscoveryAgendaPayload,
+  type FullEventDetailPayload,
+  type HomeAgendaPayload,
+  type SessionUser,
 } from "../api/BaEventosApi.ts";
 
 export class CatalogUnavailableError extends Schema.TaggedError<
@@ -13,11 +27,63 @@ export class CatalogUnavailableError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("CatalogUnavailableError", { message: Schema.String }) {}
 
+export class CatalogNotFoundError extends Schema.TaggedError<
+  CatalogNotFoundError,
+  { readonly brand: unique symbol }
+>()("CatalogNotFoundError", { message: Schema.String }) {}
+
+export class FeedbackFailedError extends Schema.TaggedError<
+  FeedbackFailedError,
+  { readonly brand: unique symbol }
+>()("FeedbackFailedError", { message: Schema.String }) {}
+
+export class SavedMutationError extends Schema.TaggedError<
+  SavedMutationError,
+  { readonly brand: unique symbol }
+>()("SavedMutationError", { message: Schema.String }) {}
+
+export type CatalogReadError = CatalogUnavailableError | CatalogNotFoundError;
+
 export interface CatalogFeedService {
   readonly happeningSoon: Effect.Effect<
     ReadonlyArray<CompactEvent>,
     CatalogUnavailableError
   >;
+  readonly getHomeAgenda: (args: {
+    readonly f?: string | undefined;
+    readonly n?: string | undefined;
+  }) => Effect.Effect<HomeAgendaPayload, CatalogUnavailableError>;
+  readonly getDiscoveryAgenda: (args: {
+    readonly kind: "agenda" | "barrio" | "en-barrio" | "venue";
+    readonly slug: string;
+  }) => Effect.Effect<DiscoveryAgendaPayload, CatalogReadError>;
+  readonly getBarrioIndex: (args: {
+    readonly lang: "es" | "en";
+  }) => Effect.Effect<BarrioIndexPayload, CatalogUnavailableError>;
+  readonly getAboutPage: (args: {
+    readonly lang: "es" | "en";
+  }) => Effect.Effect<AboutPagePayload, CatalogUnavailableError>;
+  readonly getEventDetail: (args: {
+    readonly id: string;
+  }) => Effect.Effect<FullEventDetailPayload, CatalogReadError>;
+  readonly getSession: Effect.Effect<SessionUser | null, never>;
+  readonly getLocale: Effect.Effect<"es" | "en", never>;
+  readonly isEventSaved: (args: {
+    readonly eventId: string;
+    readonly userId: string;
+  }) => Effect.Effect<boolean, CatalogUnavailableError>;
+  readonly setEventSaved: (args: {
+    readonly eventId: string;
+    readonly userId: string;
+    readonly saved: boolean;
+  }) => Effect.Effect<boolean, SavedMutationError>;
+  readonly submitFeedback: (args: {
+    readonly message: string;
+  }) => Effect.Effect<void, FeedbackFailedError>;
+  readonly signOut: Effect.Effect<void, CatalogUnavailableError>;
+  readonly updateLocalePreference: (args: {
+    readonly locale: "es" | "en";
+  }) => Effect.Effect<void, CatalogUnavailableError>;
 }
 
 const SAMPLE_EVENTS: ReadonlyArray<CompactEvent> = [
@@ -43,6 +109,70 @@ const SAMPLE_EVENTS: ReadonlyArray<CompactEvent> = [
   },
 ];
 
+export const SAMPLE_HOME_AGENDA: HomeAgendaPayload = {
+  homeAgenda: {
+    day: "2026-12-12",
+    view: {
+      events: [
+        {
+          id: "ba-sample-malba",
+          name: "Noche de Museos en MALBA",
+          starts_at: "2026-12-12T20:00:00.000Z",
+          ends_at: null,
+          time_tba: false,
+          is_all_day: false,
+          image_url: "/og-image-2026.jpg",
+          venue_id: "venue-malba",
+          venue_name: "MALBA",
+          venue_neighborhood: "Palermo",
+          price: 0,
+          is_free: true,
+          location_hidden: false,
+          location_tba: false,
+          event_kind: "exhibition",
+          music: false,
+          payWhatYouCan: false,
+          sourceUrl: "https://malba.org.ar",
+        },
+      ],
+      empty: null,
+      total: 1,
+    },
+    flyers: [],
+    refreshInMs: 60_000,
+  },
+  sourceCount: 150,
+};
+
+const SAMPLE_ABOUT: AboutPagePayload = {
+  path: "/que-es-ba-eventos",
+  lang: "es",
+  canonical: "https://baeventos.com/que-es-ba-eventos",
+  title: "Qué es BA Eventos | BA Eventos",
+  heading: "Qué es BA Eventos",
+  description: "Agenda de cultura independiente en Buenos Aires.",
+  updated: "Actualizado",
+  blocks: [
+    "BA Eventos reúne la agenda de cultura independiente en Buenos Aires.",
+  ],
+};
+
+const SAMPLE_BARRIOS: BarrioIndexPayload = {
+  lang: "es",
+  path: "/agenda/barrios",
+  canonical: "https://baeventos.com/agenda/barrios",
+  title: "Agenda por barrio en Buenos Aires | BA Eventos",
+  heading: "Agenda por barrio en Buenos Aires",
+  description: "Explorá los 48 barrios de Buenos Aires.",
+  updated: "Actualizado",
+  intro: "Explorá los 48 barrios de Buenos Aires.",
+  barrios: [],
+  featured: [],
+  activeWeeklyCount: 0,
+  activeUpcomingCount: 0,
+  weeklyEventTotal: 0,
+};
+
 export class CatalogFeed extends Context.Service<
   CatalogFeed,
   CatalogFeedService
@@ -51,6 +181,32 @@ export class CatalogFeed extends Context.Service<
     CatalogFeed,
     CatalogFeed.of({
       happeningSoon: Effect.succeed(SAMPLE_EVENTS),
+      getHomeAgenda: () => Effect.succeed(SAMPLE_HOME_AGENDA),
+      getDiscoveryAgenda: ({ kind, slug }) =>
+        Effect.fail(
+          new CatalogNotFoundError({ message: `Not found: ${kind}/${slug}` })
+        ),
+      getBarrioIndex: ({ lang }) =>
+        Effect.succeed({
+          ...SAMPLE_BARRIOS,
+          lang,
+          path: lang === "en" ? "/en/neighborhoods" : "/agenda/barrios",
+        }),
+      getAboutPage: ({ lang }) =>
+        Effect.succeed({
+          ...SAMPLE_ABOUT,
+          lang,
+          path: lang === "en" ? "/en/about" : "/que-es-ba-eventos",
+        }),
+      getEventDetail: ({ id }) =>
+        Effect.fail(new CatalogNotFoundError({ message: `Not found: ${id}` })),
+      getSession: Effect.succeed(null),
+      getLocale: Effect.succeed("es"),
+      isEventSaved: () => Effect.succeed(false),
+      setEventSaved: ({ saved }) => Effect.succeed(saved),
+      submitFeedback: () => Effect.void,
+      signOut: Effect.void,
+      updateLocalePreference: () => Effect.void,
     })
   );
 
@@ -62,20 +218,240 @@ export class CatalogFeed extends Context.Service<
     CatalogFeed,
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
-      return CatalogFeed.of({
-        happeningSoon: client.get("/api/events/happening-soon").pipe(
-          Effect.flatMap(
-            HttpClientResponse.schemaBodyJson(HappeningSoonResponseSchema)
-          ),
-          Effect.map((response) => response.data),
+
+      const fetchJson = <A, I>(
+        request: HttpClientRequest.HttpClientRequest,
+        schema: Schema.Codec<A, I>,
+        errorMessage: string
+      ): Effect.Effect<A, CatalogUnavailableError> =>
+        client.execute(request).pipe(
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
           Effect.mapError(
-            () =>
-              new CatalogUnavailableError({
-                message: "Unable to load events feed",
-              })
+            () => new CatalogUnavailableError({ message: errorMessage })
+          )
+        );
+
+      const fetchJsonOrNotFound = <A, I>(
+        request: HttpClientRequest.HttpClientRequest,
+        schema: Schema.Codec<A, I>,
+        errorMessage: string
+      ): Effect.Effect<A, CatalogReadError> =>
+        client.execute(request).pipe(
+          Effect.mapError(
+            (): CatalogReadError =>
+              new CatalogUnavailableError({ message: errorMessage })
           ),
+          Effect.flatMap((response) => {
+            if (response.status === 404) {
+              return Effect.fail<CatalogReadError>(
+                new CatalogNotFoundError({ message: errorMessage })
+              );
+            }
+            return HttpClientResponse.schemaBodyJson(schema)(response).pipe(
+              Effect.mapError(
+                (): CatalogReadError =>
+                  new CatalogUnavailableError({ message: errorMessage })
+              )
+            );
+          })
+        );
+
+      return CatalogFeed.of({
+        happeningSoon: fetchJson(
+          HttpClientRequest.get("/api/events/happening-soon"),
+          HappeningSoonResponseSchema,
+          "Unable to load events feed"
+        ).pipe(
+          Effect.map((response) => response.data),
           Effect.withSpan("CatalogFeed.happeningSoon")
         ),
+
+        getHomeAgenda: ({ f, n }) => {
+          const params = new URLSearchParams();
+          if (f) params.set("f", f);
+          if (n) params.set("n", n);
+          const qs = params.toString();
+          return fetchJson(
+            HttpClientRequest.get(`/api/home-agenda${qs ? `?${qs}` : ""}`),
+            HomeAgendaPayloadSchema,
+            "Unable to load home agenda"
+          ).pipe(Effect.withSpan("CatalogFeed.getHomeAgenda"));
+        },
+
+        getDiscoveryAgenda: ({ kind, slug }) => {
+          const params = new URLSearchParams({ kind, slug });
+          return fetchJsonOrNotFound(
+            HttpClientRequest.get(`/api/discovery/agenda?${params.toString()}`),
+            DiscoveryAgendaPayloadSchema,
+            "Discovery agenda not found"
+          ).pipe(Effect.withSpan("CatalogFeed.getDiscoveryAgenda"));
+        },
+
+        getBarrioIndex: ({ lang }) =>
+          fetchJson(
+            HttpClientRequest.get(`/api/discovery/barrios?lang=${lang}`),
+            BarrioIndexPayloadSchema,
+            "Unable to load neighborhood directory"
+          ).pipe(Effect.withSpan("CatalogFeed.getBarrioIndex")),
+
+        getAboutPage: ({ lang }) =>
+          fetchJson(
+            HttpClientRequest.get(`/api/discovery/about?lang=${lang}`),
+            AboutPagePayloadSchema,
+            "Unable to load about page"
+          ).pipe(Effect.withSpan("CatalogFeed.getAboutPage")),
+
+        getEventDetail: ({ id }) =>
+          fetchJsonOrNotFound(
+            HttpClientRequest.get(
+              `/api/discovery/event/${encodeURIComponent(id)}`
+            ),
+            FullEventDetailPayloadSchema,
+            "Event not found"
+          ).pipe(Effect.withSpan("CatalogFeed.getEventDetail")),
+
+        getLocale: Effect.sync(() => {
+          if (typeof document !== "undefined") {
+            const match = /(?:^|;\s*)PARAGLIDE_LOCALE=(es|en)(?:;|$)/.exec(
+              document.cookie
+            );
+            if (match?.[1] === "en" || match?.[1] === "es") return match[1];
+          }
+          return "es" as const;
+        }),
+        getSession: client.get("/api/session").pipe(
+          Effect.flatMap(
+            HttpClientResponse.schemaBodyJson(
+              Schema.Struct({ user: Schema.NullOr(SessionUserSchema) })
+            )
+          ),
+          Effect.map((body) => body.user),
+          Effect.orElseSucceed(() => null)
+        ),
+
+        isEventSaved: ({ eventId, userId }) => {
+          const params = new URLSearchParams({
+            ids: eventId,
+            expectedUserId: userId,
+          });
+          return fetchJson(
+            HttpClientRequest.get(`/api/saved?${params.toString()}`),
+            Schema.Struct({ savedIds: Schema.Array(Schema.String) }),
+            "Unable to read saved status"
+          ).pipe(Effect.map((res) => res.savedIds.includes(eventId)));
+        },
+
+        setEventSaved: ({ eventId, userId, saved }) => {
+          const req = (
+            saved
+              ? HttpClientRequest.post("/api/saved")
+              : HttpClientRequest.delete("/api/saved")
+          ).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              eventId,
+              expectedUserId: userId,
+            })
+          );
+          return client.execute(req).pipe(
+            Effect.flatMap((res) =>
+              res.status >= 200 && res.status < 300
+                ? Effect.succeed(saved)
+                : Effect.fail(
+                    new SavedMutationError({
+                      message: `Saved-event request failed (${res.status})`,
+                    })
+                  )
+            ),
+            Effect.catchTag("HttpClientError", () =>
+              Effect.fail(
+                new SavedMutationError({
+                  message: "Saved-event request failed",
+                })
+              )
+            )
+          );
+        },
+
+        submitFeedback: ({ message }) => {
+          const req = HttpClientRequest.post("/api/feedback").pipe(
+            HttpClientRequest.bodyJsonUnsafe({ message })
+          );
+          return client.execute(req).pipe(
+            Effect.flatMap((res) =>
+              res.status >= 200 && res.status < 300
+                ? Effect.void
+                : Effect.fail(
+                    new FeedbackFailedError({
+                      message: "Feedback submission failed",
+                    })
+                  )
+            ),
+            Effect.catchTag("HttpClientError", () =>
+              Effect.fail(
+                new FeedbackFailedError({
+                  message: "Feedback submission failed",
+                })
+              )
+            )
+          );
+        },
+
+        signOut: client
+          .execute(
+            HttpClientRequest.post("/api/rpc").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                _tag: "Request",
+                id: "signOut",
+                tag: "signOut",
+                payload: {},
+              })
+            )
+          )
+          .pipe(
+            Effect.flatMap((res) =>
+              res.status >= 200 && res.status < 300
+                ? Effect.void
+                : Effect.fail(
+                    new CatalogUnavailableError({ message: "Sign out failed" })
+                  )
+            ),
+            Effect.catchTag("HttpClientError", () =>
+              Effect.fail(
+                new CatalogUnavailableError({ message: "Sign out failed" })
+              )
+            )
+          ),
+
+        updateLocalePreference: ({ locale }) =>
+          client
+            .execute(
+              HttpClientRequest.post("/api/rpc").pipe(
+                HttpClientRequest.bodyJsonUnsafe({
+                  _tag: "Request",
+                  id: "updateLocalePreference",
+                  tag: "updateLocalePreference",
+                  payload: { locale },
+                })
+              )
+            )
+            .pipe(
+              Effect.flatMap((res) =>
+                res.status >= 200 && res.status < 300
+                  ? Effect.void
+                  : Effect.fail(
+                      new CatalogUnavailableError({
+                        message: "Locale preference update failed",
+                      })
+                    )
+              ),
+              Effect.catchTag("HttpClientError", () =>
+                Effect.fail(
+                  new CatalogUnavailableError({
+                    message: "Locale preference update failed",
+                  })
+                )
+              )
+            ),
       });
     })
   );
@@ -94,3 +470,242 @@ export class HappeningSoonQuery extends Query.Service<HappeningSoonQuery>()(
     CatalogFeed.useSync((feed) => () => feed.happeningSoon)
   );
 }
+
+export class HomeAgendaQuery extends Query.Service<HomeAgendaQuery>()(
+  "ba-events/HomeAgenda",
+  {
+    args: {
+      f: Schema.optional(Schema.String),
+      n: Schema.optional(Schema.String),
+    },
+    success: HomeAgendaPayloadSchema,
+    error: CatalogUnavailableError,
+    staleTime: "1 minute",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => (args) => feed.getHomeAgenda(args))
+  );
+}
+
+export class DiscoveryAgendaQuery extends Query.Service<DiscoveryAgendaQuery>()(
+  "ba-events/DiscoveryAgenda",
+  {
+    args: {
+      kind: Schema.Literals(["agenda", "barrio", "en-barrio", "venue"]),
+      slug: Schema.String,
+    },
+    success: DiscoveryAgendaPayloadSchema,
+    error: Schema.Union([CatalogUnavailableError, CatalogNotFoundError]),
+    staleTime: "1 minute",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => (args) => feed.getDiscoveryAgenda(args))
+  );
+}
+
+export class BarrioIndexQuery extends Query.Service<BarrioIndexQuery>()(
+  "ba-events/BarrioIndex",
+  {
+    args: {
+      lang: Schema.Literals(["es", "en"]),
+    },
+    success: BarrioIndexPayloadSchema,
+    error: CatalogUnavailableError,
+    staleTime: "1 minute",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => (args) => feed.getBarrioIndex(args))
+  );
+}
+
+export class AboutPageQuery extends Query.Service<AboutPageQuery>()(
+  "ba-events/AboutPage",
+  {
+    args: {
+      lang: Schema.Literals(["es", "en"]),
+    },
+    success: AboutPagePayloadSchema,
+    error: CatalogUnavailableError,
+    staleTime: "5 minutes",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => (args) => feed.getAboutPage(args))
+  );
+}
+
+export class FullEventDetailQuery extends Query.Service<FullEventDetailQuery>()(
+  "ba-events/FullEventDetail",
+  {
+    args: {
+      id: Schema.String,
+    },
+    success: FullEventDetailPayloadSchema,
+    error: Schema.Union([CatalogUnavailableError, CatalogNotFoundError]),
+    staleTime: "1 minute",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => (args) => feed.getEventDetail(args))
+  );
+}
+
+export class LocalePreferenceQuery extends Query.Service<LocalePreferenceQuery>()(
+  "ba-events/LocalePreference",
+  {
+    args: {},
+    success: Schema.Literals(["es", "en"]),
+    staleTime: "Infinity",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => () => feed.getLocale)
+  );
+}
+
+export class SessionStatusQuery extends Query.Service<SessionStatusQuery>()(
+  "ba-events/SessionStatus",
+  {
+    args: {},
+    success: Schema.NullOr(SessionUserSchema),
+    staleTime: "1 minute",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => () => feed.getSession)
+  );
+}
+
+export class EventSavedQuery extends Query.Service<EventSavedQuery>()(
+  "ba-events/EventSaved",
+  {
+    args: {
+      eventId: Schema.String,
+      userId: Schema.String,
+    },
+    success: Schema.Boolean,
+    error: CatalogUnavailableError,
+    staleTime: "30 seconds",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => (args) => feed.isEventSaved(args))
+  );
+}
+
+export const SubmitFeedbackResult = Schema.Union([
+  Schema.TaggedStruct("FeedbackSucceeded", {}),
+  Schema.TaggedStruct("FeedbackFailed", { message: Schema.String }),
+]);
+
+export class SubmitFeedback extends Command.Service<SubmitFeedback>()(
+  "ba-events/SubmitFeedback",
+  {
+    args: { message: Schema.String },
+    success: SubmitFeedbackResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync(
+      (feed) =>
+        ({ message }) =>
+          feed.submitFeedback({ message }).pipe(
+            Effect.match({
+              onSuccess: () => ({ _tag: "FeedbackSucceeded" as const }),
+              onFailure: (error) => ({
+                _tag: "FeedbackFailed" as const,
+                message: error.message,
+              }),
+            })
+          )
+    )
+  );
+}
+
+export const ToggleSavedResult = Schema.Union([
+  Schema.TaggedStruct("SavedToggled", { saved: Schema.Boolean }),
+  Schema.TaggedStruct("SavedToggleFailed", { message: Schema.String }),
+]);
+
+export class ToggleSaved extends Command.Service<ToggleSaved>()(
+  "ba-events/ToggleSaved",
+  {
+    args: {
+      eventId: Schema.String,
+      userId: Schema.String,
+      saved: Schema.Boolean,
+    },
+    success: ToggleSavedResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync(
+      (feed) =>
+        ({ eventId, userId, saved }) =>
+          feed.setEventSaved({ eventId, userId, saved }).pipe(
+            Effect.match({
+              onSuccess: (next) => ({
+                _tag: "SavedToggled" as const,
+                saved: next,
+              }),
+              onFailure: (error) => ({
+                _tag: "SavedToggleFailed" as const,
+                message: error.message,
+              }),
+            })
+          )
+    )
+  );
+}
+
+export class SignOutCommand extends Command.Service<SignOutCommand>()(
+  "ba-events/SignOut",
+  {
+    args: {},
+    success: Schema.Boolean,
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync(
+      (feed) => () =>
+        feed.signOut.pipe(
+          Effect.tap(() => SessionStatusQuery.invalidate()),
+          Effect.isSuccess
+        )
+    )
+  );
+}
+
+export class UpdateLocaleCommand extends Command.Service<UpdateLocaleCommand>()(
+  "ba-events/UpdateLocalePreference",
+  {
+    args: { locale: Schema.Literals(["es", "en"]) },
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync(
+      (feed) =>
+        ({ locale }) =>
+          feed.updateLocalePreference({ locale }).pipe(Effect.ignore)
+    )
+  );
+}
+
+export const CatalogQueriesLayer = Layer.mergeAll(
+  HappeningSoonQuery.layer,
+  HomeAgendaQuery.layer,
+  DiscoveryAgendaQuery.layer,
+  BarrioIndexQuery.layer,
+  AboutPageQuery.layer,
+  FullEventDetailQuery.layer,
+  LocalePreferenceQuery.layer,
+  SessionStatusQuery.layer,
+  EventSavedQuery.layer,
+  SubmitFeedback.layer,
+  ToggleSaved.layer,
+  SignOutCommand.layer,
+  UpdateLocaleCommand.layer
+);
