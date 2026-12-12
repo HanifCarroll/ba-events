@@ -82,9 +82,9 @@ export interface EventEnrichmentResult {
   eventId: string;
   success: boolean;
   enriched: boolean;
-  canceled?: boolean; // Event page returned 404 - event marked as canceled
-  error?: string;
-  venueSettlement?: VenueSettlementResult; // Info about venue extraction/settlement
+  canceled?: boolean | undefined; // Event page returned 404 - event marked as canceled
+  error?: string | undefined;
+  venueSettlement?: VenueSettlementResult | undefined; // Info about venue extraction/settlement
 }
 
 export interface EnrichmentStats {
@@ -188,8 +188,8 @@ function updateEventEnrichmentEffect(
 export type ExtractFacetsFn = (input: {
   name: string;
   description_es: string | null;
-  description_en?: string | null;
-  categories?: string[] | null;
+  description_en?: string | null | undefined;
+  categories?: string[] | null | undefined;
 }) => Promise<EventFacetExtraction>;
 
 function missingCredits(
@@ -206,19 +206,21 @@ function missingCredits(
 }
 
 export interface EnrichSingleEventOptions {
-  extractFacets?: ExtractFacetsFn;
-  buildPresentationFields?: typeof buildDescriptionPresentationFields;
-  translate?: typeof translateText;
+  extractFacets?: ExtractFacetsFn | undefined;
+  buildPresentationFields?:
+    | typeof buildDescriptionPresentationFields
+    | undefined;
+  translate?: typeof translateText | undefined;
 }
 
 interface EnrichmentPayload {
-  sourceObservedAt?: string | null;
-  sourceValidatedAt?: string | null;
+  sourceObservedAt?: string | null | undefined;
+  sourceValidatedAt?: string | null | undefined;
   description_es: string | null;
   description_en: string | null;
   venue_name: string | null;
-  organizer?: EventCredit;
-  location_hidden?: boolean;
+  organizer?: EventCredit | undefined;
+  location_hidden?: boolean | undefined;
 }
 
 /**

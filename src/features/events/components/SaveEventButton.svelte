@@ -26,13 +26,13 @@
 		source = 'chat'
 	}: {
 		eventId: string;
-		responseId?: string;
+		responseId?: string | undefined;
 		/** Event name for analytics tracking */
-		eventName?: string;
-		initialSaved?: boolean;
-		onSaveChange?: (saved: boolean) => void;
-		size?: 'sm' | 'md';
-		className?: string;
+		eventName?: string | undefined;
+		initialSaved?: boolean | undefined;
+		onSaveChange?: ((saved: boolean) => void) | undefined;
+		size?: 'sm' | 'md' | undefined;
+		className?: string | undefined;
 		/** Show a text label beside the icon. */
 		showLabel?: boolean;
 		/** Source context for analytics */

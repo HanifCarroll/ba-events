@@ -134,15 +134,15 @@ export interface VenueInsert {
 
 export interface EventCredit {
   name: string;
-  url?: string;
+  url?: string | undefined;
 }
 
 export interface EventSourceDetails {
-  organizer_name?: string | null;
-  organizer_url?: string | null;
-  performers?: readonly EventCredit[] | null;
-  offers_valid_from?: string | null;
-  doors_at?: string | null;
+  organizer_name?: string | null | undefined;
+  organizer_url?: string | null | undefined;
+  performers?: readonly EventCredit[] | null | undefined;
+  offers_valid_from?: string | null | undefined;
+  doors_at?: string | null | undefined;
 }
 
 // Database event record
@@ -279,56 +279,58 @@ export type ChatEventPayload = Omit<EventWithVenue, "embedding"> & {
 // For inserting new events
 export interface EventInsert extends EventSourceDetails {
   name: string;
-  description_es?: string | null;
-  description_en?: string | null;
-  description_display_es?: string | null;
-  description_display_en?: string | null;
-  description_summary_es?: string | null;
-  description_summary_en?: string | null;
+  description_es?: string | null | undefined;
+  description_en?: string | null | undefined;
+  description_display_es?: string | null | undefined;
+  description_display_en?: string | null | undefined;
+  description_summary_es?: string | null | undefined;
+  description_summary_en?: string | null | undefined;
   starts_at: string;
-  ends_at?: string | null;
-  is_all_day?: boolean;
-  time_tba?: boolean;
-  venue_id?: string | null;
-  categories?: string[];
-  price?: number | null;
-  is_free?: boolean;
-  min_age?: number | null;
-  image_url?: string | null;
-  image_width?: number | null;
-  image_height?: number | null;
-  link?: string | null;
-  ticket_url?: string | null;
+  ends_at?: string | null | undefined;
+  is_all_day?: boolean | undefined;
+  time_tba?: boolean | undefined;
+  venue_id?: string | null | undefined;
+  categories?: string[] | undefined;
+  price?: number | null | undefined;
+  is_free?: boolean | undefined;
+  min_age?: number | null | undefined;
+  image_url?: string | null | undefined;
+  image_width?: number | null | undefined;
+  image_height?: number | null | undefined;
+  link?: string | null | undefined;
+  ticket_url?: string | null | undefined;
   source: string;
-  external_id?: string | null;
-  status?: EventStatus;
-  location_hidden?: boolean;
-  location_tba?: boolean;
-  description_unavailable?: boolean;
-  embedding?: number[];
-  enrichment_status?: EnrichmentStatus;
-  enrichment_error?: string | null;
-  enriched_at?: string | null;
-  facets?: EventFacets;
+  external_id?: string | null | undefined;
+  status?: EventStatus | undefined;
+  location_hidden?: boolean | undefined;
+  location_tba?: boolean | undefined;
+  description_unavailable?: boolean | undefined;
+  embedding?: number[] | undefined;
+  enrichment_status?: EnrichmentStatus | undefined;
+  enrichment_error?: string | null | undefined;
+  enriched_at?: string | null | undefined;
+  facets?: EventFacets | undefined;
   /** Full search document (title + descriptions + facets + venue + cost). */
-  search_document?: string | null;
+  search_document?: string | null | undefined;
   /** Schema version of the embedding/search_document. */
-  embedding_version?: number;
+  embedding_version?: number | undefined;
 }
 
 // Filters for querying events
 export interface EventFilters {
-  startsAfter?: string; // ISO datetime
+  startsAfter?: string | undefined; // ISO datetime
   /** Today separates the local calendar date from the window for timed events. */
-  today?: {
-    dayStart: string;
-    dayEnd: string;
-    now: string;
-    explicitStart?: string;
-  };
+  today?:
+    | {
+        dayStart: string;
+        dayEnd: string;
+        now: string;
+        explicitStart?: string | undefined;
+      }
+    | undefined;
   /** Server-only exclusion for cards already shown on an alternatives turn. */
-  excludeEventIds?: readonly string[];
-  startsBefore?: string; // ISO datetime
+  excludeEventIds?: readonly string[] | undefined;
+  startsBefore?: string | undefined; // ISO datetime
   neighborhoods?: Neighborhood[];
   venueIds?: string[];
   categories?: string[];
@@ -346,12 +348,12 @@ export interface DirectionsData {
   address: string;
   mapsUrl: string;
   /** Optional starting neighborhood, station, or address for transit directions. */
-  origin?: string;
-  eventName?: string;
+  origin?: string | undefined;
+  eventName?: string | undefined;
   /** Identity of the event the directions were resolved for (if any). */
-  eventId?: string;
+  eventId?: string | undefined;
   /** Identity of the venue the directions were resolved for (if any). */
-  venueId?: string;
+  venueId?: string | undefined;
 }
 
 export type ChatStreamStatusPhase =
@@ -376,22 +378,24 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string; // Display text
-  events?: ChatEventPayload[];
-  suggestions?: RefinementSuggestion[];
-  directions?: DirectionsData;
-  venue?: VenueDetailsData;
-  operations?: OperationReceipt[];
-  recommendationNextStep?: string;
+  events?: ChatEventPayload[] | undefined;
+  suggestions?: RefinementSuggestion[] | undefined;
+  directions?: DirectionsData | undefined;
+  venue?: VenueDetailsData | undefined;
+  operations?: OperationReceipt[] | undefined;
+  recommendationNextStep?: string | undefined;
   /** Bounded fixed-template clarification questions (clarification kind). */
-  clarificationQuestions?: ClarificationQuestion[];
+  clarificationQuestions?: ClarificationQuestion[] | undefined;
   timestamp: Date;
-  isStreaming?: boolean;
+  isStreaming?: boolean | undefined;
   /** Browser analytics context for a completed reply; never persisted as AI output. */
-  responseFeedback?: {
-    responseId: string;
-    responseKind: CanonicalChatResponse["kind"];
-    eventsReturned: number;
-  };
+  responseFeedback?:
+    | {
+        responseId: string;
+        responseKind: CanonicalChatResponse["kind"];
+        eventsReturned: number;
+      }
+    | undefined;
 }
 
 export interface ChatState {
@@ -740,7 +744,7 @@ export type SavedState = boolean | null;
 export type CanonicalChatEventPayload = ChatEventPayload & {
   saved: SavedState;
   /** Optional model-authored fit rationale for recommendation cards. */
-  recommendation_reason?: string;
+  recommendation_reason?: string | undefined;
 };
 
 /**
@@ -884,7 +888,7 @@ export interface CanonicalChatResponse {
   messageKey: MessageKey;
   text: string;
   /** AI-authored framing only; event facts remain in `events` and other artifacts. */
-  framing?: RecommendationFraming;
+  framing?: RecommendationFraming | undefined;
   events: CanonicalChatEventPayload[];
   directions: DirectionsData | null;
   venue: VenueDetailsData | null;
@@ -1011,7 +1015,7 @@ export interface ConversationListItem {
   title: string;
   updated_at: string;
   /** Preview of the last message (optional, for display) */
-  preview?: string;
+  preview?: string | undefined;
 }
 
 /** Conversation with its messages for display */

@@ -11,11 +11,11 @@
 		tips
 	}: {
 		events: EventCardItem[];
-		responseId?: string;
+		responseId?: string | undefined;
 		/** Commentary for hero card (single recommendation mode) */
-		commentary?: string;
+		commentary?: string | undefined;
 		/** Tips for hero card (single recommendation mode) */
-		tips?: string[];
+		tips?: string[] | undefined;
 	} = $props();
 </script>
 

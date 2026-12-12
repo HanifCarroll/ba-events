@@ -211,8 +211,8 @@ function processMeetupBatchEffect(
     const eventsToProcess: Array<{
       transformed: EventInsert;
       sourceEvent: MeetupEvent;
-      existing?: ExistingEventData;
-      updateKind?: ScraperUpdateKind;
+      existing?: ExistingEventData | undefined;
+      updateKind?: ScraperUpdateKind | undefined;
     }> = [];
     for (const transformed of transformedEvents) {
       const sourceEvent = eventSourceMap.get(transformed)!;

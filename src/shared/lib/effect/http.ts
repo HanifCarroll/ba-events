@@ -118,8 +118,8 @@ async function buildHttpClientRequest(
   }
   return {
     request,
-    redirect: reqInit?.redirect,
-    signal: reqInit?.signal ?? undefined,
+    ...(reqInit?.redirect !== undefined ? { redirect: reqInit.redirect } : {}),
+    ...(reqInit?.signal != null ? { signal: reqInit.signal } : {}),
   };
 }
 

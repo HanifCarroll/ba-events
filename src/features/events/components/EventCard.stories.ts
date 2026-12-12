@@ -31,12 +31,20 @@ const meta = {
       Story({
         args: {
           ...args,
-          commentary:
-            args.commentary &&
-            localizeText(args.commentary, fixtureLocale(globals.locale)),
-          tips: args.tips?.map((tip: string) =>
-            localizeText(tip, fixtureLocale(globals.locale))
-          ),
+          ...(args.commentary !== undefined
+            ? {
+                commentary:
+                  args.commentary &&
+                  localizeText(args.commentary, fixtureLocale(globals.locale)),
+              }
+            : {}),
+          ...(args.tips !== undefined
+            ? {
+                tips: args.tips.map((tip: string) =>
+                  localizeText(tip, fixtureLocale(globals.locale))
+                ),
+              }
+            : {}),
         },
       }),
   ],

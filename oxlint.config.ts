@@ -164,6 +164,18 @@ export default defineConfig({
   overrides: [
     {
       files: [
+        "src/effect-ui/**/*.{ts,js}",
+        "tests/effect-ui/**/*.{ts,js}",
+        "alchemy.run.ts",
+      ],
+      rules: {
+        // Wave 4+ Effect UI (@effect/ui, @effect/ui-kit, @effect/ui-devtools), effect/http-api, effect/rpc, and Alchemy foundation.
+        "effecttsgo/experimental-api-usage": "off",
+        "effecttsgo/unstable-api-usage": "off",
+      },
+    },
+    {
+      files: [
         "**/*.{test,spec,test-d,spec-d}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
         "**/__tests__/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
       ],

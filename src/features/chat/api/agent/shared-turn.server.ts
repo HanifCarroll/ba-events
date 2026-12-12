@@ -35,19 +35,19 @@ export interface SharedChatTurnInput extends ConciergeTraceContext {
   text: string;
   locale: "en" | "es";
   priorHints: PriorResponseHint[];
-  lastSearch?: LastSearchContext | null;
-  homeEventIds?: string[];
-  pin?: PinResolution;
-  pinFacts?: PinFacts | null;
-  pinnedAction?: PinnedEventAction;
-  recentMessages?: AgentHistoryMessage[];
-  onSearchStart?: (detail?: string) => void;
-  onLookupStart?: () => void;
-  onTrustedSearchProgress?: () => void;
-  onProgress?: (
-    response: import("#shared/lib/types.ts").CanonicalChatResponse
-  ) => void;
-  abortSignal?: AbortSignal;
+  lastSearch?: LastSearchContext | null | undefined;
+  homeEventIds?: string[] | undefined;
+  pin?: PinResolution | undefined;
+  pinFacts?: PinFacts | null | undefined;
+  pinnedAction?: PinnedEventAction | undefined;
+  recentMessages?: AgentHistoryMessage[] | undefined;
+  onSearchStart?: ((detail?: string) => void) | undefined;
+  onLookupStart?: (() => void) | undefined;
+  onTrustedSearchProgress?: (() => void) | undefined;
+  onProgress?:
+    | ((response: import("#shared/lib/types.ts").CanonicalChatResponse) => void)
+    | undefined;
+  abortSignal?: AbortSignal | undefined;
 }
 
 export type SharedChatTurnDependencies = {

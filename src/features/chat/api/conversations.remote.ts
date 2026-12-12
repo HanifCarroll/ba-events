@@ -50,7 +50,7 @@ const idInput = Schema.toStandardSchemaV1(Schema.Struct({ id: Schema.String }));
 
 export const listConversations = query(
   listInput,
-  async (params: { limit?: number; offset?: number }) =>
+  async (params: { limit?: number | undefined; offset?: number | undefined }) =>
     Effect.runPromise(
       conversations.listConversationsEffect(getRequestEvent(), params)
     )
@@ -58,7 +58,7 @@ export const listConversations = query(
 
 export const searchConversations = query(
   searchInput,
-  async (params: { query: string; limit?: number }) =>
+  async (params: { query: string; limit?: number | undefined }) =>
     Effect.runPromise(
       conversations.searchConversationsEffect(getRequestEvent(), params)
     )

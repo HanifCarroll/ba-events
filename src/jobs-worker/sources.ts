@@ -81,12 +81,14 @@ export async function readSourceCatalog(
       source: id,
       events: events.length,
       sample: events.slice(0, 3).map((event) => event.name),
-      detail: detail
+      ...(detail
         ? {
-            description: Boolean(detail.description),
-            venue: detail.venue?.name ?? null,
+            detail: {
+              description: Boolean(detail.description),
+              venue: detail.venue?.name ?? null,
+            },
           }
-        : undefined,
+        : {}),
     };
   }
   const names =

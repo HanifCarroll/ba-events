@@ -87,25 +87,25 @@ export interface ProviderPreviewLinks {
 }
 
 export interface ProviderStructuredMetadata {
-  canonicalTitle?: string;
-  originalTitle?: string;
-  creator?: string;
-  year?: number;
-  country?: string;
-  runtimeMinutes?: number;
-  originalLanguage?: string;
-  genres?: string[];
-  vibeTags?: string[];
-  seating?: "seated" | "standing" | "mixed";
-  previewLinks?: ProviderPreviewLinks;
-  externalUrl?: string;
-  matchSignals?: string[];
+  canonicalTitle?: string | undefined;
+  originalTitle?: string | undefined;
+  creator?: string | undefined;
+  year?: number | undefined;
+  country?: string | undefined;
+  runtimeMinutes?: number | undefined;
+  originalLanguage?: string | undefined;
+  genres?: string[] | undefined;
+  vibeTags?: string[] | undefined;
+  seating?: "seated" | "standing" | "mixed" | undefined;
+  previewLinks?: ProviderPreviewLinks | undefined;
+  externalUrl?: string | undefined;
+  matchSignals?: string[] | undefined;
 }
 
 export interface BackgroundLookupData {
   subject: string;
   kind: BackgroundKind;
-  workType?: BackgroundWorkType;
+  workType?: BackgroundWorkType | undefined;
   matchConfidence: MatchConfidence;
   untrustedBackgroundOnly: true;
   disclaimer: string;
@@ -130,10 +130,10 @@ export type FetchLike = (
 ) => Promise<Response>;
 
 export interface ProviderApiKeys {
-  serperApiKey?: string;
-  exaApiKey?: string;
-  tmdbApiKey?: string;
-  googleBooksApiKey?: string;
+  serperApiKey?: string | undefined;
+  exaApiKey?: string | undefined;
+  tmdbApiKey?: string | undefined;
+  googleBooksApiKey?: string | undefined;
 }
 
 export interface ProviderSnippetMatch {

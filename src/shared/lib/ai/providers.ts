@@ -10,11 +10,13 @@ import { AI_BASE_URL, AI_MODEL, EMBEDDING_MODEL } from "./constants.ts";
  * endpoint (@ai-sdk/deepseek). Embeddings stay on OpenAI (@ai-sdk/openai) —
  * DeepSeek has no embeddings API.
  */
+const deepseekApiKey =
+  process.env.AI_API_KEY ??
+  process.env.DEEPSEEK_API_KEY ??
+  process.env.ANTHROPIC_API_KEY;
+
 export const deepseek = createDeepSeek({
-  apiKey:
-    process.env.AI_API_KEY ??
-    process.env.DEEPSEEK_API_KEY ??
-    process.env.ANTHROPIC_API_KEY,
+  ...(deepseekApiKey !== undefined ? { apiKey: deepseekApiKey } : {}),
   ...(AI_BASE_URL ? { baseURL: AI_BASE_URL } : {}),
 });
 
@@ -40,7 +42,11 @@ export function textModelForRequest(requestId: string) {
     : textModel;
 }
 
-export const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
+export const openai = createOpenAI(
+  process.env.OPENAI_API_KEY !== undefined
+    ? { apiKey: process.env.OPENAI_API_KEY }
+    : {}
+);
 export const embeddingModel = openai.textEmbeddingModel(EMBEDDING_MODEL);
 
 /**

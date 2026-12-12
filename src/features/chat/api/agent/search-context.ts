@@ -115,7 +115,11 @@ export function searchContextFromCanonical(
  */
 export function attachSearchContext(
   canonical: CanonicalChatResponse,
-  context: { originalQuery: string; input: unknown; searchAnchor?: string }
+  context: {
+    originalQuery: string;
+    input: unknown;
+    searchAnchor?: string | undefined;
+  }
 ): CanonicalChatResponse {
   const parsed = Schema.decodeUnknownResult(lastSearchContextSchema, {
     onExcessProperty: "error",

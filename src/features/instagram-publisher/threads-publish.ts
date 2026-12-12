@@ -89,7 +89,7 @@ interface Services {
   enabled(): boolean;
   auto(): boolean;
   checkEvents(): Promise<void>;
-  reply?(text: string): Promise<unknown>;
+  reply?: ((text: string) => Promise<unknown>) | undefined;
   log(text: string): void;
 }
 

@@ -37,8 +37,9 @@ export async function judgeQuality(
   model: string,
   request?: (prompt: string) => Promise<JudgeResponse>
 ) {
+  const apiKey = process.env.AI_API_KEY ?? process.env.DEEPSEEK_API_KEY;
   const provider = createDeepSeek({
-    apiKey: process.env.AI_API_KEY ?? process.env.DEEPSEEK_API_KEY,
+    ...(apiKey !== undefined ? { apiKey } : {}),
     baseURL: AI_BASE_URL,
   });
   const binary = Schema.Literals([0, 1]),

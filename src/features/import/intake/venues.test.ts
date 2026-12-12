@@ -78,11 +78,14 @@ function fakeDb(
         inserts.push({ table: "venues", row: input });
         const row: VenueRow = {
           id: `venue-${venues.length + 1}`,
-          address: null,
-          neighborhood: null,
-          website: null,
-          instagram_handle: null,
-          ...input,
+          name: input.name,
+          address: input.address ?? null,
+          neighborhood: input.neighborhood ?? null,
+          website: input.website ?? null,
+          instagram_handle: input.instagram_handle ?? null,
+          ...(input.parent_id !== undefined
+            ? { parent_id: input.parent_id }
+            : {}),
         };
         venues.push(row);
         return row;

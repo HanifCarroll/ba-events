@@ -34,7 +34,7 @@ export interface StickerFrame {
   url: string;
   text: string;
   centerY: number;
-  mention?: string;
+  mention?: string | undefined;
   /**
    * Where the mention sticker goes: over the footer handle. `area` is the rectangle its final box must fit, clear of
    * "Vía", the site's address, the barrio row, and the link sticker's band. Frames from before layout versions have none.
@@ -253,7 +253,7 @@ export function confirmsStory(
 export interface StickerFailure {
   step: string;
   signIn: boolean;
-  evidenceDir?: string;
+  evidenceDir?: string | undefined;
 }
 
 export class StoryComposerError extends Error implements StickerFailure {

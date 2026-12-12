@@ -20,10 +20,16 @@ interface GuestChatDebugRow {
 }
 
 interface DebugMessage {
-  role?: string;
-  parts?: Array<{ type?: string; text?: string; data?: DebugResponse }>;
-  content?: string;
-  error?: string;
+  role?: string | undefined;
+  parts?:
+    | Array<{
+        type?: string | undefined;
+        text?: string | undefined;
+        data?: DebugResponse | undefined;
+      }>
+    | undefined;
+  content?: string | undefined;
+  error?: string | undefined;
   executionTrace?: Array<{
     stepIndex?: number;
     stepType?: string;

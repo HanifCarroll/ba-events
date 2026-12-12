@@ -27,9 +27,9 @@ export interface SuggestionContext {
     "categories" | "event_kind" | "is_free" | "price" | "venue_neighborhood"
   >[];
   /** Eligible matches, including cards shown by this search. */
-  totalMatches?: number;
+  totalMatches?: number | undefined;
   /** Distinct eligible events already shown, including the current response. */
-  shownMatches?: number;
+  shownMatches?: number | undefined;
   /** Current locale */
   locale: "en" | "es";
 }

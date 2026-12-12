@@ -89,7 +89,7 @@ export interface EnrichmentConfig {
    * - 'en': Always English
    * - undefined: Detect language (Meetup, Luma, Eventbrite)
    */
-  knownLanguage?: "es" | "en";
+  knownLanguage?: "es" | "en" | undefined;
 
   /**
    * Max concurrent requests during batch enrichment.

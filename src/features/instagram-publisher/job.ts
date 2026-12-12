@@ -200,26 +200,26 @@ export interface Draft {
   track?: DraftTrack | null;
   framesHash: string;
   /** Missing only on previews that predate review. */
-  review?: ReviewState;
+  review?: ReviewState | undefined;
   /** Reserved before sending a decision notice. Rebuilding does not clear it. */
-  decisionBroadcastAttempted?: boolean;
-  reviewHistory?: ReviewResult[];
-  reviewRebuilds?: { day: string; count: number };
-  pendingReviewFixes?: ReturnType<typeof alerts.reviewFix>[];
-  pendingReviewReplies?: ReviewReplyDelivery[];
+  decisionBroadcastAttempted?: boolean | undefined;
+  reviewHistory?: ReviewResult[] | undefined;
+  reviewRebuilds?: { day: string; count: number } | undefined;
+  pendingReviewFixes?: ReturnType<typeof alerts.reviewFix>[] | undefined;
+  pendingReviewReplies?: ReviewReplyDelivery[] | undefined;
   /** A Catalog Correction waits for the rebuilt revision's preview decision before choosing a thread. */
   pendingCardChanges?: PendingCardChange[];
-  investigationCount?: number;
-  catalogFixes?: FixReceipt[];
+  investigationCount?: number | undefined;
+  catalogFixes?: FixReceipt[] | undefined;
   /** The active preview can outlive its revision. A pending share does not replace it until confirmed. */
   slack: {
     fileIds: string[];
     ts: string | null;
-    auto?: boolean;
-    channel?: string;
-    revision?: number;
-    previews?: PreviewThread[];
-    pending?: PreviewShare;
+    auto?: boolean | undefined;
+    channel?: string | undefined;
+    revision?: number | undefined;
+    previews?: PreviewThread[] | undefined;
+    pending?: PreviewShare | undefined;
   };
   /** First observed Instagram ✅ or the time Hermes recorded Instagram approval for this revision. */
   approvedSeenAt: string | null;
@@ -227,9 +227,9 @@ export interface Draft {
   r2Uploaded: string | null;
   publish: PublishState | null;
   /** Present only when a new preview was built with Threads enabled. It owns its own outcome and Slack reply. */
-  threads?: ThreadsDraft;
+  threads?: ThreadsDraft | undefined;
   /** A Threads hold alert survives rebuilding until a later revision posts. */
-  threadsHoldOpen?: boolean;
+  threadsHoldOpen?: boolean | undefined;
   /** Saved before the Business Suite Share click. Its presence permanently forbids another write. */
   storyShare?: StoryShareAttempt;
   /** A pre-Share browser failure fixes this draft on the Graph route, including retries. */
@@ -240,9 +240,9 @@ export interface Draft {
   notify: {
     text: string;
     threadTs: string | null;
-    channel?: string;
-    failures?: number;
-    rebuilt?: boolean;
+    channel?: string | undefined;
+    failures?: number | undefined;
+    rebuilt?: boolean | undefined;
   } | null;
   skipReason: string | null;
   note: string | null;
@@ -273,11 +273,13 @@ export interface Services {
   reviewResources(ids: string[]): Promise<Map<string, ReviewResources>>;
   resolveQuestions?: QuestionResolver;
   fetchUsig?: typeof fetch;
-  investigator?: {
-    start: typeof startInvestigator;
-    running: typeof investigatorRunning;
-    stop?: typeof stopInvestigator;
-  };
+  investigator?:
+    | {
+        start: typeof startInvestigator;
+        running: typeof investigatorRunning;
+        stop?: typeof stopInvestigator | undefined;
+      }
+    | undefined;
   slackUploadFiles(
     frames: string[],
     draftId: string
@@ -1451,7 +1453,10 @@ export class Job {
           });
         return {
           events: await this.reviewEventItems(draft, events),
-          post: this.postQuestion(result.post, result.proseLanguage),
+          ...(() => {
+            const post = this.postQuestion(result.post, result.proseLanguage);
+            return post !== undefined ? { post } : {};
+          })(),
         };
       },
       state,
@@ -1994,7 +1999,8 @@ export class Job {
           // A single probe can fail while the unit is still running. Persist the count across ticks.
           if (missed < 2) {
             if (missed !== previous) {
-              investigation.missedUnitProbes = missed || undefined;
+              if (missed) investigation.missedUnitProbes = missed;
+              else delete investigation.missedUnitProbes;
               this.save(draft);
             }
             return;
@@ -2151,7 +2157,10 @@ export class Job {
               events,
               investigation.fallback
             ),
-            post: this.postQuestion(result.post, result.proseLanguage),
+            ...(() => {
+              const post = this.postQuestion(result.post, result.proseLanguage);
+              return post !== undefined ? { post } : {};
+            })(),
           };
         },
         investigation,
@@ -2189,10 +2198,10 @@ export class Job {
       previous,
       includeCurrent = false,
     }: {
-      evidence?: Map<string, ReviewResources>;
-      input?: ReviewInput;
-      previous?: QuestionResolution;
-      includeCurrent?: boolean;
+      evidence?: Map<string, ReviewResources> | undefined;
+      input?: ReviewInput | undefined;
+      previous?: QuestionResolution | undefined;
+      includeCurrent?: boolean | undefined;
     } = {}
   ) {
     const completed =
@@ -2307,11 +2316,12 @@ export class Job {
       const dir = location(this.s.stateDir, investigation.request);
       try {
         const { applied, uncertain } = fixLog(dir);
-        investigation.catalogWriteHold =
+        const hold =
           uncertain ||
           applied.length > 0 ||
-          existsSync(join(dir, "catalog-fix.lock")) ||
-          undefined;
+          existsSync(join(dir, "catalog-fix.lock"));
+        if (hold) investigation.catalogWriteHold = true;
+        else delete investigation.catalogWriteHold;
       } catch {
         investigation.catalogWriteHold = true;
       }
@@ -2381,7 +2391,9 @@ export class Job {
                 reason: gate.reason,
                 url,
                 checked,
-                proseLanguage: gate.proseLanguage,
+                ...(gate.proseLanguage !== undefined
+                  ? { proseLanguage: gate.proseLanguage }
+                  : {}),
               }
             : {
                 verdict: "exclude",
@@ -2389,7 +2401,9 @@ export class Job {
                 checked,
                 hermes: gate.reason,
                 hermes_field: gate.field,
-                proseLanguage: gate.proseLanguage,
+                ...(gate.proseLanguage !== undefined
+                  ? { proseLanguage: gate.proseLanguage }
+                  : {}),
               };
       }
       if (original.verdict === "wrong")
@@ -2476,8 +2490,10 @@ export class Job {
     draft: Draft,
     ts: string,
     build: () => Promise<{
-      events: Array<ReviewEventReply & { evidence?: ReviewResources }>;
-      post?: string;
+      events: Array<
+        ReviewEventReply & { evidence?: ReviewResources | undefined }
+      >;
+      post?: string | undefined;
     }>,
     reply: ReviewState | Investigation,
     window: RunWindow,
@@ -2611,8 +2627,10 @@ export class Job {
             draft.pendingReviewReplies = draft.pendingReviewReplies?.filter(
               (item) => item !== delivery
             );
-            reply.replied = replyWasSent;
-            review.replied = reviewWasSent;
+            if (replyWasSent !== undefined) reply.replied = replyWasSent;
+            else delete reply.replied;
+            if (reviewWasSent !== undefined) review.replied = reviewWasSent;
+            else delete review.replied;
             this.save(draft);
           }
           throw error;
@@ -3573,7 +3591,8 @@ export class Job {
         }
       }
       if (pending.length !== draft.pendingReviewFixes.length) {
-        draft.pendingReviewFixes = pending.length ? pending : undefined;
+        if (pending.length) draft.pendingReviewFixes = pending;
+        else delete draft.pendingReviewFixes;
         this.save(draft);
       }
     }
@@ -3808,7 +3827,9 @@ export class Job {
       ...event,
       evidence,
       legacyProse: language !== "en",
-      record: savedRecord?.state === "complete" ? ref : undefined,
+      ...(savedRecord?.state === "complete" && ref !== undefined
+        ? { record: ref }
+        : {}),
       recordEvidence: record,
       detailsFile,
     });

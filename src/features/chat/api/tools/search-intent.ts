@@ -91,24 +91,24 @@ export interface EventSearchIntent {
 // The tool input as seen by canonicalize. Structurally compatible with
 // SearchEventsInput (avoids a circular import between the two tool modules).
 export interface CanonicalizeInput {
-  query?: string;
-  categories?: string[];
-  neighborhoods?: string[];
+  query?: string | undefined;
+  categories?: string[] | undefined;
+  neighborhoods?: string[] | undefined;
   /** When true, expand resolved neighborhoods to include bordering CABA barrios. */
-  includeNearby?: boolean;
-  venueName?: string;
-  venueIds?: string[];
-  dateFrom?: string;
-  dateTo?: string;
-  avoid?: string[];
-  prefer?: EventSearchPrefer;
-  isFree?: boolean;
-  maxPrice?: number;
-  minAge?: number;
-  timeFilter?: SearchTimeFilter;
-  limit?: number;
+  includeNearby?: boolean | undefined;
+  venueName?: string | undefined;
+  venueIds?: string[] | undefined;
+  dateFrom?: string | undefined;
+  dateTo?: string | undefined;
+  avoid?: string[] | undefined;
+  prefer?: EventSearchPrefer | undefined;
+  isFree?: boolean | undefined;
+  maxPrice?: number | undefined;
+  minAge?: number | undefined;
+  timeFilter?: SearchTimeFilter | undefined;
+  limit?: number | undefined;
   /** Explicit objective hint ("surprise me" → 'surprise'). Derivation: see objectFromInput. */
-  objective?: "search" | "surprise";
+  objective?: "search" | "surprise" | undefined;
 }
 
 // ============================================================================
@@ -464,10 +464,12 @@ function dateRangeBounds(
 } {
   const bounds: { after?: string; before?: string } = {};
   if (dateFrom) {
-    bounds.after = toUTCBound(dateFrom);
+    const after = toUTCBound(dateFrom);
+    if (after !== undefined) bounds.after = after;
   }
   if (dateTo) {
-    bounds.before = toUTCBound(dateTo, true);
+    const before = toUTCBound(dateTo, true);
+    if (before !== undefined) bounds.before = before;
   }
   return bounds;
 }
@@ -661,8 +663,10 @@ export async function canonicalizeSearchIntent(
         startsBefore: earliest(w.startsBefore, explicit.before)!,
       }));
     } else {
-      must.startsAfter = latest(must.startsAfter, explicit.after);
-      must.startsBefore = earliest(must.startsBefore, explicit.before);
+      const startsAfter = latest(must.startsAfter, explicit.after);
+      const startsBefore = earliest(must.startsBefore, explicit.before);
+      if (startsAfter !== undefined) must.startsAfter = startsAfter;
+      if (startsBefore !== undefined) must.startsBefore = startsBefore;
       if (must.today && explicit.after)
         must.today.explicitStart = explicit.after;
     }

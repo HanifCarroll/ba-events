@@ -5,8 +5,9 @@ Use the [BA Eventos glossary](GLOSSARY.md) when naming domain concepts in plans,
 ## Effect, Alchemy, Traits, and Tear
 
 - **Effect 4.2.1:** Read [the installed Effect guide](node_modules/effect/AGENTS.md) and [Effect 4 architecture](docs/effect-4.md) before writing or refactoring services, layers, schemas, HTTP clients, SQL repositories, or Durable Objects. Reference upstream source in `~/projects/.refs/effect` when installed types leave a detail unclear.
+- **Effect UI:** Read [the installed Effect UI guide](node_modules/@effect/ui/AGENTS.md) and [Effect 4 architecture](docs/effect-4.md) before building or migrating UI components, HTTP/RPC boundaries, SSR/hydration, or Story/Scene/Play tests. Reference upstream source in `~/projects/.refs/effect-ui` when installed types leave a detail unclear.
 - **Traits:** Durable coding conventions and BA Eventos invariants live in [`.agents/traits/`](.agents/traits/) and are configured by [`traits.ts`](traits.ts) (MCP registered in [`.pi/mcp.json`](.pi/mcp.json)). Review changed TypeScript against `.agents/traits/` before committing.
-- **Alchemy:** Infrastructure-as-code definitions follow `~/projects/.refs/alchemy` (Cloudflare Workers, D1, R2, Vectorize, Durable Objects, Workflows, SvelteKit adapter).
+- **Alchemy:** Infrastructure-as-code definitions follow `~/projects/.refs/alchemy` (Cloudflare Workers, D1, R2, Vectorize, Durable Objects, Workflows, Effect UI Cloudflare target).
 - **Tear:** Deterministic property and Durable Object / multi-host concurrency model tests use `@anomaly/tear` and `@anomaly/tear-cloudflare`.
 
 ## Tooling, checks, and deployment

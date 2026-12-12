@@ -87,11 +87,13 @@ export interface EventBackgroundCandidate {
 }
 
 export interface EnrichEventBackgroundOptions extends ProviderApiKeys {
-  fetchFn?: FetchLike;
-  synthesize?: SynthesizeEventFn;
-  embedText?: (text: string, abortSignal?: AbortSignal) => Promise<number[]>;
-  nowMs?: number;
-  abortSignal?: AbortSignal;
+  fetchFn?: FetchLike | undefined;
+  synthesize?: SynthesizeEventFn | undefined;
+  embedText?:
+    | ((text: string, abortSignal?: AbortSignal) => Promise<number[]>)
+    | undefined;
+  nowMs?: number | undefined;
+  abortSignal?: AbortSignal | undefined;
 }
 
 export interface EnrichEventBackgroundOutcome {

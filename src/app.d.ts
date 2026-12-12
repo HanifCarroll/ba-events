@@ -13,8 +13,10 @@ declare global {
     }
     // interface PageData {}
     interface PageState {
-      selectedEvent?: import("./routes/events/[id]/$types").PageData;
-      chatResponse?: { eventId: string; responseId: string };
+      selectedEvent?:
+        | import("./routes/events/[id]/$types").PageData
+        | undefined;
+      chatResponse?: { eventId: string; responseId: string } | undefined;
     }
     // interface Platform {}
   }

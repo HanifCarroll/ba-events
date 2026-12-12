@@ -43,7 +43,7 @@ export interface ReviewInput {
   threads: string | null;
   events: PostEvent[];
   frames: string[];
-  reelHoldMids?: number[];
+  reelHoldMids?: number[] | undefined;
 }
 export type ReviewOutput = typeof output.Type & {
   model: string;
@@ -61,14 +61,14 @@ export interface ReviewResult extends ReviewOutput {
   >;
 }
 export interface ReviewState {
-  reelHoldMids?: number[];
-  result?: ReviewResult;
-  replied?: boolean;
+  reelHoldMids?: number[] | undefined;
+  result?: ReviewResult | undefined;
+  replied?: boolean | undefined;
   /** Legacy notification reservation. Saved drafts with this flag must not broadcast a decision again. */
-  homeAttempted?: boolean;
-  unavailableAlert?: boolean;
-  investigatorEnabled?: boolean;
-  investigation?: Investigation;
+  homeAttempted?: boolean | undefined;
+  unavailableAlert?: boolean | undefined;
+  investigatorEnabled?: boolean | undefined;
+  investigation?: Investigation | undefined;
 }
 export interface ReviewConfig {
   model: string;

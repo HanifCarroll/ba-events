@@ -7,7 +7,7 @@
 	import type { Snippet } from 'svelte'
 	import type { LandingPromptHandler } from '#features/chat/lib/landing-prompt.ts'
 
-	let { landing }: { landing?: Snippet<[LandingPromptHandler]> } = $props()
+	let { landing }: { landing?: Snippet<[LandingPromptHandler]> | undefined } = $props()
 
 	/**
 	 * Shared page for the chat routes. Reads the active conversation id from the

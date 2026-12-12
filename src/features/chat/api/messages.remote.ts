@@ -10,14 +10,14 @@ import type {
 
 export interface AddMessageInput {
   conversationId: string;
-  parentMessageId?: string | null;
+  parentMessageId?: string | null | undefined;
   role: MessageRole;
-  clientMessageId?: string;
+  clientMessageId?: string | undefined;
   content: string;
-  visibleContent?: string;
-  executionTrace?: MessageExecutionStep[];
-  responseContractVersion?: number;
-  attachedData?: MessageAttachedData;
+  visibleContent?: string | undefined;
+  executionTrace?: MessageExecutionStep[] | undefined;
+  responseContractVersion?: number | undefined;
+  attachedData?: MessageAttachedData | undefined;
 }
 
 const addMessageInput = Schema.toStandardSchemaV1(

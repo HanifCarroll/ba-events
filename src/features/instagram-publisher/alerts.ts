@@ -141,9 +141,9 @@ export function threadsFailed(
 export { slackLiteral };
 
 export interface ReviewFixEvidence {
-  checked?: string;
-  recorded?: RecordedCheck;
-  record?: QuestionEvidenceRef;
+  checked?: string | undefined;
+  recorded?: RecordedCheck | undefined;
+  record?: QuestionEvidenceRef | undefined;
 }
 type ReviewFixDraft = Pick<
   Draft,
@@ -157,11 +157,11 @@ type ReviewFixDraft = Pick<
   | "threads"
 >;
 interface ReviewFixCopy extends ReviewFixEvidence {
-  card?: Pick<PostEvent, "title" | "date"> & Partial<PostEvent>;
-  legacyProse?: boolean;
-  evidence?: ReviewResources;
-  recordEvidence?: QuestionEvidence;
-  detailsFile?: string;
+  card?: (Pick<PostEvent, "title" | "date"> & Partial<PostEvent>) | undefined;
+  legacyProse?: boolean | undefined;
+  evidence?: ReviewResources | undefined;
+  recordEvidence?: QuestionEvidence | undefined;
+  detailsFile?: string | undefined;
 }
 
 const reviewFingerprint = (field: string | null) =>
@@ -659,7 +659,7 @@ type TickFailure = Item &
     firstFailedAt: string;
     lastFailedAt: string;
     hasPreview: boolean;
-    route?: "tick" | "publish";
+    route?: "tick" | "publish" | undefined;
   };
 const qualifies = (failure: TickFailure) =>
   failure.count >= ALERT_FAILURES ||

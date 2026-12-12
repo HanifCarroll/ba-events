@@ -271,7 +271,11 @@ The result includes coverage metadata: the window you searched, total matches, a
       // become hard SQL filters; the leftover semanticQuery drives retrieval.
       // Venue resolution is async (DB lookup).
       const timeFilter = resolveToday(input.query ?? "", input.timeFilter);
-      if (timeFilter !== input.timeFilter) input = { ...input, timeFilter };
+      if (timeFilter !== input.timeFilter) {
+        const { timeFilter: _tf, ...restInput } = input;
+        input =
+          timeFilter !== undefined ? { ...restInput, timeFilter } : restInput;
+      }
       const searchAnchor = context.searchAnchor ?? new Date().toISOString();
       const intent = await canonicalizeSearchIntent(
         input,

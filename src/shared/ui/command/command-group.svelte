@@ -22,7 +22,7 @@
 	bind:ref
 	data-slot="command-group"
 	class={cn("text-foreground overflow-hidden p-1", className)}
-	value={value ?? heading}
+	{...((value ?? heading) !== undefined ? { value: value ?? heading } : {})}
 	{...restProps}
 >
 	{#if heading}

@@ -89,9 +89,8 @@ export function toOriginOnly(value: unknown): unknown {
 }
 
 function sanitizeReferrers(
-  record?: Record<string, unknown>
-): Record<string, unknown> | undefined {
-  if (!record) return record;
+  record: Record<string, unknown>
+): Record<string, unknown> {
   const next = { ...record };
   for (const key of REFERRER_KEYS) {
     if (key in next) next[key] = toOriginOnly(next[key]);
@@ -105,7 +104,7 @@ export function sanitizePostHogEvent(
   if (!event || currentPageStatus >= 400) return null;
   return {
     ...event,
-    properties: sanitizeReferrers(event.properties) ?? {},
+    properties: event.properties ? sanitizeReferrers(event.properties) : {},
     ...(event.$set ? { $set: sanitizeReferrers(event.$set) } : {}),
     ...(event.$set_once
       ? { $set_once: sanitizeReferrers(event.$set_once) }

@@ -46,9 +46,9 @@ type SearchExecutor = (
   signal?: AbortSignal
 ) => Promise<{
   success: boolean;
-  events?: PublicEventRecord[];
-  note?: string;
-  error?: string;
+  events?: PublicEventRecord[] | undefined;
+  note?: string | undefined;
+  error?: string | undefined;
 }>;
 type GetExecutor = (
   id: string,
@@ -57,11 +57,11 @@ type GetExecutor = (
 type McpExecutionContext = Parameters<ReturnType<typeof createMcpHandler>>[2];
 type McpAudience = "dogfood" | "external";
 type McpDeps = {
-  search?: SearchExecutor;
-  get?: GetExecutor;
-  audience?: McpAudience;
-  abortSignal?: AbortSignal;
-  toolTimeoutMs?: number;
+  search?: SearchExecutor | undefined;
+  get?: GetExecutor | undefined;
+  audience?: McpAudience | undefined;
+  abortSignal?: AbortSignal | undefined;
+  toolTimeoutMs?: number | undefined;
 };
 
 async function runTool<T>(
@@ -111,7 +111,7 @@ export function createMcpServer(deps: McpDeps = {}) {
       const result = await searchEventsTool.execute(input, {
         locale: "en",
         userContext: { userId: null, isAuthenticated: false },
-        abortSignal,
+        ...(abortSignal !== undefined ? { abortSignal } : {}),
       });
       const formatted = JSON.parse(result.formatted) as { note?: unknown };
       return {

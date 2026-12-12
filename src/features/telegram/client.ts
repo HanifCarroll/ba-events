@@ -27,8 +27,8 @@ export function telegramDraftIdFromUpdateId(updateId: string): number {
 
 class TelegramApiErrorBase extends Data.TaggedError("TelegramApiError")<{
   readonly message: string;
-  readonly errorCode?: number;
-  readonly retryAfter?: number;
+  readonly errorCode?: number | undefined;
+  readonly retryAfter?: number | undefined;
 }> {}
 
 export class TelegramApiError extends TelegramApiErrorBase {
@@ -90,7 +90,7 @@ export function createTelegramClient({
           response = await fetchImpl(endpoint(method), {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: body ? JSON.stringify(body) : undefined,
+            ...(body ? { body: JSON.stringify(body) } : {}),
             signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
           });
         } catch (error) {

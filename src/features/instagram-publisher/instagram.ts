@@ -48,7 +48,7 @@ export function instagramApi(
     try {
       response = await fetchImpl(url, {
         method,
-        body: method === "POST" ? body : undefined,
+        ...(method === "POST" ? { body } : {}),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {

@@ -114,11 +114,11 @@ export type VenueFill = {
 };
 export type VenueCreate = {
   name: string;
-  address?: string | null;
-  neighborhood?: string | null;
-  website?: string | null;
-  instagram_handle?: string | null;
-  parent_id?: string | null;
+  address?: string | null | undefined;
+  neighborhood?: string | null | undefined;
+  website?: string | null | undefined;
+  instagram_handle?: string | null | undefined;
+  parent_id?: string | null | undefined;
 };
 export type CandidateRow = {
   id: string;

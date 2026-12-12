@@ -209,8 +209,8 @@ export function processLumaImportEffect(
     const eventsToProcess: Array<{
       event: LumaEvent;
       transformed: EventInsert;
-      existing?: ExistingEventData;
-      updateKind?: ScraperUpdateKind;
+      existing?: ExistingEventData | undefined;
+      updateKind?: ScraperUpdateKind | undefined;
     }> = [];
     for (const event of filteredEvents) {
       const venueName = event.venue?.name || null;

@@ -41,14 +41,14 @@ function pruneEmbeddingCache(now: number) {
 // English description when they have them.
 export interface EmbeddingEventData {
   name: string;
-  description_es?: string | null;
-  description_en?: string | null;
-  categories?: string[] | null;
-  venue_name?: string | null;
-  venue_neighborhood?: string | null;
-  price?: number | null;
-  is_free?: boolean;
-  facets?: EventFacets;
+  description_es?: string | null | undefined;
+  description_en?: string | null | undefined;
+  categories?: string[] | null | undefined;
+  venue_name?: string | null | undefined;
+  venue_neighborhood?: string | null | undefined;
+  price?: number | null | undefined;
+  is_free?: boolean | undefined;
+  facets?: EventFacets | undefined;
 }
 
 const ARRAY_FACET_KEYS = [
@@ -195,7 +195,7 @@ export async function generateEmbedding(
   const { embedding } = await embed({
     model: embeddingModel,
     value: text,
-    abortSignal,
+    ...(abortSignal ? { abortSignal } : {}),
   });
 
   abortSignal?.throwIfAborted();

@@ -1,41 +1,41 @@
 {
-	"extends": "$app/tsconfig",
-	"compilerOptions": {
-		"sourceMap": true,
-		"strict": true,
-		"plugins": [
-			{
-				"name": "typescript-svelte-plugin"
-			},
-			{
-				"name": "@effect/language-service",
-				"diagnostics": true,
-				"diagnosticsName": true,
-				"diagnosticSeverity": {
-					"floatingEffect": "error",
-					"outdatedApi": "error"
-				}
-			}
-		]
-	},
-	"include": [
-		".svelte-kit/types/**/$types.d.ts",
-		"src/**/*.js",
-		"src/**/*.ts",
-		"src/**/*.svelte",
-		"evals/**/*.ts",
-		"scripts/**/*.ts",
-		"vite.config.ts",
-		"vitest.storybook.config.ts",
-		".storybook/**/*.ts",
-		".storybook/**/*.svelte",
-		"traits.ts",
-		"oxlint.config.ts",
-		"oxfmt.config.ts",
-		"worker-configuration.d.ts"
-	],
-	"exclude": [
-		"src/service-worker.ts",
-		"scripts/**/*.mjs"
-	]
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "sourceMap": true,
+    "strict": true,
+    "plugins": [
+      {
+        "name": "typescript-svelte-plugin"
+      },
+      {
+        "name": "@effect/language-service",
+        "diagnostics": true,
+        "diagnosticsName": true,
+        "diagnosticSeverity": {
+          "floatingEffect": "error",
+          "outdatedApi": "error"
+        }
+      }
+    ],
+    "exactOptionalPropertyTypes": true
+  },
+  "include": [
+    ".svelte-kit/types/**/$types.d.ts",
+    "src/**/*.js",
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "evals/**/*.ts",
+    "scripts/**/*.ts",
+    "vite.config.ts",
+    "vitest.storybook.config.ts",
+    ".storybook/**/*.ts",
+    ".storybook/**/*.svelte",
+    "traits.ts",
+    "oxlint.config.ts",
+    "oxfmt.config.ts",
+    "worker-configuration.d.ts",
+    "alchemy.run.ts",
+    "src/effect-ui/vite.config.ts"
+  ],
+  "exclude": ["src/service-worker.ts", "scripts/**/*.mjs", "src/effect-ui/dist"]
 }

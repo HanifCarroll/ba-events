@@ -2556,7 +2556,7 @@ describe("official-page evidence", () => {
   });
 
   it("fetches without cookies or credentials and re-checks every redirect", async () => {
-    const requests: Array<{ url: string; init?: RequestInit }> = [];
+    const requests: Array<{ url: string; init?: RequestInit | undefined }> = [];
     const fetcher = (async (url: string, init?: RequestInit) => {
       requests.push({ url, init });
       if (url.endsWith("/old"))

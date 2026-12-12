@@ -7,9 +7,12 @@ import { searchContextFromCanonical } from "./search-context.ts";
 
 type Locale = "en" | "es";
 type ProviderRequest = {
-  thinking?: { type: string };
-  tool_choice?: string | { type: string; function?: { name: string } };
-  stream?: boolean;
+  thinking?: { type: string } | undefined;
+  tool_choice?:
+    | string
+    | { type: string; function?: { name: string } }
+    | undefined;
+  stream?: boolean | undefined;
 };
 
 const thinkingError = "Thinking mode does not support this tool_choice";

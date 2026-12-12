@@ -192,7 +192,7 @@ export type AgendaListing = HomeAgendaEvent & {
     source: ChatEventPayload["source"];
     ticket_url: string | null;
     description_es: string | null;
-    facets?: EventFacets;
+    facets?: EventFacets | undefined;
   };
 };
 

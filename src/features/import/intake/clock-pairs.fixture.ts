@@ -2,7 +2,7 @@
 export interface ClockClaim {
   quote: string;
   time: string;
-  source?: string;
+  source?: string | undefined;
 }
 interface Pair {
   name: string;

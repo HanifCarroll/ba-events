@@ -12,9 +12,10 @@ async function savedApi<T>(
   init: RequestInit & { query?: Record<string, string> }
 ): Promise<T> {
   const query = new URLSearchParams(init.query).toString();
+  const { headers: _headers, query: _query, ...restInit } = init;
   const response = await fetch(`/api/saved${query ? `?${query}` : ""}`, {
-    ...init,
-    headers: init.body ? { "content-type": "application/json" } : undefined,
+    ...restInit,
+    ...(init.body ? { headers: { "content-type": "application/json" } } : {}),
   });
   if (response.status === 409)
     throw new Error("Account changed during saved-event request");

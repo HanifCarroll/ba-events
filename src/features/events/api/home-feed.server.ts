@@ -13,10 +13,10 @@ import type { PublicCache } from "./platform-cache.ts";
 const CACHE_PREFIX = "https://baeventos.com/__cache/home-agenda-slots-1";
 type Entry = { events: HomeAgendaEvent[]; storedAt: number };
 type Options = {
-  cache?: PublicCache;
-  retain?: (task: Promise<unknown>) => void;
-  now?: () => number;
-  load?: (window: HomeWindow) => Promise<HomeAgendaEvent[]>;
+  cache?: PublicCache | undefined;
+  retain?: ((task: Promise<unknown>) => void) | undefined;
+  now?: (() => number) | undefined;
+  load?: ((window: HomeWindow) => Promise<HomeAgendaEvent[]>) | undefined;
 };
 
 /** Cold reads wait for the result so the selected view is present in server HTML. */

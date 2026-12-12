@@ -404,9 +404,9 @@ function searchForLookupEffect(query: string) {
 
 export function lookupNeighborhoodTieredEffect(input: {
   venueName: string;
-  neighborhood?: string | null;
-  coordinates?: { lat: number; lng: number } | null;
-  address?: string | null;
+  neighborhood?: string | null | undefined;
+  coordinates?: { lat: number; lng: number } | null | undefined;
+  address?: string | null | undefined;
 }): Effect.Effect<
   {
     neighborhood: Neighborhood | null;
@@ -473,9 +473,9 @@ export function lookupNeighborhoodTieredEffect(input: {
 
 export async function lookupNeighborhoodTiered(input: {
   venueName: string;
-  neighborhood?: string | null;
-  coordinates?: { lat: number; lng: number } | null;
-  address?: string | null;
+  neighborhood?: string | null | undefined;
+  coordinates?: { lat: number; lng: number } | null | undefined;
+  address?: string | null | undefined;
 }): Promise<{
   neighborhood: Neighborhood | null;
   method: string;

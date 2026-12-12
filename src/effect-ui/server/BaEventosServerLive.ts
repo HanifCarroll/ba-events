@@ -1,0 +1,1177 @@
+import { Context, Effect, Layer } from "effect";
+import {
+  HttpRouter,
+  HttpServer,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
+import { HttpApiBuilder } from "effect/http-api";
+import { RpcSerialization, RpcServer } from "effect/rpc";
+
+import { checkApiRateLimit } from "#features/auth/api/rate-limit.server.ts";
+import { d1UserStore } from "#features/auth/api/user-store.server.ts";
+import {
+  createConversationEffect,
+  deleteConversationEffect,
+  getConversationEffect,
+  listConversationsEffect,
+  searchConversationsEffect,
+  updateConversationEffect,
+} from "#features/chat/api/conversations.server.ts";
+import { generateAndSaveTitle } from "#features/chat/api/generate-title.server.ts";
+import { addMessageEffect } from "#features/chat/api/messages.server.ts";
+import { getEventDetailDataEffect } from "#features/events/api/detail.server.ts";
+import { readHomeFeed } from "#features/events/api/home-feed.server.ts";
+import type { HomeAgendaEvent } from "#features/events/lib/home-feed.ts";
+import { searchEventsWithFilters } from "#shared/lib/db/client.server.ts";
+import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import {
+  feedbackAlertConfig,
+  sendFeedbackAlert,
+} from "#shared/lib/feedback/alert.server.ts";
+import type { Neighborhood } from "#shared/lib/types.ts";
+
+import {
+  ApiConflictError,
+  ApiNotFoundError,
+  ApiRateLimitError,
+  ApiUnauthorizedError,
+  ApiUnavailableError,
+  ApiValidationError,
+  BaEventosApi,
+  type CompactEvent,
+  type EventDetail,
+} from "../api/BaEventosApi.ts";
+import {
+  BaEventosRpc,
+  type RpcDomainError,
+  type UserProfile,
+} from "../api/BaEventosRpc.ts";
+import {
+  checkRequestSecurity,
+  SECURITY_HEADERS_RECORD,
+  withSecurityHeaders,
+} from "./security.ts";
+
+export interface SessionActor {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+  readonly image: string | null;
+  readonly locale: "en" | "es";
+  readonly isAdmin: boolean;
+}
+
+export interface BaEventosBackendService {
+  readonly readOnly: () => boolean;
+  readonly currentSession: (
+    request: Request
+  ) => Effect.Effect<SessionActor | null>;
+  readonly getHappeningSoon: Effect.Effect<ReadonlyArray<CompactEvent>>;
+  readonly listEvents: (query: {
+    readonly q?: string | undefined;
+    readonly neighborhood?: string | undefined;
+    readonly category?: string | undefined;
+    readonly limit?: number | undefined;
+  }) => Effect.Effect<ReadonlyArray<CompactEvent>>;
+  readonly getEventById: (id: string) => Effect.Effect<EventDetail | null>;
+  readonly listSaved: (input: {
+    readonly userId: string;
+    readonly ids?: ReadonlyArray<string> | undefined;
+  }) => Effect.Effect<{
+    readonly events?: ReadonlyArray<CompactEvent> | undefined;
+    readonly savedIds?: ReadonlyArray<string> | undefined;
+  }>;
+  readonly saveEvent: (
+    userId: string,
+    eventId: string
+  ) => Effect.Effect<"saved" | "event_not_found">;
+  readonly unsaveEvent: (
+    userId: string,
+    eventId: string
+  ) => Effect.Effect<void>;
+  readonly submitFeedback: (input: {
+    readonly ip: string;
+    readonly userId: string | null;
+    readonly message: string;
+  }) => Effect.Effect<"ok" | "rate_limited" | "unavailable">;
+  readonly updateDisplayName: (
+    userId: string,
+    displayName: string
+  ) => Effect.Effect<boolean>;
+  readonly updateLocale: (
+    userId: string,
+    locale: "en" | "es"
+  ) => Effect.Effect<boolean>;
+  readonly signOut: (request: Request) => Effect.Effect<boolean>;
+  readonly deleteAccount: (userId: string) => Effect.Effect<boolean>;
+  readonly listConversations: (
+    user: SessionActor,
+    limit?: number
+  ) => Effect.Effect<
+    ReadonlyArray<{
+      readonly id: string;
+      readonly title: string | null;
+      readonly updated_at: string;
+      readonly preview?: string | undefined;
+    }>,
+    RpcDomainError
+  >;
+  readonly searchConversations: (
+    user: SessionActor,
+    query: string,
+    limit?: number
+  ) => Effect.Effect<
+    ReadonlyArray<{
+      readonly id: string;
+      readonly title: string | null;
+      readonly updated_at: string;
+      readonly preview?: string | undefined;
+    }>,
+    RpcDomainError
+  >;
+  readonly getConversation: (
+    user: SessionActor,
+    id: string
+  ) => Effect.Effect<
+    {
+      readonly conversation: {
+        readonly id: string;
+        readonly user_id: string;
+        readonly title: string | null;
+        readonly created_at: string;
+        readonly updated_at: string;
+      };
+      readonly messages: ReadonlyArray<{
+        readonly id: string;
+        readonly conversation_id: string;
+        readonly role: "user" | "assistant" | "system";
+        readonly content: string;
+        readonly created_at: string;
+      }>;
+    } | null,
+    RpcDomainError
+  >;
+  readonly createConversation: (
+    user: SessionActor,
+    input: {
+      readonly id?: string | undefined;
+      readonly title?: string | undefined;
+    }
+  ) => Effect.Effect<
+    {
+      readonly id: string;
+      readonly user_id: string;
+      readonly title: string | null;
+      readonly created_at: string;
+      readonly updated_at: string;
+    },
+    RpcDomainError
+  >;
+  readonly updateConversation: (
+    user: SessionActor,
+    input: {
+      readonly id: string;
+      readonly title?: string | undefined;
+      readonly pinned?: boolean | undefined;
+    }
+  ) => Effect.Effect<
+    {
+      readonly id: string;
+      readonly user_id: string;
+      readonly title: string | null;
+      readonly created_at: string;
+      readonly updated_at: string;
+    },
+    RpcDomainError
+  >;
+  readonly deleteConversation: (
+    user: SessionActor,
+    id: string
+  ) => Effect.Effect<boolean, RpcDomainError>;
+  readonly addMessage: (
+    user: SessionActor,
+    input: {
+      readonly conversationId: string;
+      readonly role: "user" | "assistant" | "system";
+      readonly content: string;
+      readonly clientMessageId?: string | undefined;
+      readonly parentMessageId?: string | undefined;
+    }
+  ) => Effect.Effect<
+    {
+      readonly id: string;
+      readonly conversation_id: string;
+      readonly role: "user" | "assistant" | "system";
+      readonly content: string;
+      readonly created_at: string;
+    },
+    RpcDomainError
+  >;
+  readonly generateAndSaveTitle: (
+    user: SessionActor,
+    input: {
+      readonly conversationId: string;
+      readonly firstMessage: string;
+    }
+  ) => Effect.Effect<string, RpcDomainError>;
+  readonly passthroughAuth: (request: Request) => Effect.Effect<Response>;
+  readonly passthroughChat: (
+    request: Request,
+    action: "start" | "bootstrap" | "stream" | "stop" | "execute",
+    turnId?: string
+  ) => Effect.Effect<Response>;
+  readonly passthroughArtwork: (
+    request: Request,
+    id: string,
+    variant: string
+  ) => Effect.Effect<Response>;
+}
+
+export class BaEventosBackend extends Context.Service<
+  BaEventosBackend,
+  BaEventosBackendService
+>()("@baeventos/EffectUIBackend") {
+  static testLayer = (
+    overrides: Partial<BaEventosBackendService> = {}
+  ): Layer.Layer<BaEventosBackend> =>
+    Layer.succeed(
+      BaEventosBackend,
+      BaEventosBackend.of({
+        readOnly: () => false,
+        currentSession: () => Effect.succeed(null),
+        getHappeningSoon: Effect.succeed([]),
+        listEvents: () => Effect.succeed([]),
+        getEventById: () => Effect.succeed(null),
+        listSaved: () => Effect.succeed({ events: [] }),
+        saveEvent: () => Effect.succeed("saved"),
+        unsaveEvent: () => Effect.void,
+        submitFeedback: () => Effect.succeed("ok"),
+        updateDisplayName: () => Effect.succeed(false),
+        updateLocale: () => Effect.succeed(false),
+        signOut: () => Effect.succeed(true),
+        deleteAccount: () => Effect.succeed(false),
+        listConversations: () => Effect.succeed([]),
+        searchConversations: () => Effect.succeed([]),
+        getConversation: () => Effect.succeed(null),
+        createConversation: (_user, input) =>
+          Effect.succeed({
+            id: input.id ?? "conv-1",
+            user_id: "user-1",
+            title: input.title ?? null,
+            created_at: new Date(0).toISOString(),
+            updated_at: new Date(0).toISOString(),
+          }),
+        updateConversation: (_user, input) =>
+          Effect.succeed({
+            id: input.id,
+            user_id: "user-1",
+            title: input.title ?? null,
+            created_at: new Date(0).toISOString(),
+            updated_at: new Date(0).toISOString(),
+          }),
+        deleteConversation: () => Effect.succeed(true),
+        addMessage: (_user, input) =>
+          Effect.succeed({
+            id: "msg-1",
+            conversation_id: input.conversationId,
+            role: input.role,
+            content: input.content,
+            created_at: new Date(0).toISOString(),
+          }),
+        generateAndSaveTitle: () => Effect.succeed("Buenos Aires plans"),
+        passthroughAuth: () =>
+          Effect.succeed(new Response("Auth unavailable", { status: 404 })),
+        passthroughChat: () =>
+          Effect.succeed(new Response("Chat unavailable", { status: 503 })),
+        passthroughArtwork: () =>
+          Effect.succeed(new Response("Artwork not found", { status: 404 })),
+        ...overrides,
+      })
+    );
+}
+
+const mapHomeAgendaEvent = (event: HomeAgendaEvent): CompactEvent => ({
+  id: event.id,
+  title: event.name,
+  venueName: event.venue_name ?? null,
+  neighborhood: event.venue_neighborhood ?? null,
+  startsAt: event.starts_at,
+  category: event.event_kind ?? null,
+  isFree: Boolean(event.is_free),
+  artworkUrl: event.image_url || null,
+});
+
+const toMinimalEvent = (user: SessionActor) =>
+  ({
+    locals: {
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+        locale: user.locale,
+        isAdmin: user.isAdmin,
+      },
+    },
+  }) as unknown as Parameters<typeof listConversationsEffect>[0];
+
+const rpcInternal = (message: string): RpcDomainError => ({
+  _tag: "RpcInternalError",
+  message,
+});
+
+const rpcAuth = (message = "Not authenticated"): RpcDomainError => ({
+  _tag: "RpcAuthError",
+  message,
+});
+
+async function loadWorkerBetterAuth(request: Request) {
+  const cfWorkers = (await import("cloudflare:workers").catch(() => null)) as {
+    readonly env?: {
+      DB?: Parameters<
+        typeof import("#features/auth/api/better-auth.server.ts").createBetterAuth
+      >[1]["DB"];
+      AUTH_SECRET?: string;
+      GOOGLE_CLIENT_ID?: string;
+      GOOGLE_CLIENT_SECRET?: string;
+      EMAIL?: Parameters<
+        typeof import("#features/auth/api/better-auth.server.ts").createBetterAuth
+      >[1]["EMAIL"];
+    };
+  } | null;
+  const env = cfWorkers?.env;
+  if (!env?.DB || !env.AUTH_SECRET) return null;
+  const { createBetterAuth } =
+    await import("#features/auth/api/better-auth.server.ts");
+  return createBetterAuth(new URL(request.url).origin, {
+    DB: env.DB,
+    AUTH_SECRET: env.AUTH_SECRET,
+    ...(env.GOOGLE_CLIENT_ID !== undefined
+      ? { GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID }
+      : {}),
+    ...(env.GOOGLE_CLIENT_SECRET !== undefined
+      ? { GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET }
+      : {}),
+    ...(env.EMAIL !== undefined ? { EMAIL: env.EMAIL } : {}),
+  });
+}
+
+/**
+ * Live Cloudflare / Node backend service backed by BA Eventos's D1, Vectorize,
+ * Better Auth, and ChatDelivery services. Imports `cloudflare:workers` only lazily
+ * on request so Vite Node prerendering never loads Worker-only builtins.
+ */
+export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
+  Layer.succeed(
+    BaEventosBackend,
+    BaEventosBackend.of({
+      readOnly: () => isReadOnly(undefined),
+      currentSession: Effect.fn("BaEventosBackend.currentSession")(
+        function* (request) {
+          return yield* Effect.tryPromise({
+            try: async () => {
+              const auth = await loadWorkerBetterAuth(request);
+              if (!auth) return null;
+              const session = await auth.api.getSession({
+                headers: request.headers,
+              });
+              if (!session?.user) return null;
+              const rawLocale = (session.user as { locale?: unknown }).locale;
+              return {
+                id: session.user.id,
+                name: session.user.name,
+                email: session.user.email,
+                image: session.user.image ?? null,
+                locale: rawLocale === "en" ? "en" : "es",
+                isAdmin: false,
+              } satisfies SessionActor;
+            },
+            catch: () => null,
+          }).pipe(Effect.orElseSucceed(() => null));
+        }
+      ),
+      getHappeningSoon: Effect.tryPromise({
+        try: () => readHomeFeed({}),
+        catch: () => ({ events: [] as HomeAgendaEvent[] }),
+      }).pipe(
+        Effect.orElseSucceed(() => ({ events: [] as HomeAgendaEvent[] })),
+        Effect.map((agenda) =>
+          agenda.events.slice(0, 6).map(mapHomeAgendaEvent)
+        ),
+        Effect.withSpan("BaEventosBackend.getHappeningSoon")
+      ),
+      listEvents: Effect.fn("BaEventosBackend.listEvents")(function* (query) {
+        const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
+        const rows = yield* Effect.tryPromise({
+          try: () =>
+            searchEventsWithFilters({
+              ...(query.neighborhood !== undefined
+                ? { neighborhoods: [query.neighborhood as Neighborhood] }
+                : {}),
+              ...(query.category !== undefined
+                ? { categories: [query.category] }
+                : {}),
+            }),
+          catch: () => [],
+        }).pipe(Effect.orElseSucceed(() => []));
+        return rows.slice(0, limit).map((row) => ({
+          id: row.id,
+          title: row.name,
+          venueName: row.venue_name ?? null,
+          neighborhood: row.venue_neighborhood ?? null,
+          startsAt: row.starts_at,
+          category: row.event_kind ?? null,
+          isFree: Boolean(row.is_free),
+          artworkUrl: row.image_url ?? null,
+        }));
+      }),
+      getEventById: Effect.fn("BaEventosBackend.getEventById")(function* (id) {
+        return yield* getEventDetailDataEffect(id).pipe(
+          Effect.map((detail): EventDetail | null =>
+            detail
+              ? {
+                  id: detail.event.id,
+                  title: detail.event.name,
+                  description:
+                    detail.event.description_display_es ??
+                    detail.event.description_es ??
+                    null,
+                  venueName: detail.event.venue_name ?? null,
+                  neighborhood: detail.event.venue_neighborhood ?? null,
+                  address: detail.event.venue_address ?? null,
+                  startsAt: detail.event.starts_at,
+                  endsAt: detail.event.ends_at ?? null,
+                  category: detail.event.event_kind ?? null,
+                  isFree: Boolean(detail.event.is_free),
+                  ticketUrl: detail.event.ticket_url ?? null,
+                  artworkUrl: detail.event.image_url ?? null,
+                }
+              : null
+          ),
+          Effect.orElseSucceed(() => null)
+        );
+      }),
+      listSaved: Effect.fn("BaEventosBackend.listSaved")(function* ({
+        userId,
+        ids,
+      }) {
+        const db = boundD1();
+        if (!db) return { events: [] };
+        const store = d1UserStore(db);
+        if (ids !== undefined) {
+          const set = yield* Effect.tryPromise({
+            try: () => store.savedMembership(userId, [...ids]),
+            catch: () => new Set<string>(),
+          }).pipe(Effect.orElseSucceed(() => new Set<string>()));
+          return { savedIds: [...set] };
+        }
+        const events = yield* Effect.tryPromise({
+          try: () => store.savedEvents(userId),
+          catch: () => [],
+        }).pipe(Effect.orElseSucceed(() => []));
+        return {
+          events: events.map((event) => ({
+            id: event.id,
+            title: event.name,
+            venueName: event.venue_name ?? null,
+            neighborhood: event.venue_neighborhood ?? null,
+            startsAt: event.starts_at,
+            category: event.event_kind ?? null,
+            isFree: Boolean(event.is_free),
+            artworkUrl: event.image_url ?? null,
+          })),
+        };
+      }),
+      saveEvent: Effect.fn("BaEventosBackend.saveEvent")(
+        function* (userId, eventId) {
+          const db = boundD1();
+          if (!db) return "event_not_found" as const;
+          return yield* Effect.tryPromise({
+            try: () => d1UserStore(db).save(userId, eventId),
+            catch: () => "event_not_found" as const,
+          }).pipe(Effect.orElseSucceed(() => "event_not_found" as const));
+        }
+      ),
+      unsaveEvent: Effect.fn("BaEventosBackend.unsaveEvent")(
+        function* (userId, eventId) {
+          const db = boundD1();
+          if (!db) return;
+          yield* Effect.tryPromise({
+            try: () => d1UserStore(db).unsave(userId, eventId),
+            catch: () => undefined,
+          }).pipe(Effect.orElseSucceed(() => undefined));
+        }
+      ),
+      submitFeedback: Effect.fn("BaEventosBackend.submitFeedback")(function* ({
+        ip,
+        userId,
+        message,
+      }) {
+        const limit = yield* Effect.tryPromise({
+          try: () => checkApiRateLimit(ip),
+          catch: () => null,
+        }).pipe(Effect.orElseSucceed(() => null));
+        if (!limit) return "unavailable" as const;
+        if (!limit.success) return "rate_limited" as const;
+        const db = boundD1();
+        if (!db) return "unavailable" as const;
+        const inserted = yield* Effect.tryPromise({
+          try: () =>
+            db
+              .prepare(
+                "INSERT INTO product_feedback (id, user_id, message) VALUES (?, ?, ?)"
+              )
+              .bind(crypto.randomUUID(), userId, message)
+              .run(),
+          catch: () => null,
+        }).pipe(Effect.orElseSucceed(() => null));
+        if (!inserted) return "unavailable" as const;
+        yield* Effect.tryPromise({
+          try: () => sendFeedbackAlert(message, feedbackAlertConfig(undefined)),
+          catch: () => undefined,
+        }).pipe(Effect.orElseSucceed(() => undefined));
+        return "ok" as const;
+      }),
+      updateDisplayName: Effect.fn("BaEventosBackend.updateDisplayName")(
+        function* (userId, displayName) {
+          const db = boundD1();
+          if (!db) return false;
+          return yield* Effect.tryPromise({
+            try: async () => {
+              await d1UserStore(db).updateProfile(userId, {
+                display_name: displayName,
+              });
+              return true;
+            },
+            catch: () => false,
+          }).pipe(Effect.orElseSucceed(() => false));
+        }
+      ),
+      updateLocale: Effect.fn("BaEventosBackend.updateLocale")(
+        function* (userId, locale) {
+          const db = boundD1();
+          if (!db) return false;
+          return yield* Effect.tryPromise({
+            try: async () => {
+              await d1UserStore(db).updateProfile(userId, { locale });
+              return true;
+            },
+            catch: () => false,
+          }).pipe(Effect.orElseSucceed(() => false));
+        }
+      ),
+      signOut: Effect.fn("BaEventosBackend.signOut")(function* (request) {
+        return yield* Effect.tryPromise({
+          try: async () => {
+            const auth = await loadWorkerBetterAuth(request);
+            if (!auth) return true;
+            await auth.api.signOut({ headers: request.headers });
+            return true;
+          },
+          catch: () => true,
+        }).pipe(Effect.orElseSucceed(() => true));
+      }),
+      deleteAccount: Effect.fn("BaEventosBackend.deleteAccount")(
+        function* (userId) {
+          const db = boundD1();
+          if (!db) return false;
+          return yield* Effect.tryPromise({
+            try: async () => {
+              await d1UserStore(db).deleteAccount(userId);
+              return true;
+            },
+            catch: () => false,
+          }).pipe(Effect.orElseSucceed(() => false));
+        }
+      ),
+      listConversations: (user, limit) =>
+        Effect.gen(function* () {
+          const result = yield* listConversationsEffect(
+            toMinimalEvent(user),
+            limit !== undefined ? { limit } : {}
+          );
+          return result.conversations.map((item) => ({
+            id: item.id,
+            title: item.title,
+            updated_at: item.updated_at,
+            ...(item.preview !== undefined ? { preview: item.preview } : {}),
+          }));
+        }).pipe(Effect.mapError((error) => rpcInternal(error.message))),
+      searchConversations: (user, query, limit) =>
+        searchConversationsEffect(toMinimalEvent(user), {
+          query,
+          ...(limit !== undefined ? { limit } : {}),
+        }).pipe(
+          Effect.map((items) =>
+            items.map((item) => ({
+              id: item.id,
+              title: item.title,
+              updated_at: item.updated_at,
+              ...(item.preview !== undefined ? { preview: item.preview } : {}),
+            }))
+          ),
+          Effect.mapError((error) => rpcInternal(error.message))
+        ),
+      getConversation: (user, id) =>
+        getConversationEffect(toMinimalEvent(user), { id }).pipe(
+          Effect.map((detail) =>
+            detail
+              ? {
+                  conversation: {
+                    id: detail.id,
+                    user_id: detail.user_id ?? user.id,
+                    title: detail.title,
+                    created_at: detail.created_at,
+                    updated_at: detail.updated_at,
+                  },
+                  messages: detail.messages.map((message) => ({
+                    id: message.id,
+                    conversation_id: message.conversation_id,
+                    role: message.role,
+                    content: message.content,
+                    created_at: message.created_at,
+                  })),
+                }
+              : null
+          ),
+          Effect.mapError((error) => rpcInternal(error.message))
+        ),
+      createConversation: (user, input) =>
+        createConversationEffect(toMinimalEvent(user), {
+          id: input.id ?? crypto.randomUUID(),
+          ...(input.title !== undefined ? { title: input.title } : {}),
+        }).pipe(
+          Effect.map((conv) => ({
+            id: conv.id,
+            user_id: conv.user_id ?? user.id,
+            title: conv.title,
+            created_at: conv.created_at,
+            updated_at: conv.updated_at,
+          })),
+          Effect.mapError((error) => rpcInternal(error.message))
+        ),
+      updateConversation: (user, input) =>
+        updateConversationEffect(toMinimalEvent(user), {
+          id: input.id,
+          updates: input.title !== undefined ? { title: input.title } : {},
+        }).pipe(
+          Effect.map((conv) => ({
+            id: conv.id,
+            user_id: conv.user_id ?? user.id,
+            title: conv.title,
+            created_at: conv.created_at,
+            updated_at: conv.updated_at,
+          })),
+          Effect.mapError((error) => rpcInternal(error.message))
+        ),
+      deleteConversation: (user, id) =>
+        deleteConversationEffect(toMinimalEvent(user), { id }).pipe(
+          Effect.map(({ success }) => success),
+          Effect.mapError((error) => rpcInternal(error.message))
+        ),
+      addMessage: (user, input) =>
+        addMessageEffect(toMinimalEvent(user), input).pipe(
+          Effect.map((message) => ({
+            id: message.id,
+            conversation_id: message.conversation_id,
+            role: message.role,
+            content: message.content,
+            created_at: message.created_at,
+          })),
+          Effect.mapError((error) => rpcInternal(error.message))
+        ),
+      generateAndSaveTitle: (user, input) =>
+        Effect.tryPromise({
+          try: async () => {
+            const result = await generateAndSaveTitle(
+              toMinimalEvent(user),
+              input
+            );
+            return result.title;
+          },
+          catch: (error) =>
+            rpcInternal(
+              error instanceof Error
+                ? error.message
+                : "Failed to generate title"
+            ),
+        }),
+      passthroughAuth: Effect.fn("BaEventosBackend.passthroughAuth")(
+        function* (request) {
+          return yield* Effect.tryPromise({
+            try: async () => {
+              const auth = await loadWorkerBetterAuth(request);
+              if (!auth) {
+                return new Response("Auth configuration unavailable", {
+                  status: 503,
+                });
+              }
+              return auth.handler(request);
+            },
+            catch: () => new Response("Auth handler error", { status: 500 }),
+          }).pipe(
+            Effect.orElseSucceed(
+              () => new Response("Auth handler error", { status: 500 })
+            )
+          );
+        }
+      ),
+      passthroughChat: (_request, action) =>
+        Effect.succeed(
+          new Response(
+            JSON.stringify({
+              error: `Chat ${action} requires Worker CHAT_DELIVERY binding`,
+            }),
+            { status: 503, headers: { "content-type": "application/json" } }
+          )
+        ),
+      passthroughArtwork: () =>
+        Effect.succeed(new Response("Artwork unavailable", { status: 404 })),
+    })
+  );
+
+const MAX_FEEDBACK_LENGTH = 2000;
+const MAX_SAVED_IDS = 100;
+
+const SystemHandlers = HttpApiBuilder.group(
+  BaEventosApi,
+  "system",
+  Effect.fn(function* (handlers) {
+    const backend = yield* BaEventosBackend;
+    return handlers.handle("health", () =>
+      Effect.succeed({
+        ok: true,
+        runtime: "effect-ui" as const,
+        readOnly: backend.readOnly(),
+      })
+    );
+  })
+);
+
+const EventsHandlers = HttpApiBuilder.group(
+  BaEventosApi,
+  "events",
+  Effect.fn(function* (handlers) {
+    const backend = yield* BaEventosBackend;
+    return handlers
+      .handle("happeningSoon", () =>
+        backend.getHappeningSoon.pipe(
+          Effect.map((data) => ({
+            success: true as const,
+            data,
+            meta: { total: data.length },
+          }))
+        )
+      )
+      .handle("list", ({ query }) => {
+        const parsedLimit = query.limit ? Number(query.limit) : undefined;
+        return backend
+          .listEvents({
+            ...(query.q !== undefined ? { q: query.q } : {}),
+            ...(query.neighborhood !== undefined
+              ? { neighborhood: query.neighborhood }
+              : {}),
+            ...(query.category !== undefined
+              ? { category: query.category }
+              : {}),
+            ...(parsedLimit !== undefined && Number.isFinite(parsedLimit)
+              ? { limit: parsedLimit }
+              : {}),
+          })
+          .pipe(
+            Effect.map((data) => ({
+              success: true as const,
+              data,
+              meta: { total: data.length },
+            }))
+          );
+      })
+      .handle("byId", ({ params }) =>
+        backend.getEventById(params.id).pipe(
+          Effect.filterOrFail(
+            (detail): detail is EventDetail => detail !== null,
+            () => new ApiNotFoundError({ error: "Event not found" })
+          )
+        )
+      );
+  })
+);
+
+const SavedHandlers = HttpApiBuilder.group(
+  BaEventosApi,
+  "saved",
+  Effect.fn(function* (handlers) {
+    const backend = yield* BaEventosBackend;
+    const requireSession = (
+      request: HttpServerRequest.HttpServerRequest,
+      expectedUserId: string | undefined
+    ) =>
+      Effect.gen(function* () {
+        const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+          Effect.orDie
+        );
+        const user = yield* backend.currentSession(webRequest);
+        if (!user) {
+          return yield* new ApiUnauthorizedError({
+            error: "Not authenticated",
+          });
+        }
+        if (expectedUserId && expectedUserId !== user.id) {
+          return yield* new ApiConflictError({ error: "Account changed" });
+        }
+        return user;
+      });
+
+    return handlers
+      .handle("list", ({ query, request }) =>
+        Effect.gen(function* () {
+          const user = yield* requireSession(request, query.expectedUserId);
+          if (query.ids !== undefined) {
+            const ids = query.ids.split(",").filter(Boolean);
+            if (ids.length > MAX_SAVED_IDS) {
+              return yield* new ApiValidationError({
+                error: `At most ${MAX_SAVED_IDS} ids`,
+              });
+            }
+            return yield* backend.listSaved({ userId: user.id, ids });
+          }
+          return yield* backend.listSaved({ userId: user.id });
+        })
+      )
+      .handle("save", ({ payload, request }) =>
+        Effect.gen(function* () {
+          const user = yield* requireSession(request, payload.expectedUserId);
+          const result = yield* backend.saveEvent(user.id, payload.eventId);
+          if (result === "event_not_found") {
+            return yield* new ApiNotFoundError({ error: "Event not found" });
+          }
+          return { saved: true };
+        })
+      )
+      .handle("unsave", ({ payload, request }) =>
+        Effect.gen(function* () {
+          const user = yield* requireSession(request, payload.expectedUserId);
+          yield* backend.unsaveEvent(user.id, payload.eventId);
+          return { saved: false };
+        })
+      );
+  })
+);
+
+const FeedbackHandlers = HttpApiBuilder.group(
+  BaEventosApi,
+  "feedback",
+  Effect.fn(function* (handlers) {
+    const backend = yield* BaEventosBackend;
+    return handlers.handle("submit", ({ payload, request }) =>
+      Effect.gen(function* () {
+        const message = payload.message?.trim() ?? "";
+        if (!message || message.length > MAX_FEEDBACK_LENGTH) {
+          return yield* new ApiValidationError({
+            error: `Feedback must be between 1 and ${MAX_FEEDBACK_LENGTH} characters.`,
+          });
+        }
+        const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+          Effect.orDie
+        );
+        const user = yield* backend.currentSession(webRequest);
+        const ip =
+          webRequest.headers.get("cf-connecting-ip") ??
+          webRequest.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+          webRequest.headers.get("x-real-ip") ??
+          "unknown";
+        const status = yield* backend.submitFeedback({
+          ip,
+          userId: user?.id ?? null,
+          message,
+        });
+        if (status === "rate_limited") {
+          return yield* new ApiRateLimitError({
+            error: "Please wait before sending more feedback.",
+          });
+        }
+        if (status === "unavailable") {
+          return yield* new ApiUnavailableError({
+            error: "Feedback is temporarily unavailable. Please try again.",
+          });
+        }
+        return { success: true as const };
+      })
+    );
+  })
+);
+
+const rpcSyntheticRequest = (
+  headers: Readonly<Record<string, string | undefined>>
+) => {
+  const webHeaders = new Headers();
+  for (const [key, value] of Object.entries(headers)) {
+    if (value !== undefined) webHeaders.set(key, value);
+  }
+  const host = webHeaders.get("host") ?? "baeventos.com";
+  return new Request(`https://${host}/api/rpc`, { headers: webHeaders });
+};
+
+export const BaEventosRpcHandlers = BaEventosRpc.toLayer(
+  Effect.gen(function* () {
+    const backend = yield* BaEventosBackend;
+    const currentUser = (
+      headers: Readonly<Record<string, string | undefined>>
+    ) => backend.currentSession(rpcSyntheticRequest(headers));
+    const requireUser = (
+      headers: Readonly<Record<string, string | undefined>>
+    ) =>
+      currentUser(headers).pipe(
+        Effect.filterOrFail(
+          (user): user is SessionActor => user !== null,
+          () => rpcAuth()
+        )
+      );
+
+    return {
+      getProfile: (_payload, { headers }) =>
+        currentUser(headers).pipe(
+          Effect.map((user): UserProfile | null =>
+            user
+              ? {
+                  id: user.id,
+                  name: user.name,
+                  email: user.email,
+                  image: user.image,
+                  locale: user.locale,
+                  isAdmin: user.isAdmin,
+                }
+              : null
+          )
+        ),
+      updateDisplayName: ({ displayName }, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) =>
+            backend.updateDisplayName(user.id, displayName)
+          ),
+          Effect.map((ok) => ({ ok }))
+        ),
+      updateLocalePreference: ({ locale }, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.updateLocale(user.id, locale)),
+          Effect.map((ok) => ({ ok }))
+        ),
+      signOut: (_payload, { headers }) =>
+        backend
+          .signOut(rpcSyntheticRequest(headers))
+          .pipe(Effect.map((ok) => ({ ok }))),
+      deleteAccount: (_payload, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.deleteAccount(user.id)),
+          Effect.map((ok) => ({ ok }))
+        ),
+      listConversations: ({ limit }, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.listConversations(user, limit))
+        ),
+      searchConversations: ({ query, limit }, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) =>
+            backend.searchConversations(user, query, limit)
+          )
+        ),
+      getConversation: ({ id }, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.getConversation(user, id))
+        ),
+      createConversation: (input, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.createConversation(user, input))
+        ),
+      updateConversation: (input, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.updateConversation(user, input))
+        ),
+      deleteConversation: ({ id }, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.deleteConversation(user, id)),
+          Effect.map((deleted) => ({ deleted }))
+        ),
+      addMessage: (input, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.addMessage(user, input))
+        ),
+      generateAndSaveTitle: (input, { headers }) =>
+        requireUser(headers).pipe(
+          Effect.flatMap((user) => backend.generateAndSaveTitle(user, input)),
+          Effect.map((title) => ({ title }))
+        ),
+    };
+  })
+);
+
+const PassthroughRoutes = HttpRouter.addAll(
+  Effect.gen(function* () {
+    const backend = yield* BaEventosBackend;
+    return [
+      HttpRouter.route("*", "/api/auth/*", (request) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* backend.passthroughAuth(webRequest);
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("POST", "/api/chat", (request) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* backend.passthroughChat(webRequest, "start");
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("POST", "/api/chat/bootstrap", (request) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* backend.passthroughChat(
+            webRequest,
+            "bootstrap"
+          );
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("POST", "/api/chat/execute", (request) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* backend.passthroughChat(
+            webRequest,
+            "execute"
+          );
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("GET", "/api/chat/:turnId/stream", (request) =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* backend.passthroughChat(
+            webRequest,
+            "stream",
+            params.turnId
+          );
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("POST", "/api/chat/:turnId/stop", (request) =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* backend.passthroughChat(
+            webRequest,
+            "stop",
+            params.turnId
+          );
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("GET", "/api/event-artwork/:id/:variant", (request) =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response = yield* backend.passthroughArtwork(
+            webRequest,
+            params.id ?? "",
+            params.variant ?? ""
+          );
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("*", "/ingest/*", () =>
+        Effect.succeed(
+          HttpServerResponse.jsonUnsafe({ status: "disabled" }, { status: 204 })
+        )
+      ),
+      HttpRouter.route("GET", "/20:rest", () =>
+        Effect.succeed(
+          HttpServerResponse.text("Gone", {
+            status: 410,
+            headers: { "cache-control": "public, max-age=86400" },
+          })
+        )
+      ),
+    ];
+  })
+);
+
+export const BaEventosApiLayer = HttpApiBuilder.layer(BaEventosApi).pipe(
+  Layer.provide([
+    SystemHandlers,
+    EventsHandlers,
+    SavedHandlers,
+    FeedbackHandlers,
+    HttpServer.layerServices,
+  ])
+);
+
+export const BaEventosRpcLayer = RpcServer.layerHttp({
+  group: BaEventosRpc,
+  path: "/api/rpc",
+  protocol: "http",
+}).pipe(Layer.provide([BaEventosRpcHandlers, RpcSerialization.layerJson]));
+
+export const BaEventosServerRoutes = Layer.mergeAll(
+  BaEventosApiLayer,
+  BaEventosRpcLayer,
+  PassthroughRoutes
+);
+
+/**
+ * Wraps a Web Fetch handler from `HttpRouter.toWebHandler` with BA Eventos
+ * CSRF/Origin checks, read-only D1 freeze protection, and strict CSP/security headers.
+ */
+export function wrapWithBaEventosSecurity(
+  inner: (request: Request) => Promise<Response>,
+  options: {
+    readonly canonicalHost?: string | undefined;
+    readonly getEnv?: (() => Promise<unknown>) | undefined;
+  } = {}
+): (request: Request) => Promise<Response> {
+  return async (request: Request) => {
+    const env = options.getEnv ? await options.getEnv() : undefined;
+    const blocked = checkRequestSecurity(request, {
+      ...(env !== undefined ? { env } : {}),
+      ...(options.canonicalHost !== undefined
+        ? { canonicalHost: options.canonicalHost }
+        : {}),
+    });
+    if (blocked) return blocked;
+    const response = await inner(request);
+    return withSecurityHeaders(response);
+  };
+}
+
+export const BaEventosSecurityMiddleware = HttpRouter.middleware(
+  (httpEffect) =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+        Effect.orDie
+      );
+      const blocked = checkRequestSecurity(webRequest);
+      if (blocked) {
+        return HttpServerResponse.fromWeb(blocked);
+      }
+      const response = yield* httpEffect;
+      return HttpServerResponse.setHeaders(response, SECURITY_HEADERS_RECORD);
+    }),
+  { global: true }
+);

@@ -12,7 +12,7 @@ import type { SearchEventsInput } from "#features/chat/api/tools/search-events.t
 export interface HoldoutQuery {
   id: string;
   query: string;
-  toolInput?: Partial<SearchEventsInput>;
+  toolInput?: Partial<SearchEventsInput> | undefined;
   subjective: boolean;
   lang: "es" | "en" | "mixed";
   hasMust: boolean;

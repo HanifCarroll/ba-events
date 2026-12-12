@@ -289,20 +289,20 @@ type CinemaDay = {
   times: string[];
 };
 type PageRead = {
-  url?: string;
+  url?: string | undefined;
   visible: string;
   title: string | null;
   h1: string | null;
-  h1WithoutRating?: string[];
-  h1WithoutSite?: string;
-  titleName?: string;
-  ogTitle?: string;
-  productName?: string;
-  linkedFanzHosts?: string[];
-  identityNeedsRender?: boolean;
-  selected?: SelectedPerformance | null;
-  cinema?: CinemaDay | null;
-  calendar?: { host: string; entries: Performance[] };
+  h1WithoutRating?: string[] | undefined;
+  h1WithoutSite?: string | undefined;
+  titleName?: string | undefined;
+  ogTitle?: string | undefined;
+  productName?: string | undefined;
+  linkedFanzHosts?: string[] | undefined;
+  identityNeedsRender?: boolean | undefined;
+  selected?: SelectedPerformance | null | undefined;
+  cinema?: CinemaDay | null | undefined;
+  calendar?: { host: string; entries: Performance[] } | undefined;
 };
 
 const UNAVAILABLE_PERFORMANCE =
@@ -923,7 +923,7 @@ export function renderedPageRead(
     fanzJson: string;
     singleDate: string;
     challenge: boolean;
-    productName?: string;
+    productName?: string | undefined;
   }
 ): PageRead & { url: string } {
   const {
@@ -971,11 +971,11 @@ export type PageFacts = {
   name: string;
   date: string;
   time: string | null;
-  doorsTime?: string;
-  doorsDate?: string;
+  doorsTime?: string | undefined;
+  doorsDate?: string | undefined;
   sites: ReadonlySet<string>;
-  venueWebsite?: string | null;
-  venueName?: string | null;
+  venueWebsite?: string | null | undefined;
+  venueName?: string | null | undefined;
 };
 
 const MONTHS = [

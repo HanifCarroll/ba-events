@@ -223,8 +223,8 @@ describe("fetching artwork", () => {
     const run = async (routes: Record<string, () => Response>) => {
       const asked: Array<{
         url: string;
-        redirect?: string;
-        signal?: AbortSignal | null;
+        redirect?: string | undefined;
+        signal?: AbortSignal | null | undefined;
       }> = [];
       const logs: string[] = [];
       const fake = (async (url: string, init?: RequestInit) => {

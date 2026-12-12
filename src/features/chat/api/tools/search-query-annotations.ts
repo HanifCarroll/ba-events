@@ -34,7 +34,7 @@ export interface QuerySpan {
   /** Exact normalized matched text (space-joined tokens). */
   text: string;
   /** Optional canonical value (e.g. weekday index, canonical neighborhood). */
-  value?: string | number;
+  value?: string | number | undefined;
   /** Whether this span removes its tokens from the semantic query. */
   consumesSemanticQuery: boolean;
 }
@@ -63,7 +63,7 @@ export interface QuerySpanTrace {
   startToken: number;
   endToken: number;
   text: string;
-  value?: string | number;
+  value?: string | number | undefined;
 }
 
 export interface QueryAnnotationTrace {

@@ -30,8 +30,12 @@ import {
 import type { PublicVenueProfile } from "../lib/venue-profile-card.ts";
 import { readDiscoveryAgenda } from "./read-agenda.server.ts";
 
-type Section = { heading?: string; cards: HomeAgendaCardEvent[] };
-export type DiscoveryInfo = { label: string; value: string; href?: string };
+type Section = { heading?: string | undefined; cards: HomeAgendaCardEvent[] };
+export type DiscoveryInfo = {
+  label: string;
+  value: string;
+  href?: string | undefined;
+};
 
 function cardsFor(
   events: AgendaListing[],

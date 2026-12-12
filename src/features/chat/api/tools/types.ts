@@ -27,16 +27,16 @@ export interface ToolExecutionContext {
   /** Current locale for response formatting */
   locale: "en" | "es";
   /** Server-only constraint authority for a repeated search in the same turn. */
-  searchRetryBoundary?: SearchRetryBoundary;
+  searchRetryBoundary?: SearchRetryBoundary | undefined;
   /** UTC anchor of the previous search's relative date window. */
-  searchAnchor?: string;
+  searchAnchor?: string | undefined;
   /** Only used as retrieval exclusions when requesting new options. */
-  shownEventIds?: ReadonlySet<string>;
-  excludeShownEvents?: boolean;
+  shownEventIds?: ReadonlySet<string> | undefined;
+  excludeShownEvents?: boolean | undefined;
   /** Explicit server-owned exclusions (e.g., pinned event on similar-events search). */
-  excludeEventIds?: ReadonlySet<string>;
+  excludeEventIds?: ReadonlySet<string> | undefined;
   /** Producer/SDK cancellation combined with this read's deadline. */
-  abortSignal?: AbortSignal;
+  abortSignal?: AbortSignal | undefined;
 }
 
 // ============================================================================
@@ -51,19 +51,19 @@ export interface ToolResult {
   /** Whether the tool execution succeeded */
   success: boolean;
   /** Events to display in the UI (optional) */
-  events?: ChatEventPayload[];
+  events?: ChatEventPayload[] | undefined;
   /** Untrusted public background snippets (optional, lookup_background only) */
-  background?: BackgroundLookupData | null;
+  background?: BackgroundLookupData | null | undefined;
   /** JSON string sent to Claude as tool result */
   formatted: string;
   /** Error message if success is false */
-  error?: string;
+  error?: string | undefined;
   /** Additional metadata for analytics */
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown> | undefined;
   /** Private planner bookkeeping; omitted from model-facing tool results. */
-  searchRetryBoundary?: SearchRetryBoundary;
+  searchRetryBoundary?: SearchRetryBoundary | undefined;
   /** UTC anchor actually used to resolve this search's dates. */
-  searchAnchor?: string;
+  searchAnchor?: string | undefined;
 }
 
 // ============================================================================

@@ -137,7 +137,7 @@ export const ClarificationAlreadyInContent: Story = {
       clarificationQuestions: [clarificationFixture],
     }),
   },
-  play: ClarificationQuestions.play,
+  ...(ClarificationQuestions.play ? { play: ClarificationQuestions.play } : {}),
 };
 export const HistoricalSuccessReceipt: Story = {
   parameters: {
@@ -173,7 +173,9 @@ export const HistoricalSuccessReceipt: Story = {
   },
 };
 export const HistoricalFailureReceipt: Story = {
-  parameters: HistoricalSuccessReceipt.parameters,
+  ...(HistoricalSuccessReceipt.parameters
+    ? { parameters: HistoricalSuccessReceipt.parameters }
+    : {}),
   args: {
     message: makeMessage({
       content: "",

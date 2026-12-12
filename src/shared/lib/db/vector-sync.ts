@@ -56,11 +56,11 @@ const EMBEDDING_SELECT = `${vectorFields.map((key) => `e.${key}`).join(", ")}, $
 const EMBEDDING_FROM = `events_with_venues e LEFT JOIN event_background eb ON eb.event_id = e.id AND eb.status = 'completed' AND eb.match_confidence = 'confirmed'`;
 
 export type VectorPatch = {
-  search_document?: string | null;
-  embedding_version?: number | null;
-  embedding?: number[] | null;
-  status?: string | null;
-  starts_at?: string | null;
+  search_document?: string | null | undefined;
+  embedding_version?: number | null | undefined;
+  embedding?: number[] | null | undefined;
+  status?: string | null | undefined;
+  starts_at?: string | null | undefined;
 };
 type VectorWrite =
   | { source: "catalog"; patch: VectorPatch; documentChanged?: boolean }

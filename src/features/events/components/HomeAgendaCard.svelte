@@ -16,7 +16,7 @@
 		index: number
 		displayDay: string
 		surface: AgendaCardSurface
-		onAsk?: (event: HomeAgendaEvent) => void
+		onAsk?: ((event: HomeAgendaEvent) => void) | undefined
 	} = $props()
 	let expanded = $state<string | null>(null)
 	let hovered = $state<string | null>(null)

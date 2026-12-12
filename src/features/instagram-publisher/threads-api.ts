@@ -77,7 +77,7 @@ export async function threadsApi(
       response = await fetchImpl(url, {
         method: write ? "POST" : "GET",
         headers: { Authorization: `Bearer ${token}` },
-        body: write ? data : undefined,
+        ...(write ? { body: data } : {}),
         redirect: "error",
         signal: AbortSignal.timeout(
           operation === "estado del contenedor" ? 10_000 : 30_000

@@ -35,13 +35,13 @@ export interface VenueProfileCandidate {
 }
 
 export interface EnrichVenueProfileOptions {
-  fetchFn?: FetchLike;
-  synthesize?: SynthesizeVenueFn;
-  verifyInstagram?: VerifyVenueInstagramFn;
-  serperApiKey?: string;
-  exaApiKey?: string;
-  nowMs?: number;
-  abortSignal?: AbortSignal;
+  fetchFn?: FetchLike | undefined;
+  synthesize?: SynthesizeVenueFn | undefined;
+  verifyInstagram?: VerifyVenueInstagramFn | undefined;
+  serperApiKey?: string | undefined;
+  exaApiKey?: string | undefined;
+  nowMs?: number | undefined;
+  abortSignal?: AbortSignal | undefined;
 }
 
 export async function enrichSingleVenueProfile(

@@ -72,7 +72,7 @@ describe("concierge prose quality evidence and grades", () => {
         }
       )
     );
-    run.modelEvidence = evidence;
+    if (evidence !== undefined) run.modelEvidence = evidence;
     expect(evidence?.messages.at(-1)?.content).toBe(
       "Tell me about a free event."
     );
@@ -89,7 +89,7 @@ describe("concierge prose quality evidence and grades", () => {
   });
 
   it("requires exact evidence instead of reconstructing it from a displayed card", () => {
-    const run = { ...QUALITY_CONTROLS[0].run, modelEvidence: undefined };
+    const { modelEvidence: _me, ...run } = QUALITY_CONTROLS[0].run;
     expect(() => qualityPacket("Is it free?", "en", run)).toThrow(
       "Exact model evidence missing"
     );

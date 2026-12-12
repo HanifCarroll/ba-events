@@ -121,32 +121,35 @@ function redactSpan(span: ReadableSpan): ReadableSpan {
     name: redactTraceText(span.name),
     kind: span.kind,
     spanContext: () => span.spanContext(),
-    parentSpanContext: span.parentSpanContext,
+    ...(span.parentSpanContext !== undefined
+      ? { parentSpanContext: span.parentSpanContext }
+      : {}),
     startTime: span.startTime,
     endTime: span.endTime,
     status: {
-      ...span.status,
-      message: span.status.message
-        ? redactTraceText(span.status.message)
-        : undefined,
+      code: span.status.code,
+      ...(span.status.message
+        ? { message: redactTraceText(span.status.message) }
+        : {}),
     },
     attributes: redactAttributes({
       ...span.attributes,
       ...deepseekCostEstimateAttributes(span),
     }),
-    links: span.links.map((link) => ({
-      ...link,
-      attributes: link.attributes
-        ? redactAttributes(link.attributes)
-        : undefined,
-    })),
-    events: span.events.map((event) => ({
-      ...event,
-      name: redactTraceText(event.name),
-      attributes: event.attributes
-        ? redactAttributes(event.attributes)
-        : undefined,
-    })),
+    links: span.links.map((link) => {
+      const { attributes, ...rest } = link;
+      return attributes
+        ? { ...rest, attributes: redactAttributes(attributes) }
+        : rest;
+    }),
+    events: span.events.map((event) => {
+      const { attributes, ...rest } = event;
+      return {
+        ...rest,
+        name: redactTraceText(event.name),
+        ...(attributes ? { attributes: redactAttributes(attributes) } : {}),
+      };
+    }),
     duration: span.duration,
     ended: span.ended,
     resource: span.resource,

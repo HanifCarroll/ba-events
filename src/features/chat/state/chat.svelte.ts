@@ -24,18 +24,18 @@ export interface PinnedChatEvent {
   id: string;
   name: string;
   starts_at: string;
-  time_tba?: boolean;
-  is_all_day?: boolean;
-  doors_at?: string | null;
-  venue_name?: string | null;
-  venue_neighborhood?: string | null;
-  price?: number | null;
-  is_free?: boolean;
-  priceAdvance?: boolean;
-  payWhatYouCan?: boolean;
-  image_url?: string | null;
-  image_width?: number | null;
-  image_height?: number | null;
+  time_tba?: boolean | undefined;
+  is_all_day?: boolean | undefined;
+  doors_at?: string | null | undefined;
+  venue_name?: string | null | undefined;
+  venue_neighborhood?: string | null | undefined;
+  price?: number | null | undefined;
+  is_free?: boolean | undefined;
+  priceAdvance?: boolean | undefined;
+  payWhatYouCan?: boolean | undefined;
+  image_url?: string | null | undefined;
+  image_width?: number | null | undefined;
+  image_height?: number | null | undefined;
 }
 
 export class ChatState {

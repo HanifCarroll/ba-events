@@ -65,10 +65,10 @@ export interface RerankDocumentEvent {
 
 export interface RerankMeta {
   status: "applied" | "disabled" | "empty_query" | "failed";
-  model?: string;
-  latencyMs?: number;
-  totalTokens?: number;
-  error?: string;
+  model?: string | undefined;
+  latencyMs?: number | undefined;
+  totalTokens?: number | undefined;
+  error?: string | undefined;
   // per-event diagnostics, keyed by event id (only when status === 'applied'):
   ranks?: Map<
     string,

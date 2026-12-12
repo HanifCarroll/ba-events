@@ -354,7 +354,10 @@ export function descriptionBackgroundOverlap(
  */
 export function deduplicateEventBackground(
   bg: PublicEventBackground | null,
-  descriptions: { es?: string | null; en?: string | null }
+  descriptions: {
+    es?: string | null | undefined;
+    en?: string | null | undefined;
+  }
 ): PublicEventBackground | null {
   if (!bg) return null;
 
