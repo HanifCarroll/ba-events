@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { Deferred, Effect, Layer, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { EMPTY_FACETS } from "#shared/lib/search-facets.ts";
 import {
@@ -15,7 +15,7 @@ import {
   type EventWithVenue,
 } from "#shared/lib/types.ts";
 
-import { App } from "./App.ts";
+import { App, preloadLazyRoutesForTest } from "./App.ts";
 import { AppRoute } from "./routes.ts";
 import { AuthActionError, AuthFeed } from "./services/AuthClient.ts";
 import { CatalogFeed, SAMPLE_HOME_AGENDA } from "./services/CatalogFeed.ts";
@@ -238,6 +238,7 @@ function makeWave5bLayer(config: TestHarnessConfig) {
 }
 
 describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
+  beforeAll(() => preloadLazyRoutesForTest());
   it("LoginPage handles Google OAuth, empty guard, magic link send/reset, and server error", () =>
     Effect.runPromise(
       Effect.scoped(
