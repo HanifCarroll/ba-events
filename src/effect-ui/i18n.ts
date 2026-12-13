@@ -69,6 +69,32 @@ export function formatTimeForLocale(
   });
 }
 
+function baCalendarDay(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toLocaleDateString("en-CA", { timeZone: BA_TIMEZONE });
+}
+
+function isMultiDaySpan(
+  startsAt: string,
+  endsAt: string | null
+): endsAt is string {
+  if (!endsAt) return false;
+  if (Number.isNaN(Date.parse(startsAt)) || Number.isNaN(Date.parse(endsAt))) {
+    return false;
+  }
+  return baCalendarDay(endsAt) > baCalendarDay(startsAt);
+}
+
+export function formatEventDateSpanForLocale(
+  startsAt: string,
+  endsAt: string | null,
+  locale: AppLocale
+): string {
+  const startDate = formatShortDateForLocale(startsAt, locale);
+  if (!isMultiDaySpan(startsAt, endsAt)) return startDate;
+  return `${startDate} – ${formatShortDateForLocale(endsAt, locale)}`;
+}
+
 export function formatDoorsTimeForLocale(
   date: string,
   eventStartsAt: string,
@@ -82,31 +108,8 @@ export function formatDoorsTimeForLocale(
     timeZone: BA_TIMEZONE,
   });
   const label = t(locale, "event_doors", { time });
-  const day = (value: Date) =>
-    value.toLocaleDateString("en-CA", { timeZone: BA_TIMEZONE });
-  if (day(doors) === day(new Date(eventStartsAt))) return label;
-  return `${label} · ${doors.toLocaleDateString(locale, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: BA_TIMEZONE,
-  })}`;
-}
-
-export function formatEventCardTimeForLocale(
-  event: {
-    readonly starts_at: string;
-    readonly time_tba: boolean;
-    readonly doors_at?: string | null | undefined;
-  },
-  locale: AppLocale
-): string {
-  const doors = event.doors_at
-    ? formatDoorsTimeForLocale(event.doors_at, event.starts_at, locale)
-    : null;
-  if (event.time_tba) return doors ?? t(locale, "concierge_time_tba");
-  const start = formatTimeForLocale(event.starts_at, locale);
-  return doors ? `${start} · ${doors}` : start;
+  if (baCalendarDay(doors) === baCalendarDay(eventStartsAt)) return label;
+  return `${label} · ${formatShortDateForLocale(doors, locale)}`;
 }
 
 export function formatEventTimeRangeForLocale(
@@ -117,25 +120,38 @@ export function formatEventTimeRangeForLocale(
   locale: AppLocale,
   doorsAt?: string | null
 ): string {
-  const datePart = formatShortDateForLocale(startsAt, locale);
+  const dateSpan = formatEventDateSpanForLocale(startsAt, endsAt, locale);
   const doors = doorsAt
     ? formatDoorsTimeForLocale(doorsAt, startsAt, locale)
     : null;
+  const withDoors = (value: string) => (doors ? `${value} · ${doors}` : value);
+
   if (timeTba) {
-    return `${datePart} · ${doors ?? t(locale, "concierge_time_tba")}`;
+    return `${dateSpan} · ${doors ?? t(locale, "concierge_time_tba")}`;
   }
+
+  const multiDay = isMultiDaySpan(startsAt, endsAt);
   if (isAllDay) {
-    return `${datePart} · ${locale === "es" ? "Todo el día" : "All day"}`;
+    if (multiDay) return withDoors(dateSpan);
+    return withDoors(
+      `${dateSpan} · ${locale === "es" ? "Todo el día" : "All day"}`
+    );
   }
+
+  const startDate = formatShortDateForLocale(startsAt, locale);
   const startTime = formatTimeForLocale(startsAt, locale);
-  if (endsAt) {
+  if (multiDay && endsAt) {
+    const endDate = formatShortDateForLocale(endsAt, locale);
     const endTime = formatTimeForLocale(endsAt, locale);
-    const range = `${datePart} · ${startTime} - ${endTime}`;
-    return doors ? `${range} · ${doors}` : range;
+    return withDoors(`${startDate} · ${startTime} – ${endDate} · ${endTime}`);
   }
-  return doors
-    ? `${datePart} · ${startTime} · ${doors}`
-    : `${datePart} · ${startTime}`;
+  if (endsAt && !Number.isNaN(Date.parse(endsAt))) {
+    const endTime = formatTimeForLocale(endsAt, locale);
+    const timePart =
+      endTime !== startTime ? `${startTime} - ${endTime}` : startTime;
+    return withDoors(`${startDate} · ${timePart}`);
+  }
+  return withDoors(`${startDate} · ${startTime}`);
 }
 
 export function formatPaidPriceForLocale(

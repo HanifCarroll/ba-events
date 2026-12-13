@@ -577,6 +577,11 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
 
             expect(router.location().url).toBe("/chat");
             yield* play.expect(Locator.text("Preguntando por")).toExist();
+            yield* play
+              .expect(
+                Locator.text("sáb, 12 dic · 17:00 · MALBA · Palermo · Gratis")
+              )
+              .toExist();
 
             yield* play.click(
               HtmlLocator.role("button", { name: "Quitar evento seleccionado" })
