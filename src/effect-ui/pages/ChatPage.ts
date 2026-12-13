@@ -49,7 +49,6 @@ import {
 import {
   formatEventTimeRangeForLocale,
   formatPriceForLocale,
-  formatShortDateForLocale,
   t,
   type AppLocale,
 } from "../i18n.ts";
@@ -1024,13 +1023,13 @@ export const ChatPageNoDeps = Html.component({
 
     const pinnedEventMeta = (() => {
       if (!pinnedEvent) return "";
-      const dateStr = formatShortDateForLocale(pinnedEvent.starts_at, locale);
-      const timeStr = formatEventTimeRangeForLocale(
+      const dateTimeStr = formatEventTimeRangeForLocale(
         pinnedEvent.starts_at,
-        null,
+        pinnedEvent.ends_at ?? null,
         Boolean(pinnedEvent.is_all_day),
         Boolean(pinnedEvent.time_tba),
-        locale
+        locale,
+        pinnedEvent.doors_at
       );
       const priceStr = pinnedEvent.payWhatYouCan
         ? t(locale, "home_price_pay_what_you_can")
@@ -1043,7 +1042,7 @@ export const ChatPageNoDeps = Html.component({
             )
           : null;
       return [
-        [dateStr, timeStr].filter(Boolean).join(" · "),
+        dateTimeStr,
         pinnedEvent.venue_name,
         pinnedEvent.venue_neighborhood,
         priceStr,

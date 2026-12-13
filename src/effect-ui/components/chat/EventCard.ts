@@ -19,7 +19,6 @@ import {
   formatEventKindForLocale,
   formatEventTimeRangeForLocale,
   formatPriceForLocale,
-  formatShortDateForLocale,
   getExternalActionLabelForLocale,
   t,
   type AppLocale,
@@ -154,13 +153,13 @@ export const EventCard = Html.component({
     const props = h.props;
     const event = props.event as RichEventCardItem;
     const locale: AppLocale = props.locale;
-    const dateStr = formatShortDateForLocale(event.starts_at, locale);
-    const timeStr = formatEventTimeRangeForLocale(
+    const dateTimeStr = formatEventTimeRangeForLocale(
       event.starts_at,
       event.ends_at,
       event.is_all_day,
       event.time_tba,
-      locale
+      locale,
+      event.doors_at
     );
     const priceDisplay = event.payWhatYouCan
       ? t(locale, "home_price_pay_what_you_can")
@@ -314,9 +313,7 @@ export const EventCard = Html.component({
                   )
                   .children(
                     kindChip(),
-                    h.p
-                      .class("text-[#d0ff36]")
-                      .children(`${dateStr} · ${timeStr}`)
+                    h.p.class("text-[#d0ff36]").children(dateTimeStr)
                   ),
                 h.h3
                   .class(
@@ -446,9 +443,7 @@ export const EventCard = Html.component({
                       )
                       .children(
                         kindChip(),
-                        h.span
-                          .class("text-[#d0ff36]")
-                          .children(`${dateStr} · ${timeStr}`),
+                        h.span.class("text-[#d0ff36]").children(dateTimeStr),
                         h.span
                           .attr("aria-hidden", "true")
                           .class("hidden text-[#6b6b75] sm:inline")

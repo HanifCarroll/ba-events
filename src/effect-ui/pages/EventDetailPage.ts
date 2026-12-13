@@ -40,6 +40,7 @@ import { SaveEventButton } from "../components/SaveEventButton.ts";
 import {
   formatCategoryLabelForLocale,
   formatDoorsTimeForLocale,
+  formatEventDateSpanForLocale,
   formatEventKindForLocale,
   formatEventTimeRangeForLocale,
   formatPaidPriceForLocale,
@@ -257,7 +258,11 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const relatedAgenda = data.relatedAgenda;
         const background = data.background;
 
-        const dateStr = formatShortDateForLocale(event.starts_at, locale);
+        const dateStr = formatEventDateSpanForLocale(
+          event.starts_at,
+          event.ends_at,
+          locale
+        );
         const performerNames = event.performers
           ?.map(({ name }) => name)
           .join(", ");

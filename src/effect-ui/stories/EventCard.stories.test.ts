@@ -156,4 +156,122 @@ describe("Stories: Events/EventCard", () => {
         })
       )
     ));
+
+  it("formats single-day, multi-day, all-day, and time-TBA dates without duplicating the day token", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const cases = [
+            {
+              label: "single-day timed",
+              overrides: {
+                starts_at: "2026-12-13T17:00:00Z",
+                ends_at: null,
+                is_all_day: false,
+                time_tba: false,
+              },
+              expected: {
+                es: "dom, 13 dic · 14:00",
+                en: "Sun, Dec 13 · 2:00 PM",
+              },
+            },
+            {
+              label: "single-day timed range",
+              overrides: {
+                starts_at: "2026-12-13T17:00:00Z",
+                ends_at: "2026-12-13T20:00:00Z",
+                is_all_day: false,
+                time_tba: false,
+              },
+              expected: {
+                es: "dom, 13 dic · 14:00 - 17:00",
+                en: "Sun, Dec 13 · 2:00 PM - 5:00 PM",
+              },
+            },
+            {
+              label: "multi-day all-day",
+              overrides: {
+                starts_at: "2026-12-13T03:00:00Z",
+                ends_at: "2026-12-15T23:59:00Z",
+                is_all_day: true,
+                time_tba: false,
+              },
+              expected: {
+                es: "dom, 13 dic – mar, 15 dic",
+                en: "Sun, Dec 13 – Tue, Dec 15",
+              },
+            },
+            {
+              label: "multi-day timed",
+              overrides: {
+                starts_at: "2026-12-13T17:00:00Z",
+                ends_at: "2026-12-15T22:00:00Z",
+                is_all_day: false,
+                time_tba: false,
+              },
+              expected: {
+                es: "dom, 13 dic · 14:00 – mar, 15 dic · 19:00",
+                en: "Sun, Dec 13 · 2:00 PM – Tue, Dec 15 · 7:00 PM",
+              },
+            },
+            {
+              label: "single-day all-day",
+              overrides: {
+                starts_at: "2026-12-13T03:00:00Z",
+                ends_at: null,
+                is_all_day: true,
+                time_tba: false,
+              },
+              expected: {
+                es: "dom, 13 dic · Todo el día",
+                en: "Sun, Dec 13 · All day",
+              },
+            },
+            {
+              label: "single-day time TBA",
+              overrides: {
+                starts_at: "2026-12-13T03:00:00Z",
+                ends_at: null,
+                is_all_day: false,
+                time_tba: true,
+              },
+              expected: {
+                es: "dom, 13 dic · Horario a confirmar",
+                en: "Sun, Dec 13 · Time TBA",
+              },
+            },
+          ] as const;
+
+          for (const locale of ["es", "en"] as const) {
+            const duplicatePrefix =
+              locale === "es"
+                ? "dom, 13 dic · dom, 13 dic"
+                : "Sun, Dec 13 · Sun, Dec 13";
+            for (const source of ["chat", "saved_page"] as const) {
+              for (const variant of (source === "chat"
+                ? ["default", "hero"]
+                : ["default"]) as ReadonlyArray<"default" | "hero">) {
+                for (const testCase of cases) {
+                  const rendered = yield* ssr(EventCard, {
+                    event: makeStoryEvent(testCase.overrides),
+                    source,
+                    variant,
+                    locale,
+                    userId: null,
+                  }).pipe(Effect.provide(makeStoryLayer({ locale })));
+                  const match = rendered.html.match(
+                    /class="text-\[#d0ff36\]">([^<]+)</
+                  );
+                  expect(
+                    match?.[1],
+                    `${locale} ${source} ${variant} ${testCase.label}`
+                  ).toBe(testCase.expected[locale]);
+                  expect(rendered.html).not.toContain(duplicatePrefix);
+                }
+              }
+            }
+          }
+        })
+      )
+    ));
 });

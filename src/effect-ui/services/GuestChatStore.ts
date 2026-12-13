@@ -25,6 +25,7 @@ export interface PinnedChatEvent {
   readonly id: string;
   readonly name: string;
   readonly starts_at: string;
+  readonly ends_at?: string | null | undefined;
   readonly time_tba?: boolean | undefined;
   readonly is_all_day?: boolean | undefined;
   readonly doors_at?: string | null | undefined;
