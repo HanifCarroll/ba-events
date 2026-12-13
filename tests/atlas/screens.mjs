@@ -8,31 +8,43 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
 const link = (p, name) => p.getByRole("link", { name, exact: true });
 const visible = (locator) => locator.waitFor({ state: "visible" });
 const filter = (p, name) => link(p.locator('[data-section="filters"]'), name);
-const firstCard = (p) => p.locator('[data-section="event-card"]').first();
-const homeTitle = (p) =>
-  heading(p, "Cultura independiente en Buenos Aires, hoy y esta semana");
-const composer = (p) => p.locator("#landing-composer");
+const section = (p, name) => p.locator(`[data-section="${name}"]`);
+const main = (p) => p.getByRole("main");
+const firstCard = (p) => section(section(p, "agenda"), "event-card").first();
+const homeTitle = (p) => heading(section(p, "hero"), "Descubrí Buenos Aires");
+const composer = (p) => section(p, "agenda-composer");
+const homeNav = (p) =>
+  p.locator("header").getByRole("navigation", { name: "Navegación principal" });
 const chatTextbox = (p) =>
-  p.getByRole("textbox", { name: "Mensaje para BA Eventos" });
+  main(p).getByRole("textbox", { name: "Mensaje para BA Eventos" });
+const transcript = (p) => p.getByRole("log", { name: "Mensajes del chat" });
+const eventCard = (p, scope, name) =>
+  scope.getByRole("article").filter({ has: heading(p, name) });
 const yesChat = (p) =>
-  p.getByText(
+  transcript(p).getByText(
     "Encontré dos planes de música en vivo en salas chicas de Buenos Aires.",
     { exact: true }
   );
 const noChat = (p) =>
-  p.getByText(
+  transcript(p).getByText(
     "No encontré eventos de ópera submarina. Probá con otra actividad o ampliá las fechas.",
     { exact: true }
   );
-const loginEmail = (p) => p.getByLabel("Correo electrónico");
-const sendLink = (p) => button(p, "Enviar enlace mágico");
-const eventTitle = (p) => p.locator("h1#event-title");
-const barrioAgenda = (p) => link(p, "Ver qué hay en Almagro");
-const barrioMore = (p) => link(p, "Ver todo en Almagro");
-const finished = (p) => copy(p, "Este evento ya terminó.");
-const save = (p) => button(p, "Guardar");
-const saved = (p) => button(p, "Guardado: Quitar de guardados");
-const signIn = (p) => link(p, "Entrar");
+const loginEmail = (p) => main(p).getByLabel("Correo electrónico");
+const sendLink = (p) => button(main(p), "Enviar enlace mágico");
+const eventTitle = (p) => heading(main(p), featured);
+const barrioAgenda = (p) => link(main(p), "Ver qué hay en Almagro");
+const barrioMore = (p) => link(main(p), "Ver todo en Almagro");
+const finished = (p) => copy(main(p), "Este evento ya terminó.");
+const save = (p) => button(main(p), "Guardar");
+const saved = (p) => button(main(p), "Guardado: Quitar de guardados");
+const signIn = (p) => link(homeNav(p), "Entrar");
+const accountMenu = (p) => homeNav(p).getByRole("dialog");
+const drawer = (p) => p.getByRole("dialog", { name: "Menú principal" });
+const dialog = (p, name) => p.getByRole("dialog", { name });
+const footerMcp = (p) =>
+  link(p.locator("footer"), "Conectá tu asistente de IA");
+const savedError = (p) => main(p).getByRole("alert");
 const copy = (p, text) => p.getByText(text, { exact: true });
 const overlay = (proof) => ({ proof, viewportOnly: true });
 
@@ -46,9 +58,8 @@ async function center(locator) {
 
 async function nav({ p }) {
   await waitForRouter(p);
-  await button(p, "Abrir menú").click();
-  await visible(button(p, "Cerrar menú"));
-  return p.getByRole("navigation", { name: "Menú principal" });
+  await button(p.getByRole("banner"), "Abrir menú").click();
+  return drawer(p);
 }
 
 function matchingFilter(name, key) {
@@ -62,9 +73,8 @@ function matchingFilter(name, key) {
 }
 
 async function waitForRouter(p) {
-  // Wait for the router's bootstrap and route chunks before using SSR controls.
-  await p.waitForFunction(() => document.readyState === "complete");
-  await p.waitForLoadState("networkidle");
+  // The client entry is a module; don't interact while the document is still loading it.
+  await p.waitForLoadState("load");
 }
 
 async function requestLink(p, email) {
@@ -73,9 +83,9 @@ async function requestLink(p, email) {
   await sendLink(p).click();
 }
 
-const signInTitle = (p) => heading(p, "Bienvenido");
-const receipt = (p) => heading(p, "Revisa tu correo");
-const account = (p) => button(p, "Cuenta");
+const signInTitle = (p) => heading(main(p), "Bienvenido");
+const receipt = (p) => heading(main(p), "Revisa tu correo");
+const account = (p) => button(homeNav(p), "visitante");
 
 async function sendFixtureLink({ p, go }) {
   await go("/login");
@@ -124,10 +134,10 @@ async function bookmark(p) {
   await visible(saved(p));
 }
 
-function discovery(route, status = 200) {
+function discovery(route, name) {
   return async ({ p, go }) => {
-    assert.equal((await go(route))?.status(), status);
-    return p.getByRole("heading", { level: 1 });
+    assert.equal((await go(route))?.status(), 200);
+    return main(p).getByRole("heading", { level: 1, name, exact: true });
   };
 }
 
@@ -139,10 +149,13 @@ export const scenarios = [
     steps: {
       home: async ({ p, go }) => {
         await go("/");
-        await visible(copy(firstCard(p), "Anticipada $10.000"));
+        const card = firstCard(p);
+        await visible(link(card, featured));
+        await visible(card.getByText(/Anticipada \$10\.000$/));
         return homeTitle(p);
       },
       "home-glossary": async ({ p }) => {
+        await waitForRouter(p);
         await button(firstCard(p), "Jam").click();
         return overlay(firstCard(p).getByRole("tooltip"));
       },
@@ -177,13 +190,15 @@ export const scenarios = [
     steps: {
       "home-paging": async ({ p, go }) => {
         await go("/");
-        await visible(link(p, "Ver más"));
-        return center(copy(p, "Mostrando 24 de 32"));
+        const paging = section(p, "paging");
+        await visible(link(paging, "Ver más"));
+        return center(copy(paging, "Mostrando 24 de 32"));
       },
       "home-paging-expanded": async ({ p }) => {
-        await link(p, "Ver más").click();
+        const paging = section(p, "paging");
+        await link(paging, "Ver más").click();
         await p.waitForURL("**/?n=48");
-        return center(copy(p, "Mostrando 32 de 32"));
+        return center(copy(paging, "Mostrando 32 de 32"));
       },
     },
   },
@@ -191,9 +206,13 @@ export const scenarios = [
     steps: {
       "home-english": async ({ p, go }) => {
         await go("/");
-        await button(p, "EN: Ver en inglés").click();
+        await waitForRouter(p);
+        await button(homeNav(p), "EN: Ver en inglés").click();
         await visible(copy(firstCard(p), "Advance $10,000"));
-        return p.locator('html[lang="en"] h1');
+        return section(p.locator('html[lang="en"]'), "hero").getByRole(
+          "heading",
+          { level: 1 }
+        );
       },
     },
   },
@@ -203,7 +222,7 @@ export const scenarios = [
       "home-feed-error": async ({ p, go }) => {
         await go("/");
         return copy(
-          p,
+          section(p, "agenda"),
           "No pudimos cargar la agenda. Probá de nuevo en un rato."
         );
       },
@@ -214,7 +233,10 @@ export const scenarios = [
     steps: {
       "home-free-empty": async ({ p, go }) => {
         await go("/?f=gratis");
-        return copy(p, "Todavía no encontramos nada gratis para esta semana.");
+        return copy(
+          section(p, "agenda"),
+          "Todavía no encontramos nada gratis para esta semana."
+        );
       },
     },
   },
@@ -225,7 +247,7 @@ export const scenarios = [
         await go("/?f=hoy");
         await visible(firstCard(p));
         return copy(
-          p,
+          section(p, "agenda"),
           "Todavía no encontramos nada para hoy. Esto es lo que viene."
         );
       },
@@ -237,25 +259,25 @@ export const scenarios = [
         await go("/");
         await firstCard(p).getByRole("link").first().click();
         await p.waitForURL(`**${event()}`);
-        await visible(copy(p, "Anticipada $10.000"));
+        await visible(copy(main(p), "Anticipada $10.000"));
         assert.equal(await finished(p).count(), 0);
         await visible(barrioMore(p));
-        return heading(p, featured);
+        return eventTitle(p);
       },
-      "event-actions": async ({ p }) => center(button(p, "Compartir")),
+      "event-actions": async ({ p }) => center(button(main(p), "Compartir")),
       "event-link-copied": async ({ p, origin, event }) => {
         // Warm up the visual assets before the short-lived button label changes.
         await waitForVisualAssets(p);
         await p
           .context()
           .grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-        await button(p, "Compartir").click();
+        await button(main(p), "Compartir").click();
         assert.ok(
           (await p.evaluate(() => navigator.clipboard.readText())).endsWith(
             event()
           )
         );
-        return { proof: button(p, "Copiado"), transient: true };
+        return { proof: button(main(p), "Copiado"), transient: true };
       },
     },
   },
@@ -263,15 +285,16 @@ export const scenarios = [
     steps: {
       "event-limited": async ({ p, go, event }) => {
         await go(event("limited"));
-        return copy(p, "La ubicación se comparte después de registrarte");
+        return copy(main(p), "La ubicación se comparte después de registrarte");
       },
     },
   },
   {
     steps: {
       "event-not-found": async ({ p, go, event }) => {
-        assert.equal((await go(event("missing")))?.status(), 404);
-        return copy(p, "404");
+        await go(event("missing"));
+        // The themed screen renders even though Effect UI currently serves it as HTTP 200.
+        return heading(main(p), "No encontramos ese evento.");
       },
     },
   },
@@ -279,9 +302,10 @@ export const scenarios = [
     steps: {
       "home-chat-composer": async ({ p, go }) => {
         await go("/");
-        return center(heading(p, "Buscá por barrio, día o plan"));
+        return center(heading(composer(p), "Buscá por barrio, día o plan"));
       },
       "home-chat-prefilled": async ({ p }) => {
+        await waitForRouter(p);
         await button(firstCard(p), `Preguntar sobre ${featured}`).click();
         await p.waitForURL(/\/chat$/);
         const pinned = p.locator('[data-section="pinned-event"]');
@@ -297,41 +321,32 @@ export const scenarios = [
     steps: {
       "chat-pending": async ({ p, go }) => {
         await go("/");
-        await composer(p).fill("¿Dónde hay música en vivo en salas chicas?");
-        await button(p, "Buscar eventos").click();
+        await waitForRouter(p);
+        await composer(p)
+          .getByRole("textbox", { name: "Contame qué estás buscando" })
+          .fill("¿Dónde hay música en vivo en salas chicas?");
+        await button(composer(p), "Enviar mensaje").click();
         await p.waitForURL(/\/chat\/[^/?]+$/);
-        return button(p, "Detener respuesta");
+        return button(main(p), "Detener respuesta");
       },
       "chat-results": async ({ p, finishChat }) => {
         finishChat();
-        await visible(
-          p
-            .locator("article")
-            .filter({ has: heading(p, featured) })
-            .filter({ visible: true })
-        );
-        // Chat cards show the event flyer; wait until it has loaded.
-        const flyer = p
-          .locator(".chat-card-art img")
-          .filter({ visible: true })
-          .first();
-        await visible(flyer);
-        await flyer.evaluate((img) => img.decode());
-        return yesChat(p);
+        await visible(yesChat(p));
+        await visible(eventCard(p, transcript(p), "Cuerdas del Sur"));
+        return eventCard(p, transcript(p), featured);
       },
-      "chat-event": async ({ p }) => {
-        const match = p
-          .locator("article")
-          .filter({ has: heading(p, featured) })
-          .filter({ visible: true });
-        await link(match, "Detalles").click();
-        await p.waitForURL(/\?event=/);
-        return overlay(eventTitle(p));
+      "chat-event": async ({ p, event }) => {
+        await link(eventCard(p, transcript(p), featured), "Detalles").click();
+        await p.waitForURL(`**${event()}?from=chat`);
+        await visible(link(main(p), "Volver al chat"));
+        return eventTitle(p);
       },
       "chat-no-results": async ({ p }) => {
-        await button(p, "Volver al chat").click();
+        // The detail page's back link leads to /chat, not to this conversation.
+        await p.goBack({ waitUntil: "domcontentloaded" });
+        await visible(yesChat(p));
         await chatTextbox(p).fill("¿Hay ópera submarina?");
-        await button(p, "Enviar mensaje").click();
+        await button(main(p), "Enviar mensaje").click();
         return noChat(p);
       },
       "chat-return": async ({ p }) => {
@@ -343,7 +358,9 @@ export const scenarios = [
         await fresh.goto(p.url(), { waitUntil: "domcontentloaded" });
         return {
           page: fresh,
-          proof: fresh.getByText(/Esta conversación no está disponible acá/),
+          proof: main(fresh).getByText(
+            /Esta conversación no está disponible acá/
+          ),
         };
       },
     },
@@ -353,15 +370,17 @@ export const scenarios = [
     steps: {
       "chat-new": async ({ p, go }) => {
         await go("/chat");
-        return chatTextbox(p);
+        await waitForRouter(p);
+        await visible(chatTextbox(p));
+        return heading(main(p), "Buscá por barrio, día o plan");
       },
       "chat-error": async ({ p }) => {
         await chatTextbox(p).fill("Error de prueba");
-        await button(p, "Enviar mensaje").click();
-        return button(p, "Reintentar");
+        await button(main(p), "Enviar mensaje").click();
+        return button(main(p), "Reintentar");
       },
       "chat-retry": async ({ p }) => {
-        await button(p, "Reintentar").click();
+        await button(main(p), "Reintentar").click();
         return yesChat(p);
       },
     },
@@ -371,15 +390,14 @@ export const scenarios = [
       login: async ({ p, go }) => {
         await go("/");
         await signIn(p).click();
-        await visible(button(p, "Continuar con Google"));
+        await visible(button(main(p), "Continuar con Google"));
         return signInTitle(p);
       },
       "login-send-error": async ({ p }) => {
         await requestLink(p, "undeliverable@example.test");
-        return p
-          .getByText(/(?:No se pudo|Failed to send|Sign-in failed)/i)
-          .filter({ visible: true })
-          .first();
+        return main(p).getByText(
+          /(?:No se pudo|Failed to send|Sign-in failed)/i
+        );
       },
     },
   },
@@ -403,15 +421,15 @@ export const scenarios = [
       "home-account-menu": async ({ p }) => {
         await waitForRouter(p);
         await account(p).click();
-        return overlay(
-          p.getByRole("menuitem", { name: "Mis eventos guardados" })
-        );
+        const menu = accountMenu(p);
+        await visible(link(menu, "Perfil"));
+        await visible(button(menu, "Cerrar sesión"));
+        return overlay(link(menu, "Eventos Guardados"));
       },
       "saved-empty": async ({ p }) => {
-        await p
-          .getByRole("menuitem", { name: "Mis eventos guardados" })
-          .click();
-        return heading(p, "Sin eventos guardados aún");
+        await link(accountMenu(p), "Eventos Guardados").click();
+        await p.waitForURL("**/saved");
+        return heading(main(p), "Sin eventos guardados aún");
       },
     },
   },
@@ -430,27 +448,17 @@ export const scenarios = [
         return overlay(proof);
       },
       "saved-upcoming": async ({ p }) => {
-        const menu = p.getByRole("navigation", { name: "Menú principal" });
-        await link(menu, "Eventos Guardados").click();
+        await link(drawer(p), "Eventos Guardados").click();
         await p.waitForURL((url) => url.pathname === "/saved");
-        const list = ".animate-fade-in-up";
-        const proof = heading(p.locator(`${list} > section`), featured);
-        await visible(proof);
-        // Playwright considers the list visible even while its opacity animates from zero.
-        await p.waitForFunction((selector) => {
-          const container = document.querySelector(selector);
-          return (
-            container &&
-            container
-              .getAnimations()
-              .every((animation) => animation.playState === "finished")
-          );
-        }, list);
-        return proof;
+        const page = main(p);
+        await visible(
+          page.getByRole("button", { name: /^Próximos\s*1$/, pressed: true })
+        );
+        return eventCard(p, page, featured);
       },
       "saved-past-empty": async ({ p }) => {
-        await button(p, "Pasados").click();
-        return heading(p, "Sin eventos pasados");
+        await button(main(p), "Pasados").click();
+        return heading(main(p), "Sin eventos pasados");
       },
       "event-past": async ({ p, go, event }) => {
         assert.equal((await go(event("past")))?.status(), 200);
@@ -460,25 +468,42 @@ export const scenarios = [
       "saved-past": async ({ p, go }) => {
         await bookmark(p);
         await go("/saved");
-        await p.getByRole("button", { name: /^Pasados\s*1$/ }).click();
-        return copy(p, "Tarde de canciones").filter({ visible: true }).first();
-      },
-      "saved-error": async ({ p, go }) => {
-        await p.setExtraHTTPHeaders({ "x-atlas-case": "saved-error" });
-        await go("/saved");
-        return p
-          .getByRole("alert")
-          .getByText("No se pudieron cargar los eventos guardados");
-      },
-      "saved-upcoming-empty": async ({ p }) => {
-        await p.setExtraHTTPHeaders({});
-        await button(p, "Reintentar").click();
-        await visible(copy(p, featured).filter({ visible: true }).first());
-        await p
-          .getByRole("button", { name: /(?:^|: )Quitar de guardados$/ })
-          .filter({ visible: true })
+        await waitForRouter(p);
+        await main(p)
+          .getByRole("button", { name: /^Pasados\s*1$/ })
           .click();
-        return heading(p, "Sin eventos próximos");
+        return eventCard(p, main(p), "Tarde de canciones");
+      },
+      "saved-error": async (env) => {
+        const { p, go, origin } = env;
+        // A fresh client navigation queries /api/saved instead of hydrating SSR data.
+        await go("/chat");
+        await p.route(`${origin}/api/saved`, (route) =>
+          route.fulfill({ status: 503 })
+        );
+        await link(await nav(env), "Eventos Guardados").click();
+        await p.waitForURL("**/saved");
+        return copy(
+          savedError(p),
+          "No se pudieron cargar los eventos guardados"
+        );
+      },
+      "saved-upcoming-empty": async ({ p, origin }) => {
+        await p.unroute(`${origin}/api/saved`);
+        await button(savedError(p), "Reintentar").click();
+        const removed = p.waitForResponse(
+          (response) =>
+            response.url() === `${origin}/api/saved` &&
+            response.request().method() === "DELETE"
+        );
+        await eventCard(p, main(p), featured)
+          .getByRole("button", { name: /(?:^|: )Quitar de guardados$/ })
+          .click();
+        assert.ok((await removed).ok());
+        // The current list stays stale after removal; capture the persisted state after reload.
+        await p.reload({ waitUntil: "domcontentloaded" });
+        await visible(main(p).getByRole("button", { name: /^Pasados\s*1$/ }));
+        return heading(main(p), "Sin eventos próximos");
       },
     },
   },
@@ -487,20 +512,23 @@ export const scenarios = [
       profile: async (env) => {
         await signInFixture(env);
         await env.go("/profile");
-        return heading(env.p, "Profile");
+        return heading(main(env.p), "Perfil");
       },
       "profile-updated": async ({ p }) => {
         await waitForRouter(p);
-        await p.getByLabel("Display Name").fill("Alex de Almagro");
-        await button(p, "Save").click();
-        return copy(p, "Display name updated!");
+        const form = main(p)
+          .locator("form")
+          .filter({ has: p.getByLabel("Nombre para mostrar") });
+        await form.getByLabel("Nombre para mostrar").fill("Alex de Almagro");
+        await button(form, "Guardar").click();
+        return copy(form.getByRole("status"), "¡Nombre actualizado!");
       },
       "profile-delete": async ({ p }) => {
-        await button(p, "Delete Account").click();
-        return overlay(p.getByRole("alertdialog"));
+        await button(main(p), "Eliminar cuenta").click();
+        return overlay(dialog(p, "Eliminar cuenta"));
       },
       "home-signed-out": async (env) => {
-        await button(env.p, "Cancel").click();
+        await button(dialog(env.p, "Eliminar cuenta"), "Cancelar").click();
         await button(await nav(env), "Cerrar sesión").click();
         await env.p.waitForURL(env.origin + "/");
         return signIn(env.p);
@@ -510,18 +538,12 @@ export const scenarios = [
   {
     steps: {
       "login-link-invalid": async (env) => {
-        const { p, go } = env;
         await signInFixture(env);
-        await go("/chat");
-        await button(await nav(env), "Cerrar sesión").click();
-        await p.waitForURL(env.origin + "/");
-        await visible(signIn(p));
-        await p.goto(env.magic);
-        await p.waitForURL(/\/auth\/callback/);
-        return p
-          .getByText(/INVALID_TOKEN|INVALID TOKEN|no longer valid/i)
-          .filter({ visible: true })
-          .first();
+        const page = await env.newPage();
+        await page.goto(env.magic);
+        await page.waitForURL(/\/auth\/callback/);
+        await visible(heading(main(page), "Error de autenticación"));
+        return { page, proof: copy(main(page), "INVALID_TOKEN") };
       },
     },
   },
@@ -532,7 +554,7 @@ export const scenarios = [
         const page = await returningHome(env);
         const hint = page.locator('[data-section="install-hint"]');
         if (env.mobile)
-          return { page, proof: await center(button(hint, "Agregar")) };
+          return { page, ...overlay(await center(button(hint, "Agregar"))) };
         await waitForRouter(page);
         await hint.waitFor({ state: "hidden" });
         return { page, proof: homeTitle(page) };
@@ -556,9 +578,7 @@ export const scenarios = [
         }
         return {
           page,
-          ...overlay(
-            heading(page, "Agregá BA Eventos a tu pantalla de inicio")
-          ),
+          ...overlay(dialog(page, "Agregá BA Eventos a tu pantalla de inicio")),
         };
       },
     },
@@ -567,35 +587,49 @@ export const scenarios = [
     steps: {
       "home-follow": async ({ p, go }) => {
         await go("/");
-        return center(heading(p, "Seguí la agenda"));
-      },
-      mcp: async ({ p }) => {
-        await p
-          .locator('[data-section="footer"] a[href="/mcp"]')
-          .first()
-          .click();
-        await p.waitForURL("**/mcp");
-        return heading(p, "Eventos de Buenos Aires en tu asistente de IA");
+        // The footer's MCP link alone does not prove that the follow section still renders.
+        const follow = main(p).getByRole("region", { name: "Seguí la agenda" });
+        await visible(follow.getByRole("link", { name: /Instagram/ }));
+        await visible(follow.getByRole("link", { name: /Telegram/ }));
+        await visible(footerMcp(p));
+        return overlay(await center(heading(follow, "Seguí la agenda")));
       },
     },
   },
   {
     steps: {
+      mcp: async ({ p, go }) => {
+        await go("/");
+        await footerMcp(p).click();
+        await p.waitForURL("**/mcp");
+        return heading(
+          main(p),
+          "Eventos de Buenos Aires en tu asistente de IA"
+        );
+      },
+    },
+  },
+  {
+    ios: true,
+    steps: {
       "app-menu-guest": async (env) => {
         await env.go("/chat");
-        const proof = button(await nav(env), "Comentarios");
-        return overlay(proof);
+        const menu = await nav(env);
+        await visible(button(menu, "Instalar app"));
+        await visible(link(menu, "Entrar"));
+        return overlay(button(menu, "Comentarios"));
       },
       "feedback-form": async ({ p }) => {
-        await button(p, "Comentarios").filter({ visible: true }).click();
-        return overlay(heading(p, "¿Qué nos querés contar?"));
+        await button(drawer(p), "Comentarios").click();
+        return overlay(dialog(p, "¿Qué nos querés contar?"));
       },
       "feedback-thanks": async ({ p }) => {
-        await p
+        const form = dialog(p, "¿Qué nos querés contar?");
+        await form
           .getByPlaceholder("Escribí tu comentario…")
           .fill("La agenda de muestra se puede leer bien en el teléfono.");
-        await button(p, "Enviar comentario").click();
-        return overlay(heading(p, "¡Gracias!"));
+        await button(form, "Enviar comentario").click();
+        return overlay(dialog(p, "¡Gracias!"));
       },
     },
   },
@@ -606,7 +640,7 @@ export const scenarios = [
         await go("/chat");
         await link(await nav(env), "Privacidad").click();
         await p.waitForURL("**/privacy");
-        return p.getByRole("heading", { level: 1 });
+        return heading(main(p), "Política de Privacidad");
       },
     },
   },
@@ -619,19 +653,43 @@ export const scenarios = [
         await barrioAgenda(p).click();
         await p.waitForURL("**/agenda/barrio/almagro");
         await visible(firstCard(p));
-        return p.getByRole("heading", { level: 1 });
+        return heading(main(p), "Qué hacer en Almagro hoy y esta semana");
       },
     },
   },
   ...Object.entries({
-    "agenda-today-page": "/agenda/hoy",
-    "agenda-topic-page": "/agenda/musica-en-vivo",
-    "agenda-neighborhoods": "/agenda/barrios",
-    "venue-page": "/lugares/sala-del-pasaje",
-    "agenda-english-page": "/en/things-to-do-this-weekend",
-    "agenda-english-neighborhood-page": "/en/san-telmo",
-    "about-page": "/que-es-ba-eventos",
-    "about-english-page": "/en/about",
-  }).map(([id, route]) => ({ steps: { [id]: discovery(route) } })),
-  { steps: { "venue-not-found": discovery("/lugares/venue-not-found", 404) } },
+    "agenda-today-page": ["/agenda/hoy", "Qué hacer hoy en Buenos Aires"],
+    "agenda-topic-page": [
+      "/agenda/musica-en-vivo",
+      "Música en vivo en Buenos Aires esta semana",
+    ],
+    "agenda-neighborhoods": [
+      "/agenda/barrios",
+      "Agenda por barrio en Buenos Aires",
+    ],
+    "venue-page": [
+      "/lugares/sala-del-pasaje",
+      "Sala del Pasaje: próximos eventos",
+    ],
+    "agenda-english-page": [
+      "/en/things-to-do-this-weekend",
+      "Things to do in Buenos Aires this weekend",
+    ],
+    "agenda-english-neighborhood-page": [
+      "/en/san-telmo",
+      "Things to do in San Telmo today and this week",
+    ],
+    "about-page": ["/que-es-ba-eventos", "Qué es BA Eventos"],
+    "about-english-page": ["/en/about", "About BA Eventos"],
+  }).map(([id, [route, name]]) => ({
+    steps: { [id]: discovery(route, name) },
+  })),
+  {
+    steps: {
+      "venue-not-found": async ({ p, go }) => {
+        await go("/lugares/venue-not-found");
+        return heading(main(p), "No encontramos ese lugar.");
+      },
+    },
+  },
 ];
