@@ -386,24 +386,13 @@ export async function withLocalApp(flyers, fixture, run, publicEnv = {}) {
             return;
           }
         }
-        const failure = request.headers.get("x-atlas-case");
-        const localEnv =
-          fixture === "agenda-error" ||
-          (failure === "saved-error" && pathname === "/api/saved")
-            ? {
-                ...env,
-                DB: null,
-                PUBLIC_POSTHOG_KEY: "",
-                PUBLIC_POSTHOG_HOST: "https://analytics.invalid",
-                ...publicEnv,
-              }
-            : {
-                ...env,
-                PUBLIC_POSTHOG_KEY: "",
-                PUBLIC_POSTHOG_HOST: "https://analytics.invalid",
-                ...publicEnv,
-              };
-        globalThis.__baEventosTestEnv = localEnv;
+        globalThis.__baEventosTestEnv = {
+          ...env,
+          DB: fixture === "agenda-error" ? null : db,
+          PUBLIC_POSTHOG_KEY: "",
+          PUBLIC_POSTHOG_HOST: "https://analytics.invalid",
+          ...publicEnv,
+        };
         const reply = await handler(request);
         const outHeaders = {};
         for (const [k, v] of reply.headers.entries()) {

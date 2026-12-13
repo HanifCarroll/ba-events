@@ -247,37 +247,38 @@ export const InstallAppNoDeps = Html.component({
     });
 
     if (props.variant === "hint") {
-      if (!model.returningVisitor) {
+      if (!model.returningVisitor && !model.iosHelpOpen) {
         return h.span.class("hidden").attr("aria-hidden", "true");
       }
       return h.div.children(
-        h.div
-          .attr("data-section", "install-hint")
-          .class(
-            "install-hint mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#3b3b42] bg-[#19191d] px-4 py-3 text-sm"
-          )
-          .children(
-            h.p.class("text-[#eeeeef]").children(t(locale, "install_hint")),
-            h.div
-              .class("flex shrink-0 items-center gap-2")
-              .children(
-                h.button
-                  .attr("type", "button")
-                  .class(
-                    "inline-flex min-h-9 items-center rounded-full bg-[#d0ff36] px-3.5 text-xs font-semibold text-[#171a0c]"
-                  )
-                  .on("click", InstallAppMessage.ClickedInstall())
-                  .children(t(locale, "install_hint_add")),
-                h.button
-                  .attr("type", "button")
-                  .attr("aria-label", t(locale, "install_hint_dismiss"))
-                  .class(
-                    "inline-flex size-9 items-center justify-center rounded-full text-[#a5a5b2] hover:text-white"
-                  )
-                  .on("click", InstallAppMessage.DismissedHint())
-                  .children(IconX(h, "size-4"))
-              )
-          ),
+        model.returningVisitor &&
+          h.div
+            .attr("data-section", "install-hint")
+            .class(
+              "install-hint mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#3b3b42] bg-[#19191d] px-4 py-3 text-sm"
+            )
+            .children(
+              h.p.class("text-[#eeeeef]").children(t(locale, "install_hint")),
+              h.div
+                .class("flex shrink-0 items-center gap-2")
+                .children(
+                  h.button
+                    .attr("type", "button")
+                    .class(
+                      "inline-flex min-h-9 items-center rounded-full bg-[#d0ff36] px-3.5 text-xs font-semibold text-[#171a0c]"
+                    )
+                    .on("click", InstallAppMessage.ClickedInstall())
+                    .children(t(locale, "install_hint_add")),
+                  h.button
+                    .attr("type", "button")
+                    .attr("aria-label", t(locale, "install_hint_dismiss"))
+                    .class(
+                      "inline-flex size-9 items-center justify-center rounded-full text-[#a5a5b2] hover:text-white"
+                    )
+                    .on("click", InstallAppMessage.DismissedHint())
+                    .children(IconX(h, "size-4"))
+                )
+            ),
         iosDialog
       );
     }

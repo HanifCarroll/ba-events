@@ -8,7 +8,7 @@ export const HomeFlyerCollage = <M>(
   h: Html.H<M>,
   flyers: ReadonlyArray<HomeAgendaCardItem>
 ): View.Content<M> =>
-  h.div.class("collage relative hidden md:block").children(
+  h.div.class("collage relative hidden h-full md:block").children(
     flyers.map((flyer) =>
       h.a
         .key(flyer.id)

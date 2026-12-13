@@ -19,7 +19,7 @@ import { ENRICHMENT_VERSION } from "#shared/lib/background/store.server.ts";
 import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
 
 import { freshD1 } from "../../tests/support/d1.ts";
-import { App } from "./App.ts";
+import { App, preloadLazyRoutesForTest } from "./App.ts";
 import { AppRoute } from "./routes.ts";
 import {
   BaEventosBackend,
@@ -39,6 +39,7 @@ const past = "2026-11-26T20:00:00.000Z";
 let fixture: Awaited<ReturnType<typeof freshD1>>;
 
 beforeAll(async () => {
+  await preloadLazyRoutesForTest();
   fixture = await freshD1();
   useCloudflareBindings({ DB: fixture.db });
   await fixture.db.batch([

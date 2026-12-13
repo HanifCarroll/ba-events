@@ -45,6 +45,7 @@ export function renderChatMessage<M>(
     readonly message: UiChatMessage;
     readonly locale: AppLocale;
     readonly userId: string | null;
+    readonly conversationId?: string | null | undefined;
     readonly isLast: boolean;
     readonly suggestionsDisabled?: boolean | undefined;
     readonly onSuggestionSelect?: ((prompt: string) => M) | undefined;
@@ -55,6 +56,7 @@ export function renderChatMessage<M>(
     message,
     locale,
     userId,
+    conversationId,
     isLast,
     suggestionsDisabled = false,
     onSuggestionSelect,
@@ -139,6 +141,7 @@ export function renderChatMessage<M>(
               renderEventList(h, {
                 events,
                 responseId: message.responseFeedback?.responseId,
+                conversationId,
                 locale,
                 userId,
               })

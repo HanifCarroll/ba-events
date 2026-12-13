@@ -18,6 +18,18 @@ import { ChatBackend } from "./services/ChatRuntime.ts";
 import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
 
+window.addEventListener("vite:preloadError", (event) => {
+  const key = `ba-preload-reload:${window.location.pathname}`;
+  try {
+    if (sessionStorage.getItem(key) === "1") return;
+    sessionStorage.setItem(key, "1");
+  } catch {
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 for (const link of document.querySelectorAll<HTMLLinkElement>(
   "link[data-deferred-fonts]"
 )) {

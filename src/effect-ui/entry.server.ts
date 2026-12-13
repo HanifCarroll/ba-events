@@ -144,12 +144,16 @@ const PagesLayer = HttpRouter.use(
 
         const locale = resolveRequestLocale(webRequest, url.pathname, session);
 
+        let queryNotFound = false;
         const feedLayer = isStaticPrerender
           ? CatalogFeed.layerSample
           : makeRequestCatalogFeedLayer(backend, {
               request: webRequest,
               locale,
               session,
+              onNotFound: () => {
+                queryNotFound = true;
+              },
             });
 
         const rendered = yield* HtmlServer.renderToHtml(
@@ -179,7 +183,8 @@ const PagesLayer = HttpRouter.use(
         );
 
         const hasNotFoundFailure = rendered.failures.length > 0;
-        const status = notFound || hasNotFoundFailure ? 404 : 200;
+        const status =
+          notFound || hasNotFoundFailure || queryNotFound ? 404 : 200;
         const headers = responseHeadersForRoute(route, Boolean(session));
         const cfBeaconToken = isStaticPrerender
           ? undefined

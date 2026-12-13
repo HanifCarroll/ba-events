@@ -32,6 +32,7 @@ export const SavedPageProps = Schema.Struct({
 const SavedPageMessage = UiSchema.TaggedEnum({
   SelectedTab: { tab: Schema.Literals(["upcoming", "past"]) },
   RequestedRetry: {},
+  ChangedSaveStatus: { eventId: Schema.String, saved: Schema.Boolean },
 });
 
 export const SavedPageNoDeps = Html.component({
@@ -39,6 +40,7 @@ export const SavedPageNoDeps = Html.component({
   props: SavedPageProps,
   model: Schema.Struct({
     filter: Schema.Literals(["upcoming", "past"]),
+    removedIds: Schema.Array(Schema.String),
   }),
   message: SavedPageMessage,
   queries: {
@@ -48,12 +50,24 @@ export const SavedPageNoDeps = Html.component({
     },
   },
 }).make({
-  init: () => ({ filter: "upcoming" as const }),
+  init: () => ({ filter: "upcoming" as const, removedIds: [] }),
 
   update: {
     SelectedTab: ($, { tab }) => $.evolve({ filter: tab }),
     RequestedRetry: ($) =>
-      $.run(RefreshSavedEventsCommand.make({}).pipe(Command.asNoop)),
+      $.evolve({ removedIds: [] }).run(
+        RefreshSavedEventsCommand.make({}).pipe(Command.asNoop)
+      ),
+    ChangedSaveStatus: ($, { eventId, saved }) => {
+      const removedIds = saved
+        ? $.model.removedIds.filter((id) => id !== eventId)
+        : $.model.removedIds.includes(eventId)
+          ? $.model.removedIds
+          : [...$.model.removedIds, eventId];
+      return $.evolve({ removedIds }).run(
+        RefreshSavedEventsCommand.make({}).pipe(Command.asNoop)
+      );
+    },
   },
 
   head: ({ props }) => [
@@ -88,11 +102,18 @@ export const SavedPageNoDeps = Html.component({
     const result = h.queries.saved;
     const loading = result._tag === "Initial";
     const failed = result._tag === "Failure";
-    const events: ReadonlyArray<RichEventCardItem> = AsyncResult.match(result, {
-      onInitial: () => [],
-      onFailure: () => [],
-      onSuccess: (s) => s.value as ReadonlyArray<EventWithVenue>,
-    });
+    const rawEvents: ReadonlyArray<RichEventCardItem> = AsyncResult.match(
+      result,
+      {
+        onInitial: () => [],
+        onFailure: () => [],
+        onSuccess: (s) => s.value as ReadonlyArray<EventWithVenue>,
+      }
+    );
+    const events =
+      model.removedIds.length === 0
+        ? rawEvents
+        : rawEvents.filter((event) => !model.removedIds.includes(event.id));
 
     const nowMs = Date.now();
     const upcomingEvents = events.filter(
@@ -300,6 +321,13 @@ export const SavedPageNoDeps = Html.component({
                             variant: "default",
                             locale,
                             userId: props.user?.id ?? null,
+                          },
+                          onEmit: {
+                            SaveChanged: ({ eventId, saved }) =>
+                              SavedPageMessage.ChangedSaveStatus({
+                                eventId,
+                                saved,
+                              }),
                           },
                         })
                       )

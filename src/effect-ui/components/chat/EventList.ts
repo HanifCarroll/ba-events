@@ -10,13 +10,22 @@ export function renderEventList<M>(
   options: {
     readonly events: ReadonlyArray<RichEventCardItem>;
     readonly responseId?: string | undefined;
+    readonly conversationId?: string | null | undefined;
     readonly commentary?: string | undefined;
     readonly tips?: ReadonlyArray<string> | undefined;
     readonly locale: AppLocale;
     readonly userId: string | null;
   }
 ): View.Content<M, CatalogFeed> {
-  const { events, responseId, commentary, tips, locale, userId } = options;
+  const {
+    events,
+    responseId,
+    conversationId,
+    commentary,
+    tips,
+    locale,
+    userId,
+  } = options;
 
   if (events.length === 1 && events[0]) {
     const first = events[0];
@@ -32,6 +41,7 @@ export function renderEventList<M>(
           locale,
           userId,
           ...(responseId ? { responseId } : {}),
+          ...(conversationId ? { conversationId } : {}),
           ...(heroCommentary ? { commentary: heroCommentary } : {}),
           ...(tips ? { tips: [...tips] } : {}),
         },
@@ -52,6 +62,7 @@ export function renderEventList<M>(
             locale,
             userId,
             ...(responseId ? { responseId } : {}),
+            ...(conversationId ? { conversationId } : {}),
           },
         })
       )

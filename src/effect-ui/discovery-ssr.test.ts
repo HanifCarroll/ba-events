@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
 
 import { freshD1 } from "../../tests/support/d1.ts";
-import { App } from "./App.ts";
+import { App, preloadLazyRoutesForTest } from "./App.ts";
 import { AppRoute } from "./routes.ts";
 import {
   BaEventosBackend,
@@ -25,6 +25,7 @@ import { PwaController } from "./services/PwaInstall.ts";
 let fixture: Awaited<ReturnType<typeof freshD1>>;
 
 beforeAll(async () => {
+  await preloadLazyRoutesForTest();
   fixture = await freshD1();
   useCloudflareBindings({ DB: fixture.db });
   const futureStart = new Date(Date.now() + 2 * 3600_000).toISOString();

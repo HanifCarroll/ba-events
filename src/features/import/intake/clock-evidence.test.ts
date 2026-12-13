@@ -268,6 +268,21 @@ describe("intake clock tokens", () => {
       expect(citesClock("Show 21:00hrs", "21:00")).toBe(false);
     });
 
+    it("reads compact hrs tokens inside Instagram captions while rejecting durations and partial quotes", () => {
+      for (const [excerpt, expected] of [
+        ["Sábado 21hrs en vivo", "21:00"],
+        ["Apertura 14HRS", "14:00"],
+        ["Puertas 18HRS en punto", "18:00"],
+      ] as const) {
+        expect(citesClock(excerpt, expected, excerpt, 1, true)).toBe(true);
+      }
+      expect(citesClock("21", "21:00", "Sábado 21hrs", 1, true)).toBe(false);
+      expect(citesClock("2hrs de duracion", "02:00", undefined, 1, true)).toBe(
+        false
+      );
+      expect(citesClock("2hrs antes", "02:00", undefined, 1, true)).toBe(false);
+    });
+
     it("does not use hrs to establish an ordinary range or extend its quote", () => {
       const bare = "de 20 a 23 hrs";
       expect(["20:00", "23:00"].map((time) => citesClock(bare, time))).toEqual([

@@ -239,48 +239,45 @@ test("manifest states and callable capture steps match in both directions withou
   for (const [id, step] of entries) expect(typeof step, id).toBe("function");
 });
 
-test("saved-upcoming requires the featured card inside the saved list", async () => {
+test("saved-upcoming requires the selected tab and the featured card on /saved", async () => {
   const step = scenarios.find(({ steps }) =>
     Object.hasOwn(steps, "saved-upcoming")
   ).steps["saved-upcoming"];
-  const menu = { getByRole: () => ({ click: vi.fn() }) };
-  const card = { waitFor: vi.fn() };
-  const savedList = { getByRole: vi.fn(() => card) };
-  // A matching title outside the list is already visible on the previous event page.
-  const outsideTitle = { filter: () => ({ first: () => outsideTitle }) };
+  const clickSaved = vi.fn();
+  const menu = { getByRole: () => ({ click: clickSaved }) };
+  const waitForTab = vi.fn();
+  const card = {};
+  const heading = {};
+  const filterCards = vi.fn(() => card);
+  const main = {
+    getByRole: vi.fn((role) =>
+      role === "button" ? { waitFor: waitForTab } : { filter: filterCards }
+    ),
+  };
   const p = {
-    getByRole: () => menu,
-    getByText: () => outsideTitle,
-    locator: vi.fn(() => savedList),
+    getByRole: vi.fn((role) =>
+      role === "dialog" ? menu : role === "main" ? main : heading
+    ),
     waitForURL: vi.fn(),
-    waitForFunction: vi.fn(),
   };
 
-  expect(await step({ p, mobile: true })).toBe(card);
-  expect(p.waitForURL).toHaveBeenCalledBefore(p.locator);
-  expect(p.locator).toHaveBeenCalledWith(".animate-fade-in-up > section");
-  expect(savedList.getByRole).toHaveBeenCalledWith("heading", {
-    name: "Jam de la Esquina",
-    exact: true,
+  expect(await step({ p })).toBe(card);
+  expect(clickSaved).toHaveBeenCalledBefore(p.waitForURL);
+  expect(p.waitForURL).toHaveBeenCalledBefore(waitForTab);
+  expect(main.getByRole).toHaveBeenCalledWith("button", {
+    name: /^Próximos\s*1$/,
+    pressed: true,
   });
+  expect(main.getByRole).toHaveBeenCalledWith("article");
+  expect(filterCards).toHaveBeenCalledWith({ has: heading });
   const [isSavedPage] = p.waitForURL.mock.calls[0];
   expect(isSavedPage(new URL("https://example.test/events/fixture"))).toBe(
     false
   );
   expect(isSavedPage(new URL("https://example.test/saved"))).toBe(true);
-  expect(card.waitFor).toHaveBeenCalledWith({ state: "visible" });
-  expect(card.waitFor).toHaveBeenCalledBefore(p.waitForFunction);
-  expect(p.waitForFunction).toHaveBeenCalledWith(
-    expect.any(Function),
-    ".animate-fade-in-up"
-  );
-
-  card.waitFor.mockRejectedValueOnce(
-    new Error("No visible card inside the saved list")
-  );
-  await expect(step({ p, mobile: true })).rejects.toThrow(
-    "No visible card inside the saved list"
-  );
+  expect(waitForTab).toHaveBeenCalledWith({ state: "visible" });
+  waitForTab.mockRejectedValueOnce(new Error("Upcoming tab not selected"));
+  await expect(step({ p })).rejects.toThrow("Upcoming tab not selected");
 });
 
 test("the capture plan selects only requested states and reports unknown IDs", () => {
