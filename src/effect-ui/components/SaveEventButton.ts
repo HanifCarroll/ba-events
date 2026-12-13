@@ -4,6 +4,7 @@ import { Button, Tooltip } from "@effect/ui-kit";
 import { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { twMerge } from "tailwind-merge";
 
 import { t, type AppLocale } from "../i18n.ts";
 import { TrackAnalytics } from "../services/BrowserEffects.ts";
@@ -169,7 +170,11 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
         .attr("href", "/login")
         .attr("aria-label", signInLabel)
         .class(
-          `inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors ${buttonSize} ${className}`
+          twMerge(
+            "text-muted-foreground hover:bg-primary/10 hover:text-primary inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors",
+            buttonSize,
+            className
+          )
         )
         .children(
           IconHeart(h, iconSize, false),
@@ -185,31 +190,33 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
           RequestedClose: () => SaveEventButtonMessage.ClosedTooltip(),
         },
         view: (tooltip) =>
-          h.span
-            .class("inline-flex")
-            .children(
-              tooltip
-                .trigger(
-                  h.a
-                    .attr("href", "/login")
-                    .attr("aria-label", signInLabel)
-                    .class(
-                      `inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors ${buttonSize} ${className}`
+          h.span.class("inline-flex").children(
+            tooltip
+              .trigger(
+                h.a
+                  .attr("href", "/login")
+                  .attr("aria-label", signInLabel)
+                  .class(
+                    twMerge(
+                      "text-muted-foreground hover:bg-primary/10 hover:text-primary inline-flex items-center justify-center rounded-md transition-colors",
+                      buttonSize,
+                      className
                     )
-                )
-                .children(IconHeart(h, iconSize, false)),
-              tooltip
-                .positioner(h.div.class("z-50"))
-                .children(
-                  tooltip
-                    .popup(
-                      h.div.class(
-                        "rounded-md border border-[#3b3b42] bg-[#1d1d23] px-2.5 py-1 text-xs text-[#f6f6f7] shadow-md"
-                      )
+                  )
+              )
+              .children(IconHeart(h, iconSize, false)),
+            tooltip
+              .positioner(h.div.class("z-50"))
+              .children(
+                tooltip
+                  .popup(
+                    h.div.class(
+                      "rounded-md border border-[#3b3b42] bg-[#1d1d23] px-2.5 py-1 text-xs text-[#f6f6f7] shadow-md"
                     )
-                    .children(signInLabel)
-                )
-            ),
+                  )
+                  .children(signInLabel)
+              )
+          ),
       });
     }
 
@@ -219,11 +226,15 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
         : t(locale, "event_remove_from_saved")
       : t(locale, "event_save");
 
-    const toggleClasses = `inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-all duration-200 ${buttonSize} ${
+    const toggleClasses = twMerge(
+      "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-all duration-200",
+      buttonSize,
       isSaved
-        ? "text-primary hover:text-primary/80 hover:bg-primary/10"
-        : "text-muted-foreground hover:text-primary hover:bg-primary/10"
-    } ${model.isUpdating ? "opacity-50" : ""} ${className}`;
+        ? "text-primary hover:bg-primary/10 hover:text-primary/80"
+        : "text-muted-foreground hover:bg-primary/10 hover:text-primary",
+      model.isUpdating && "opacity-50",
+      className
+    );
 
     if (showLabel) {
       return Button(h, {

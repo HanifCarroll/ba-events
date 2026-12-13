@@ -6,9 +6,9 @@ import { HtmlLocator, HtmlPlay, HtmlScene, ssr } from "@effect/ui/html/testing";
 import { Locator, Story, TestHost } from "@effect/ui/testing";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import { App } from "./App.ts";
+import { App, preloadLazyRoutesForTest } from "./App.ts";
 import { t } from "./i18n.ts";
 import {
   HomePageEvents,
@@ -38,6 +38,8 @@ const playLayer = (url: string) =>
     PwaController.layerSample,
     TestClock.layer()
   );
+
+beforeAll(() => preloadLazyRoutesForTest());
 
 describe("Effect UI shell & HomePage", () => {
   it("runs Story transitions for HomePage composer submit and bilingual locale toggle", () =>
@@ -87,7 +89,7 @@ describe("Effect UI shell & HomePage", () => {
             .expectMount(AutoResizeTextarea({ value: "" }))
             .loaded("agenda", SAMPLE_HOME_AGENDA)
             .expect(
-              HtmlLocator.role("heading", { name: t("es", "home_title") })
+              HtmlLocator.role("heading", { name: t("es", "landing_title") })
             )
             .toExist()
             .expect(
@@ -111,7 +113,7 @@ describe("Effect UI shell & HomePage", () => {
           yield* play
             .expect(
               HtmlLocator.role("heading", {
-                name: t("es", "home_title"),
+                name: t("es", "landing_title"),
               })
             )
             .toExist();
@@ -124,7 +126,7 @@ describe("Effect UI shell & HomePage", () => {
           yield* play
             .expect(
               HtmlLocator.role("heading", {
-                name: t("en", "home_title"),
+                name: t("en", "landing_title"),
               })
             )
             .toExist();
@@ -136,7 +138,7 @@ describe("Effect UI shell & HomePage", () => {
             "malba"
           );
           yield* play.click(
-            HtmlLocator.role("button", { name: t("en", "chat_send") })
+            HtmlLocator.role("button", { name: t("en", "landing_submit") })
           );
           expect(router.location().url).toMatch(/^\/chat\/[0-9a-f-]+/);
           yield* play.expect(Locator.text("malba")).toExist();

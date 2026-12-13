@@ -65,6 +65,7 @@ export const EventDetailPageProps = Schema.Struct({
   locale: Schema.Literals(["es", "en"]),
   user: Schema.NullOr(SessionUserSchema),
   fromChat: Schema.optional(Schema.Boolean),
+  chatConversationId: Schema.optional(Schema.String),
 });
 
 const EventDetailMessage = UiSchema.TaggedEnum({
@@ -551,7 +552,14 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                   .class("mb-5 flex flex-wrap items-center gap-x-3 gap-y-2")
                   .children(
                     h.a
-                      .attr("href", props.fromChat ? "/chat" : "/")
+                      .attr(
+                        "href",
+                        props.fromChat
+                          ? props.chatConversationId
+                            ? `/chat/${encodeURIComponent(props.chatConversationId)}`
+                            : "/chat"
+                          : "/"
+                      )
                       .class(
                         "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#ccccd4] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       )

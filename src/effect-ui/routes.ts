@@ -59,6 +59,7 @@ export const AppRoute = Route.union(
       search: {
         lang: Schema.optional(LocaleSchema),
         from: Schema.optional(Schema.String),
+        c: Schema.optional(Schema.String),
       },
     }),
     VenueDetail: Route.make("/lugares/:slug", {

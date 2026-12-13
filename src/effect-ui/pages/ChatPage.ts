@@ -1136,6 +1136,9 @@ export const ChatPageNoDeps = Html.component({
                                 message: msg,
                                 locale,
                                 userId,
+                                conversationId:
+                                  props.conversationId ??
+                                  model.activeConversationId,
                                 isLast,
                                 suggestionsDisabled: isLoading,
                                 onSuggestionSelect: (prompt) =>
@@ -1227,7 +1230,15 @@ export const ChatPageNoDeps = Html.component({
                               h.a
                                 .attr(
                                   "href",
-                                  `/events/${encodeURIComponent(pinnedEvent.id)}`
+                                  `/events/${encodeURIComponent(pinnedEvent.id)}?from=chat${
+                                    (props.conversationId ??
+                                    model.activeConversationId)
+                                      ? `&c=${encodeURIComponent(
+                                          (props.conversationId ??
+                                            model.activeConversationId)!
+                                        )}`
+                                      : ""
+                                  }`
                                 )
                                 .class(
                                   "mt-0.5 block truncate text-base font-semibold text-[#f6f6f7] hover:underline sm:text-lg"

@@ -5,14 +5,14 @@ import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type {
   BarrioIndexPayload,
   DiscoveryAgendaPayload,
   FullEventDetailPayload,
 } from "./api/BaEventosApi.ts";
-import { App } from "./App.ts";
+import { App, preloadLazyRoutesForTest } from "./App.ts";
 import { FeedbackDialog } from "./components/FeedbackDialog.ts";
 import { t } from "./i18n.ts";
 import { AppRoute, localeOfRoute } from "./routes.ts";
@@ -228,6 +228,8 @@ function makeWave5aLayer(url: string, signedIn = false) {
     )
   );
 }
+
+beforeAll(() => preloadLazyRoutesForTest());
 
 describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", () => {
   it("resolves bilingual ES/EN routes and /en/today redirect cleanly", () => {

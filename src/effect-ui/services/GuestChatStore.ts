@@ -8,24 +8,11 @@ import {
   type DeliveryIdentity,
 } from "#features/chat/lib/delivery-protocol.ts";
 import { getFallbackConversationTitle } from "#features/chat/lib/title.ts";
-import {
-  bootstrapGuestTurn,
-  claimGuestTurn,
-  completeGuestTurn,
-  failGuestTurn,
-  getGuestConversationWithMessages,
-  setGuestConversationTitle,
-  type GuestConversationWithMessages,
-  type GuestTurn,
+import type {
+  GuestConversationWithMessages,
+  GuestTurn,
 } from "#shared/lib/db/guest-conversations.ts";
-import {
-  addOutboxItem,
-  deleteOutboxItem,
-  getOutboxItemByClientMessageId,
-  listDueOutboxItems,
-  updateOutboxItem,
-  type LocalOutboxItem,
-} from "#shared/lib/db/local-outbox.ts";
+import type { LocalOutboxItem } from "#shared/lib/db/local-outbox.ts";
 import {
   CHAT_CONTRACT_VERSION,
   type CanonicalChatResponse,
@@ -485,19 +472,30 @@ export class GuestChatStore extends Context.Service<
     Effect.suspend(() => {
       let flushing = false;
       let disposed = false;
+      let guestDbPromise:
+        | Promise<typeof import("#shared/lib/db/guest-conversations.ts")>
+        | undefined;
+      let outboxDbPromise:
+        | Promise<typeof import("#shared/lib/db/local-outbox.ts")>
+        | undefined;
+      const loadGuestDb = () =>
+        (guestDbPromise ??= import("#shared/lib/db/guest-conversations.ts"));
+      const loadOutboxDb = () =>
+        (outboxDbPromise ??= import("#shared/lib/db/local-outbox.ts"));
       return Effect.acquireRelease(
         Effect.sync(() =>
           GuestChatStore.of({
             getConversation: (id) =>
               Effect.tryPromise({
-                try: () => getGuestConversationWithMessages(id),
+                try: async () =>
+                  (await loadGuestDb()).getGuestConversationWithMessages(id),
                 catch: () => null,
               }).pipe(Effect.orElseSucceed(() => null)),
 
             bootstrapTurn: (turn) =>
               Effect.tryPromise({
-                try: () =>
-                  bootstrapGuestTurn({
+                try: async () =>
+                  (await loadGuestDb()).bootstrapGuestTurn({
                     conversationId: turn.conversationId,
                     turnId: turn.turnId,
                     userClientMessageId: turn.userClientMessageId,
@@ -509,14 +507,15 @@ export class GuestChatStore extends Context.Service<
 
             claimTurn: (turnId, claimId, retry) =>
               Effect.tryPromise({
-                try: () => claimGuestTurn(turnId, claimId, retry),
+                try: async () =>
+                  (await loadGuestDb()).claimGuestTurn(turnId, claimId, retry),
                 catch: () => null,
               }).pipe(Effect.orElseSucceed(() => null)),
 
             completeTurn: (turnId, claimId, { canonical, executionTrace }) =>
               Effect.tryPromise({
-                try: () =>
-                  completeGuestTurn(turnId, claimId, {
+                try: async () =>
+                  (await loadGuestDb()).completeGuestTurn(turnId, claimId, {
                     canonical,
                     executionTrace: [...executionTrace],
                   }),
@@ -525,7 +524,8 @@ export class GuestChatStore extends Context.Service<
 
             failTurn: (turnId, claimId) =>
               Effect.tryPromise({
-                try: () => failGuestTurn(turnId, claimId),
+                try: async () =>
+                  (await loadGuestDb()).failGuestTurn(turnId, claimId),
                 catch: () => undefined,
               }).pipe(Effect.orElseSucceed(() => undefined)),
 
@@ -533,7 +533,9 @@ export class GuestChatStore extends Context.Service<
               Effect.tryPromise({
                 try: async () => {
                   const title = getFallbackConversationTitle(firstMessage);
-                  await setGuestConversationTitle(conversationId, title);
+                  await (
+                    await loadGuestDb()
+                  ).setGuestConversationTitle(conversationId, title);
                   return title;
                 },
                 catch: () => getFallbackConversationTitle(firstMessage),
@@ -616,12 +618,14 @@ export class GuestChatStore extends Context.Service<
             queueOutboxItem: (payload) =>
               Effect.tryPromise({
                 try: async () => {
-                  const existing = await getOutboxItemByClientMessageId(
-                    payload.conversationId,
-                    payload.clientMessageId
-                  );
+                  const outboxDb = await loadOutboxDb();
+                  const existing =
+                    await outboxDb.getOutboxItemByClientMessageId(
+                      payload.conversationId,
+                      payload.clientMessageId
+                    );
                   if (existing) return;
-                  await addOutboxItem({
+                  await outboxDb.addOutboxItem({
                     conversation_id: payload.conversationId,
                     client_message_id: payload.clientMessageId,
                     parent_message_id: payload.parentMessageId ?? null,
@@ -650,8 +654,19 @@ export class GuestChatStore extends Context.Service<
                 }
                 flushing = true;
                 return yield* Effect.gen(function* () {
+                  const outboxDb = yield* Effect.tryPromise({
+                    try: () => loadOutboxDb(),
+                    catch: () => null,
+                  }).pipe(Effect.orElseSucceed(() => null));
+                  if (!outboxDb) {
+                    return {
+                      processed: 0,
+                      persisted: 0,
+                      terminalFailureConversationIds: [],
+                    };
+                  }
                   const due = yield* Effect.tryPromise({
-                    try: () => listDueOutboxItems(),
+                    try: () => outboxDb.listDueOutboxItems(),
                     catch: () => [] as LocalOutboxItem[],
                   }).pipe(Effect.orElseSucceed(() => [] as LocalOutboxItem[]));
 
@@ -662,7 +677,7 @@ export class GuestChatStore extends Context.Service<
                     if (disposed) break;
                     if (item.status === "persisted") {
                       yield* Effect.tryPromise({
-                        try: () => deleteOutboxItem(item.id),
+                        try: () => outboxDb.deleteOutboxItem(item.id),
                         catch: () => undefined,
                       }).pipe(Effect.ignore);
                       persisted++;
@@ -690,7 +705,7 @@ export class GuestChatStore extends Context.Service<
 
                     if (attemptResult.ok) {
                       yield* Effect.tryPromise({
-                        try: () => deleteOutboxItem(item.id),
+                        try: () => outboxDb.deleteOutboxItem(item.id),
                         catch: () => undefined,
                       }).pipe(Effect.ignore);
                       persisted++;
@@ -700,7 +715,7 @@ export class GuestChatStore extends Context.Service<
                       if (terminal) terminalConvIds.push(item.conversation_id);
                       yield* Effect.tryPromise({
                         try: () =>
-                          updateOutboxItem(item.id, {
+                          outboxDb.updateOutboxItem(item.id, {
                             status: terminal ? "failed" : "pending",
                             attempt_count: nextAttempt,
                             last_error: attemptResult.message,

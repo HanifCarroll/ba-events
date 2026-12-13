@@ -46,6 +46,7 @@ export type RichEventCardItem = EventWithVenue & {
 export const EventCardProps = Schema.Struct({
   event: Schema.Unknown,
   responseId: Schema.optional(Schema.String),
+  conversationId: Schema.optional(Schema.String),
   position: Schema.optional(Schema.Finite),
   source: Schema.Literals(["chat", "saved_page"]),
   variant: Schema.Literals(["default", "hero"]),
@@ -55,8 +56,13 @@ export const EventCardProps = Schema.Struct({
   userId: Schema.NullOr(Schema.String),
 });
 
+export const EventCardEvents = UiSchema.TaggedEnum({
+  SaveChanged: { eventId: Schema.String, saved: Schema.Boolean },
+});
+
 const EventCardMessage = UiSchema.TaggedEnum({
   ClickedDetails: {},
+  ToggledSave: { saved: Schema.Boolean },
   ClickedExternal: { linkType: Schema.String },
   ClickedShare: {},
   CompletedShare: { copied: Schema.Boolean },
@@ -76,6 +82,7 @@ export const EventCard = Html.component({
     copied: Schema.Boolean,
   }),
   message: EventCardMessage,
+  events: EventCardEvents,
 }).make({
   init: () => ({ copied: false }),
 
@@ -93,6 +100,11 @@ export const EventCard = Html.component({
           },
         })
       );
+    },
+
+    ToggledSave: ($, { saved }) => {
+      const event = $.props.event as RichEventCardItem;
+      return $.emit(EventCardEvents.SaveChanged({ eventId: event.id, saved }));
     },
 
     ClickedExternal: ($, { linkType }) => {
@@ -188,7 +200,13 @@ export const EventCard = Html.component({
             .map((category) => formatCategoryLabelForLocale(category, locale))),
       ...(!hasDescription ? [t(locale, "event_limited_info")] : []),
     ];
-    const detailsHref = `/events/${encodeURIComponent(event.id)}${props.source === "chat" ? "?from=chat" : ""}`;
+    const detailsQuery =
+      props.source === "chat"
+        ? props.conversationId
+          ? `?from=chat&c=${encodeURIComponent(props.conversationId)}`
+          : "?from=chat"
+        : "";
+    const detailsHref = `/events/${encodeURIComponent(event.id)}${detailsQuery}`;
     const externalLinkType = getExternalLinkType(externalActionKind);
 
     const kindChip = (): View.Content<typeof EventCardMessage.Type> | false =>
@@ -240,6 +258,7 @@ export const EventCard = Html.component({
           eventName: event.name,
           userId: props.userId,
           locale,
+          ...(props.source === "saved_page" ? { initialSaved: true } : {}),
           ...(props.responseId ? { responseId: props.responseId } : {}),
           source: props.source,
           size: "sm",
@@ -247,6 +266,9 @@ export const EventCard = Html.component({
           className: compact
             ? "size-9 rounded-full border border-[#3b3b42] text-[#f6f6f7] hover:border-[#d0ff36] hover:text-[#d0ff36]"
             : "h-10 w-auto rounded-full border border-[#3b3b42] bg-transparent px-3.5 text-xs font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]",
+        },
+        onEmit: {
+          SaveChanged: ({ saved }) => EventCardMessage.ToggledSave({ saved }),
         },
       });
 

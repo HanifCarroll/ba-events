@@ -237,7 +237,8 @@ export const HomePageNoDeps = HomePageDef.make({
         )
       ),
 
-    CompletedSignOut: ($) => $.evolve({ isSigningOut: false }),
+    CompletedSignOut: ($) =>
+      $.evolve({ isSigningOut: false, accountMenuOpen: false }),
     MountedTextarea: ($) => $.model,
   },
 
@@ -289,7 +290,7 @@ export const HomePageNoDeps = HomePageDef.make({
       {
         label: t(locale, "home_prompt_chip_1_label"),
         prompt: t(locale, "home_prompt_chip_1_query"),
-        icon: (cls) => IconTicket(h, cls),
+        icon: (cls) => IconMapPin(h, cls),
       },
       {
         label: t(locale, "home_prompt_chip_2_label"),
@@ -299,92 +300,112 @@ export const HomePageNoDeps = HomePageDef.make({
       {
         label: t(locale, "home_prompt_chip_3_label"),
         prompt: t(locale, "home_prompt_chip_3_query"),
-        icon: (cls) => IconMapPin(h, cls),
+        icon: (cls) => IconTicket(h, cls),
       },
     ];
 
     const composer = h.section
       .attrs({
-        "data-test-chat": "",
+        "data-section": "chat",
         "aria-labelledby": "home-chat-heading",
       })
-      .class("max-w-3xl space-y-3 py-1 sm:py-2")
+      .class(
+        "rounded-2xl border border-[#3b3b42] bg-[#19191d] px-3 py-5 text-center sm:p-8"
+      )
       .children(
-        h.h2
-          .attr("id", "home-chat-heading")
-          .class("text-base font-medium text-[#d5d5db] sm:text-lg")
-          .children(t(locale, "home_chat_heading")),
-        h.form
-          .class(
-            "flex items-end gap-2 rounded-2xl border border-[#3b3b42] bg-[#ffffff] p-2 pl-4 shadow-lg focus-within:border-[#d0ff36] focus-within:ring-2 focus-within:ring-[#d0ff36]/30"
-          )
-          .on("submit", () => HomePageMessage.SubmittedComposer())
+        h.div
+          .attr("data-chat-body", "")
+          .class("mx-auto flex max-w-3xl flex-col items-center")
           .children(
-            h.textarea
-              .attrs({
-                rows: "1",
-                placeholder: t(locale, "home_chat_placeholder"),
-                "aria-label": t(locale, "home_composer_label"),
-              })
-              .prop("value", model.landingQuery)
+            h.h2
+              .attr("id", "home-chat-heading")
+              .class("text-lg leading-tight font-semibold sm:text-2xl")
+              .children(t(locale, "home_chat_heading")),
+            h.form
               .class(
-                "max-h-32 min-h-10 flex-1 resize-none bg-transparent py-2 text-sm text-[oklch(0.22_0.025_265)] placeholder:text-[oklch(0.5_0.025_265)] focus:outline-none sm:text-base"
+                "mt-3 flex w-full max-w-3xl items-center gap-1 rounded-2xl bg-field p-1.5 pl-2 text-field-foreground sm:gap-2 sm:pl-4 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-[#d0ff36]"
               )
-              .onMount(
-                AutoResizeTextarea({ value: model.landingQuery }).pipe(
-                  Mount.map(() => HomePageMessage.MountedTextarea())
-                )
-              )
-              .on("input", (e: { readonly value: string }) =>
-                HomePageMessage.UpdatedQuery({ value: e.value })
-              )
-              .on(
-                "keydown",
-                (e) =>
-                  e.key === "Enter" && !e.shift && !e.composing
-                    ? HomePageMessage.SubmittedComposer()
-                    : undefined,
-                { preventDefault: true }
-              ),
-            h.button
-              .attrs({
-                type: "submit",
-                "aria-label": t(locale, "chat_send"),
-              })
-              .attr("disabled", model.landingQuery.trim() ? undefined : "")
-              .class(
-                "inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#171a0c] text-[#d0ff36] transition-colors hover:bg-[#29320c] disabled:opacity-40"
-              )
-              .children(IconArrowUp(h, "size-5"))
-          ),
-        h.div.class("flex flex-wrap items-center gap-2").children(
-          chips.map((chip) =>
-            h.button
-              .key(chip.label)
-              .attr("type", "button")
-              .class(
-                "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-[#19191d] px-3.5 text-xs font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c]/60 hover:text-[#d0ff36]"
-              )
-              .on(
-                "click",
-                HomePageMessage.ClickedPromptChip({ prompt: chip.prompt })
-              )
+              .on("submit", () => HomePageMessage.SubmittedComposer())
               .children(
-                chip.icon("size-3.5 shrink-0"),
-                h.span.children(chip.label)
+                IconSearch(
+                  h,
+                  "hidden size-5 shrink-0 text-field-muted-foreground sm:block"
+                ),
+                h.label
+                  .attr("for", "landing-composer")
+                  .class("sr-only")
+                  .children(t(locale, "home_composer_label")),
+                h.textarea
+                  .attrs({
+                    id: "landing-composer",
+                    rows: "1",
+                    autocomplete: "off",
+                    placeholder: t(locale, "home_chat_placeholder"),
+                  })
+                  .prop("value", model.landingQuery)
+                  .class(
+                    "min-h-11 w-full min-w-0 flex-1 resize-none overflow-x-hidden bg-transparent px-1 py-2 text-base leading-6 outline-none placeholder:text-field-muted-foreground sm:h-11! sm:overflow-hidden sm:py-3 sm:text-sm"
+                  )
+                  .onMount(
+                    AutoResizeTextarea({ value: model.landingQuery }).pipe(
+                      Mount.map(() => HomePageMessage.MountedTextarea())
+                    )
+                  )
+                  .on("input", (e: { readonly value: string }) =>
+                    HomePageMessage.UpdatedQuery({ value: e.value })
+                  )
+                  .on(
+                    "keydown",
+                    (e) =>
+                      e.key === "Enter" && !e.shift && !e.composing
+                        ? HomePageMessage.SubmittedComposer()
+                        : undefined,
+                    { preventDefault: true }
+                  ),
+                h.button
+                  .attrs({
+                    type: "submit",
+                    "aria-label": t(locale, "landing_submit"),
+                  })
+                  .class(
+                    "min-h-11 shrink-0 rounded-xl border border-[#171a0c] bg-[#d0ff36] text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f] max-sm:grid max-sm:min-w-11 max-sm:place-items-center sm:px-6"
+                  )
+                  .children(
+                    IconSend(h, "size-4 sm:hidden"),
+                    h.span
+                      .class("max-sm:sr-only")
+                      .children(t(locale, "landing_submit"))
+                  )
+              ),
+            h.div.class("mt-3 flex flex-wrap justify-center gap-2").children(
+              chips.map((chip) =>
+                h.button
+                  .key(chip.label)
+                  .attr("type", "button")
+                  .class(
+                    "flex min-h-11 items-center gap-2 rounded-full border border-white/70 px-4 py-2 text-sm font-medium hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  )
+                  .on(
+                    "click",
+                    HomePageMessage.ClickedPromptChip({ prompt: chip.prompt })
+                  )
+                  .children(
+                    chip.icon("size-4 shrink-0"),
+                    h.span.children(chip.label)
+                  )
               )
+            ),
+            InstallApp(h, {
+              key: "home-install-hint",
+              props: { locale, variant: "hint" },
+            })
           )
-        ),
-        InstallApp(h, {
-          key: "home-install-hint",
-          props: { locale, variant: "hint" },
-        })
       );
 
     return h.div
       .attr("id", "main-content")
       .class(
-        "relative flex-1 overflow-x-clip overflow-y-auto bg-[#101012] text-[#eeeeef]"
+        "home relative flex-1 overflow-x-clip overflow-y-auto bg-[#101012] text-[#f6f6f7]"
       )
       .onMount(
         HomeScrollMount({ trigger: model.scrollTopTrigger }).pipe(
@@ -395,192 +416,154 @@ export const HomePageNoDeps = HomePageDef.make({
       )
       .children(
         h.header
+          .attr("data-section", "intro")
           .class(
-            "mx-auto flex w-full max-w-[90rem] items-center justify-between gap-3 px-4 pt-5 pb-3 sm:px-8 sm:pt-7 lg:px-12"
+            "mx-auto max-w-[90rem] px-4 pt-3 pb-4 sm:px-8 sm:pt-4 sm:pb-7 lg:px-12"
           )
           .children(
-            h.a
-              .attr("href", "/")
-              .class(
-                "inline-flex min-h-11 items-center gap-2 transition-opacity hover:opacity-80"
-              )
-              .children(BrandLogo(h)),
             h.nav
               .attr("aria-label", t(locale, "landing_nav_label"))
-              .class("flex items-center gap-1.5 sm:gap-2")
+              .class("flex items-center justify-between gap-2")
               .children(
                 h.a
-                  .attrs({
-                    href: instagram,
-                    target: "_blank",
-                    rel: "noopener noreferrer",
-                    "aria-label": t(locale, "nav_instagram"),
-                  })
+                  .attr("href", "/")
                   .class(
-                    "hidden min-h-11 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-[#19191d] px-3.5 text-xs font-medium text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36] sm:inline-flex"
+                    "inline-flex min-h-11 min-w-11 items-center max-md:[&_img]:h-auto max-md:[&_img]:w-32"
                   )
-                  .on("click", HomePageMessage.ClickedInstagram())
+                  .children(BrandLogo(h)),
+                h.div
+                  .class("flex shrink-0 items-center gap-1 text-sm font-medium")
                   .children(
-                    IconCamera(h, "size-4 shrink-0"),
-                    h.span.children(t(locale, "nav_instagram"))
-                  ),
-                h.a
-                  .attrs({
-                    href: "https://t.me/BAEventosBot?start=home",
-                    target: "_blank",
-                    rel: "noopener noreferrer",
-                    "aria-label": t(locale, "nav_telegram"),
-                  })
-                  .class(
-                    "hidden min-h-11 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-[#19191d] px-3.5 text-xs font-medium text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36] sm:inline-flex"
-                  )
-                  .on("click", HomePageMessage.ClickedTelegram())
-                  .children(
-                    IconSend(h, "size-4 shrink-0"),
-                    h.span.children(t(locale, "nav_telegram"))
-                  ),
-                h.button
-                  .attrs({
-                    type: "button",
-                    "aria-label": t(locale, "nav_switch_language"),
-                  })
-                  .class(
-                    "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
-                  )
-                  .on("click", HomePageMessage.ClickedSwitchLocale())
-                  .children(otherLocale.toUpperCase()),
-                props.user
-                  ? Popover(h, {
-                      props: {
-                        open: model.accountMenuOpen,
-                        side: "bottom",
-                        align: "end",
-                        sideOffset: 8,
-                      },
-                      onEmit: {
-                        RequestedOpen: () =>
-                          HomePageMessage.OpenedAccountMenu(),
-                        RequestedClose: () =>
-                          HomePageMessage.ClosedAccountMenu(),
-                        Settled: () => undefined,
-                      },
-                      view: (popover) =>
-                        h.div.class("relative").children(
-                          popover
-                            .trigger({
-                              element: h.button
-                                .attr("type", "button")
-                                .class(
-                                  "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-3.5 text-xs font-semibold text-[#f6f6f7] hover:border-[#d0ff36]"
-                                ),
-                            })
-                            .children(
-                              IconMenu(h, "size-4"),
-                              h.span
-                                .class("max-w-24 truncate")
-                                .children(
-                                  props.user?.name ||
-                                    props.user?.email.split("@")[0] ||
-                                    t(locale, "nav_account")
-                                )
-                            ),
-                          popover
-                            .portal(h.div)
-                            ?.children(
-                              popover
-                                .positioner(h.div.class("z-50"))
-                                .children(
-                                  popover
-                                    .popup(
-                                      h.div.class(
-                                        "min-w-44 rounded-xl border border-[#3b3b42] bg-[#1d1d23] p-1.5 text-sm text-[#eeeeef] shadow-xl"
-                                      )
-                                    )
-                                    .children(
-                                      h.a
-                                        .attr("href", "/saved")
-                                        .class(
-                                          "flex min-h-10 items-center gap-2 rounded-lg px-3 hover:bg-[#28282f]"
-                                        )
-                                        .children(
-                                          IconBookmark(h, "size-4"),
-                                          t(locale, "nav_saved")
-                                        ),
-                                      h.a
-                                        .attr("href", "/profile")
-                                        .class(
-                                          "flex min-h-10 items-center gap-2 rounded-lg px-3 hover:bg-[#28282f]"
-                                        )
-                                        .children(
-                                          IconSettings(h, "size-4"),
-                                          t(locale, "nav_settings")
-                                        ),
-                                      h.button
-                                        .attr("type", "button")
-                                        .class(
-                                          "flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-destructive hover:bg-[#28282f]"
-                                        )
-                                        .on(
-                                          "click",
-                                          HomePageMessage.RequestedSignOut()
-                                        )
-                                        .children(
-                                          IconLogOut(h, "size-4"),
-                                          t(locale, "auth_sign_out")
-                                        )
-                                    )
-                                )
-                            ) ?? h.span.class("hidden")
-                        ),
-                    })
-                  : h.a
-                      .attr("href", "/login")
+                    h.button
+                      .attrs({
+                        type: "button",
+                        "aria-label": t(locale, "nav_switch_language"),
+                      })
                       .class(
-                        "inline-flex min-h-11 items-center rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-xs font-semibold text-[#f6f6f7] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36]"
+                        "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 hover:bg-white/10"
                       )
-                      .children(t(locale, "nav_sign_in"))
+                      .on("click", HomePageMessage.ClickedSwitchLocale())
+                      .children(otherLocale.toUpperCase()),
+                    props.user
+                      ? Popover(h, {
+                          props: {
+                            open: model.accountMenuOpen,
+                            side: "bottom",
+                            align: "end",
+                            sideOffset: 8,
+                          },
+                          onEmit: {
+                            RequestedOpen: () =>
+                              HomePageMessage.OpenedAccountMenu(),
+                            RequestedClose: () =>
+                              HomePageMessage.ClosedAccountMenu(),
+                            Settled: () => undefined,
+                          },
+                          view: (popover) =>
+                            h.div.class("relative").children(
+                              popover
+                                .trigger({
+                                  element: h.button
+                                    .attr("type", "button")
+                                    .class(
+                                      "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 hover:bg-white/10"
+                                    ),
+                                })
+                                .children(
+                                  IconMenu(h, "size-4"),
+                                  h.span
+                                    .class("max-w-28 truncate")
+                                    .children(
+                                      props.user?.name ||
+                                        props.user?.email.split("@")[0] ||
+                                        t(locale, "nav_account")
+                                    )
+                                ),
+                              popover.portal(h.div)?.children(
+                                popover
+                                  .positioner(h.div.class("z-50"))
+                                  .children(
+                                    popover
+                                      .popup(
+                                        h.div.class(
+                                          "min-w-48 rounded-xl border border-[#3b3b42] bg-[#1d1d23] p-1.5 text-sm text-[#eeeeef] shadow-xl"
+                                        )
+                                      )
+                                      .children(
+                                        h.a
+                                          .attr("href", "/saved")
+                                          .class(
+                                            "flex min-h-11 items-center gap-2 rounded-lg px-3 hover:bg-[#28282f]"
+                                          )
+                                          .children(
+                                            IconBookmark(h, "size-4"),
+                                            t(locale, "nav_saved")
+                                          ),
+                                        h.a
+                                          .attr("href", "/profile")
+                                          .class(
+                                            "flex min-h-11 items-center gap-2 rounded-lg px-3 hover:bg-[#28282f]"
+                                          )
+                                          .children(
+                                            IconSettings(h, "size-4"),
+                                            t(locale, "nav_settings")
+                                          ),
+                                        h.button
+                                          .attr("type", "button")
+                                          .attr(
+                                            "disabled",
+                                            model.isSigningOut ? "" : undefined
+                                          )
+                                          .class(
+                                            "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-destructive hover:bg-[#28282f]"
+                                          )
+                                          .on(
+                                            "click",
+                                            HomePageMessage.RequestedSignOut()
+                                          )
+                                          .children(
+                                            IconLogOut(h, "size-4"),
+                                            t(locale, "auth_sign_out")
+                                          )
+                                      )
+                                  )
+                              ) ?? h.span.class("hidden")
+                            ),
+                        })
+                      : h.a
+                          .attr("href", "/login")
+                          .class(
+                            "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 hover:bg-white/10"
+                          )
+                          .children(t(locale, "nav_sign_in"))
+                  )
+              ),
+            h.div
+              .class(
+                `mt-3 grid items-stretch gap-8 ${
+                  flyers.length > 0
+                    ? "md:grid-cols-[minmax(0,1fr)_minmax(9rem,21%)]"
+                    : ""
+                }`
               )
-          ),
-        h.section
-          .attr("data-section", "hero")
-          .class(
-            "mx-auto grid w-full max-w-[90rem] items-center gap-8 px-4 pt-4 pb-8 sm:px-8 sm:pb-10 md:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:px-12"
-          )
-          .children(
-            h.div.class("space-y-4").children(
-              h.h1
-                .class(
-                  "font-display text-3xl leading-[1.08] font-medium tracking-tight text-[#f6f6f7] sm:text-5xl lg:text-[3.5rem]"
-                )
-                .children(t(locale, "home_title")),
-              h.p
-                .class(
-                  "max-w-xl text-base leading-relaxed text-[#ccccd4] sm:text-lg"
-                )
-                .children(t(locale, "home_intro_subtitle", { venues })),
-              h.div.class("flex flex-wrap items-center gap-3 pt-1").children(
-                h.a
-                  .attr("href", "/chat")
-                  .class(
-                    "inline-flex min-h-11 items-center gap-2 rounded-full bg-[#d0ff36] px-5 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f]"
-                  )
-                  .children(
-                    IconSearch(h, "size-4 shrink-0"),
-                    h.span.children(t(locale, "nav_ask_chat"))
-                  ),
-                h.a
-                  .attr(
-                    "href",
-                    locale === "en" ? "/en/about" : "/que-es-ba-eventos"
-                  )
-                  .class(
-                    "inline-flex min-h-11 items-center rounded-full border border-[#3b3b42] px-4 text-sm font-medium text-[#d5d5db] hover:border-[#d0ff36] hover:text-[#d0ff36]"
-                  )
-                  .children(t(locale, "nav_about"))
+              .children(
+                h.div.class("min-w-0").children(
+                  h.h1
+                    .attr("tabindex", "-1")
+                    .class(
+                      `max-w-[28ch] font-display text-[clamp(1.875rem,8.2vw,2.25rem)] leading-[1.02] font-semibold tracking-tight max-md:text-balance md:text-5xl lg:text-6xl ${
+                        flyers.length === 0 ? "md:max-w-none" : ""
+                      }`
+                    )
+                    .children(t(locale, "landing_title")),
+                  h.p
+                    .class(
+                      "mt-2 max-w-3xl text-sm text-[#d5d5db] max-md:text-pretty sm:text-base"
+                    )
+                    .children(t(locale, "home_intro_subtitle", { venues }))
+                ),
+                flyers.length > 0 && HomeFlyerCollage(h, flyers)
               )
-            ),
-            flyers.length > 0 &&
-              h.div.class("h-56 sm:h-64").children(HomeFlyerCollage(h, flyers))
           ),
         renderHomeAgenda(h, {
           view: viewData,
@@ -594,11 +577,97 @@ export const HomePageNoDeps = HomePageDef.make({
           onAsk: (event) => HomePageMessage.ClickedAskEvent({ event }),
           onMore: (nextCount) => HomePageMessage.ClickedMore({ nextCount }),
         }),
+        h.section
+          .attrs({
+            "data-section": "follow",
+            "aria-labelledby": "home-follow-heading",
+          })
+          .class("mx-auto max-w-[90rem] px-4 py-10 sm:px-8 lg:px-12")
+          .children(
+            h.h2
+              .attr("id", "home-follow-heading")
+              .class("text-3xl font-semibold")
+              .children(t(locale, "home_follow_heading")),
+            h.div.class("mt-3 flex flex-wrap gap-x-8 gap-y-2").children(
+              h.a
+                .attrs({
+                  href: instagram,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })
+                .class(
+                  "inline-flex min-h-11 items-center gap-2 text-sm text-[#d0ff36] hover:underline"
+                )
+                .on("click", HomePageMessage.ClickedInstagram())
+                .children(
+                  IconCamera(h, "size-4 shrink-0"),
+                  h.span.children(t(locale, "home_follow_instagram")),
+                  h.span
+                    .class("sr-only")
+                    .children(t(locale, "landing_instagram_aria"))
+                ),
+              h.a
+                .attrs({
+                  href: "https://t.me/BAEventosBot?start=website",
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })
+                .class(
+                  "inline-flex min-h-11 flex-col justify-center gap-0.5 text-sm text-[#d0ff36] hover:underline"
+                )
+                .on("click", HomePageMessage.ClickedTelegram())
+                .children(
+                  h.span
+                    .class("inline-flex items-center gap-2 font-medium")
+                    .children(
+                      IconSend(h, "size-4"),
+                      t(locale, "telegram_use_bot")
+                    ),
+                  h.span
+                    .class("text-xs text-[#d5d5db]")
+                    .children(t(locale, "telegram_start_description")),
+                  h.span
+                    .class("sr-only")
+                    .children(t(locale, "telegram_external_link"))
+                )
+            )
+          ),
         h.footer
+          .attr("data-section", "footer")
           .class(
-            "mx-auto max-w-[90rem] border-t border-[#3b3b42] px-4 py-8 sm:px-8 lg:px-12"
+            "mx-auto max-w-[90rem] border-t border-[#3b3b42] px-4 py-4 sm:px-8 lg:px-12"
           )
-          .children(DiscoveryFooter(h)),
+          .children(
+            DiscoveryFooter(h),
+            h.div
+              .class(
+                "flex flex-wrap items-center justify-between gap-x-6 gap-y-2"
+              )
+              .children(
+                h.a
+                  .attr("href", "/mcp")
+                  .class(
+                    "inline-flex min-h-11 items-center text-sm text-[#d5d5db] underline underline-offset-4 hover:text-white"
+                  )
+                  .children(t(locale, "mcp_signpost")),
+                h.p.class("text-sm text-[#ccccd4]").children(
+                  locale === "en" ? "Built by " : "Hecho por ",
+                  h.a
+                    .attrs({
+                      href:
+                        locale === "en"
+                          ? "https://www.hanifcarroll.com/"
+                          : "https://www.hanifcarroll.com/es/",
+                      target: "_blank",
+                      rel: "noopener noreferrer",
+                    })
+                    .class(
+                      "inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white"
+                    )
+                    .children("Hanif Carroll")
+                )
+              )
+          ),
         model.showBackToTop &&
           h.button
             .attrs({

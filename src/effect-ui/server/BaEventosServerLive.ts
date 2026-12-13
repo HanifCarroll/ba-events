@@ -1967,6 +1967,7 @@ export function makeRequestCatalogFeedLayer(
     readonly request: Request;
     readonly locale: "es" | "en";
     readonly session: SessionActor | null;
+    readonly onNotFound?: () => void;
   }
 ): Layer.Layer<CatalogFeed> {
   return Layer.succeed(
@@ -1978,7 +1979,10 @@ export function makeRequestCatalogFeedLayer(
         backend.getDiscoveryAgenda(args).pipe(
           Effect.filterOrFail(
             (data): data is DiscoveryAgendaPayload => data !== null,
-            () => new CatalogNotFoundError({ message: "Not found" })
+            () => {
+              options.onNotFound?.();
+              return new CatalogNotFoundError({ message: "Not found" });
+            }
           )
         ),
       getBarrioIndex: (args) => backend.getBarrioIndex(args),
@@ -1987,7 +1991,10 @@ export function makeRequestCatalogFeedLayer(
         backend.getFullEventDetail(id).pipe(
           Effect.filterOrFail(
             (detail): detail is FullEventDetailPayload => detail !== null,
-            () => new CatalogNotFoundError({ message: "Event not found" })
+            () => {
+              options.onNotFound?.();
+              return new CatalogNotFoundError({ message: "Event not found" });
+            }
           )
         ),
       getSession: Effect.succeed(options.session),

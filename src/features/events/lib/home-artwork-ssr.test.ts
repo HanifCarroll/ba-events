@@ -6,10 +6,10 @@ import { TestHost } from "@effect/ui/testing";
 import { load } from "cheerio";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { agendaEvent } from "../../../../tests/support/home-agenda.ts";
-import { App } from "../../../effect-ui/App.ts";
+import { App, preloadLazyRoutesForTest } from "../../../effect-ui/App.ts";
 import { AppRoute } from "../../../effect-ui/routes.ts";
 import { AuthFeed } from "../../../effect-ui/services/AuthClient.ts";
 import {
@@ -134,6 +134,8 @@ async function renderAgenda(
   );
   return rendered.html;
 }
+
+beforeAll(() => preloadLazyRoutesForTest());
 
 describe("homepage server-rendered agenda", () => {
   it("puts responsive artwork, titles, and event links in HTML before hydration", async () => {

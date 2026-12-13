@@ -167,10 +167,7 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
           Effect.asVoid
         ),
 
-        signOut: rpc.signOut({}).pipe(
-          Effect.mapError(
-            () => new AuthActionError({ message: "Failed to sign out" })
-          ),
+        signOut: postAuth("/sign-out", {}, "Failed to sign out").pipe(
           Effect.asVoid
         ),
 

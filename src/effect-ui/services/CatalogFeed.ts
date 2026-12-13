@@ -439,13 +439,8 @@ export class CatalogFeed extends Context.Service<
 
         signOut: client
           .execute(
-            HttpClientRequest.post("/api/rpc").pipe(
-              HttpClientRequest.bodyJsonUnsafe({
-                _tag: "Request",
-                id: "signOut",
-                tag: "signOut",
-                payload: {},
-              })
+            HttpClientRequest.post("/api/auth/sign-out").pipe(
+              HttpClientRequest.bodyJsonUnsafe({})
             )
           )
           .pipe(

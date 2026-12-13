@@ -111,10 +111,25 @@ function clockLexemes(source: string, caption: boolean) {
       groups;
     const start = index + (introduced ?? delimiter ?? "").length;
     const markedMinutes = spaced || separator === ",";
+    const rawBefore = source.slice(Math.max(0, start - 80), start);
+    const rawLineBefore = normalizeEvidenceText(
+      (rawBefore.split(/[\r\n]/u).at(-1) ?? "").replace(
+        caption ? captionDecoration : /$^/,
+        ""
+      )
+    );
+    const compactCaptionHrs =
+      caption &&
+      !separator &&
+      !!groups.listHrs &&
+      !/^\s/u.test(groups.listHrs) &&
+      !/(?:\+|\d *[.–—/-])$/u.test(rawLineBefore);
     const suffix =
-      groups.suffix ?? (markedMinutes ? groups.listHrs?.trim() : undefined);
+      groups.suffix ??
+      (markedMinutes || compactCaptionHrs ? groups.listHrs?.trim() : undefined);
     // Without a required unit, `hrs` on its own only marks a list or caption range.
-    const listHrs = markedMinutes ? undefined : groups.listHrs;
+    const listHrs =
+      markedMinutes || compactCaptionHrs ? undefined : groups.listHrs;
     const listEvidenceEnd = index + token.length;
     const end = listEvidenceEnd - (listHrs?.length ?? 0);
     const before = source.slice(Math.max(0, start - 80), start);
@@ -145,6 +160,9 @@ function clockLexemes(source: string, caption: boolean) {
     const nonClock =
       nonClockPrefix.test(prefix) ||
       durationSuffix.test(tail) ||
+      (compactCaptionHrs &&
+        (relativeDurationPrefix.test(prefix) ||
+          relativeDurationSuffix.test(tail))) ||
       (!separator && !suffix && ageCutoff.test(prefix)) ||
       (!hourUnit &&
         !meridiem &&
