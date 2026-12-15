@@ -197,7 +197,7 @@ export const MainLayoutChromeNoDeps = Html.component({
           .attrs({
             lang: alternate.language,
             href: alternate.href,
-            "aria-label": alternate.label,
+            "aria-label": `${alternate.language.toUpperCase()}: ${alternate.label}`,
           })
           .class(
             `inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36] ${extraClass}`

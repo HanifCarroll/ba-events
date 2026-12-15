@@ -346,6 +346,31 @@ export function pickDescriptionSummary(
 }
 
 /**
+ * Locale-strict summary chain for SEO meta descriptions and JSON-LD.
+ * Never falls back to opposite-language prose before a localized place fallback.
+ */
+export function pickLocaleOnlyDescriptionSummary(
+  event: DescriptionFieldSource,
+  locale: Locale
+): string | null {
+  if (locale === "es") {
+    return (
+      event.description_summary_es ??
+      buildFallbackSummary(event.description_display_es) ??
+      buildFallbackSummary(event.description_es) ??
+      null
+    );
+  }
+
+  return (
+    event.description_summary_en ??
+    buildFallbackSummary(event.description_display_en) ??
+    buildFallbackSummary(event.description_en) ??
+    null
+  );
+}
+
+/**
  * Locale-aware full description fallback chain for detail surfaces.
  */
 export function pickDisplayDescription(

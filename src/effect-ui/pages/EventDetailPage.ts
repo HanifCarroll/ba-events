@@ -8,6 +8,7 @@ import { AsyncResult } from "effect/reactivity";
 import { barrioPaths } from "#features/discovery/lib/place-pages.ts";
 import { HOME_ARTWORK_SIZES } from "#features/events/lib/artwork-delivery.ts";
 import { pickDisplayDescription } from "#features/events/lib/description-presentation.ts";
+import { buildEventSummary } from "#features/events/lib/event-summary.ts";
 import { getDistinctVenueAddress } from "#features/events/lib/location-presentation.ts";
 import {
   getExternalActionKind,
@@ -179,17 +180,22 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
     const ogAlternateLocale = locale === "es" ? "en_US" : "es_AR";
     const eventImageAlt =
       locale === "es" ? `Imagen de ${event.name}` : `Image for ${event.name}`;
+    const localizedDescription = buildEventSummary(event, locale);
+    const localizedJsonLd = {
+      ...data.meta.jsonLd,
+      description: localizedDescription,
+    };
 
     return [
       Head.title(data.meta.title),
-      HtmlHead.meta({ name: "description", content: data.meta.description }),
+      HtmlHead.meta({ name: "description", content: localizedDescription }),
       HtmlHead.link({ rel: "canonical", href: data.meta.eventUrl }),
       HtmlHead.meta({ property: "og:type", content: "event" }),
       HtmlHead.meta({ property: "og:site_name", content: "BA Eventos" }),
       HtmlHead.meta({ property: "og:title", content: event.name }),
       HtmlHead.meta({
         property: "og:description",
-        content: data.meta.description,
+        content: localizedDescription,
       }),
       HtmlHead.meta({ property: "og:image", content: data.meta.imageUrl }),
       HtmlHead.meta({ property: "og:image:alt", content: eventImageAlt }),
@@ -203,12 +209,12 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
       HtmlHead.meta({ name: "twitter:title", content: event.name }),
       HtmlHead.meta({
         name: "twitter:description",
-        content: data.meta.description,
+        content: localizedDescription,
       }),
       HtmlHead.meta({ name: "twitter:image", content: data.meta.imageUrl }),
       HtmlHead.meta({ name: "twitter:image:alt", content: eventImageAlt }),
-      HtmlHead.jsonLd(data.meta.jsonLd, {
-        key: `event-jsonld-${event.id}`,
+      HtmlHead.jsonLd(localizedJsonLd, {
+        key: `event-jsonld-${event.id}-${locale}`,
       }),
     ];
   },

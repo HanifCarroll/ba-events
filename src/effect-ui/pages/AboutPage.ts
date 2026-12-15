@@ -5,6 +5,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
+import { buildAboutPageJsonLd } from "#features/discovery/lib/seo-schema.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import { CopyText, DiscoveryShell } from "../components/DiscoveryComponents.ts";
@@ -61,9 +62,31 @@ export const AboutPageNoDeps = AboutPageDef.make({
       HtmlHead.meta({ property: "og:description", content: data.description }),
       HtmlHead.meta({ property: "og:url", content: data.canonical }),
       HtmlHead.meta({
+        property: "og:locale",
+        content: data.lang === "es" ? "es_AR" : "en_US",
+      }),
+      HtmlHead.meta({
         property: "og:image",
         content: resolveSiteUrl("/og-image-2026.jpg"),
       }),
+      HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
+      HtmlHead.meta({ name: "twitter:title", content: data.title }),
+      HtmlHead.meta({ name: "twitter:description", content: data.description }),
+      HtmlHead.meta({
+        name: "twitter:image",
+        content: resolveSiteUrl("/og-image-2026.jpg"),
+      }),
+      HtmlHead.jsonLd(
+        buildAboutPageJsonLd({
+          origin,
+          path: data.path,
+          lang: data.lang,
+          title: data.title,
+          heading: data.heading,
+          description: data.description,
+        }),
+        { key: `about-jsonld-${data.lang}` }
+      ),
     ];
   },
 

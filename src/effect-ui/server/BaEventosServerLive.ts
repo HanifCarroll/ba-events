@@ -2203,12 +2203,18 @@ export const BaEventosSecurityMiddleware = HttpRouter.middleware(
       const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
         Effect.orDie
       );
-      const blocked = checkRequestSecurity(webRequest);
+      const workerEnv = yield* resolveWorkerEnvEffect();
+      const canonicalHost =
+        workerEnv?.CANONICAL_HOST?.trim() || "baeventos.com";
+      const blocked = checkRequestSecurity(webRequest, {
+        ...(workerEnv !== undefined ? { env: workerEnv } : {}),
+        canonicalHost,
+      });
       if (blocked) {
         return HttpServerResponse.fromWeb(blocked);
       }
-      yield* resolveWorkerEnvEffect();
       const response = yield* httpEffect;
+
       return HttpServerResponse.setHeaders(response, SECURITY_HEADERS_RECORD);
     }),
   { global: true }

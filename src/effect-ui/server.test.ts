@@ -306,4 +306,49 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
       await dispose();
     }
   });
+
+  it("redirects HTTP and non-canonical hostnames permanently while allowing localhost and custom CANONICAL_HOST", async () => {
+    const app = makeTestWebApp(null);
+    handlers.push(app.dispose);
+    await app.ready();
+
+    for (const url of [
+      "http://baeventos.com/agenda/hoy?x=1",
+      "https://www.baeventos.com/agenda/hoy?x=1",
+      "https://baeventos.app/agenda/hoy?x=1",
+      "https://salidasba.com/agenda/hoy?x=1",
+      "https://www.salidasba.com/agenda/hoy?x=1",
+    ]) {
+      const res = await app.handler(new Request(url));
+      expect(res.status).toBe(301);
+      expect(res.headers.get("location")).toBe(
+        "https://baeventos.com/agenda/hoy?x=1"
+      );
+    }
+
+    const postRedirect = await app.handler(
+      new Request("http://salidasba.com/api/saved", { method: "POST" })
+    );
+    expect(postRedirect.status).toBe(308);
+    expect(postRedirect.headers.get("location")).toBe(
+      "https://baeventos.com/api/saved"
+    );
+
+    const localHealth = await app.handler(
+      new Request("http://localhost:3001/api/health")
+    );
+    expect(localHealth.status).toBe(200);
+
+    const stagingCtx = Context.make(BaEventosWorkerEnv, {
+      CANONICAL_HOST: "staging.baeventos.com",
+    });
+    const stagingRedirect = await app.handler(
+      new Request("http://baeventos.com/api/health"),
+      stagingCtx
+    );
+    expect(stagingRedirect.status).toBe(301);
+    expect(stagingRedirect.headers.get("location")).toBe(
+      "https://staging.baeventos.com/api/health"
+    );
+  });
 });

@@ -143,7 +143,7 @@ export function checkRequestSecurity(
   const canonical = options.canonicalHost?.trim();
   if (
     canonical &&
-    url.hostname !== canonical &&
+    (url.hostname !== canonical || url.protocol !== "https:") &&
     !url.hostname.endsWith(".workers.dev") &&
     !url.hostname.endsWith(".localhost") &&
     url.hostname !== "localhost" &&
@@ -154,7 +154,11 @@ export function checkRequestSecurity(
     const redirectUrl = new URL(url.toString());
     redirectUrl.hostname = canonical;
     redirectUrl.protocol = "https:";
-    return withSecurityHeaders(Response.redirect(redirectUrl.toString(), 301));
+    const method = request.method.toUpperCase();
+    const status = method === "GET" || method === "HEAD" ? 301 : 308;
+    return withSecurityHeaders(
+      Response.redirect(redirectUrl.toString(), status)
+    );
   }
 
   if (isRetiredBloggerPath(url.pathname)) {

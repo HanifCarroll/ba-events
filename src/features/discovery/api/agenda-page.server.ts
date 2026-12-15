@@ -26,6 +26,10 @@ import {
   type AgendaCopy,
   type CopyValues,
 } from "../lib/copy.ts";
+import {
+  buildDiscoveryGraphJsonLd,
+  type VenueSchemaInput,
+} from "../lib/seo-schema.ts";
 import type { PublicVenueProfile } from "../lib/venue-profile-card.ts";
 import { readDiscoveryAgenda } from "./read-agenda.server.ts";
 
@@ -58,6 +62,7 @@ export function buildAgendaPage(input: {
   sections?: Section[];
   info?: DiscoveryInfo[];
   venueProfile?: PublicVenueProfile | null;
+  venueSchema?: VenueSchemaInput | undefined;
 }) {
   const {
     path,
@@ -108,27 +113,41 @@ export function buildAgendaPage(input: {
       event.details,
     ])
   );
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    itemListElement: sections
-      .flatMap((section) => section.cards)
-      .map((card, i) => {
-        const row = details.get(card.id);
-        const item = buildEventJsonLd(
-          {
-            ...card,
-            ...row,
-            source: row?.source ?? "instagram",
-            ticket_url: row?.ticket_url ?? null,
-            status: "scheduled",
-          },
-          getEventUrl(card.id),
-          resolveSiteUrl(card.image_url)
-        );
-        return { "@type": "ListItem", position: i + 1, item };
-      }),
-  };
+  const origin = getSiteUrl();
+  const renderedCopy = pageCopy(copy, values);
+  const faq = copy.faq.map(({ question, answer }) => ({
+    question: fillCopy(question, values),
+    answer: fillCopy(answer, values),
+  }));
+  const itemListElement = sections
+    .flatMap((section) => section.cards)
+    .map((card, i) => {
+      const row = details.get(card.id);
+      const item = buildEventJsonLd(
+        {
+          ...card,
+          ...row,
+          source: row?.source ?? "instagram",
+          ticket_url: row?.ticket_url ?? null,
+          status: "scheduled",
+        },
+        getEventUrl(card.id),
+        resolveSiteUrl(card.image_url),
+        lang
+      );
+      return { "@type": "ListItem", position: i + 1, item };
+    });
+  const jsonLd = buildDiscoveryGraphJsonLd({
+    origin,
+    path,
+    lang,
+    title: renderedCopy.title,
+    heading: renderedCopy.heading,
+    description: renderedCopy.description,
+    itemListElement,
+    faq,
+    venue: input.venueSchema,
+  });
   const intro = cards.length
     ? copy.intro
     : laterCards.length
@@ -138,17 +157,14 @@ export function buildAgendaPage(input: {
     day: snapshot.window.day,
     lang,
     path,
-    canonical: getSiteUrl() + path,
+    canonical: origin + path,
     sections,
     jsonLd,
     info: input.info ?? [],
     venueProfile: input.venueProfile ?? null,
-    ...pageCopy(copy, values),
+    ...renderedCopy,
     intro: fillCopy(intro ?? "", values),
-    faq: copy.faq.map(({ question, answer }) => ({
-      question: fillCopy(question, values),
-      answer: fillCopy(answer, values),
-    })),
+    faq,
   };
 }
 

@@ -80,6 +80,13 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
         property: "og:image",
         content: resolveSiteUrl("/og-image-2026.jpg"),
       }),
+      HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
+      HtmlHead.meta({ name: "twitter:title", content: data.title }),
+      HtmlHead.meta({ name: "twitter:description", content: data.description }),
+      HtmlHead.meta({
+        name: "twitter:image",
+        content: resolveSiteUrl("/og-image-2026.jpg"),
+      }),
       HtmlHead.jsonLd(data.jsonLd, { key: `agenda-jsonld-${data.path}` }),
     ];
   },

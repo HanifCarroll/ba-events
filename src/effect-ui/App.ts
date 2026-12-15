@@ -129,6 +129,9 @@ export const AppNoDeps = AppDef.make({
       Head.title("BA Eventos"),
       HtmlHead.lang(locale),
       HtmlHead.dir("ltr"),
+      ...(model.route._tag === "Events"
+        ? [HtmlHead.meta({ name: "robots", content: "noindex, nofollow" })]
+        : []),
     ];
   },
 
@@ -506,8 +509,10 @@ export const AppNoDeps = AppDef.make({
               },
             }),
             h.main
-              .attr("id", "main")
-              .class("relative flex min-h-0 flex-1 flex-col overflow-hidden")
+              .attrs({ id: "main-content", tabindex: "-1" })
+              .class(
+                "relative flex min-h-0 flex-1 flex-col overflow-hidden focus:outline-none"
+              )
               .children(renderPage()),
             toastProvider
               .viewport(

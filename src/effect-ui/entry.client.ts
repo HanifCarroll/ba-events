@@ -30,12 +30,6 @@ window.addEventListener("vite:preloadError", (event) => {
   window.location.reload();
 });
 
-for (const link of document.querySelectorAll<HTMLLinkElement>(
-  "link[data-deferred-fonts]"
-)) {
-  link.media = "all";
-}
-
 const Main = Layer.effectDiscard(
   Effect.gen(function* () {
     const appElement = document.getElementById("app");

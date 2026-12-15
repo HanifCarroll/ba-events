@@ -37,9 +37,9 @@ beforeAll(async () => {
     fixture.db
       .prepare(
         `INSERT INTO events
-        (id, name, source, starts_at, ends_at, status, scope, image_url, venue_id, is_free, facets)
+        (id, name, source, starts_at, ends_at, status, scope, image_url, venue_id, is_free, facets, description_summary_es, description_summary_en)
        VALUES
-        ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}')`
+        ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}', 'Muestra gratuita en Almagro.', 'Free exhibition in Almagro.')`
       )
       .bind(futureStart, futureEnd),
   ]);
@@ -55,14 +55,27 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
     Effect.scoped(
       Effect.gen(function* () {
         const backend = yield* BaEventosBackend;
-        const agendaQuery = path.startsWith("/agenda/")
-          ? { kind: "agenda" as const, slug: path }
-          : { kind: "agenda" as const, slug: path };
-        const preloaded = yield* backend.getDiscoveryAgenda(agendaQuery);
+        const isBarrioIndex =
+          path === "/agenda/barrios" || path === "/en/neighborhoods";
+        const isEventsList = path === "/events";
+        const preloadedAgenda =
+          isBarrioIndex || isEventsList
+            ? null
+            : yield* backend.getDiscoveryAgenda({ kind: "agenda", slug: path });
+        const preloadedBarrios = isBarrioIndex
+          ? yield* backend.getBarrioIndex({
+              lang: path === "/en/neighborhoods" ? "en" : "es",
+            })
+          : null;
         const feedLayer = makeRequestCatalogFeedLayer(
           {
             ...backend,
-            getDiscoveryAgenda: () => Effect.succeed(preloaded),
+            ...(preloadedAgenda !== null
+              ? { getDiscoveryAgenda: () => Effect.succeed(preloadedAgenda) }
+              : {}),
+            ...(preloadedBarrios !== null
+              ? { getBarrioIndex: () => Effect.succeed(preloadedBarrios) }
+              : {}),
           },
           {
             request: new Request(`https://baeventos.com${path}`, {
@@ -99,11 +112,43 @@ describe("Effect UI discovery SSR", () => {
     expect(rendered.head.html.lang).toBe("es");
     expect(rendered.html).toContain("Muestra de ejemplo");
     expect(rendered.html).toContain("Gratis");
+    const serializedJsonLd = JSON.stringify(rendered.head.jsonLd);
+    expect(serializedJsonLd).toContain("Muestra gratuita en Almagro.");
+    expect(serializedJsonLd).not.toContain("Free exhibition in Almagro.");
   });
 
   it("renders English discovery route with <html lang='en'>", async () => {
     const rendered = await renderDiscovery("/en/free-events-this-week", "es");
     expect(rendered.head.html.lang).toBe("en");
     expect(rendered.html).toContain("Muestra de ejemplo");
+    expect(rendered.html).toContain('id="main-content"');
+    expect(rendered.html).toContain('aria-label="ES: En castellano"');
+    const serializedJsonLd = JSON.stringify(rendered.head.jsonLd);
+    expect(serializedJsonLd).toContain("CollectionPage");
+    expect(serializedJsonLd).toContain("BreadcrumbList");
+    expect(serializedJsonLd).toContain("FAQPage");
+    expect(serializedJsonLd).toContain("Free exhibition in Almagro.");
+    expect(serializedJsonLd).not.toContain("Muestra gratuita en Almagro.");
+  });
+
+  it("renders all 48 CABA barrio links in SSR HTML on /agenda/barrios including quiet barrios", async () => {
+    const rendered = await renderDiscovery("/agenda/barrios", "es");
+    const links = new Set(
+      [...rendered.html.matchAll(/href="(\/agenda\/barrio\/[a-z0-9-]+)"/g)].map(
+        (m) => m[1]
+      )
+    );
+    expect(links.size).toBe(48);
+    expect(links.has("/agenda/barrio/parque-avellaneda")).toBe(true);
+    expect(JSON.stringify(rendered.head.jsonLd)).toContain("CollectionPage");
+  });
+
+  it("emits noindex, nofollow on the legacy /events list route", async () => {
+    const rendered = await renderDiscovery("/events", "es");
+    expect(
+      rendered.head.meta.some(
+        (m) => m.name === "robots" && m.content === "noindex, nofollow"
+      )
+    ).toBe(true);
   });
 });

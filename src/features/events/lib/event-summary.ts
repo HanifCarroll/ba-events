@@ -1,5 +1,5 @@
 import { isPayWhatYouCan } from "#features/events/lib/admission.ts";
-import { pickDescriptionSummary } from "#features/events/lib/description-presentation.ts";
+import { pickLocaleOnlyDescriptionSummary } from "#features/events/lib/description-presentation.ts";
 import * as m from "#paraglide/messages.js";
 import { getLocale } from "#paraglide/runtime.js";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
@@ -63,16 +63,21 @@ export function formatCategoryLabel(
  * Defaults to English to match the legacy `head` (which used no locale).
  */
 type SummaryFields = Pick<EventWithVenue, "venue_neighborhood"> &
-  Parameters<typeof pickDescriptionSummary>[0];
+  Parameters<typeof pickLocaleOnlyDescriptionSummary>[0];
 
 export function buildEventSummary(
   event: SummaryFields,
   locale: "en" | "es" = "en"
 ): string {
-  const summary = pickDescriptionSummary(event, locale);
-  const fallback = event.venue_neighborhood
-    ? `Event in ${event.venue_neighborhood}`
-    : "Event in Buenos Aires";
+  const summary = pickLocaleOnlyDescriptionSummary(event, locale);
+  const fallback =
+    locale === "es"
+      ? event.venue_neighborhood
+        ? `Evento en ${event.venue_neighborhood}`
+        : "Evento en Buenos Aires"
+      : event.venue_neighborhood
+        ? `Event in ${event.venue_neighborhood}`
+        : "Event in Buenos Aires";
   const base = summary && summary.length > 0 ? summary : fallback;
   const maxLength = 160;
 
@@ -114,7 +119,8 @@ export function buildEventJsonLd(
       >
     >,
   eventUrl: string,
-  imageUrl: string
+  imageUrl: string,
+  locale: "en" | "es" = "en"
 ) {
   const contribution =
     event.payWhatYouCan ?? isPayWhatYouCan(event.name, event.description_es);
@@ -167,7 +173,7 @@ export function buildEventJsonLd(
     "@context": "https://schema.org",
     "@type": "Event",
     name: event.name,
-    description: buildEventSummary(event),
+    description: buildEventSummary(event, locale),
     startDate,
     endDate,
     ...(event.doors_at ? { doorTime: event.doors_at } : {}),

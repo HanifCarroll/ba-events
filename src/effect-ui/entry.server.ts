@@ -77,7 +77,7 @@ const responseHeadersForRoute = (
   ) {
     return signedIn
       ? { "cache-control": "private, no-store" }
-      : { "cache-control": "public, max-age=300" };
+      : HOME_FEED_HEADERS;
   }
   return {};
 };
@@ -160,7 +160,7 @@ const PagesLayer = HttpRouter.use(
           App,
           Router.props(AppRoute),
           {
-            budget: isStaticPrerender ? "300 millis" : "1500 millis",
+            budget: isStaticPrerender ? "300 millis" : "3000 millis",
           }
         ).pipe(
           Effect.provide(
@@ -185,7 +185,10 @@ const PagesLayer = HttpRouter.use(
         const hasNotFoundFailure = rendered.failures.length > 0;
         const status =
           notFound || hasNotFoundFailure || queryNotFound ? 404 : 200;
-        const headers = responseHeadersForRoute(route, Boolean(session));
+        const headers =
+          status === 200
+            ? responseHeadersForRoute(route, Boolean(session))
+            : { "cache-control": "no-store" };
         const cfBeaconToken = isStaticPrerender
           ? undefined
           : yield* backend.getCfBeaconToken;
