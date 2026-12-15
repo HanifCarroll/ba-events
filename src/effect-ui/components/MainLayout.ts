@@ -7,6 +7,7 @@ import { Schema } from "effect";
 import {
   dateNavigation,
   discoveryAlternate,
+  englishTopicLinks,
   topicLinks,
 } from "#features/discovery/lib/discovery-links.ts";
 import { discoveryLocale } from "#features/discovery/lib/discovery-locale.ts";
@@ -72,7 +73,10 @@ const isAgendaActive = (pathname: string, href: string): boolean => {
       pathname === "/en/neighborhoods" ||
       pathname === "/en/palermo" ||
       pathname === "/en/recoleta" ||
-      pathname === "/en/san-telmo"
+      pathname === "/en/san-telmo" ||
+      pathname === "/en/villa-crespo" ||
+      pathname === "/en/la-boca" ||
+      pathname === "/en/puerto-madero"
     );
   }
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -364,37 +368,42 @@ export const MainLayoutChromeNoDeps = Html.component({
                                   );
                               })
                             ),
-                            navLocale === "es" &&
-                              h.div
-                                .class("flex flex-wrap gap-1.5 px-1 pt-1.5")
-                                .children(
-                                  topicLinks.map((topic) => {
-                                    const active = isAgendaActive(
-                                      pathname,
-                                      topic.href
-                                    );
-                                    return h.a
-                                      .key(topic.href)
-                                      .attrs({
-                                        href: topic.href,
-                                        ...(active
-                                          ? { "aria-current": "page" }
-                                          : {}),
-                                      })
-                                      .class(
-                                        `inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-medium transition-colors ${
-                                          active
-                                            ? "border-[#d0ff36] bg-[#29320c] text-[#d0ff36]"
-                                            : "border-[#2f2f36] bg-[#16161a] text-[#ccccd4] hover:border-[#d0ff36] hover:text-[#d0ff36]"
-                                        }`
-                                      )
-                                      .on(
-                                        "click",
-                                        MainLayoutShellMessage.ClosedMenu()
-                                      )
-                                      .children(topic.label);
-                                  })
-                                )
+                            h.div
+                              .class("flex flex-wrap gap-1.5 px-1 pt-1.5")
+                              .children(
+                                (navLocale === "es"
+                                  ? [
+                                      { label: "Salas", href: "/lugares" },
+                                      ...topicLinks,
+                                    ]
+                                  : englishTopicLinks
+                                ).map((topic) => {
+                                  const active = isAgendaActive(
+                                    pathname,
+                                    topic.href
+                                  );
+                                  return h.a
+                                    .key(topic.href)
+                                    .attrs({
+                                      href: topic.href,
+                                      ...(active
+                                        ? { "aria-current": "page" }
+                                        : {}),
+                                    })
+                                    .class(
+                                      `inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-medium transition-colors ${
+                                        active
+                                          ? "border-[#d0ff36] bg-[#29320c] text-[#d0ff36]"
+                                          : "border-[#2f2f36] bg-[#16161a] text-[#ccccd4] hover:border-[#d0ff36] hover:text-[#d0ff36]"
+                                      }`
+                                    )
+                                    .on(
+                                      "click",
+                                      MainLayoutShellMessage.ClosedMenu()
+                                    )
+                                    .children(topic.label);
+                                })
+                              )
                           ),
                           props.user &&
                             h.section

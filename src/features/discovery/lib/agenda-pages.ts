@@ -32,13 +32,14 @@ export type AgendaDefinition = {
 
 function topicDefinition(
   topic: AgendaTopic,
-  copy: AgendaCopy
+  copy: AgendaCopy,
+  lang: "es" | "en" = "es"
 ): AgendaDefinition {
   return {
     topic,
     copy,
     filter: topic === "musica-en-vivo" ? "musica" : null,
-    lang: "es",
+    lang,
   };
 }
 export type AgendaSelection = {
@@ -91,6 +92,19 @@ export const agendaPages: Record<string, AgendaDefinition> = {
     filter: "gratis",
     lang: "en",
   },
+  "/en/live-music": topicDefinition(
+    "musica-en-vivo",
+    english["/en/live-music"],
+    "en"
+  ),
+  "/en/jazz": topicDefinition("jazz", english["/en/jazz"], "en"),
+  "/en/markets": topicDefinition("ferias", english["/en/markets"], "en"),
+  "/en/theater": topicDefinition("teatro", english["/en/theater"], "en"),
+  "/en/art-exhibitions": topicDefinition(
+    "muestras",
+    english["/en/art-exhibitions"],
+    "en"
+  ),
 };
 
 export function selectAgendaPage(

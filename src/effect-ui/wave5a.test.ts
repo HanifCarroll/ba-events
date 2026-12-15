@@ -189,6 +189,7 @@ function makeWave5aLayer(url: string, signedIn = false) {
         getDiscoveryAgenda: () => Effect.succeed(sampleDiscovery),
         getBarrioIndex: ({ lang }) =>
           Effect.succeed({ ...sampleBarrios, lang }),
+        getVenueIndex: () => Effect.die("unused"),
         getAboutPage: ({ lang }) =>
           Effect.succeed({
             path: lang === "en" ? "/en/about" : "/que-es-ba-eventos",

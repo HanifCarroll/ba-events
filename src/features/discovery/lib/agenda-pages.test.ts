@@ -131,6 +131,15 @@ describe("public date agendas", () => {
       ["/agenda/barrio/palermo", "/en/palermo"],
       ["/agenda/barrio/recoleta", "/en/recoleta"],
       ["/agenda/barrio/san-telmo", "/en/san-telmo"],
+      ["/agenda/barrio/villa-crespo", "/en/villa-crespo"],
+      ["/agenda/barrio/la-boca", "/en/la-boca"],
+      ["/agenda/barrio/puerto-madero", "/en/puerto-madero"],
+      ["/lugares", "/en/venues"],
+      ["/agenda/musica-en-vivo", "/en/live-music"],
+      ["/agenda/jazz", "/en/jazz"],
+      ["/agenda/ferias", "/en/markets"],
+      ["/agenda/teatro", "/en/theater"],
+      ["/agenda/muestras", "/en/art-exhibitions"],
       ["/que-es-ba-eventos", "/en/about"],
     ] as const) {
       expect(discoveryAlternate(esPath)).toEqual({

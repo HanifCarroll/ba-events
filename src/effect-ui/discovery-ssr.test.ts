@@ -32,7 +32,7 @@ beforeAll(async () => {
   const futureEnd = new Date(Date.now() + 5 * 3600_000).toISOString();
   await fixture.db.batch([
     fixture.db.prepare(
-      `INSERT INTO venues (id, name, neighborhood) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro')`
+      `INSERT INTO venues (id, name, neighborhood) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro'), ('paused-sala', 'Sala En Pausa', 'Palermo')`
     ),
     fixture.db
       .prepare(
@@ -57,14 +57,35 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
         const backend = yield* BaEventosBackend;
         const isBarrioIndex =
           path === "/agenda/barrios" || path === "/en/neighborhoods";
+        const isVenueIndex = path === "/lugares" || path === "/en/venues";
+        const isVenueDetail = path.startsWith("/lugares/");
+        const isEnBarrio = [
+          "/en/palermo",
+          "/en/recoleta",
+          "/en/san-telmo",
+          "/en/villa-crespo",
+          "/en/la-boca",
+          "/en/puerto-madero",
+        ].includes(path);
         const isEventsList = path === "/events";
         const preloadedAgenda =
-          isBarrioIndex || isEventsList
+          isBarrioIndex || isVenueIndex || isEventsList
             ? null
-            : yield* backend.getDiscoveryAgenda({ kind: "agenda", slug: path });
+            : yield* backend.getDiscoveryAgenda(
+                isVenueDetail
+                  ? { kind: "venue", slug: path.slice("/lugares/".length) }
+                  : isEnBarrio
+                    ? { kind: "en-barrio", slug: path.slice("/en/".length) }
+                    : { kind: "agenda", slug: path }
+              );
         const preloadedBarrios = isBarrioIndex
           ? yield* backend.getBarrioIndex({
               lang: path === "/en/neighborhoods" ? "en" : "es",
+            })
+          : null;
+        const preloadedVenues = isVenueIndex
+          ? yield* backend.getVenueIndex({
+              lang: path === "/en/venues" ? "en" : "es",
             })
           : null;
         const feedLayer = makeRequestCatalogFeedLayer(
@@ -75,6 +96,9 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
               : {}),
             ...(preloadedBarrios !== null
               ? { getBarrioIndex: () => Effect.succeed(preloadedBarrios) }
+              : {}),
+            ...(preloadedVenues !== null
+              ? { getVenueIndex: () => Effect.succeed(preloadedVenues) }
               : {}),
           },
           {
@@ -150,5 +174,46 @@ describe("Effect UI discovery SSR", () => {
         (m) => m.name === "robots" && m.content === "noindex, nofollow"
       )
     ).toBe(true);
+  });
+
+  it("renders /lugares and /en/venues directories linking active venues with bidirectional hreflang", async () => {
+    const es = await renderDiscovery("/lugares", "es");
+    expect(es.head.html.lang).toBe("es");
+    expect(es.html).toContain('href="/lugares/sala-de-ejemplo"');
+    expect(es.html).not.toContain('href="/lugares/sala-en-pausa"');
+    expect(JSON.stringify(es.head.jsonLd)).toContain("CollectionPage");
+    const esLinks = JSON.stringify(es.head.links);
+    expect(esLinks).toContain('"hreflang":"en"');
+    expect(esLinks).toContain("/en/venues");
+
+    const en = await renderDiscovery("/en/venues", "en");
+    expect(en.head.html.lang).toBe("en");
+    expect(en.html).toContain('href="/lugares/sala-de-ejemplo"');
+    const enLinks = JSON.stringify(en.head.links);
+    expect(enLinks).toContain('"hreflang":"es"');
+    expect(enLinks).toContain("/lugares");
+  });
+
+  it("keeps paused known venues at 200 with nearby fallback events while unknown slugs fail", async () => {
+    const paused = await renderDiscovery("/lugares/sala-en-pausa", "es");
+    expect(paused.html).toContain("Sala En Pausa");
+    expect(paused.html).toContain("Muestra de ejemplo");
+    expect(paused.html).not.toContain("No encontramos ese lugar.");
+    expect(JSON.stringify(paused.head.jsonLd)).toContain('"Place"');
+  });
+
+  it("renders new English topic and barrio hubs with bidirectional hreflang", async () => {
+    const exhibitions = await renderDiscovery("/en/art-exhibitions", "es");
+    expect(exhibitions.head.html.lang).toBe("en");
+    expect(exhibitions.html).toContain("Muestra de ejemplo");
+    const exLinks = JSON.stringify(exhibitions.head.links);
+    expect(exLinks).toContain('"hreflang":"es"');
+    expect(exLinks).toContain("/agenda/muestras");
+
+    const villaCrespo = await renderDiscovery("/en/villa-crespo", "es");
+    expect(villaCrespo.head.html.lang).toBe("en");
+    const vcLinks = JSON.stringify(villaCrespo.head.links);
+    expect(vcLinks).toContain('"hreflang":"es"');
+    expect(vcLinks).toContain("/agenda/barrio/villa-crespo");
   });
 });

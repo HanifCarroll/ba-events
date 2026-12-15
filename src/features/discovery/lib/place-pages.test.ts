@@ -14,7 +14,9 @@ import {
   ADJACENT_BARRIOS,
   barriosBySlug,
   buildBarrioIndexEntries,
+  buildVenueIndexEntries,
   currentPlaceEvents,
+  englishBarrioSlugs,
   eventsForBarrioIndex,
   placeSlug,
   rankBarrios,
@@ -513,4 +515,36 @@ it("builds alphabetical barrio directory entries with weekly, today, later, and 
 
   const featured = selectFeaturedBarrios(esEntries, 6);
   expect(featured.map((e) => e.name)).toEqual(["Palermo", "Almagro"]);
+});
+
+it("builds alphabetical active venue index entries and supports all 6 English barrios", () => {
+  expect(englishBarrioSlugs).toEqual([
+    "palermo",
+    "recoleta",
+    "san-telmo",
+    "villa-crespo",
+    "la-boca",
+    "puerto-madero",
+  ]);
+  const today = "2026-11-27T20:00:00.000Z";
+  const rows = [
+    event("e1", today, {
+      venue_id: "v-1",
+      venue_neighborhood: "Villa Crespo",
+      event_kind: "music",
+    }),
+  ];
+  const entries = buildVenueIndexEntries(snapshot(rows), [
+    venue("v-1", "La Tangente", "2025-01-01"),
+    venue("v-2", "Sala Pausa", "2025-02-01"),
+  ]);
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({
+    slug: "la-tangente",
+    name: "La Tangente",
+    href: "/lugares/la-tangente",
+    upcomingCount: 1,
+    todayCount: 1,
+    topKinds: ["music"],
+  });
 });

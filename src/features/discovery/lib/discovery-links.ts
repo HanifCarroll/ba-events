@@ -17,8 +17,24 @@ export const topicLinks = [
   { label: "Cine", href: "/agenda/cine" },
 ];
 
+export const englishTopicLinks = [
+  { label: "Live music", href: "/en/live-music" },
+  { label: "Jazz", href: "/en/jazz" },
+  { label: "Markets", href: "/en/markets" },
+  { label: "Theater", href: "/en/theater" },
+  { label: "Art exhibitions", href: "/en/art-exhibitions" },
+  { label: "Venues", href: "/en/venues" },
+];
+
 export const footerGroups = [
-  { heading: "Agenda", links: [...dateLinks, ...topicLinks] },
+  {
+    heading: "Agenda",
+    links: [
+      ...dateLinks,
+      { label: "Salas y espacios", href: "/lugares" },
+      ...topicLinks,
+    ],
+  },
   {
     heading: "BA Eventos",
     links: [
@@ -38,9 +54,18 @@ export const footerGroups = [
       { label: "Things to do this week", href: "/en/this-week" },
       { label: "Free events this week", href: "/en/free-events-this-week" },
       { label: "Neighborhoods", href: "/en/neighborhoods" },
+      { label: "Venues", href: "/en/venues" },
+      { label: "Live music", href: "/en/live-music" },
+      { label: "Jazz", href: "/en/jazz" },
+      { label: "Markets & fairs", href: "/en/markets" },
+      { label: "Independent theater", href: "/en/theater" },
+      { label: "Art exhibitions", href: "/en/art-exhibitions" },
       { label: "Palermo", href: "/en/palermo" },
       { label: "Recoleta", href: "/en/recoleta" },
       { label: "San Telmo", href: "/en/san-telmo" },
+      { label: "Villa Crespo", href: "/en/villa-crespo" },
+      { label: "La Boca", href: "/en/la-boca" },
+      { label: "Puerto Madero", href: "/en/puerto-madero" },
       { label: "About BA Eventos", href: "/en/about" },
     ],
   },
@@ -66,9 +91,18 @@ const translations = [
   ["/agenda/esta-semana", "/en/this-week"],
   ["/agenda/gratis", "/en/free-events-this-week"],
   ["/agenda/barrios", "/en/neighborhoods"],
+  ["/lugares", "/en/venues"],
+  ["/agenda/musica-en-vivo", "/en/live-music"],
+  ["/agenda/jazz", "/en/jazz"],
+  ["/agenda/ferias", "/en/markets"],
+  ["/agenda/teatro", "/en/theater"],
+  ["/agenda/muestras", "/en/art-exhibitions"],
   ["/agenda/barrio/palermo", "/en/palermo"],
   ["/agenda/barrio/recoleta", "/en/recoleta"],
   ["/agenda/barrio/san-telmo", "/en/san-telmo"],
+  ["/agenda/barrio/villa-crespo", "/en/villa-crespo"],
+  ["/agenda/barrio/la-boca", "/en/la-boca"],
+  ["/agenda/barrio/puerto-madero", "/en/puerto-madero"],
   ["/que-es-ba-eventos", "/en/about"],
 ] as const;
 

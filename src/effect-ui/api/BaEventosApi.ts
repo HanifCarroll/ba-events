@@ -170,6 +170,33 @@ export const BarrioIndexPayloadSchema = Schema.Struct({
 });
 export type BarrioIndexPayload = typeof BarrioIndexPayloadSchema.Type;
 
+export const VenueIndexEntrySchema = Schema.Struct({
+  id: Schema.String,
+  slug: Schema.String,
+  name: Schema.String,
+  href: Schema.String,
+  neighborhood: Schema.NullOr(Schema.String),
+  address: Schema.NullOr(Schema.String),
+  upcomingCount: Schema.Finite,
+  todayCount: Schema.Finite,
+  kinds: Schema.Array(Schema.String),
+});
+
+export const VenueIndexPayloadSchema = Schema.Struct({
+  lang: Schema.Literals(["es", "en"]),
+  path: Schema.String,
+  canonical: Schema.String,
+  title: Schema.String,
+  heading: Schema.String,
+  description: Schema.String,
+  updated: Schema.String,
+  intro: Schema.String,
+  venues: Schema.Array(VenueIndexEntrySchema),
+  totalEvents: Schema.Finite,
+  barrioCount: Schema.Finite,
+});
+export type VenueIndexPayload = typeof VenueIndexPayloadSchema.Type;
+
 export const AboutPagePayloadSchema = Schema.Struct({
   path: Schema.String,
   lang: Schema.Literals(["es", "en"]),
@@ -448,6 +475,14 @@ export class BaEventosApi extends HttpApi.make("ba-events")
             lang: Schema.Literals(["es", "en"]),
           },
           success: BarrioIndexPayloadSchema,
+        })
+      )
+      .add(
+        HttpApiEndpoint.get("venues", "/api/discovery/venues", {
+          query: {
+            lang: Schema.Literals(["es", "en"]),
+          },
+          success: VenueIndexPayloadSchema,
         })
       )
       .add(

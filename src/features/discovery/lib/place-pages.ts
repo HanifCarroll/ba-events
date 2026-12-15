@@ -44,7 +44,14 @@ export const barriosBySlug: ReadonlyMap<string, Neighborhood> = new Map(
 export const barrioPaths: ReadonlyMap<string, string> = new Map(
   NEIGHBORHOODS.map((name) => [name, `/agenda/barrio/${placeSlug(name)}`])
 );
-export const englishBarrioSlugs = ["palermo", "recoleta", "san-telmo"] as const;
+export const englishBarrioSlugs = [
+  "palermo",
+  "recoleta",
+  "san-telmo",
+  "villa-crespo",
+  "la-boca",
+  "puerto-madero",
+] as const;
 export type EnglishBarrioSlug = (typeof englishBarrioSlugs)[number];
 export const englishBarrioPaths: ReadonlyMap<string, string> = new Map(
   englishBarrioSlugs.flatMap((slug) => {
@@ -529,6 +536,59 @@ export function buildBarrioIndexEntries(
         : null,
     };
   });
+}
+
+export type VenueIndexEntry = {
+  id: string;
+  slug: string;
+  name: string;
+  href: string;
+  neighborhood: string | null;
+  address: string | null;
+  upcomingCount: number;
+  todayCount: number;
+  topKinds: EventKind[];
+};
+
+export function buildVenueIndexEntries(
+  snapshot: DiscoverySnapshot,
+  venues: DiscoveryVenue[]
+): VenueIndexEntry[] {
+  const byVenue = eventsByVenue(currentPlaceEvents(snapshot));
+  const todayIds = new Set(
+    selectHomeEvents(snapshot, "hoy").map((event) => event.id)
+  );
+  const entries: VenueIndexEntry[] = [];
+
+  for (const [slug, venue] of venuesBySlug(venues)) {
+    const rows = byVenue.get(venue.id);
+    if (!rows?.length) continue;
+    const cards = groupOccurrences(
+      rows.map(({ details: _, ...event }) => event),
+      snapshot.asOf
+    );
+    if (!cards.length) continue;
+    const todayRows = rows.filter((row) => todayIds.has(row.id));
+    const todayCards = todayRows.length
+      ? groupOccurrences(
+          todayRows.map(({ details: _, ...event }) => event),
+          snapshot.asOf
+        )
+      : [];
+    entries.push({
+      id: venue.id,
+      slug,
+      name: venue.name,
+      href: `/lugares/${slug}`,
+      neighborhood: venue.neighborhood ?? null,
+      address: venue.address?.trim() || null,
+      upcomingCount: cards.length,
+      todayCount: todayCards.length,
+      topKinds: topEventKinds(cards),
+    });
+  }
+
+  return entries.sort((a, b) => a.name.localeCompare(b.name, "es"));
 }
 
 export function selectFeaturedBarrios(

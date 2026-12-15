@@ -16,6 +16,9 @@ const AgendaPage = Component.lazy("AgendaPage", () =>
 const BarrioIndexPage = Component.lazy("BarrioIndexPage", () =>
   import("./pages/BarrioIndexPage.ts").then((m) => m.BarrioIndexPage)
 );
+const VenueIndexPage = Component.lazy("VenueIndexPage", () =>
+  import("./pages/VenueIndexPage.ts").then((m) => m.VenueIndexPage)
+);
 const AboutPage = Component.lazy("AboutPage", () =>
   import("./pages/AboutPage.ts").then((m) => m.AboutPage)
 );
@@ -245,6 +248,68 @@ export const AppNoDeps = AppDef.make({
             fallback: lazyFallback,
           }),
 
+        EnVenues: () =>
+          VenueIndexPage(h, {
+            key: "venues-en",
+            props: { lang: "en" },
+            fallback: lazyFallback,
+          }),
+
+        EnLiveMusic: () =>
+          AgendaPage(h, {
+            key: "en-live-music",
+            props: {
+              kind: "agenda",
+              slug: "/en/live-music",
+              fallbackLocale: "en",
+            },
+            fallback: lazyFallback,
+          }),
+
+        EnJazz: () =>
+          AgendaPage(h, {
+            key: "en-jazz",
+            props: {
+              kind: "agenda",
+              slug: "/en/jazz",
+              fallbackLocale: "en",
+            },
+            fallback: lazyFallback,
+          }),
+
+        EnMarkets: () =>
+          AgendaPage(h, {
+            key: "en-markets",
+            props: {
+              kind: "agenda",
+              slug: "/en/markets",
+              fallbackLocale: "en",
+            },
+            fallback: lazyFallback,
+          }),
+
+        EnTheater: () =>
+          AgendaPage(h, {
+            key: "en-theater",
+            props: {
+              kind: "agenda",
+              slug: "/en/theater",
+              fallbackLocale: "en",
+            },
+            fallback: lazyFallback,
+          }),
+
+        EnArtExhibitions: () =>
+          AgendaPage(h, {
+            key: "en-art-exhibitions",
+            props: {
+              kind: "agenda",
+              slug: "/en/art-exhibitions",
+              fallbackLocale: "en",
+            },
+            fallback: lazyFallback,
+          }),
+
         EnPalermo: () =>
           AgendaPage(h, {
             key: "en-palermo",
@@ -273,6 +338,39 @@ export const AppNoDeps = AppDef.make({
             props: {
               kind: "en-barrio",
               slug: "san-telmo",
+              fallbackLocale: "en",
+            },
+            fallback: lazyFallback,
+          }),
+
+        EnVillaCrespo: () =>
+          AgendaPage(h, {
+            key: "en-villa-crespo",
+            props: {
+              kind: "en-barrio",
+              slug: "villa-crespo",
+              fallbackLocale: "en",
+            },
+            fallback: lazyFallback,
+          }),
+
+        EnLaBoca: () =>
+          AgendaPage(h, {
+            key: "en-la-boca",
+            props: {
+              kind: "en-barrio",
+              slug: "la-boca",
+              fallbackLocale: "en",
+            },
+            fallback: lazyFallback,
+          }),
+
+        EnPuertoMadero: () =>
+          AgendaPage(h, {
+            key: "en-puerto-madero",
+            props: {
+              kind: "en-barrio",
+              slug: "puerto-madero",
               fallbackLocale: "en",
             },
             fallback: lazyFallback,
@@ -321,6 +419,13 @@ export const AppNoDeps = AppDef.make({
               fromChat: search.from === "chat",
               ...(search.c ? { chatConversationId: search.c } : {}),
             },
+            fallback: lazyFallback,
+          }),
+
+        VenueIndexEs: () =>
+          VenueIndexPage(h, {
+            key: "venues-es",
+            props: { lang: "es" },
             fallback: lazyFallback,
           }),
 
@@ -558,6 +663,7 @@ export const preloadLazyRoutesForTest = () =>
     HomePage.preload(),
     AgendaPage.preload(),
     BarrioIndexPage.preload(),
+    VenueIndexPage.preload(),
     AboutPage.preload(),
     EventDetailPage.preload(),
     ChatPage.preload(),

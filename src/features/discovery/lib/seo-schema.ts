@@ -192,7 +192,7 @@ export function buildDiscoveryBreadcrumbs(input: {
   if (input.path.startsWith("/lugares/")) {
     return [
       home,
-      { name: "Barrios", path: "/agenda/barrios" },
+      { name: "Salas y espacios", path: "/lugares" },
       { name: input.venueName ?? input.heading, path: input.path },
     ];
   }
@@ -295,6 +295,51 @@ export function buildBarrioIndexJsonLd(input: {
           position: index + 1,
           name: barrio.name,
           url: `${input.origin}${barrio.href}`,
+        })),
+      },
+      buildBreadcrumbJsonLd(input.origin, [
+        { name: "BA Eventos", path: "/" },
+        { name: input.heading, path: input.path },
+      ]),
+    ],
+  };
+}
+
+export function buildVenueIndexJsonLd(input: {
+  readonly origin: string;
+  readonly path: string;
+  readonly lang: "es" | "en";
+  readonly title: string;
+  readonly heading: string;
+  readonly description: string;
+  readonly venues: ReadonlyArray<{
+    readonly name: string;
+    readonly href: string;
+  }>;
+}): Record<string, unknown> {
+  const url = `${input.origin}${input.path}`;
+  const itemListId = `${url}#venues`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": `${url}#webpage`,
+        name: input.title,
+        description: input.description,
+        url,
+        inLanguage: input.lang === "es" ? "es-AR" : "en",
+        mainEntity: { "@id": itemListId },
+      },
+      {
+        "@type": "ItemList",
+        "@id": itemListId,
+        numberOfItems: input.venues.length,
+        itemListElement: input.venues.map((venue, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          name: venue.name,
+          url: `${input.origin}${venue.href}`,
         })),
       },
       buildBreadcrumbJsonLd(input.origin, [

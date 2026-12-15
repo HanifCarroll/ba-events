@@ -3,6 +3,7 @@ export function discoveryLocale(pathname: string): "en" | "es" | undefined {
   if (pathname.startsWith("/en/")) return "en";
   if (
     pathname.startsWith("/agenda/") ||
+    pathname === "/lugares" ||
     pathname.startsWith("/lugares/") ||
     pathname === "/que-es-ba-eventos"
   )

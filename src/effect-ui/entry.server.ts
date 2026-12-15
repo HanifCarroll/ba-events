@@ -71,6 +71,7 @@ const responseHeadersForRoute = (
     route._tag === "AgendaSlug" ||
     route._tag === "AgendaBarrios" ||
     route._tag === "AgendaBarrio" ||
+    route._tag === "VenueIndexEs" ||
     route._tag === "VenueDetail" ||
     route._tag === "AboutEs" ||
     route._tag.startsWith("En")
