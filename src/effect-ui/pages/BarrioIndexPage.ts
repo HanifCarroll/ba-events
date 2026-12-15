@@ -518,14 +518,16 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                             .children(
                               h.summary
                                 .class(
-                                  "inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-[#d0ff36] hover:underline"
+                                  "inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-[#d0ff36] hover:underline [&::-webkit-details-marker]:hidden"
                                 )
                                 .on(
                                   "click",
                                   () =>
-                                    BarrioIndexMessage.ToggledQuiet({
-                                      open: !model.quietOpen,
-                                    }),
+                                    normalizedQuery
+                                      ? undefined
+                                      : BarrioIndexMessage.ToggledQuiet({
+                                          open: !model.quietOpen,
+                                        }),
                                   { preventDefault: true }
                                 )
                                 .children(

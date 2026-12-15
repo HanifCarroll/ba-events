@@ -192,6 +192,11 @@ export type AgendaListing = HomeAgendaEvent & {
     source: ChatEventPayload["source"];
     ticket_url: string | null;
     description_es: string | null;
+    description_en?: string | null;
+    description_display_es?: string | null;
+    description_display_en?: string | null;
+    description_summary_es?: string | null;
+    description_summary_en?: string | null;
     facets?: EventFacets | undefined;
   };
 };
@@ -219,7 +224,7 @@ async function selectAgendaRows<T extends AgendaRow>(
       UNION ALL
       SELECT id FROM tail WHERE ? OR day_rank <= ?
     )
-    SELECT ${discovery ? "e.updated_at, e.source, e.ticket_url, e.facets," : ""} e.id, e.name, e.description_es, e.starts_at, e.ends_at, e.doors_at, e.time_tba, e.is_all_day, e.image_url, e.image_width, e.image_height,
+    SELECT ${discovery ? "e.updated_at, e.source, e.ticket_url, e.facets, e.description_en, e.description_display_es, e.description_display_en, e.description_summary_es, e.description_summary_en," : ""} e.id, e.name, e.description_es, e.starts_at, e.ends_at, e.doors_at, e.time_tba, e.is_all_day, e.image_url, e.image_width, e.image_height,
       CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.id END AS venue_id,
       CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.name END AS venue_name,
       CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.neighborhood END AS venue_neighborhood,
@@ -292,7 +297,18 @@ export async function discoveryAgendaD1(
   window: HomeWindow
 ): Promise<AgendaListing[]> {
   return (await selectAgendaRows<DiscoveryRow>(db, window, true)).map(
-    ({ updated_at, source, ticket_url, facets, ...row }) => {
+    ({
+      updated_at,
+      source,
+      ticket_url,
+      facets,
+      description_en,
+      description_display_es,
+      description_display_en,
+      description_summary_es,
+      description_summary_en,
+      ...row
+    }) => {
       const parsed = Schema.decodeUnknownResult(eventFacetsSchema)(
         JSON.parse(facets)
       );
@@ -303,6 +319,11 @@ export async function discoveryAgendaD1(
           source,
           ticket_url,
           description_es: row.description_es,
+          description_en: description_en ?? null,
+          description_display_es: description_display_es ?? null,
+          description_display_en: description_display_en ?? null,
+          description_summary_es: description_summary_es ?? null,
+          description_summary_en: description_summary_en ?? null,
           facets: parsed._tag === "Success" ? parsed.success : undefined,
         },
       };

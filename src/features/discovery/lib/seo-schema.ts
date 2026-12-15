@@ -46,7 +46,10 @@ export function buildOrganizationJsonLd(
     areaServed: {
       "@type": "City",
       name: "Buenos Aires",
-      addressCountry: "AR",
+      containedInPlace: {
+        "@type": "Country",
+        name: "Argentina",
+      },
     },
     description:
       lang === "en"
@@ -163,6 +166,15 @@ export function buildVenuePlaceJsonLd(
   };
 }
 
+const ENGLISH_BARRIO_PATHS = new Set([
+  "/en/palermo",
+  "/en/recoleta",
+  "/en/san-telmo",
+  "/en/villa-crespo",
+  "/en/la-boca",
+  "/en/puerto-madero",
+]);
+
 export function buildDiscoveryBreadcrumbs(input: {
   readonly path: string;
   readonly lang: "es" | "en";
@@ -184,14 +196,7 @@ export function buildDiscoveryBreadcrumbs(input: {
       { name: input.venueName ?? input.heading, path: input.path },
     ];
   }
-  if (
-    input.lang === "en" &&
-    input.path !== "/en/neighborhoods" &&
-    input.path !== "/en/this-week" &&
-    input.path !== "/en/things-to-do-today" &&
-    input.path !== "/en/things-to-do-this-weekend" &&
-    input.path !== "/en/free-events-this-week"
-  ) {
+  if (input.lang === "en" && ENGLISH_BARRIO_PATHS.has(input.path)) {
     return [
       home,
       { name: "Neighborhoods", path: "/en/neighborhoods" },

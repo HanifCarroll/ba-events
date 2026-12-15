@@ -72,7 +72,6 @@ const responseHeadersForRoute = (
     route._tag === "AgendaBarrios" ||
     route._tag === "AgendaBarrio" ||
     route._tag === "VenueDetail" ||
-    route._tag === "EventDetail" ||
     route._tag === "AboutEs" ||
     route._tag.startsWith("En")
   ) {
@@ -186,7 +185,10 @@ const PagesLayer = HttpRouter.use(
         const hasNotFoundFailure = rendered.failures.length > 0;
         const status =
           notFound || hasNotFoundFailure || queryNotFound ? 404 : 200;
-        const headers = responseHeadersForRoute(route, Boolean(session));
+        const headers =
+          status === 200
+            ? responseHeadersForRoute(route, Boolean(session))
+            : { "cache-control": "no-store" };
         const cfBeaconToken = isStaticPrerender
           ? undefined
           : yield* backend.getCfBeaconToken;

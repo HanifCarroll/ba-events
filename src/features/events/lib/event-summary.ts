@@ -1,5 +1,5 @@
 import { isPayWhatYouCan } from "#features/events/lib/admission.ts";
-import { pickDescriptionSummary } from "#features/events/lib/description-presentation.ts";
+import { pickLocaleOnlyDescriptionSummary } from "#features/events/lib/description-presentation.ts";
 import * as m from "#paraglide/messages.js";
 import { getLocale } from "#paraglide/runtime.js";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
@@ -63,13 +63,13 @@ export function formatCategoryLabel(
  * Defaults to English to match the legacy `head` (which used no locale).
  */
 type SummaryFields = Pick<EventWithVenue, "venue_neighborhood"> &
-  Parameters<typeof pickDescriptionSummary>[0];
+  Parameters<typeof pickLocaleOnlyDescriptionSummary>[0];
 
 export function buildEventSummary(
   event: SummaryFields,
   locale: "en" | "es" = "en"
 ): string {
-  const summary = pickDescriptionSummary(event, locale);
+  const summary = pickLocaleOnlyDescriptionSummary(event, locale);
   const fallback =
     locale === "es"
       ? event.venue_neighborhood

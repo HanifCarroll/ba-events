@@ -37,9 +37,9 @@ beforeAll(async () => {
     fixture.db
       .prepare(
         `INSERT INTO events
-        (id, name, source, starts_at, ends_at, status, scope, image_url, venue_id, is_free, facets)
+        (id, name, source, starts_at, ends_at, status, scope, image_url, venue_id, is_free, facets, description_summary_es, description_summary_en)
        VALUES
-        ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}')`
+        ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}', 'Muestra gratuita en Almagro.', 'Free exhibition in Almagro.')`
       )
       .bind(futureStart, futureEnd),
   ]);
@@ -112,6 +112,9 @@ describe("Effect UI discovery SSR", () => {
     expect(rendered.head.html.lang).toBe("es");
     expect(rendered.html).toContain("Muestra de ejemplo");
     expect(rendered.html).toContain("Gratis");
+    const serializedJsonLd = JSON.stringify(rendered.head.jsonLd);
+    expect(serializedJsonLd).toContain("Muestra gratuita en Almagro.");
+    expect(serializedJsonLd).not.toContain("Free exhibition in Almagro.");
   });
 
   it("renders English discovery route with <html lang='en'>", async () => {
@@ -124,6 +127,8 @@ describe("Effect UI discovery SSR", () => {
     expect(serializedJsonLd).toContain("CollectionPage");
     expect(serializedJsonLd).toContain("BreadcrumbList");
     expect(serializedJsonLd).toContain("FAQPage");
+    expect(serializedJsonLd).toContain("Free exhibition in Almagro.");
+    expect(serializedJsonLd).not.toContain("Muestra gratuita en Almagro.");
   });
 
   it("renders all 48 CABA barrio links in SSR HTML on /agenda/barrios including quiet barrios", async () => {

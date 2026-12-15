@@ -104,6 +104,35 @@ describe("buildEventSummary", () => {
     );
   });
 
+  it("prefers requested-language text and falls back to localized place before opposite-language text", () => {
+    const englishOnly = makeEvent({
+      description_summary_es: null,
+      description_display_es: null,
+      description_es: null,
+      description_summary_en: "English-only summary.",
+    });
+    expect(buildEventSummary(englishOnly, "es")).toBe("Evento en Palermo");
+    expect(buildEventSummary(englishOnly, "en")).toBe("English-only summary.");
+
+    const spanishOnly = makeEvent({
+      description_summary_en: null,
+      description_display_en: null,
+      description_en: null,
+      description_summary_es: "Resumen en castellano.",
+    });
+    expect(buildEventSummary(spanishOnly, "en")).toBe("Event in Palermo");
+    expect(buildEventSummary(spanishOnly, "es")).toBe("Resumen en castellano.");
+
+    const spanishDisplayWithEnglishSummary = makeEvent({
+      description_summary_es: null,
+      description_display_es: "Texto en castellano para la sala.",
+      description_summary_en: "English summary.",
+    });
+    expect(buildEventSummary(spanishDisplayWithEnglishSummary, "es")).toBe(
+      "Texto en castellano para la sala."
+    );
+  });
+
   it("truncates to 160 characters", () => {
     const long = "a".repeat(300);
     const summary = buildEventSummary(
