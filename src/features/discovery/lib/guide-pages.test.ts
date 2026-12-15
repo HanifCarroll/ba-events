@@ -1,3 +1,4 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { discoveryAlternate } from "./discovery-links.ts";
@@ -11,7 +12,7 @@ import {
 } from "./guide-pages.ts";
 
 const positionalReference =
-  /\b(arriba|abajo|esta página|esta lista|this page|this list|above|below)\b/i;
+  /\b(arriba|abajo|esta página|esta lista|this page|this list|listed here|above|below)\b/i;
 
 const markdownLink = /\[[^\]\n]+\]\([^)]+\)|https?:\/\//i;
 
@@ -20,9 +21,10 @@ describe("bilingual Content Capsule guides", () => {
     expect(guidePaths).toHaveLength(6);
 
     for (const path of guidePaths) {
-      const guide = getGuideByPath(path);
-      expect(guide).toBeDefined();
-      if (!guide) continue;
+      const guideOption = getGuideByPath(path);
+      expect(Option.isSome(guideOption)).toBe(true);
+      if (Option.isNone(guideOption)) continue;
+      const guide = guideOption.value;
 
       expect(guide.title.length).toBeLessThanOrEqual(65);
       expect(guide.description.length).toBeLessThanOrEqual(150);
@@ -30,13 +32,17 @@ describe("bilingual Content Capsule guides", () => {
 
       const alternate = discoveryAlternate(guide.path);
       expect(alternate?.href).toBe(guide.alternatePath);
-      expect(getGuideByPath(guide.alternatePath)?.alternatePath).toBe(
-        guide.path
-      );
+      expect(guidePages[guide.alternatePath].alternatePath).toBe(guide.path);
 
-      expect(getGuideByParentHub(guide.parentHub.href)?.path).toBe(guide.path);
+      const byHub = getGuideByParentHub(guide.parentHub.href);
+      expect(Option.isSome(byHub) ? byHub.value.path : null).toBe(guide.path);
       expect(getRelatedGuides(guide)).toHaveLength(2);
     }
+
+    expect(Option.isNone(getGuideByPath("/guia/inexistente"))).toBe(true);
+    expect(Option.isNone(getGuideByParentHub("/agenda/inexistente"))).toBe(
+      true
+    );
   });
 
   it("keeps 60%+ sections as link-free 20-55 word Content Capsules without positional language", () => {
@@ -63,10 +69,24 @@ describe("bilingual Content Capsule guides", () => {
         guide.description,
         guide.heading,
         guide.intro,
+        guide.parentHub.hubBannerTitle,
+        guide.parentHub.hubBannerCopy,
         ...guide.sections.flatMap((section) => [
           section.heading,
           section.capsule ?? "",
           ...section.paragraphs,
+          ...(section.table
+            ? [
+                section.table.caption,
+                ...section.table.columns,
+                ...section.table.rows.flatMap((row) =>
+                  row.map((cell) => cell.text)
+                ),
+              ]
+            : []),
+          ...(section.venues
+            ? section.venues.flatMap((venue) => [venue.name, venue.note])
+            : []),
         ]),
       ];
       for (const line of allText) {

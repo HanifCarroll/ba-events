@@ -141,6 +141,7 @@ describe("seo-schema builders", () => {
       ],
     })["@graph"] as Array<Record<string, unknown>>;
     expect(guideGraph.map((node) => node["@type"])).toEqual([
+      "WebPage",
       "Article",
       "Organization",
       "BreadcrumbList",

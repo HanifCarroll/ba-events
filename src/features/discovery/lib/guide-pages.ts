@@ -1,3 +1,5 @@
+import { Option } from "effect";
+
 export type GuideLocale = "es" | "en";
 
 export type GuidePath =
@@ -248,7 +250,7 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
         heading:
           "¿Dónde ver la cartelera actualizada de teatro independiente hoy?",
         capsule:
-          "Podés consultar todas las obras y funciones de los próximos siete días en la agenda de teatro de BA Eventos, filtrando por barrio, horario o entrada sin necesidad de crear cuenta ni revisar decenas de perfiles de Instagram.",
+          "Podés consultar las obras y funciones de los próximos siete días en la agenda de teatro de BA Eventos, combinarla con agendas por barrio o entrada gratis, y hacer consultas específicas en el chat sin crear cuenta.",
         paragraphs: [
           "Explorá las funciones confirmadas en la [agenda de teatro independiente](/agenda/teatro), recorré el [directorio completo de salas](/lugares) o pedile recomendaciones por barrio y día al [chat bilingüe de BA Eventos](/chat).",
         ],
@@ -679,7 +681,7 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
         id: "ver-fechas-semana",
         heading: "¿Dónde consultar recitales para hoy y esta semana?",
         capsule:
-          "La agenda de música en vivo de BA Eventos reúne todos los recitales confirmados de los próximos siete días en salas chicas y centros culturales de Buenos Aires, con filtro directo a jazz, tango y eventos gratis.",
+          "La agenda de música en vivo de BA Eventos reúne recitales confirmados durante los próximos siete días en salas chicas y centros culturales de Buenos Aires, con agendas dedicadas a jazz, tango y eventos gratis.",
         paragraphs: [
           "Entrá a [Música en vivo en Buenos Aires](/agenda/musica-en-vivo), mirá los conciertos de [Jazz en vivo](/agenda/jazz) o recorré el [directorio completo de salas](/lugares) para seguir tus espacios favoritos.",
         ],
@@ -833,7 +835,7 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
         id: "featured-music-venues",
         heading: "Small live music and jazz rooms to check this week",
         paragraphs: [
-          "Every room listed here has a live schedule page on BA Eventos with verified upcoming dates, street addresses, and source links:",
+          "Each of these Buenos Aires live music rooms has a live schedule page on BA Eventos with upcoming dates, street addresses, and source links:",
         ],
         venues: [
           {
@@ -925,7 +927,7 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
       "Centros culturales gratuitos, días sin entrada en museos, cómo funciona a la gorra y agenda cultural gratis actualizada de esta semana en BA.",
     heading: "Cultura gratis en Buenos Aires: cómo aprovecharla esta semana",
     intro:
-      "Buenos Aires ofrece conciertos sinfónicos, muestras de arte contemporáneo, cineclubes y ferias sin cobrar entrada todos los días de la semana. En diciembre de 2026, BA Eventos registra 166 eventos gratuitos confirmados por semana, separados de las funciones a la gorra para que sepas exactamente qué esperar.",
+      "Buenos Aires ofrece conciertos sinfónicos, muestras de arte contemporáneo, cineclubes y ferias sin cobrar entrada todos los días de la semana. En diciembre de 2026, BA Eventos registra 166 próximos eventos gratuitos confirmados en el catálogo, separados de las funciones a la gorra para que sepas exactamente qué esperar.",
     publishedAt: GUIDE_PUBLISHED_AT,
     updatedAt: GUIDE_PUBLISHED_AT,
     updatedLabel: "Actualizado el 15 de diciembre de 2026",
@@ -1063,7 +1065,7 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
         heading:
           "¿Dónde ver todos los planes gratis confirmados para esta semana?",
         capsule:
-          "En la agenda de eventos gratis de BA Eventos encontrás todas las actividades confirmadas sin entrada para hoy y los próximos siete días, junto con horario, barrio y enlace directo a la fuente oficial.",
+          "En la agenda de eventos gratis de BA Eventos encontrás actividades confirmadas sin entrada para los próximos siete días, incluido hoy, con horario, barrio y enlace directo a la publicación original de cada espacio.",
         paragraphs: [
           "Mirá la selección actualizada en [Planes gratis en Buenos Aires](/agenda/gratis), combiná tu recorrido con [Ferias en Buenos Aires](/agenda/ferias) y [Muestras de arte](/agenda/muestras), o preguntale por barrio y horario al [chat de BA Eventos](/chat).",
         ],
@@ -1191,7 +1193,7 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
         heading:
           "How does BA Eventos separate strictly free events from a la gorra shows?",
         capsule:
-          "BA Eventos verifies every listing's pricing from the original venue post or official ticket page and includes only confirmed zero-cost activities on the Free Events hub, keeping a la gorra performances clearly labeled on regular agendas.",
+          "BA Eventos includes only listings whose original venue post or ticket page confirms zero-cost entry on the Free Events hub, keeping a la gorra performances and unconfirmed prices separate on regular agendas.",
         paragraphs: [
           "That rule prevents budget travelers and locals from arriving at a venue expecting a free public program and finding a pass-the-hat indie set instead. Both types of events appear on neighborhood hubs such as [La Boca](/en/la-boca), [San Telmo](/en/san-telmo), and [Palermo](/en/palermo).",
         ],
@@ -1245,7 +1247,7 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
         id: "browse-free-this-week",
         heading: "Where can you browse confirmed free events this week?",
         capsule:
-          "Visit the BA Eventos Free Events hub to see every confirmed zero-cost concert, gallery show, market, and talk happening across Buenos Aires today and over the next seven days.",
+          "Visit the BA Eventos Free Events hub to see confirmed zero-cost concerts, gallery shows, markets, and talks across Buenos Aires over a seven-day window starting today, with times and venue links.",
         paragraphs: [
           "Browse [Free events in Buenos Aires this week](/en/free-events-this-week), check weekend craft and book fairs on [Markets and fairs](/en/markets), or ask the [bilingual BA Eventos chat](/chat) for free plans in any neighborhood.",
         ],
@@ -1283,15 +1285,19 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
 
 export const guidePaths = Object.keys(guidePages) as ReadonlyArray<GuidePath>;
 
-export function getGuideByPath(path: string): GuideDefinition | undefined {
-  return (guidePages as Record<string, GuideDefinition | undefined>)[path];
+export function getGuideByPath(path: string): Option.Option<GuideDefinition> {
+  return Option.fromNullishOr(
+    (guidePages as Record<string, GuideDefinition | undefined>)[path]
+  );
 }
 
 export function getGuideByParentHub(
   parentHubPath: string
-): GuideDefinition | undefined {
-  return Object.values(guidePages).find(
-    (guide) => guide.parentHub.href === parentHubPath
+): Option.Option<GuideDefinition> {
+  return Option.fromNullishOr(
+    Object.values(guidePages).find(
+      (guide) => guide.parentHub.href === parentHubPath
+    )
   );
 }
 

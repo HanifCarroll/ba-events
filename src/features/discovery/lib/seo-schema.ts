@@ -403,6 +403,16 @@ export function buildGuidePageJsonLd(input: {
   const inLanguage = input.lang === "es" ? "es-AR" : "en";
   const graph: Array<Record<string, unknown>> = [
     {
+      "@type": "WebPage",
+      "@id": `${url}#webpage`,
+      url,
+      name: input.title,
+      description: input.description,
+      inLanguage,
+      isPartOf: { "@id": `${input.origin}/#website` },
+      mainEntity: { "@id": `${url}#article` },
+    },
+    {
       "@type": "Article",
       "@id": `${url}#article`,
       headline: input.heading,

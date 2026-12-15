@@ -5,9 +5,8 @@ import { Schema } from "effect";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
 import {
-  getGuideByPath,
   getRelatedGuides,
-  type GuidePath,
+  guidePages,
 } from "#features/discovery/lib/guide-pages.ts";
 import { buildGuidePageJsonLd } from "#features/discovery/lib/seo-schema.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
@@ -36,20 +35,12 @@ const GuidePageDef = Html.component({
   message: Schema.Never,
 });
 
-function requireGuide(path: GuidePath) {
-  const guide = getGuideByPath(path);
-  if (!guide) {
-    throw new Error(`Unknown guide path: ${path}`);
-  }
-  return guide;
-}
-
 export const GuidePage = GuidePageDef.make({
   init: () => null,
   update: ($) => $.model,
 
   head: ({ props }) => {
-    const guide = requireGuide(props.path);
+    const guide = guidePages[props.path];
     const canonical = resolveSiteUrl(guide.path);
     const origin = new URL(canonical).origin;
     const alternate = discoveryAlternate(guide.path);
@@ -129,7 +120,7 @@ export const GuidePage = GuidePageDef.make({
   },
 
   view: (h, _model) => {
-    const guide = requireGuide(h.props.path);
+    const guide = guidePages[h.props.path];
     const related = getRelatedGuides(guide);
     const isEn = guide.lang === "en";
     const newTabHint = isEn

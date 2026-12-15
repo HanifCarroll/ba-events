@@ -1,7 +1,7 @@
 /* oxlint-disable no-redeclare */
 import { Component, Head } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
@@ -215,8 +215,9 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
               )
             ),
             (() => {
-              const relatedGuide = getGuideByParentHub(data.path);
-              if (!relatedGuide) return false;
+              const relatedGuideOption = getGuideByParentHub(data.path);
+              if (Option.isNone(relatedGuideOption)) return false;
+              const relatedGuide = relatedGuideOption.value;
               return h.section
                 .attrs({
                   "data-section": "related-guide-callout",
