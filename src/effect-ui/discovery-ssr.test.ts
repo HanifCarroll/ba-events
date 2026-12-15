@@ -70,16 +70,17 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
           "/en/puerto-madero",
         ].includes(path);
         const isEventsList = path === "/events";
-        const preloadedAgenda =
-          isBarrioIndex || isVenueIndex || isEventsList
-            ? null
-            : yield* backend.getDiscoveryAgenda(
-                isVenueDetail
-                  ? { kind: "venue", slug: path.slice("/lugares/".length) }
-                  : isEnBarrio
-                    ? { kind: "en-barrio", slug: path.slice("/en/".length) }
-                    : { kind: "agenda", slug: path }
-              );
+        const shouldPreloadAgenda =
+          !isBarrioIndex && !isVenueIndex && !isEventsList;
+        const preloadedAgenda = shouldPreloadAgenda
+          ? yield* backend.getDiscoveryAgenda(
+              isVenueDetail
+                ? { kind: "venue", slug: path.slice("/lugares/".length) }
+                : isEnBarrio
+                  ? { kind: "en-barrio", slug: path.slice("/en/".length) }
+                  : { kind: "agenda", slug: path }
+            )
+          : null;
         const preloadedBarrios = isBarrioIndex
           ? yield* backend.getBarrioIndex({
               lang: path === "/en/neighborhoods" ? "en" : "es",
@@ -94,7 +95,7 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
         const feedLayer = makeRequestCatalogFeedLayer(
           {
             ...backend,
-            ...(preloadedAgenda !== null
+            ...(shouldPreloadAgenda
               ? { getDiscoveryAgenda: () => Effect.succeed(preloadedAgenda) }
               : {}),
             ...(preloadedBarrios !== null
