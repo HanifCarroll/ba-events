@@ -93,7 +93,8 @@ deliver() { # deliver <item> [delayed]: one attempt; returns 255 when the VPS wa
   if [ -n "${2:-}" ] && [ -n "$body" ]; then
     if [ "$kind" = slack ]; then
       body="$body
-⏳ Delayed: from the ${from%% *} intake run (couldn't reach the VPS earlier)."
+
+⏳ Delayed from the ${from%% *} run (couldn't reach the server earlier)."
     else
       # Keep the alert verdict first, including when this is a replay.
       body="$body · Delayed from the ${from%% *} intake run."
@@ -183,8 +184,8 @@ fix_alert() { # raise pro/ba-events-intake/fixes with the fix list, or resolve i
   if [ -z "$text" ]; then
     count=$(sed -e '/^[[:space:]]*$/d' "$fixes" | wc -l | tr -d ' ')
     if [ "$count" -eq 1 ]; then heading="1 fix"; else heading="$count fixes"; fi
-    text="⚠️ *BA Eventos intake queued $heading for Hermes*. {triage}
-Tool bugs or catalog facts it couldn't change itself; affected events stay held until fixed.
+    text="⚠️ *BA Eventos daily intake queued $heading for Hermes*. {triage}
+Affected events stay held until Hermes fixes the underlying venue or tool issues.
 Fixes file: $fixes on the Pro"
   fi
   fp=$(python3 -I -c '
@@ -212,9 +213,10 @@ fail() { # fail <phase> <why>: record a failure for the alert and for the report
   case "$1" in
     collect) step="collecting posts" ;;
     review|review\ *) step="reviewing posts" ;;
-    venues) step="the held-venue step" ;;
+    venues) step="matching new venues" ;;
     report) step="writing the report" ;;
-    *) step="$1" ;;
+    "pending count") step="checking queued posts" ;;
+    *) step="running $1" ;;
   esac
   steps="${steps:+$steps, }$step"
   failed="${failed:+$failed; }$1 ($2)"
@@ -339,8 +341,8 @@ if [ "${INTAKE_NO_POST:-}" != 1 ]; then
 fi
 echo "start $(date -u +%FT%TZ) model=$model thinking=$thinking total=${total_min}m session=${session_min}m batch=$batch max_batches=$max_batches workers=$workers triage=$triage_enabled" >>"$log"
 cd "$checkout" || {
-  vps_alert raise "🚨 *BA Eventos intake didn't run* at $(ba_time): its checkout is missing on the Pro. {triage}
-Nothing was collected or published today. Tomorrow's 09:00 run fails the same way until the checkout is back.
+  vps_alert raise "🚨 *BA Eventos daily intake didn't run* at $(ba_time). {triage}
+Its project folder is missing on the Pro, so nothing was collected today. The live site is unaffected, and tomorrow's 09:00 run will fail the same way until it is restored.
 $checkout"
   exit 1
 }
@@ -468,8 +470,8 @@ echo "end $(date -u +%FT%TZ) batches=$batches report_bytes=$(wc -c <"$report" 2>
 rc=0
 post_status=0
 if [ -z "$body" ]; then
-  vps_alert raise "🚨 *BA Eventos intake ended without a report* at $(ba_time). {triage}
-Posts it didn't finish stay pending, and tomorrow's 09:00 run picks them up.
+  vps_alert raise "🚨 *BA Eventos daily intake stopped before its report* at $(ba_time). {triage}
+The live site is unaffected. Any unfinished posts stay queued for tomorrow's 09:00 run.
 ${failed:+Failed: $failed · }log $log on the Pro"
   rc=1
 elif [ "$body" = "NOTHINGTOREPORT" ]; then
@@ -480,12 +482,12 @@ else
   case "$post_status" in
     0) report_outcome="Its report was posted."
        [ "${INTAKE_NO_POST:-}" != 1 ] || report_outcome="This was a dry run, so its report wasn't posted." ;;
-    1) report_outcome="The run finished, but Slack refused the report, so it won't go out by itself."; rc=1 ;;
-    2) report_outcome="The run finished. It saved the report to send at the next 09:00 run." ;;
-    3) report_outcome="The run finished, but it couldn't save the report for retry, so it won't go out by itself." ;;
+    1) report_outcome="Slack rejected the report, so it won't retry on its own."; rc=1 ;;
+    2) report_outcome="The report is saved and will send automatically at tomorrow's 09:00 run." ;;
+    3) report_outcome="It couldn't save the report for retry, so it won't go out on its own." ;;
   esac
   if [ "$post_status" -ne 0 ]; then
-    vps_alert raise "⚠️ *BA Eventos intake ran, but its report didn't reach #alerts*. {triage}
+    vps_alert raise "⚠️ *BA Eventos daily intake finished, but its report didn't reach #alerts*. {triage}
 $report_outcome
 ${failed:+Failed: $failed · }report $report on the Pro"
   fi
@@ -493,8 +495,8 @@ fi
 [ -n "$body" ] && fix_alert # without a report the fix list is unknown, so the fixes key is left as it is
 if [ "$rc" -eq 0 ] && [ -n "$failed" ]; then
   if [ "$post_status" -eq 0 ]; then
-    vps_alert raise "⚠️ *BA Eventos intake had a failed step*: $steps. {triage}
-$report_outcome Posts it didn't finish stay pending, and tomorrow's 09:00 run picks them up.
+    vps_alert raise "⚠️ *BA Eventos daily intake hit an error* while $steps. {triage}
+$report_outcome The live site is unaffected, and unfinished posts stay queued for tomorrow's 09:00 run.
 $failed · log $log on the Pro"
   fi
   rc=1

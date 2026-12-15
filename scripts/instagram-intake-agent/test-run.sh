@@ -173,9 +173,11 @@ triggers=$(awk '
   in_triggers && /^     - / {print; next}
   in_triggers {exit}
 ' "$here/prompt.md")
-check "closed trigger list: decision, distinct venue, refused reservation" test "$triggers" = '     - Decision only Hanif can make.
-     - Venue created with `distinct_from` today.
+check "closed trigger list: decision, close-call distinct venue, refused reservation" test "$triggers" = '     - Decision only Hanif can make.
+     - Close-call venue created with `distinct_from` today (shared address, building, or site; a room or adjacent space tied to an existing venue; or an existing venue with no street address).
      - Collection reservation forecast returns a refusal before a budget resets.'
+check "prompt explicitly silences clear address mismatches" grep -q 'Silence clear address mismatches' "$here/prompt.md"
+check "prompt bans cryptic math symbol in report output" grep -q 'no math symbols like' "$here/prompt.md"
 
 echo "# reservation forecast checks balances, not a percent of the cap"
 forecast() { python3 "$here/reservation-forecast.py"; }
@@ -238,7 +240,8 @@ rm -rf "$t"
 echo "# missing checkout tells Hanif the run didn't start"
 setup 0 report; rm -rf "$t/checkout"; go
 check "exit 1" [ "$rc" -eq 1 ]
-check "missing-checkout headline" alerted "🚨 \\*BA Eventos intake didn't run\\* at 14:07: its checkout is missing on the Pro\\. {triage}$"
+check "missing-checkout headline" alerted "🚨 \\*BA Eventos daily intake didn't run\\* at 14:07\\. {triage}$"
+check "missing-checkout notes live site unaffected" grep -q "The live site is unaffected" "$t/ssh-calls"
 check "checkout path last" grep -Fxq "$t/checkout" "$t/ssh-calls"
 rm -rf "$t"
 
@@ -246,7 +249,7 @@ echo "# a failed review still reports and alerts"
 setup 40 review-fails; go
 check "report still runs" [ "$(phases)" = "collect review venues report " ]
 check "report posted" posted
-check "failed-step headline" alerted '⚠️ \*BA Eventos intake had a failed step\*: reviewing posts\. {triage}$'
+check "failed-step headline" alerted '⚠️ \*BA Eventos daily intake hit an error\* while reviewing posts\. {triage}$'
 check "raw phase and log path last" grep -q '^review 1 (exited with code 1) · log .* on the Pro$' "$t/ssh-calls"
 check "no resolve" eval '! resolved'
 check "exit 1" [ "$rc" -eq 1 ]
@@ -255,7 +258,7 @@ rm -rf "$t"
 echo "# an empty report raises the alert"
 setup 0 empty; go
 check "no review when nothing pending" [ "$(phases)" = "collect venues report " ]
-check "missing-report headline" alerted '🚨 \*BA Eventos intake ended without a report\* at 14:07\. {triage}$'
+check "missing-report headline" alerted '🚨 \*BA Eventos daily intake stopped before its report\* at 14:07\. {triage}$'
 check "log path last" grep -q '^log .* on the Pro$' "$t/ssh-calls"
 check "nothing posted" eval '! posted'
 check "exit 1" [ "$rc" -eq 1 ]
@@ -271,14 +274,15 @@ rm -rf "$t"
 echo "# a failed step with the sentinel does not claim a report was posted"
 setup 10 sentinel-review-fails; go
 check "no Slack report" eval '! posted'
-check "headline still names reviewing" alerted '⚠️ \*BA Eventos intake had a failed step\*: reviewing posts\. {triage}$'
-check "no updates, with retry guidance" grep -Fxq "It had no updates to post. Posts it didn't finish stay pending, and tomorrow's 09:00 run picks them up." "$t/ssh-calls"
+check "headline still names reviewing" alerted '⚠️ \*BA Eventos daily intake hit an error\* while reviewing posts\. {triage}$'
+check "no updates, with retry guidance" grep -Fxq "It had no updates to post. The live site is unaffected, and unfinished posts stay queued for tomorrow's 09:00 run." "$t/ssh-calls"
 rm -rf "$t"
 
 echo "# a failed pending count is a failure, not zero"
 setup 10 count-fails; go
 check "no review, still venues and report" [ "$(phases)" = "collect venues report " ]
-check "alert names the count" alerted 'pending count'
+check "alert names the count in plain words" alerted 'while checking queued posts\. {triage}$'
+check "alert keeps raw pending count reason" alerted 'pending count'
 check "exit 1" [ "$rc" -eq 1 ]
 rm -rf "$t"
 
@@ -314,8 +318,8 @@ for p in collect review venues; do
   echo "# $p exits 0 without its completion note"
   setup 10 "no-done-$p"; go
   check "report still posted" posted
-  case "$p" in collect) label='collecting posts' ;; review) label='reviewing posts' ;; venues) label='the held-venue step' ;; esac
-  check "headline names $p in plain words" alerted "failed step\\*: $label\\. {triage}$"
+  case "$p" in collect) label='collecting posts' ;; review) label='reviewing posts' ;; venues) label='matching new venues' ;; esac
+  check "headline names $p in plain words" alerted "hit an error\\* while $label\\. {triage}$"
   check "alert keeps the raw reason" alerted "$p.*(no completion note)"
   check "no resolve" eval '! resolved'
   check "exit 1" [ "$rc" -eq 1 ]
@@ -330,7 +334,7 @@ check "fixes key raised" fixes_raised
 check "fixes alert uses --manual and --re-triage" grep -q "alert raise pro/ba-events-intake/fixes --title 'BA Eventos intake fixes' --manual --re-triage" "$t/ssh-calls"
 check "alert groups fixes into plain-English bullets without raw FIX prefixes" eval 'grep -q "^• \*Venue data (2, 3 events held):\*" "$t/ssh-calls" && ! grep -q "FIX:" "$t/ssh-calls"'
 check "blank lines dropped" eval '! grep -q "^• *$" "$t/ssh-calls"'
-check "fix-list headline with held count" grep -q '⚠️ \*BA Eventos intake queued 2 fixes for Hermes\* (3 events held)\. {triage}$' "$t/ssh-calls"
+check "fix-list headline with held count" grep -q '⚠️ \*BA Eventos daily intake queued 2 fixes for Hermes\* (3 events held)\. {triage}$' "$t/ssh-calls"
 check "fixes file is last" grep -q '^Fixes file: .*fixes.md on the Pro$' "$t/ssh-calls"
 check "every phase gets INTAKE_FIXES" [ "$(grep -c ' /.*/runs/.*\.fixes\.md$' "$t/pi-env")" -eq 4 ]
 check "failure key not raised, and resolved" eval '! alerted . && resolved'
@@ -341,7 +345,7 @@ rm -rf "$t"
 
 echo "# a single fix uses the singular"
 setup 0 fix-single; go
-check "single-fix headline" grep -q '⚠️ \*BA Eventos intake queued 1 fix for Hermes\*\. {triage}$' "$t/ssh-calls"
+check "single-fix headline" grep -q '⚠️ \*BA Eventos daily intake queued 1 fix for Hermes\*\. {triage}$' "$t/ssh-calls"
 check "single-fix plain-English bullet" grep -q '^• \*Collection & tools (1):\* one tool needs a fix\.$' "$t/ssh-calls"
 rm -rf "$t"
 
@@ -371,7 +375,7 @@ rm -rf "$t"
 
 echo "# no report: the fixes key is left alone"
 setup 0 empty; go
-check "failure key raised" alerted 'without a report'
+check "failure key raised" alerted 'stopped before its report'
 check "fixes key untouched" eval '! grep -q "pro/ba-events-intake/fixes" "$t/ssh-calls"'
 rm -rf "$t"
 
@@ -391,9 +395,9 @@ check "queued report is the report file" eval 'grep -l "^slack$" "$t"/state/outb
 rm -f "$t/vps-down"; : >"$t/pending"; echo sentinel >"$t/scenario"
 go
 check "second run exits 0" [ "$rc" -eq 0 ]
-check "queued report delivered first to #alerts, keeping headline before delay line" eval 'head -1 "$t/ssh-calls" | grep -q "slack_api.py.*C0CG3EGKKP1.*Needs you: is this event in scope?.*Delayed: from the $(TZ=America/Argentina/Buenos_Aires date +%F) intake run"'
+check "queued report delivered first to #alerts, keeping headline before delay line" eval 'head -1 "$t/ssh-calls" | grep -q "slack_api.py.*C0CG3EGKKP1.*Needs you: is this event in scope?.*Delayed from the $(TZ=America/Argentina/Buenos_Aires date +%F) run"'
 check "queued alert keeps its headline on line one" eval 'grep "^~/.local/bin/alert raise pro/ba-events-intake " "$t/ssh-calls" | grep -q "<<< ⚠️ .*its report didn.t reach #alerts.*{triage}$"'
-check "queued message names the next attempt, not a refusal" grep -Fxq 'The run finished. It saved the report to send at the next 09:00 run.' "$t/ssh-calls"
+check "queued message names the next attempt, not a refusal" grep -Fxq "The report is saved and will send automatically at tomorrow's 09:00 run." "$t/ssh-calls"
 check "delay notice stays on the last line" grep -Eq '^report .* on the Pro · Delayed from the .* intake run\.$' "$t/ssh-calls"
 check "clean run clears the replayed alert" eval '[ "$(grep -c "alert resolve pro/ba-events-intake <<<" "$t/ssh-calls")" -eq 1 ] && grep -q "alert resolve pro/ba-events-intake <<<" "$t/ssh-calls"'
 check "outbox empty" eval '[ -z "$(ls -A "$t/state/outbox" 2>/dev/null)" ]'
@@ -405,7 +409,7 @@ HOME="$t" INTAKE_CHECKOUT="$t/checkout" INTAKE_STATE="$t/state" INTAKE_POST_BACK
 check "exit 0" [ "$rc" -eq 0 ]
 check "old message still queued, and this run's messages queued behind it" eval '[ "$(ls "$t/state/outbox" | head -1)" = 20261116T120000Z-0001 ] && [ "$(ls "$t/state/outbox" | grep -c .)" -eq 3 ]'
 rm -f "$t/vps-down"; go
-check "pre-cutover report goes to #alerts with its own run date after the report text" eval 'head -1 "$t/ssh-calls" | grep -q "C0CG3EGKKP1.*Old report.*Delayed: from the 2026-11-16 intake run"'
+check "pre-cutover report goes to #alerts with its own run date after the report text" eval 'head -1 "$t/ssh-calls" | grep -q "C0CG3EGKKP1.*Old report.*Delayed from the 2026-11-16 run"'
 rm -rf "$t"
 
 echo "# a refused report is not retried or queued, and still fails the run"
@@ -413,8 +417,8 @@ setup 10 report
 sed -i.bak 's/echo .{"ok": true, "ts": "1.2"}./echo "{\"ok\": false, \"error\": \"channel_not_found\"}"/' "$t/.local/bin/ssh"
 go
 check "exit 1 with the post alert" eval '[ "$rc" -eq 1 ] && alerted "report didn.t reach #alerts"'
-check "undelivered-report headline" alerted '⚠️ \*BA Eventos intake ran, but its report didn.t reach #alerts\*\. {triage}$'
-check "refusal does not promise retry" grep -Fxq "The run finished, but Slack refused the report, so it won't go out by itself." "$t/ssh-calls"
+check "undelivered-report headline" alerted '⚠️ \*BA Eventos daily intake finished, but its report didn.t reach #alerts\*\. {triage}$'
+check "refusal does not promise retry" grep -Fxq "Slack rejected the report, so it won't retry on its own." "$t/ssh-calls"
 check "nothing left to send; the refusal is kept in refused/" eval '[ -z "$(ls "$t/state/outbox" | grep -v "^refused$")" ] && [ "$(ls "$t/state/outbox/refused" | grep -c .)" -eq 1 ]'
 rm -rf "$t"
 
@@ -449,7 +453,7 @@ echo "# an interrupted run's unsent message is replayed at the next start, in or
 setup 0 sentinel; mkdir -p "$t/state/runs"
 printf "slack\n2026-11-16\ncmd slack_api.py\nInterrupted report\n" >"$t/state/runs/.send.abc123"; touch -t 202611161200 "$t/state/runs/.send.abc123"
 go
-check "replayed first, keeping report text before delayed note" eval 'head -1 "$t/ssh-calls" | grep -q "slack_api.py.*Interrupted report.*Delayed: from the 2026-11-16 intake run"'
+check "replayed first, keeping report text before delayed note" eval 'head -1 "$t/ssh-calls" | grep -q "slack_api.py.*Interrupted report.*Delayed from the 2026-11-16 run"'
 check "no leftover file" eval '! ls "$t"/state/runs/.send.* >/dev/null 2>&1'
 rm -rf "$t"
 

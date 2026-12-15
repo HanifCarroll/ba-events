@@ -196,11 +196,11 @@ def sanitize_single_item(line: str, category: str) -> str:
         elif "does not name" in lower:
             reason = "ticket page missing show name"
         elif "unauthorized" in lower or "must be on the venue" in lower:
-            reason = "ticket host not yet authorized"
+            reason = "ticket site not yet allowed"
         elif "fanz" in lower or "midnight" in lower:
-            reason = "midnight-crossing date check failed"
+            reason = "past-midnight date check failed"
         else:
-            reason = "official page check failed"
+            reason = "event page check failed"
         return truncate(f"{target} — {reason}")
 
     if category == "accounts":
@@ -225,7 +225,7 @@ def sanitize_single_item(line: str, category: str) -> str:
         if "different numbered address" in lower:
             detail = "stored address needs correction"
         elif "geocod" in lower:
-            detail = "address could not be confirmed by geocoder"
+            detail = "address could not be verified on the map"
         elif "barrio" in lower:
             detail = "barrio correction needed"
         elif "ambiguous" in lower or "alias" in lower:
@@ -252,7 +252,7 @@ def sanitize_single_item(line: str, category: str) -> str:
     cleaned = strip_ids_and_urls(line)
     cleaned = re.sub(r"^(?:preview|commit|collect|venue|lookup|bun run instagram:intake)\s+", "", cleaned, flags=re.I)
     cleaned = re.sub(r"\b(?:Blocks|Events blocked)\b.*$", "", cleaned, flags=re.I).strip(" .;:-")
-    return truncate(cleaned or "intake tool error needs follow-up")
+    return truncate(cleaned or "tool error needs follow-up")
 
 
 def summarize_group(category: str, items: list[tuple[str, int, bool]]) -> str:
@@ -309,14 +309,14 @@ def summarize_group(category: str, items: list[tuple[str, int, bool]]) -> str:
         if count == 1:
             detail = sanitize_single_item(items[0][0], "duplicates")
         else:
-            detail = "evidence unlinking and duplicate-match rules"
+            detail = "duplicate-match and linked-post fixes"
         return truncate(f"• *Duplicate & link checks ({count}{blocked_part}):* {detail}.", 180)
 
     if category == "evidence":
         if count == 1:
             detail = sanitize_single_item(items[0][0], "evidence")
         else:
-            detail = "time and credit quote matching on flyer/caption excerpts"
+            detail = "time and credit matching on posts"
         return truncate(f"• *Post & time checks ({count}{blocked_part}):* {detail}.", 180)
 
     if category == "venues":
@@ -339,7 +339,7 @@ def summarize_group(category: str, items: list[tuple[str, int, bool]]) -> str:
     if count == 1:
         detail = sanitize_single_item(items[0][0], "tools")
     else:
-        detail = "intake collection or CLI issues"
+        detail = "collection or tool issues"
     return truncate(f"• *Collection & tools ({count}{blocked_part}):* {detail}.", 180)
 
 
@@ -371,7 +371,7 @@ def format_fixes(raw_lines: list[str], display_path: str) -> str:
         noun = "event" if total_blocked == 1 and not any_unknown else "events"
         held_suffix = f" ({total_blocked}{plus} {noun} held)"
 
-    header = f"⚠️ *BA Eventos intake queued {heading} for Hermes*{held_suffix}. {{triage}}"
+    header = f"⚠️ *BA Eventos daily intake queued {heading} for Hermes*{held_suffix}. {{triage}}"
 
     active = [(cat, groups[cat]) for cat in CATEGORY_ORDER if groups.get(cat)]
     if len(active) <= 5:
