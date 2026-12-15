@@ -20,11 +20,11 @@ The first line says what happened and who follows up. Clock times are Buenos Air
 
 | Headline | What happens next |
 |---|---|
-| **BA Eventos intake didn't run** | Restore the missing Pro checkout before the next 09:00 run. |
-| **BA Eventos intake ended without a report** | Unfinished posts stay pending for the next run. |
-| **BA Eventos intake ran, but its report didn't reach #alerts** | The alert distinguishes a report saved for retry from a refusal that needs Hermes. |
-| **BA Eventos intake had a failed step** | The alert names the failed step in plain words and says whether the run posted a report. |
-| **BA Eventos intake queued N fixes for Hermes** | Raised quietly with `--manual --re-triage`; lists a grouped plain-English summary (≤ 5 bullets, no UUIDs or URLs) and ends with the fixes-file path. |
+| **BA Eventos daily intake didn't run** | Restore the missing Pro project folder before the next 09:00 run. |
+| **BA Eventos daily intake stopped before its report** | Live site is unaffected; unfinished posts stay queued for tomorrow's 09:00 run. |
+| **BA Eventos daily intake finished, but its report didn't reach #alerts** | The alert distinguishes a report saved for retry from a refusal that needs Hermes. |
+| **BA Eventos daily intake hit an error** | The alert names the failed step in plain words, notes the live site is unaffected, and says whether the run posted a report. |
+| **BA Eventos daily intake queued N fixes for Hermes** | Raised quietly with `--manual --re-triage`; lists a grouped plain-English summary (≤ 5 bullets, no UUIDs or URLs) and ends with the fixes-file path. |
 
 ### Backends
 
@@ -156,7 +156,7 @@ Keep held, and don't run `venue`, when no physical location is named, the place 
 - **Watched Instagram source OR 3 or more upcoming held events in its `held` group:** research which place it is, keep the events held, and write a `FIX:` with the evidence (or what's unresolved) for Hermes; never ask Hanif about venue identity.
 - **Otherwise (non-watched 1–2 event ambiguous venue):** skip the low-yield venue without writing a `FIX:`. Submit a candidate revision adding `"Low-yield ambiguous venue (skipped): <short reason>"` to `issues` (so `held` drops it from `venue_only` and future `venues` runs do not re-work it), leave it unpublished, and note it as skipped in the run notes.
 
-When `venue` errors or rejects a venue you verified, or a verified barrio or address on a catalog venue is wrong and the command can't change it, that is a fix for Hermes (see "Blockers"), not a decision. The report lists each venue created with `distinct_from`, with the venues it was told apart from and the reasons, so Hanif can spot a mistake. The `venue` command is the only allowed way to add a venue: don't write catalog SQL or call other venue helpers. Each venue it creates keeps its evidence as an `approved` row with source `instagram-intake` in `venue_review_queue` (`final_venue_id` is the venue, `notes` holds the evidence and any `distinct_from` reasons as JSON).
+When `venue` errors or rejects a venue you verified, or a verified barrio or address on a catalog venue is wrong and the command can't change it, that is a fix for Hermes (see "Blockers"), not a decision. The report lists only close-call venues created with `distinct_from` (shared address, building, or site; a room or adjacent space tied to an existing venue; or an existing venue with no street address) in plain English so Hanif can spot a duplicate; clear address mismatches stay in the run notes and memory only. The `venue` command is the only allowed way to add a venue: don't write catalog SQL or call other venue helpers. Each venue it creates keeps its evidence as an `approved` row with source `instagram-intake` in `venue_review_queue` (`final_venue_id` is the venue, `notes` holds the evidence and any `distinct_from` reasons as JSON).
 
 ## Source discovery
 

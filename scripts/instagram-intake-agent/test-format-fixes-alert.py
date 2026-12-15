@@ -21,7 +21,7 @@ class FormatFixesAlertTest(unittest.TestCase):
         self.assertLessEqual(len(text), 1500)
         self.assertIsNone(UUID_RE.search(text), f"UUID leaked:\n{text}")
         self.assertIsNone(URL_RE.search(text), f"URL leaked:\n{text}")
-        self.assertTrue(lines[0].startswith("⚠️ *BA Eventos intake queued "))
+        self.assertTrue(lines[0].startswith("⚠️ *BA Eventos daily intake queued "))
         self.assertTrue(lines[-1].startswith("Fixes file: "))
 
     def test_single_fix_uses_singular_and_strips_ids(self):
