@@ -40,6 +40,7 @@ describe("bilingual Content Capsule guides", () => {
     }
 
     expect(Option.isNone(getGuideByPath("/guia/inexistente"))).toBe(true);
+    expect(Option.isNone(getGuideByPath("toString"))).toBe(true);
     expect(Option.isNone(getGuideByParentHub("/agenda/inexistente"))).toBe(
       true
     );

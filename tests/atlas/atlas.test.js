@@ -90,17 +90,13 @@ const pageExclusions = {
   "/en/venues":
     "Uses the same searchable directory layout and sort controls as /lugares and agenda-neighborhoods (/agenda/barrios).",
   "/guia/teatro-independiente-buenos-aires":
-    "Static editorial guide built on the shared DiscoveryShell editorial layout covered by about-page.",
-  "/guia/salas-musica-en-vivo-buenos-aires":
-    "Static editorial guide built on the shared DiscoveryShell editorial layout covered by about-page.",
+    "Uses the same Spanish guide template (capsules, table, venue cards, sources) as guide-music-page.",
   "/guia/agenda-cultural-gratis-buenos-aires":
-    "Static editorial guide built on the shared DiscoveryShell editorial layout covered by about-page.",
+    "Uses the same Spanish guide template (capsules, table, venue cards, sources) as guide-music-page.",
   "/en/guides/independent-theater-buenos-aires":
-    "Static English editorial guide built on the shared DiscoveryShell editorial layout covered by about-page.",
-  "/en/guides/buenos-aires-live-music-venues":
-    "Static English editorial guide built on the shared DiscoveryShell editorial layout covered by about-page.",
+    "Uses the same English guide template (capsules, table, venue cards, sources) as guide-music-english-page.",
   "/en/guides/free-culture-buenos-aires":
-    "Static English editorial guide built on the shared DiscoveryShell editorial layout covered by about-page.",
+    "Uses the same English guide template (capsules, table, venue cards, sources) as guide-music-english-page.",
 };
 
 function parseEffectUiRoutes(routePaths) {

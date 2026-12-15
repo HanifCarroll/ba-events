@@ -1286,9 +1286,10 @@ export const guidePages: Readonly<Record<GuidePath, GuideDefinition>> = {
 export const guidePaths = Object.keys(guidePages) as ReadonlyArray<GuidePath>;
 
 export function getGuideByPath(path: string): Option.Option<GuideDefinition> {
-  return Option.fromNullishOr(
-    (guidePages as Record<string, GuideDefinition | undefined>)[path]
-  );
+  if (!Object.hasOwn(guidePages, path)) {
+    return Option.none();
+  }
+  return Option.some(guidePages[path as GuidePath]);
 }
 
 export function getGuideByParentHub(

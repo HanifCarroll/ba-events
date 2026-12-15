@@ -7,6 +7,7 @@ import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { guidePages, guidePaths } from "#features/discovery/lib/guide-pages.ts";
 import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
 
 import { freshD1 } from "../../tests/support/d1.ts";
@@ -278,61 +279,54 @@ describe("Effect UI discovery SSR", () => {
     );
   });
 
-  it("renders bilingual Content Capsule guides with Article/FAQ schema, hreflang, and hub links", async () => {
+  it("renders all six bilingual Content Capsule guides with Article/FAQ schema, hreflang, and two-way hub links", async () => {
     const extractBlock = (html: string, marker: string, closingTag: string) => {
-      const start = html.indexOf(marker);
-      expect(start).toBeGreaterThan(-1);
-      const end = html.indexOf(closingTag, start);
-      expect(end).toBeGreaterThan(start);
-      return html.slice(start, end);
+      const startIdx = html.indexOf(marker);
+      expect(startIdx).toBeGreaterThan(-1);
+      const endIdx = html.indexOf(closingTag, startIdx);
+      expect(endIdx).toBeGreaterThan(startIdx);
+      return html.slice(startIdx, endIdx);
     };
 
-    const esGuide = await renderDiscovery(
-      "/guia/teatro-independiente-buenos-aires",
-      "en"
-    );
-    expect(esGuide.head.html.lang).toBe("es");
-    const esArticle = extractBlock(
-      esGuide.html,
-      'data-section="guide-article"',
-      "</article>"
-    );
-    expect(esArticle).toContain('data-capsule="true"');
-    expect(esArticle).toContain('href="/agenda/teatro"');
-    expect(esArticle).toContain('href="/lugares/teatro-picadero"');
-    const esLinks = JSON.stringify(esGuide.head.links);
-    expect(esLinks).toContain('"hreflang":"en"');
-    expect(esLinks).toContain("/en/guides/independent-theater-buenos-aires");
-    const esJsonLd = JSON.stringify(esGuide.head.jsonLd);
-    expect(esJsonLd).toContain('"WebPage"');
-    expect(esJsonLd).toContain('"Article"');
-    expect(esJsonLd).toContain('"BreadcrumbList"');
-    expect(esJsonLd).toContain('"FAQPage"');
+    for (const path of guidePaths) {
+      const guide = guidePages[path];
+      const oppositeLocale = guide.lang === "es" ? "en" : "es";
+      const rendered = await renderDiscovery(guide.path, oppositeLocale);
+      expect(rendered.head.html.lang).toBe(guide.lang);
 
-    const enGuide = await renderDiscovery(
-      "/en/guides/free-culture-buenos-aires",
-      "es"
-    );
-    expect(enGuide.head.html.lang).toBe("en");
-    const enArticle = extractBlock(
-      enGuide.html,
-      'data-section="guide-article"',
-      "</article>"
-    );
-    expect(enArticle).toContain('href="/en/free-events-this-week"');
-    expect(enArticle).toContain('href="/lugares/usina-del-arte"');
-    const enLinks = JSON.stringify(enGuide.head.links);
-    expect(enLinks).toContain('"hreflang":"es"');
-    expect(enLinks).toContain("/guia/agenda-cultural-gratis-buenos-aires");
+      const article = extractBlock(
+        rendered.html,
+        'data-section="guide-article"',
+        "</article>"
+      );
+      expect(article).toContain('data-capsule="true"');
+      expect(article).toContain(`href="${guide.parentHub.href}"`);
+      const firstVenue = guide.sections.flatMap((sec) => sec.venues ?? [])[0];
+      expect(firstVenue).toBeDefined();
+      if (firstVenue) {
+        expect(article).toContain(`href="${firstVenue.href}"`);
+      }
 
-    const parentHub = await renderDiscovery("/agenda/gratis", "es");
-    const callout = extractBlock(
-      parentHub.html,
-      'data-section="related-guide-callout"',
-      "</section>"
-    );
-    expect(callout).toContain(
-      'href="/guia/agenda-cultural-gratis-buenos-aires"'
-    );
+      const links = JSON.stringify(rendered.head.links);
+      expect(links).toContain(`"hreflang":"${oppositeLocale}"`);
+      expect(links).toContain(guide.alternatePath);
+
+      const jsonLd = JSON.stringify(rendered.head.jsonLd);
+      expect(jsonLd).toContain('"WebPage"');
+      expect(jsonLd).toContain('"Article"');
+      expect(jsonLd).toContain('"BreadcrumbList"');
+      expect(jsonLd).toContain('"FAQPage"');
+
+      const parentHub = await renderDiscovery(
+        guide.parentHub.href,
+        oppositeLocale
+      );
+      const callout = extractBlock(
+        parentHub.html,
+        'data-section="related-guide-callout"',
+        "</section>"
+      );
+      expect(callout).toContain(`href="${guide.path}"`);
+    }
   });
 });

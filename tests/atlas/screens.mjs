@@ -684,6 +684,14 @@ export const scenarios = [
     ],
     "about-page": ["/que-es-ba-eventos", "Qué es BA Eventos"],
     "about-english-page": ["/en/about", "About BA Eventos"],
+    "guide-music-page": [
+      "/guia/salas-musica-en-vivo-buenos-aires",
+      "Salas chicas para escuchar música en vivo en Buenos Aires",
+    ],
+    "guide-music-english-page": [
+      "/en/guides/buenos-aires-live-music-venues",
+      "Small live music and jazz venues in Buenos Aires",
+    ],
   }).map(([id, [route, name]]) => ({
     steps: { [id]: discovery(route, name) },
   })),
