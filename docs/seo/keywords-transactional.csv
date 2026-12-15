@@ -1,0 +1,338 @@
+seed_service,keyword,intent,search_volume,kd,cpc,locale,priority,target_url
+time_today,que hacer en buenos aires hoy,informational,9900,50,0.42,es-AR,P1,/agenda/hoy
+barrio_palermo,palermo buenos aires,informational,9900,7,0.73,es-AR,P1,/agenda/barrio/palermo
+time_today,que hacer hoy en buenos aires,informational,9900,51,0.42,es-AR,P1,/agenda/hoy
+venue,thelonious club buenos aires,informational,6600,0,0.11,es-AR,P1,/lugares/thelonious-club
+topic_teatro,cartelera teatro buenos aires recomendados,informational,5400,17,0.16,es-AR,P1,/agenda/teatro
+topic_teatro,cartelera teatro buenos aires,informational,4400,59,0.17,es-AR,P1,/agenda/teatro
+venue,teatro san martin cartelera,informational,4400,8,0.24,es-AR,P1,/lugares/teatro-san-martin
+topic_musica,recitales hoy,informational,4400,14,0.22,es-AR,P1,/agenda/musica-en-vivo
+topic_teatro,teatro buenos aires cartelera,informational,4400,59,0.17,es-AR,P1,/agenda/teatro
+topic_teatro,obras de teatro calle corrientes,informational,3600,52,0.1,es-AR,P1,/agenda/teatro
+venue,palacio libertad agenda,informational,2900,22,0.4,es-AR,P1,/lugares/palacio-libertad
+topic_teatro,10 mejores obras de teatro en buenos aires,informational,2900,22,0.11,es-AR,P1,/agenda/teatro
+time_week,eventos buenos aires,informational,2400,50,0.34,es-AR,P1,/agenda/esta-semana
+free_events,eventos gratis hoy este fin de semana,informational,2400,23,0.12,es-AR,P1,/agenda/gratis
+time_weekend,que hacer en buenos aires este fin de semana,commercial,1900,23,0.28,es-AR,P1,/agenda/fin-de-semana
+time_today,que hacer hoy en caba,informational,1900,50,0.34,es-AR,P1,/agenda/hoy
+free_events,que hacer hoy en caba gratis,informational,1900,22,0.17,es-AR,P1,/agenda/gratis
+time_weekend,que hacer este fin de semana en buenos aires,informational,1900,23,0.28,es-AR,P1,/agenda/fin-de-semana
+time_today,que hacer en caba hoy,informational,1900,50,0.34,es-AR,P1,/agenda/hoy
+time_week,eventos buenos aires club ciudad,commercial,1900,0,0.1,es-AR,P1,/agenda/esta-semana
+time_week,agenda cultural buenos aires,informational,1600,50,0.15,es-AR,P1,/agenda/esta-semana
+topic_ferias,ferias buenos aires,informational,1600,6,0.07,es-AR,P1,/agenda/ferias
+free_events,lugares para visitar en buenos aires gratis,informational,1600,9,0.16,es-AR,P1,/agenda/gratis
+topic_musica,recitales hoy en buenos aires,informational,1600,27,0.15,es-AR,P1,/agenda/musica-en-vivo
+topic_musica,recitales buenos aires hoy,informational,1600,39,0.15,es-AR,P1,/agenda/musica-en-vivo
+topic_musica,recitales en buenos aires hoy,informational,1600,27,0.15,es-AR,P1,/agenda/musica-en-vivo
+topic_teatro,mejores obras de teatro calle corrientes,informational,1600,24,0.09,es-AR,P1,/agenda/teatro
+topic_teatro,obras de teatro en buenos aires hoy,informational,1600,23,0.13,es-AR,P1,/agenda/teatro
+time_week,alternativa teatral cartelera,commercial,1600,19,0.17,es-AR,P1,/agenda/esta-semana
+time_week,cartelera buenos aires,informational,1000,59,0.23,es-AR,P1,/agenda/esta-semana
+venue,cck agenda,informational,1000,22,0.52,es-AR,P1,/lugares/palacio-libertad
+topic_jazz,jazz buenos aires,informational,1000,3,0.29,es-AR,P1,/agenda/jazz
+barrio_san_telmo,que hacer en san telmo,informational,1000,0,0.47,es-AR,P1,/agenda/barrio/san-telmo
+free_events,top 10 lugares turísticos buenos aires gratis,informational,1000,0,0.14,es-AR,P1,/agenda/gratis
+time_today,eventos hoy caba,informational,1000,35,0.11,es-AR,P1,/agenda/hoy
+topic_musica,recitales 2026,informational,1000,29,0.24,es-AR,P1,/agenda/musica-en-vivo
+topic_teatro,cartelera teatro buenos aires recomendados 2026,informational,1000,11,0.15,es-AR,P1,/agenda/teatro
+time_today,eventos hoy buenos aires,informational,880,41,0.18,es-AR,P1,/agenda/hoy
+topic_musica,recitales buenos aires 2026,informational,880,19,0.24,es-AR,P1,/agenda/musica-en-vivo
+topic_musica,recitales en buenos aires,informational,880,40,0.26,es-AR,P1,/agenda/musica-en-vivo
+topic_musica,recitales internacionales argentina 2026,commercial,880,0,0.23,es-AR,P1,/agenda/musica-en-vivo
+time_today,alternativa teatral cartelera hoy,informational,880,12,0.14,es-AR,P1,/agenda/hoy
+topic_teatro,teatro calle corrientes cartelera,informational,880,52,0.07,es-AR,P1,/agenda/teatro
+free_events,eventos gratis hoy,informational,720,23,0.14,es-AR,P1,/agenda/gratis
+topic_teatro,obras de teatro calle corrientes este fin de semana,informational,720,20,0.14,es-AR,P1,/agenda/teatro
+time_week,alternativa teatral cartelera caba,navigational,720,0,0.22,es-AR,P1,/agenda/esta-semana
+barrio_palermo,que hacer en palermo,informational,590,0,0.3,es-AR,P1,/agenda/barrio/palermo
+topic_musica,recitales buenos aires,informational,590,36,0.3,es-AR,P1,/agenda/musica-en-vivo
+free_events,eventos gratis hoy noche,informational,590,35,0.14,es-AR,P1,/agenda/gratis
+free_events,agenda cultural buenos aires gratis,informational,590,49,0.13,es-AR,P1,/agenda/gratis
+barrio_palermo,ferias en palermo,informational,480,15,0.06,es-AR,P1,/agenda/barrio/palermo
+barrio_recoleta,que hacer en recoleta,informational,480,9,0.32,es-AR,P1,/agenda/barrio/recoleta
+barrio_san_telmo,san telmo hoy,informational,480,4,0.13,es-AR,P1,/agenda/barrio/san-telmo
+venue,timbre 4 cartelera,transactional,480,2,0.28,es-AR,P1,/lugares/timbre-4
+time_today,eventos en buenos aires hoy,informational,480,0,0.23,es-AR,P1,/agenda/hoy
+topic_musica,recitales este fin de semana en buenos aires,informational,480,33,0.17,es-AR,P1,/agenda/musica-en-vivo
+topic_musica,recitales en vivo hoy,informational,480,20,0.16,es-AR,P1,/agenda/musica-en-vivo
+topic_musica,recitales rock argentina 2026,informational,480,0,0.14,es-AR,P1,/agenda/musica-en-vivo
+topic_teatro,ticketek obras de teatro,transactional,480,36,0.09,es-AR,P1,/agenda/teatro
+topic_teatro,obras de teatro calle corrientes 2026,informational,480,20,0.16,es-AR,P1,/agenda/teatro
+venue,malba exposiciones,informational,390,23,0.07,es-AR,P1,/lugares/malba
+barrio_palermo,teatro en palermo,informational,390,0,0.27,es-AR,P1,/agenda/barrio/palermo
+free_events,eventos gratis hoy este fin de semana cerca de caballito,commercial,390,0,0.14,es-AR,P1,/agenda/gratis
+time_today,eventos buenos aires hoy,informational,390,38,0.37,es-AR,P1,/agenda/hoy
+barrio_palermo,recital en palermo hoy,informational,390,0,0.13,es-AR,P1,/agenda/barrio/palermo
+topic_musica,recitales argentina 2027,informational,390,11,0.15,es-AR,P1,/agenda/musica-en-vivo
+time_today,buenos aires eventos hoy,informational,390,38,0.37,es-AR,P1,/agenda/hoy
+topic_musica,musica en vivo buenos aires,informational,320,0,0.2,es-AR,P1,/agenda/musica-en-vivo
+barrio_palermo,palermo hoy,informational,320,28,0.15,es-AR,P1,/agenda/barrio/palermo
+barrio_palermo,eventos en palermo este fin de semana,informational,320,21,0.24,es-AR,P1,/agenda/barrio/palermo
+topic_markets_en,buenos aires markets,informational,320,0,1.01,en-US,P1,/en/markets (proposed)
+venue,usina del arte agenda,informational,260,10,1.18,es-AR,P1,/lugares/usina-del-arte
+time_today,cosas para hacer en buenos aires hoy,informational,260,33,0.49,es-AR,P1,/agenda/hoy
+free_events,que hacer este fin de semana en buenos aires gratis,informational,260,27,0.1,es-AR,P1,/agenda/gratis
+time_today,que hacer en buenos aires hoy a la noche,informational,260,16,0.3,es-AR,P1,/agenda/hoy
+time_today,lugares para visitar hoy domingo,informational,260,24,0.31,es-AR,P1,/agenda/hoy
+time_today,donde ir a pasear hoy en buenos aires,informational,260,39,0.22,es-AR,P1,/agenda/hoy
+time_today,actividades gobierno de la ciudad hoy,informational,260,62,0.11,es-AR,P1,/agenda/hoy
+topic_musica,recitales internacionales argentina 2027,informational,260,7,0.17,es-AR,P1,/agenda/musica-en-vivo
+time_today,eventos hoy en buenos aires,informational,260,39,0.15,es-AR,P1,/agenda/hoy
+time_today,agenda cultural buenos aires hoy,informational,210,41,0.16,es-AR,P1,/agenda/hoy
+barrio_palermo,eventos en palermo hoy,informational,210,9,0.16,es-AR,P1,/agenda/barrio/palermo
+free_events,eventos gratis buenos aires,informational,210,43,0.08,es-AR,P1,/agenda/gratis
+free_events,que hacer en buenos aires gratis,informational,210,6,0.1,es-AR,P1,/agenda/gratis
+free_events,que hacer gratis en buenos aires,informational,210,6,0.1,es-AR,P1,/agenda/gratis
+free_events,eventos gratis hoy zona norte,informational,210,4,,es-AR,P1,/agenda/gratis
+topic_musica,recitales de rock hoy en buenos aires,informational,210,21,,es-AR,P1,/agenda/musica-en-vivo
+topic_musica,que recital hubo ayer en buenos aires,informational,210,5,0.37,es-AR,P1,/agenda/musica-en-vivo
+free_events,alternativa teatral entradas gratis,transactional,210,10,0.33,es-AR,P1,/agenda/gratis
+topic_teatro,tickets buenos aires obras de teatro,transactional,210,25,0.18,es-AR,P1,/agenda/teatro
+free_events,eventos gratuitos en buenos aires,informational,210,49,0.17,es-AR,P1,/agenda/gratis
+free_events,eventos gratis en buenos aires,informational,210,43,0.08,es-AR,P1,/agenda/gratis
+time_today,que eventos hay hoy en buenos aires,informational,210,51,0.12,es-AR,P1,/agenda/hoy
+time_week,salón de eventos buenos aires,navigational,210,0,1.26,es-AR,P1,/agenda/esta-semana
+free_events,eventos en buenos aires gratis,commercial,210,48,0.17,es-AR,P1,/agenda/gratis
+free_events,eventos buenos aires gratis,informational,210,43,0.08,es-AR,P1,/agenda/gratis
+free_events,eventos gratuitos buenos aires,informational,210,43,0.08,es-AR,P1,/agenda/gratis
+topic_music_en,buenos aires concerts,informational,210,0,1.38,en-US,P1,/en/live-music (proposed)
+venue,cc konex entradas,navigational,170,0,0.24,es-AR,P1,/lugares/ciudad-cultural-konex
+topic_musica,recitales hoy buenos aires,informational,170,29,0.05,es-AR,P1,/agenda/musica-en-vivo
+free_events,que hacer hoy en caba gratis a la noche,informational,170,32,0.22,es-AR,P1,/agenda/gratis
+free_events,eventos gratis hoy zona sur,informational,170,19,0.37,es-AR,P1,/agenda/gratis
+topic_teatro,mejores obras de teatro calle corrientes 2026,commercial,170,11,0.2,es-AR,P1,/agenda/teatro
+time_weekend,eventos en buenos aires este fin de semana,informational,170,27,0.41,es-AR,P1,/agenda/fin-de-semana
+time_weekend,eventos este fin de semana en buenos aires,informational,170,27,0.41,es-AR,P1,/agenda/fin-de-semana
+topic_musica,recitales mañana en buenos aires,informational,140,30,0.26,es-AR,P1,/agenda/musica-en-vivo
+topic_teatro,ticketek obras de teatro buenos aires,transactional,140,,0.08,es-AR,P1,/agenda/teatro
+venue,centro cultural recoleta agenda,navigational,110,17,0.83,es-AR,P1,/lugares/centro-cultural-recoleta
+time_week,que hacer en buenos aires esta semana,informational,110,31,0.13,es-AR,P1,/agenda/esta-semana
+barrio_villa_crespo,que hacer en villa crespo,informational,110,0,0.01,es-AR,P1,/agenda/barrio/villa-crespo
+topic_teatro,teatro independiente buenos aires,informational,110,17,0.15,es-AR,P1,/agenda/teatro
+topic_musica,recital hoy argentina,informational,110,10,,es-AR,P1,/agenda/musica-en-vivo
+time_week,actividades culturales buenos aires,informational,90,,0.16,es-AR,P1,/agenda/esta-semana
+barrio_villa_crespo,teatro en villa crespo,informational,90,0,0.1,es-AR,P1,/agenda/barrio/villa-crespo
+barrio_palermo_en,things to do in palermo buenos aires,informational,90,0,1.45,en-US,P1,/en/palermo
+barrio_palermo_en,things to do palermo buenos aires,informational,90,0,1.45,en-US,P1,/en/palermo
+time_weekend,agenda cultural buenos aires este fin de semana,informational,70,,0.24,es-AR,P1,/agenda/fin-de-semana
+topic_teatro,teatro del pueblo alternativa teatral,navigational,70,4,,es-AR,P1,/agenda/teatro
+time_weekend,eventos fin de semana buenos aires,informational,70,,0.09,es-AR,P1,/agenda/fin-de-semana
+time_week_en,buenos aires events,informational,70,0,2.12,en-US,P1,/en/this-week
+topic_markets_en,flea markets buenos aires,informational,70,0,0.26,en-US,P1,/en/markets (proposed)
+barrio_palermo,jazz en palermo,informational,50,10,0.19,es-AR,P1,/agenda/barrio/palermo
+time_weekend,planes fin de semana buenos aires,informational,50,,0.11,es-AR,P1,/agenda/fin-de-semana
+barrio_palermo,que hacer hoy en palermo,informational,50,,0.04,es-AR,P1,/agenda/barrio/palermo
+time_today,salidas hoy buenos aires,informational,50,11,0.21,es-AR,P1,/agenda/hoy
+free_events,eventos gratis hoy este fin de semana cerca de almagro,commercial,50,,0.01,es-AR,P1,/agenda/gratis
+free_events,eventos gratis hoy este fin de semana cerca de belgrano,commercial,50,,0.03,es-AR,P1,/agenda/gratis
+free_events,eventos gratis hoy este fin de semana cerca de flores,commercial,50,,0.17,es-AR,P1,/agenda/gratis
+time_week,eventos buenos aires 2026,informational,50,,,es-AR,P1,/agenda/esta-semana
+time_week,eventos buenos aires mayo 2026,commercial,50,,,es-AR,P1,/agenda/esta-semana
+topic_teatro,obras de teatro under recomendadas,informational,50,,0.01,es-AR,P1,/agenda/teatro
+time_week,alternativa teatral cartelera domingo,commercial,50,,0.11,es-AR,P1,/agenda/esta-semana
+time_week,trabajo en eventos buenos aires,informational,50,,0.13,es-AR,P1,/agenda/esta-semana
+time_week,trabajar en eventos buenos aires,informational,50,,0.13,es-AR,P1,/agenda/esta-semana
+time_week,eventos buenos aires marzo 2026,commercial,50,,,es-AR,P1,/agenda/esta-semana
+time_week,quintas para eventos buenos aires,commercial,50,0,0.58,es-AR,P1,/agenda/esta-semana
+time_week,quinta para eventos buenos aires,commercial,50,0,0.58,es-AR,P1,/agenda/esta-semana
+time_week,golden center eventos buenos aires,navigational,50,,1.05,es-AR,P1,/agenda/esta-semana
+free_events,eventos gratis hoy en buenos aires,informational,50,6,0.11,es-AR,P1,/agenda/gratis
+time_week,goldencenter eventos buenos aires,navigational,50,,2.24,es-AR,P1,/agenda/esta-semana
+topic_jazz,clubes de jazz buenos aires,informational,40,21,0.3,es-AR,P1,/agenda/jazz
+time_weekend,salidas buenos aires fin de semana,commercial,40,,0.22,es-AR,P1,/agenda/fin-de-semana
+free_events,agenda cultural buenos aires gratis hoy,informational,40,,0.03,es-AR,P1,/agenda/gratis
+topic_musica,recitales buenos aires 2027,informational,40,,0.21,es-AR,P1,/agenda/musica-en-vivo
+time_week,productoras de eventos buenos aires,commercial,40,,2.84,es-AR,P1,/agenda/esta-semana
+time_week,eventos buenos aires abril 2026,commercial,40,,,es-AR,P1,/agenda/esta-semana
+barrio_palermo,musica en vivo palermo,informational,30,0,0.06,es-AR,P1,/agenda/barrio/palermo
+topic_music_en,buenos aires live music,informational,30,0,0.15,en-US,P1,/en/live-music (proposed)
+free_events_en,free things to do in buenos aires,informational,30,0,0.06,en-US,P1,/en/free-events-this-week
+topic_jazz_en,jazz clubs buenos aires,commercial,30,0,0.72,en-US,P1,/en/jazz (proposed)
+barrio_san_telmo_en,things to do in san telmo,informational,30,0,2.53,en-US,P1,/en/san-telmo
+free_events_en,free things to do in buenos aires argentina,informational,30,0,0.06,en-US,P1,/en/free-events-this-week
+barrio_san_telmo_en,things to do in san telmo buenos aires,informational,30,0,2.33,en-US,P1,/en/san-telmo
+free_events,eventos gratis hoy este fin de semana cerca de barracas,commercial,20,,0.03,es-AR,P1,/agenda/gratis
+time_weekend_en,buenos aires events this weekend,commercial,20,,,en-US,P1,/en/things-to-do-this-weekend
+topic_jazz_en,buenos aires jazz,informational,20,5,0.31,en-US,P1,/en/jazz (proposed)
+free_events,eventos gratis hoy buenos aires,informational,10,6,0.01,es-AR,P1,/agenda/gratis
+venue,niceto club agenda,informational,10,,,es-AR,P1,/lugares/niceto-club
+free_events,eventos gratis hoy este fin de semana cerca de balvanera,commercial,10,,0.03,es-AR,P1,/agenda/gratis
+time_week,eventos buenos aires mañana,informational,10,,1.52,es-AR,P1,/agenda/esta-semana
+topic_musica,recitales córdoba 2026,informational,10,0,,es-AR,P1,/agenda/musica-en-vivo
+time_week_en,buenos aires cultural events,informational,10,,,en-US,P1,/en/this-week
+time_today_en,buenos aires events today,informational,10,,,en-US,P1,/en/things-to-do-today
+barrio_palermo_en,live music palermo,informational,10,,,en-US,P1,/en/palermo
+time_week_en,things to do in buenos aires this week,informational,10,,1.49,en-US,P1,/en/this-week
+time_weekend_en,things to do in buenos aires this weekend,informational,10,,1.61,en-US,P1,/en/things-to-do-this-weekend
+time_today_en,things to do in buenos aires today,informational,10,,2.34,en-US,P1,/en/things-to-do-today
+time_today_en,things to do in buenos aires tonight,informational,10,,2.76,en-US,P1,/en/things-to-do-today
+time_today_en,things to do today in buenos aires,informational,10,,,en-US,P1,/en/things-to-do-today
+barrio_palermo_en,things to do in palermo soho buenos aires,informational,10,,1.18,en-US,P1,/en/palermo
+barrio_puerto_madero,puerto madero buenos aires,informational,8100,7,0.43,es-AR,P2,/agenda/barrio/puerto-madero
+general_ba_en,things to do in buenos aires,informational,6600,0,1.38,en-US,P2,/en/this-week
+general_ba_en,argentina things to do in buenos aires,informational,6600,0,1.52,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires argentina,informational,6600,0,1.52,en-US,P2,/en/this-week
+general_ba_en,things to do in argentina buenos aires,informational,6600,0,1.52,en-US,P2,/en/this-week
+general_ba_en,things to see and do in buenos aires,informational,6600,0,1.52,en-US,P2,/en/this-week
+barrio_belgrano,que hacer en villa general belgrano,informational,2900,18,0.33,es-AR,P2,/agenda/barrio/belgrano
+general_ba_en,what to do in buenos aires,informational,2400,0,1.28,en-US,P2,/en/this-week
+free_museums,museos gratis buenos aires,informational,1600,6,0.22,es-AR,P2,/agenda/muestras
+general_ba_en,buenos aires nightlife,informational,880,0,0.25,en-US,P2,/en/this-week
+topic_tango_en,tango shows buenos aires,informational,720,6,5.48,en-US,P2,/agenda/tango
+general_ba_en,best things to do in buenos aires,informational,720,0,1.41,en-US,P2,/en/this-week
+general_ba_en,best things to do in argentina buenos aires,informational,720,0,1.41,en-US,P2,/en/this-week
+general_ba_en,top things to do in buenos aires,informational,590,0,1.69,en-US,P2,/en/this-week
+general_ba_en,top things to do in buenos aires argentina,informational,590,0,1.47,en-US,P2,/en/this-week
+general_ba_en,best things to do in buenos aires argentina,informational,590,3,1.95,en-US,P2,/en/this-week
+topic_tango,milongas buenos aires,navigational,480,6,0.32,es-AR,P2,/agenda/tango
+barrio_puerto_madero,que hacer en puerto madero,informational,390,0,0.33,es-AR,P2,/agenda/barrio/puerto-madero
+free_music,recitales gratis hoy en buenos aires,informational,320,38,0.11,es-AR,P2,/agenda/gratis
+general_ba_en,top 10 things to do in buenos aires,informational,260,0,1.25,en-US,P2,/en/this-week
+general_ba_en,10 best things to do in buenos aires,informational,260,0,1.39,en-US,P2,/en/this-week
+general_ba_en,ten best things to do in buenos aires,commercial,260,0,1.39,en-US,P2,/en/this-week
+general_ba_en,top 10 things to do in buenos aires argentina,informational,260,0,1.39,en-US,P2,/en/this-week
+topic_muestras,exposiciones buenos aires,informational,210,28,0.07,es-AR,P2,/agenda/muestras
+general_ba_en,fun things to do in buenos aires,informational,210,0,0.71,en-US,P2,/en/this-week
+general_ba_en,fun things to do in buenos aires argentina,informational,210,0,0.71,en-US,P2,/en/this-week
+general_ba_en,fun things to do in argentina buenos aires,informational,210,0,1.87,en-US,P2,/en/this-week
+barrio_la_boca,que hacer en la boca,informational,170,0,0.16,es-AR,P2,/agenda/barrio/la-boca
+barrio_caballito,que hacer en caballito,informational,140,0,0.07,es-AR,P2,/agenda/barrio/caballito
+topic_cine,cine independiente buenos aires,informational,90,0,0.02,es-AR,P2,/agenda/cine
+barrio_parque_chacabuco,parque chacabuco hoy,informational,90,0,0.02,es-AR,P2,/agenda/barrio/parque-chacabuco
+barrio_belgrano,que hacer en belgrano,informational,90,0,0.16,es-AR,P2,/agenda/barrio/belgrano
+free_theater,teatro gratis buenos aires,informational,90,14,0.14,es-AR,P2,/agenda/gratis
+free_music,recitales gratis buenos aires,informational,70,0,0.04,es-AR,P2,/agenda/gratis
+barrio_almagro,teatro en almagro,informational,70,9,0.04,es-AR,P2,/agenda/barrio/almagro
+topic_theater_en,buenos aires theater,navigational,70,10,1.3,en-US,P2,/en/theater (proposed)
+topic_tango_en,milongas buenos aires,navigational,70,1,,en-US,P2,/agenda/tango
+general_ba_en,unusual things to do in buenos aires,informational,70,1,1.46,en-US,P2,/en/this-week
+general_ba_en,unique things to do in buenos aires,informational,70,1,1.46,en-US,P2,/en/this-week
+barrio_parque_avellaneda,parque avellaneda hoy,informational,50,1,,es-AR,P2,/agenda/barrio/parque-avellaneda
+topic_exhibitions_en,art galleries buenos aires,informational,50,0,0.21,en-US,P2,/en/art-exhibitions (proposed)
+barrio_recoleta_en,things to do in recoleta,informational,50,0,1.24,en-US,P2,/en/recoleta
+barrio_recoleta_en,things to do in recoleta buenos aires,informational,50,0,1.24,en-US,P2,/en/recoleta
+general_ba_en,coolest things to do in buenos aires,informational,50,0,0.75,en-US,P2,/en/this-week
+general_ba_en,interesting things to do in buenos aires,informational,50,0,0.75,en-US,P2,/en/this-week
+general_ba_en,cool things to do in buenos aires,informational,50,0,0.75,en-US,P2,/en/this-week
+barrio_almagro,que hacer en almagro,informational,40,,,es-AR,P2,/agenda/barrio/almagro
+barrio_chacarita,que hacer en chacarita,informational,40,,0.02,es-AR,P2,/agenda/barrio/chacarita
+topic_poesia,poesia buenos aires,informational,30,,,es-AR,P2,/agenda/poesia
+topic_tango,tango en vivo buenos aires,informational,30,,0.78,es-AR,P2,/agenda/tango
+barrio_la_boca_en,things to do in la boca,informational,30,0,,en-US,P2,/en/la-boca (proposed)
+general_ba_en,unique things to do in argentina,informational,30,0,0.86,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires in december,informational,30,0,1.65,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires argentina in december,informational,30,0,1.56,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires december,informational,30,0,1.56,en-US,P2,/en/this-week
+barrio_la_boca_en,things to do in la boca buenos aires,informational,30,0,1.84,en-US,P2,/en/la-boca (proposed)
+general_ba_en,things to do in tigre buenos aires,informational,30,0,4.54,en-US,P2,/en/this-week
+free_film,cine gratis buenos aires,informational,20,,,es-AR,P2,/agenda/cine
+general_ba_en,10 things to do in buenos aires argentina,commercial,20,,0.18,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires argentina in july,commercial,20,,,en-US,P2,/en/this-week
+general_ba_en,what are the best things to do in buenos aires,informational,20,,0.6,en-US,P2,/en/this-week
+general_ba_en,top 5 things to do in buenos aires,commercial,20,,2.93,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires in january,informational,20,48,1.16,en-US,P2,/en/this-week
+general_ba_en,ten things to do in buenos aires,informational,20,,0.18,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires in july,informational,20,,,en-US,P2,/en/this-week
+general_ba_en,10 things to do in buenos aires,informational,20,,0.18,en-US,P2,/en/this-week
+general_ba_en,trip advisor things to do in buenos aires,informational,20,60,1.55,en-US,P2,/en/this-week
+topic_cine,cineclub buenos aires,navigational,10,,0.16,es-AR,P2,/agenda/cine
+topic_theater_en,theater buenos aires,navigational,10,10,1.75,en-US,P2,/en/theater (proposed)
+general_ba_en,things to do in buenos aires in june,informational,10,,,en-US,P2,/en/this-week
+general_ba_en,hidden gems buenos aires,informational,10,,1.83,en-US,P2,/en/this-week
+general_ba_en,adventurous things to do in buenos aires,informational,10,0,0.98,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires at night,informational,10,23,1.55,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires in winter,informational,10,,,en-US,P2,/en/this-week
+general_ba_en,weird things to do in buenos aires,informational,10,42,1.05,en-US,P2,/en/this-week
+general_ba_en,things to do at night in buenos aires,informational,10,23,1.55,en-US,P2,/en/this-week
+general_ba_en,non touristy things to do in buenos aires,informational,10,0,,en-US,P2,/en/this-week
+general_ba_en,things to do in montserrat buenos aires,informational,10,,,en-US,P2,/en/this-week
+general_ba_en,crazy things to do in buenos aires,informational,10,,,en-US,P2,/en/this-week
+general_ba_en,things to do in and around buenos aires,informational,10,,1.01,en-US,P2,/en/this-week
+general_ba_en,top 20 things to do in buenos aires,informational,10,,0.94,en-US,P2,/en/this-week
+general_ba_en,cheap things to do in buenos aires,commercial,10,,,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires tripadvisor,informational,10,60,0.87,en-US,P2,/en/this-week
+general_ba_en,things to do in boca buenos aires,commercial,10,,,en-US,P2,/en/this-week
+general_ba_en,25 things to do in buenos aires,informational,10,,,en-US,P2,/en/this-week
+general_ba_en,things to do in buenos aires argentina in november,commercial,10,0,0.71,en-US,P2,/en/this-week
+general_ba,caminito buenos aires,informational,8100,0,0.44,es-AR,P3,/
+general_ba,que hacer en buenos aires,informational,6600,65,0.39,es-AR,P3,/
+general_ba,alternativa teatral entradas,transactional,3600,0,0.19,es-AR,P3,/
+general_ba,que hacer en san martin de los andes,informational,2900,2,0.44,es-AR,P3,/
+general_ba,eventos en buenos aires,informational,2400,50,0.34,es-AR,P3,/
+general_ba,buenos aires eventos,informational,2400,50,0.34,es-AR,P3,/
+general_ba,que hacer en mina clavero,informational,1900,0,0.27,es-AR,P3,/
+general_ba,que hacer en carlos paz,informational,1900,9,0.34,es-AR,P3,/
+general_ba,que hacer en villa carlos paz,informational,1600,9,0.46,es-AR,P3,/
+general_ba,que hacer en capilla del monte,informational,1600,0,0.26,es-AR,P3,/
+general_ba,que hacer en san antonio de areco,informational,1600,0,0.23,es-AR,P3,/
+general_ba,que hacer en maceio,informational,1600,0,0.5,es-AR,P3,/
+general_ba,que hacer en cafayate,informational,1600,0,0.32,es-AR,P3,/
+general_ba,que hacer en las grutas,informational,1300,1,0.18,es-AR,P3,/
+general_ba,que hacer en el calafate,informational,1300,8,0.73,es-AR,P3,/
+general_ba,que hacer en tigre,informational,1300,7,0.38,es-AR,P3,/
+general_ba,que hacer en catamarca,informational,1300,14,0.39,es-AR,P3,/
+general_ba,que hacer en rio de janeiro,informational,1300,0,0.41,es-AR,P3,/
+general_ba,que no se puede hacer en semana santa,informational,1300,9,,es-AR,P3,/
+general_ba,que hacer en villa traful,informational,1300,8,0.24,es-AR,P3,/
+general_ba,que hacer en punta cana,informational,1300,0,0.93,es-AR,P3,/
+general_ba,que hacer en el bolson,informational,1300,0,0.21,es-AR,P3,/
+general_ba,que hacer en el tigre,informational,1300,1,0.38,es-AR,P3,/
+general_ba,lugares para conocer en buenos aires,informational,1000,30,0.28,es-AR,P3,/
+general_ba,que hacer en puerto iguazu,informational,1000,5,0.37,es-AR,P3,/
+general_ba,que hacer en tilcara,informational,1000,0,0.15,es-AR,P3,/
+general_ba,que hacer en curazao,informational,1000,0,0.47,es-AR,P3,/
+general_ba,que hacer en tafi del valle,informational,1000,0,0.31,es-AR,P3,/
+general_ba,que hacer en la plata,informational,1000,2,0.15,es-AR,P3,/
+general_ba,que hacer en sierra de los padres,informational,1000,0,0.23,es-AR,P3,/
+general_ba,que hacer en santa rosa de calamuchita,informational,1000,0,0.36,es-AR,P3,/
+general_ba,que hacer en villa gesell,informational,1000,18,0.18,es-AR,P3,/
+general_ba,que hacer en maragogi,informational,1000,0,0.41,es-AR,P3,/
+general_ba,que hacer en santiago de chile,informational,1000,0,0.59,es-AR,P3,/
+general_ba,que hacer en monte hermoso,informational,1000,0,0.14,es-AR,P3,/
+general_ba,que hacer en buzios,informational,1000,0,0.41,es-AR,P3,/
+general_ba,25 lugares para visitar en buenos aires,informational,720,15,0.54,es-AR,P3,/
+general_ba,espacio buenos aires eventos,navigational,480,0,,es-AR,P3,/
+general_ba,madero walk eventos pierina dealessi ciudad autónoma de buenos aires,commercial,390,0,0.13,es-AR,P3,/
+general_ba,alternativa teatral online,informational,320,6,0.18,es-AR,P3,/
+general_ba,estilo buenos aires eventos,informational,320,0,1.85,es-AR,P3,/
+general_ba,www alternativa teatral,navigational,260,5,0.17,es-AR,P3,/
+general_ba,lugares para visitar cerca de buenos aires,informational,210,0,0.64,es-AR,P3,/
+general_ba,lugares para ir en familia buenos aires,informational,140,0,0.48,es-AR,P3,/
+general_ba,alternativa teatral la plata,informational,140,3,,es-AR,P3,/
+barrio_san_nicolas,que hacer en san nicolas,informational,110,0,0.04,es-AR,P3,/agenda/barrio/san-nicolas
+general_ba,eventos culturales buenos aires,informational,110,50,0.07,es-AR,P3,/
+general_ba,buenos aires ciudad eventos,commercial,110,43,0.1,es-AR,P3,/
+general_ba,eventos culturales en buenos aires,informational,110,50,0.07,es-AR,P3,/
+general_ba,eventos de autos en buenos aires 2026,informational,110,,0.1,es-AR,P3,/
+general_ba,alternativa teatral entradas teléfono,navigational,90,21,0.01,es-AR,P3,/
+general_ba,alternativa teatral entradas cervantes,commercial,90,,,es-AR,P3,/
+general_ba,eventos en buenos aires 2026,informational,90,,0.23,es-AR,P3,/
+general_ba,eventos la rural buenos aires,commercial,90,,0.11,es-AR,P3,/
+general_ba,ozara fiestas y eventos venezuela ciudad autónoma de buenos aires,commercial,90,,,es-AR,P3,/
+general_ba,la rural buenos aires eventos,informational,90,67,0.11,es-AR,P3,/
+general_ba,eventos de anime en buenos aires,informational,90,0,,es-AR,P3,/
+general_ba,alternativa teatral precios,commercial,70,25,0.11,es-AR,P3,/
+general_ba,eventos en buenos aires abril 2026,commercial,70,,,es-AR,P3,/
+general_ba,que hacer en buenos aires con adolescentes,informational,50,0,2.55,es-AR,P3,/
+general_ba,alternativa teatral teléfono,navigational,50,18,,es-AR,P3,/
+general_ba,próximos eventos en buenos aires,informational,50,15,0.5,es-AR,P3,/
+general_ba,oliden park eventos ciudad autónoma de buenos aires,commercial,50,,,es-AR,P3,/
+general_ba,quintas para eventos en buenos aires,commercial,50,0,0.58,es-AR,P3,/
+general_ba,eventos musicales buenos aires,informational,50,49,0.48,es-AR,P3,/
+general_ba,eventos musicales en buenos aires,informational,50,49,0.48,es-AR,P3,/
+general_ba,proximos eventos en buenos aires,commercial,50,15,0.36,es-AR,P3,/
+general_ba,eventos mañana en buenos aires,informational,50,,0.2,es-AR,P3,/
+general_ba,eventos en buenos aires enero 2026,commercial,40,,,es-AR,P3,/
+general_ba,eventos electronica buenos aires,informational,40,,0.14,es-AR,P3,/
+general_ba,eventos gastronomicos buenos aires,informational,40,,0.22,es-AR,P3,/
+general_ba,danza contemporanea buenos aires,informational,30,0,0.22,es-AR,P3,/
+barrio_colegiales,que hacer en colegiales,informational,30,,,es-AR,P3,/agenda/barrio/colegiales
+barrio_boedo,que hacer en boedo,informational,20,,,es-AR,P3,/agenda/barrio/boedo
+barrio_flores,que hacer en flores,informational,20,57,0.06,es-AR,P3,/agenda/barrio/flores
+general_ba,conciertos buenos aires julio 2026,commercial,20,,,es-AR,P3,/
+general_ba,alternativa teatral infantil,informational,20,,,es-AR,P3,/
+topic_poetry_en,buenos aires poetry,informational,20,48,,en-US,P3,/agenda/poesia
+barrio_puerto_madero_en,things to do in puerto madero,informational,20,0,,en-US,P3,/agenda/barrio/puerto-madero
+general_ba,conciertos buenos aires junio 2026,commercial,10,,,es-AR,P3,/
+barrio_almagro_en,things to do in almagro,informational,10,,,en-US,P3,/agenda/barrio/almagro
