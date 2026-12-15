@@ -72,12 +72,13 @@ const responseHeadersForRoute = (
     route._tag === "AgendaBarrios" ||
     route._tag === "AgendaBarrio" ||
     route._tag === "VenueDetail" ||
+    route._tag === "EventDetail" ||
     route._tag === "AboutEs" ||
     route._tag.startsWith("En")
   ) {
     return signedIn
       ? { "cache-control": "private, no-store" }
-      : { "cache-control": "public, max-age=300" };
+      : HOME_FEED_HEADERS;
   }
   return {};
 };
@@ -160,7 +161,7 @@ const PagesLayer = HttpRouter.use(
           App,
           Router.props(AppRoute),
           {
-            budget: isStaticPrerender ? "300 millis" : "1500 millis",
+            budget: isStaticPrerender ? "300 millis" : "3000 millis",
           }
         ).pipe(
           Effect.provide(

@@ -13,9 +13,28 @@ html {
   height: 100%;
 }
 
+@font-face {
+  font-family: "DM Sans Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Helvetica");
+  ascent-override: 94.37%;
+  descent-override: 24.41%;
+  line-gap-override: 0%;
+  size-adjust: 104.88%;
+}
+
+@font-face {
+  font-family: "Newsreader Fallback";
+  src: local("Georgia"), local("Times New Roman");
+  ascent-override: 98.18%;
+  descent-override: 28.4%;
+  line-gap-override: 0%;
+  size-adjust: 98.37%;
+}
+
 body {
   margin: 0;
-  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family:
+    "DM Sans", "DM Sans Fallback", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   height: 100%;
@@ -26,7 +45,7 @@ body {
 }
 
 .font-display {
-  font-family: "Newsreader", Georgia, serif;
+  font-family: "Newsreader", "Newsreader Fallback", Georgia, serif;
 }
 
 code {

@@ -3,6 +3,9 @@ import { Command, Head, UiSchema } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 
+import { buildMcpPageJsonLd } from "#features/discovery/lib/seo-schema.ts";
+import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
+
 import {
   IconArrowLeft,
   IconCheck,
@@ -92,9 +95,27 @@ export const PrivacyPage = Html.component({
   update: ($) => $.model,
   head: ({ props }) => {
     const text = PRIVACY_COPY[props.locale];
+    const title = `${text.title} | BA Eventos`;
+    const canonical = resolveSiteUrl("/privacy");
+    const ogImage = resolveSiteUrl("/og-image-2026.jpg");
     return [
-      Head.title(`${text.title} | BA Eventos`),
+      Head.title(title),
       HtmlHead.meta({ name: "description", content: text.intro }),
+      HtmlHead.link({ rel: "canonical", href: canonical }),
+      HtmlHead.meta({ property: "og:type", content: "website" }),
+      HtmlHead.meta({ property: "og:site_name", content: "BA Eventos" }),
+      HtmlHead.meta({ property: "og:title", content: title }),
+      HtmlHead.meta({ property: "og:description", content: text.intro }),
+      HtmlHead.meta({ property: "og:url", content: canonical }),
+      HtmlHead.meta({
+        property: "og:locale",
+        content: props.locale === "es" ? "es_AR" : "en_US",
+      }),
+      HtmlHead.meta({ property: "og:image", content: ogImage }),
+      HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
+      HtmlHead.meta({ name: "twitter:title", content: title }),
+      HtmlHead.meta({ name: "twitter:description", content: text.intro }),
+      HtmlHead.meta({ name: "twitter:image", content: ogImage }),
     ];
   },
   view: (h, _model) => {
@@ -200,13 +221,37 @@ export const McpPage = Html.component({
       ),
     ResetStatus: ($) => $.evolve({ copyStatus: "idle" }),
   },
-  head: ({ props }) => [
-    Head.title(`${t(props.locale, "mcp_title")} | BA Eventos`),
-    HtmlHead.meta({
-      name: "description",
-      content: t(props.locale, "mcp_intro"),
-    }),
-  ],
+  head: ({ props }) => {
+    const heading = t(props.locale, "mcp_title");
+    const title = `${heading} | BA Eventos`;
+    const description = t(props.locale, "mcp_intro");
+    const canonical = resolveSiteUrl("/mcp");
+    const origin = new URL(canonical).origin;
+    const ogImage = resolveSiteUrl("/og-image-2026.jpg");
+    return [
+      Head.title(title),
+      HtmlHead.meta({ name: "description", content: description }),
+      HtmlHead.link({ rel: "canonical", href: canonical }),
+      HtmlHead.meta({ property: "og:type", content: "website" }),
+      HtmlHead.meta({ property: "og:site_name", content: "BA Eventos" }),
+      HtmlHead.meta({ property: "og:title", content: title }),
+      HtmlHead.meta({ property: "og:description", content: description }),
+      HtmlHead.meta({ property: "og:url", content: canonical }),
+      HtmlHead.meta({
+        property: "og:locale",
+        content: props.locale === "es" ? "es_AR" : "en_US",
+      }),
+      HtmlHead.meta({ property: "og:image", content: ogImage }),
+      HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
+      HtmlHead.meta({ name: "twitter:title", content: title }),
+      HtmlHead.meta({ name: "twitter:description", content: description }),
+      HtmlHead.meta({ name: "twitter:image", content: ogImage }),
+      HtmlHead.jsonLd(
+        buildMcpPageJsonLd(origin, props.locale, heading, description),
+        { key: `mcp-jsonld-${props.locale}` }
+      ),
+    ];
+  },
   view: (h, model) => {
     const props = h.props;
     const locale: AppLocale = props.locale;

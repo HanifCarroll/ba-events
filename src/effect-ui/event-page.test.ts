@@ -142,9 +142,21 @@ describe("Effect UI EventDetailPage SSR", () => {
     expect(resEs.html).toContain("Contexto cultural de ejemplo.");
     expect(resEs.html).toContain('href="/chat"');
 
+    const resEsMetaDesc = resEs.head.meta.find(
+      (m) => m.name === "description"
+    )?.content;
+    expect(resEsMetaDesc).toBe("Descripción del recital.");
+    expect(JSON.stringify(resEs.head.jsonLd)).toContain(
+      "Descripción del recital."
+    );
+
     const resEn = await renderEventDetail("upcoming", "en");
     expect(resEn.html).toContain("Sample cultural background.");
     expect(resEn.html).toContain('href="/"');
+    const resEnMetaDesc = resEn.head.meta.find(
+      (m) => m.name === "description"
+    )?.content;
+    expect(resEnMetaDesc).toBe("Concert description.");
   });
 
   it("hides private location details when location_hidden is set", async () => {

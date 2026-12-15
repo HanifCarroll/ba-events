@@ -17,4 +17,14 @@ describe("robots.txt", () => {
     expect(lines).toContain("Disallow: /login");
     expect(lines).toContain("Sitemap: https://baeventos.com/sitemap.xml");
   });
+
+  it("allows AI search crawlers and disallows GPTBot training crawler", () => {
+    expect(lines).toContain("User-agent: OAI-SearchBot");
+    expect(lines).toContain("User-agent: PerplexityBot");
+    expect(lines).toContain("User-agent: Claude-SearchBot");
+    expect(lines).toContain("User-agent: ClaudeBot");
+    const gptIdx = lines.indexOf("User-agent: GPTBot");
+    expect(gptIdx).toBeGreaterThan(-1);
+    expect(lines[gptIdx + 1]).toBe("Disallow: /");
+  });
 });

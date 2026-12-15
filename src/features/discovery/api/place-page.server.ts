@@ -248,6 +248,14 @@ export async function loadVenuePage(
     sections: [{ cards: cards.slice(0, 30) }],
     info,
     venueProfile,
+    venueSchema: {
+      name: venue.name,
+      path: `/lugares/${slug}`,
+      address: address || undefined,
+      neighborhood: barrio,
+      instagramHandle: handle || undefined,
+      website: site?.href,
+    },
   });
 }
 

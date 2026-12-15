@@ -70,9 +70,14 @@ export function buildEventSummary(
   locale: "en" | "es" = "en"
 ): string {
   const summary = pickDescriptionSummary(event, locale);
-  const fallback = event.venue_neighborhood
-    ? `Event in ${event.venue_neighborhood}`
-    : "Event in Buenos Aires";
+  const fallback =
+    locale === "es"
+      ? event.venue_neighborhood
+        ? `Evento en ${event.venue_neighborhood}`
+        : "Evento en Buenos Aires"
+      : event.venue_neighborhood
+        ? `Event in ${event.venue_neighborhood}`
+        : "Event in Buenos Aires";
   const base = summary && summary.length > 0 ? summary : fallback;
   const maxLength = 160;
 
@@ -114,7 +119,8 @@ export function buildEventJsonLd(
       >
     >,
   eventUrl: string,
-  imageUrl: string
+  imageUrl: string,
+  locale: "en" | "es" = "en"
 ) {
   const contribution =
     event.payWhatYouCan ?? isPayWhatYouCan(event.name, event.description_es);
@@ -167,7 +173,7 @@ export function buildEventJsonLd(
     "@context": "https://schema.org",
     "@type": "Event",
     name: event.name,
-    description: buildEventSummary(event),
+    description: buildEventSummary(event, locale),
     startDate,
     endDate,
     ...(event.doors_at ? { doorTime: event.doors_at } : {}),

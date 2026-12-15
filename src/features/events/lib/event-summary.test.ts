@@ -98,6 +98,10 @@ describe("buildEventSummary", () => {
     expect(buildEventSummary(noNeighborhood, "en")).toBe(
       "Event in Buenos Aires"
     );
+    expect(buildEventSummary(noSummary, "es")).toBe("Evento en Palermo");
+    expect(buildEventSummary(noNeighborhood, "es")).toBe(
+      "Evento en Buenos Aires"
+    );
   });
 
   it("truncates to 160 characters", () => {
@@ -341,4 +345,14 @@ describe("buildEventJsonLd", () => {
       ).not.toHaveProperty("offers");
     }
   );
+
+  it("localizes description when Spanish locale is passed", () => {
+    const jsonLd = buildEventJsonLd(
+      makeEvent(),
+      "https://baeventos.com/events/evt-1",
+      "https://baeventos.com/flyer.jpg",
+      "es"
+    );
+    expect(jsonLd.description).toBe("Noche de jazz íntima en Palermo.");
+  });
 });

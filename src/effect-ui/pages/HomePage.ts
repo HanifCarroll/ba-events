@@ -13,6 +13,7 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
+import { buildHomeJsonLd } from "#features/discovery/lib/seo-schema.ts";
 import { formatHomeVenueCount } from "#features/events/lib/home-feed.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
@@ -242,24 +243,44 @@ export const HomePageNoDeps = HomePageDef.make({
     MountedTextarea: ($) => $.model,
   },
 
-  head: ({ props }) => [
-    Head.title(
+  head: ({ props }) => {
+    const title =
       props.locale === "en"
         ? "BA Eventos — Discover what to do in Buenos Aires"
-        : "BA Eventos — Descubrí qué hacer en Buenos Aires"
-    ),
-    HtmlHead.meta({
-      name: "description",
-      content:
-        props.locale === "en"
-          ? "Music, theater, film, exhibitions, and independent culture in Buenos Aires."
-          : "Música, teatro, cine, muestras y cultura independiente en Buenos Aires.",
-    }),
-    HtmlHead.link({
-      rel: "canonical",
-      href: resolveSiteUrl("/"),
-    }),
-  ],
+        : "BA Eventos — Descubrí qué hacer en Buenos Aires";
+    const description =
+      props.locale === "en"
+        ? "Free Buenos Aires cultural events agenda: live music, independent theater, film, exhibitions, and fairs updated daily from 800+ local venues."
+        : "Agenda gratis de teatro independiente, música en vivo, cine, muestras y cultura en Buenos Aires. Actualizada todos los días desde más de 800 salas.";
+    const canonical = resolveSiteUrl("/");
+    const origin = new URL(canonical).origin;
+    const ogImage = resolveSiteUrl("/og-image-2026.jpg");
+    const ogLocale = props.locale === "es" ? "es_AR" : "en_US";
+    const ogAlternateLocale = props.locale === "es" ? "en_US" : "es_AR";
+    return [
+      Head.title(title),
+      HtmlHead.meta({ name: "description", content: description }),
+      HtmlHead.link({ rel: "canonical", href: canonical }),
+      HtmlHead.meta({ property: "og:type", content: "website" }),
+      HtmlHead.meta({ property: "og:site_name", content: "BA Eventos" }),
+      HtmlHead.meta({ property: "og:title", content: title }),
+      HtmlHead.meta({ property: "og:description", content: description }),
+      HtmlHead.meta({ property: "og:url", content: canonical }),
+      HtmlHead.meta({ property: "og:locale", content: ogLocale }),
+      HtmlHead.meta({
+        property: "og:locale:alternate",
+        content: ogAlternateLocale,
+      }),
+      HtmlHead.meta({ property: "og:image", content: ogImage }),
+      HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
+      HtmlHead.meta({ name: "twitter:title", content: title }),
+      HtmlHead.meta({ name: "twitter:description", content: description }),
+      HtmlHead.meta({ name: "twitter:image", content: ogImage }),
+      HtmlHead.jsonLd(buildHomeJsonLd(origin, props.locale), {
+        key: `home-jsonld-${props.locale}`,
+      }),
+    ];
+  },
 
   view: (h, model) => {
     const props = h.props;
@@ -403,7 +424,6 @@ export const HomePageNoDeps = HomePageDef.make({
       );
 
     return h.div
-      .attr("id", "main-content")
       .class(
         "home relative flex-1 overflow-x-clip overflow-y-auto bg-[#101012] text-[#f6f6f7]"
       )

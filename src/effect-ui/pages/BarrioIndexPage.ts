@@ -1,11 +1,11 @@
 /* oxlint-disable no-redeclare */
 import { Component, Head, Router, UiSchema } from "@effect/ui";
-import { Collapsible } from "@effect/ui-kit";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
+import { buildBarrioIndexJsonLd } from "#features/discovery/lib/seo-schema.ts";
 import { EVENT_KIND_LABELS, type EventKind } from "#shared/lib/event-kind.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
@@ -103,9 +103,32 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
       HtmlHead.meta({ property: "og:description", content: data.description }),
       HtmlHead.meta({ property: "og:url", content: data.canonical }),
       HtmlHead.meta({
+        property: "og:locale",
+        content: data.lang === "es" ? "es_AR" : "en_US",
+      }),
+      HtmlHead.meta({
         property: "og:image",
         content: resolveSiteUrl("/og-image-2026.jpg"),
       }),
+      HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
+      HtmlHead.meta({ name: "twitter:title", content: data.title }),
+      HtmlHead.meta({ name: "twitter:description", content: data.description }),
+      HtmlHead.meta({
+        name: "twitter:image",
+        content: resolveSiteUrl("/og-image-2026.jpg"),
+      }),
+      HtmlHead.jsonLd(
+        buildBarrioIndexJsonLd({
+          origin,
+          path: data.path,
+          lang: data.lang,
+          title: data.title,
+          heading: data.heading,
+          description: data.description,
+          barrios: data.barrios,
+        }),
+        { key: `barrios-jsonld-${data.lang}` }
+      ),
     ];
   },
 
@@ -484,62 +507,67 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                             )
                         ),
                       quietBarrios.length > 0 &&
-                        Collapsible(h, {
-                          props: {
-                            open: normalizedQuery ? true : model.quietOpen,
-                          },
-                          onEmit: {
-                            Toggled: ({ open }) =>
-                              BarrioIndexMessage.ToggledQuiet({ open }),
-                            Settled: () => undefined,
-                          },
-                          view: (collapsible) =>
-                            collapsible
-                              .root(h.section.class("space-y-3"))
-                              .children(
-                                collapsible
-                                  .trigger(
-                                    h.button
-                                      .attr("type", "button")
+                        h.section.class("space-y-3").children(
+                          h.details
+                            .attrs({
+                              open:
+                                normalizedQuery || model.quietOpen
+                                  ? ""
+                                  : undefined,
+                            })
+                            .children(
+                              h.summary
+                                .class(
+                                  "inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-[#d0ff36] hover:underline"
+                                )
+                                .on(
+                                  "click",
+                                  () =>
+                                    BarrioIndexMessage.ToggledQuiet({
+                                      open: !model.quietOpen,
+                                    }),
+                                  { preventDefault: true }
+                                )
+                                .children(
+                                  h.span.children(
+                                    normalizedQuery
+                                      ? copy.quietFilteredHeading
+                                      : copy.quietToggle(quietBarrios.length)
+                                  ),
+                                  IconChevronDown(
+                                    h,
+                                    `size-4 transition-transform ${
+                                      normalizedQuery || model.quietOpen
+                                        ? "rotate-180"
+                                        : ""
+                                    }`
+                                  )
+                                ),
+                              h.div
+                                .class(
+                                  "mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+                                )
+                                .children(
+                                  quietBarrios.map((entry) =>
+                                    h.a
+                                      .key(entry.slug)
+                                      .attrs({
+                                        href: entry.href,
+                                        "data-barrio-card": entry.slug,
+                                      })
                                       .class(
-                                        "inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[#d0ff36] hover:underline"
+                                        "flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#2d2d34] bg-[#141418] px-4 py-2.5 text-sm text-[#ccccd4] hover:border-[#d0ff36] hover:text-white"
+                                      )
+                                      .children(
+                                        h.span.children(entry.name),
+                                        h.span
+                                          .class("text-xs text-[#8f8f9b]")
+                                          .children(copy.quietBadge)
                                       )
                                   )
-                                  .children(
-                                    h.span.children(
-                                      normalizedQuery
-                                        ? copy.quietFilteredHeading
-                                        : copy.quietToggle(quietBarrios.length)
-                                    ),
-                                    IconChevronDown(h, "size-4")
-                                  ),
-                                collapsible
-                                  .panel(
-                                    h.div.class(
-                                      "grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
-                                    )
-                                  )
-                                  ?.children(
-                                    quietBarrios.map((entry) =>
-                                      h.a
-                                        .key(entry.slug)
-                                        .attrs({
-                                          href: entry.href,
-                                          "data-barrio-card": entry.slug,
-                                        })
-                                        .class(
-                                          "flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#2d2d34] bg-[#141418] px-4 py-2.5 text-sm text-[#ccccd4] hover:border-[#d0ff36] hover:text-white"
-                                        )
-                                        .children(
-                                          h.span.children(entry.name),
-                                          h.span
-                                            .class("text-xs text-[#8f8f9b]")
-                                            .children(copy.quietBadge)
-                                        )
-                                    )
-                                  )
-                              ),
-                        })
+                                )
+                            )
+                        )
                     )
               ),
             DiscoveryCta(h, {
