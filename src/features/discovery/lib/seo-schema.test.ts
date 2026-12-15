@@ -4,6 +4,7 @@ import {
   buildAboutPageJsonLd,
   buildBarrioIndexJsonLd,
   buildDiscoveryGraphJsonLd,
+  buildGuidePageJsonLd,
   buildHomeJsonLd,
   buildMcpPageJsonLd,
   stripMarkdownLinks,
@@ -119,6 +120,32 @@ describe("seo-schema builders", () => {
       "WebAPI",
       "Organization",
       "BreadcrumbList",
+    ]);
+
+    const guideGraph = buildGuidePageJsonLd({
+      origin: "https://baeventos.com",
+      path: "/guia/teatro-independiente-buenos-aires",
+      lang: "es",
+      title: "Cómo funciona el teatro independiente en BA | BA Eventos",
+      heading: "Cómo funciona el teatro independiente en Buenos Aires",
+      description: "Guía práctica del circuito off porteño.",
+      publishedAt: "2026-12-15",
+      updatedAt: "2026-12-15",
+      image: "https://baeventos.com/og-image-2026.jpg",
+      parentHub: { label: "Teatro", href: "/agenda/teatro" },
+      faq: [
+        {
+          question: "¿Qué diferencia al teatro independiente?",
+          answer: "Salas pequeñas gestionadas por cooperativas y artistas.",
+        },
+      ],
+    })["@graph"] as Array<Record<string, unknown>>;
+    expect(guideGraph.map((node) => node["@type"])).toEqual([
+      "WebPage",
+      "Article",
+      "Organization",
+      "BreadcrumbList",
+      "FAQPage",
     ]);
   });
 });

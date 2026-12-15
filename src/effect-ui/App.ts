@@ -22,6 +22,9 @@ const VenueIndexPage = Component.lazy("VenueIndexPage", () =>
 const AboutPage = Component.lazy("AboutPage", () =>
   import("./pages/AboutPage.ts").then((m) => m.AboutPage)
 );
+const GuidePage = Component.lazy("GuidePage", () =>
+  import("./pages/GuidePage.ts").then((m) => m.GuidePage)
+);
 const EventDetailPage = Component.lazy("EventDetailPage", () =>
   import("./pages/EventDetailPage.ts").then((m) => m.EventDetailPage)
 );
@@ -422,6 +425,48 @@ export const AppNoDeps = AppDef.make({
             fallback: lazyFallback,
           }),
 
+        GuideTeatroEs: () =>
+          GuidePage(h, {
+            key: "guide-teatro-es",
+            props: { path: "/guia/teatro-independiente-buenos-aires" },
+            fallback: lazyFallback,
+          }),
+
+        GuideMusicaEs: () =>
+          GuidePage(h, {
+            key: "guide-musica-es",
+            props: { path: "/guia/salas-musica-en-vivo-buenos-aires" },
+            fallback: lazyFallback,
+          }),
+
+        GuideGratisEs: () =>
+          GuidePage(h, {
+            key: "guide-gratis-es",
+            props: { path: "/guia/agenda-cultural-gratis-buenos-aires" },
+            fallback: lazyFallback,
+          }),
+
+        EnGuideTheater: () =>
+          GuidePage(h, {
+            key: "guide-theater-en",
+            props: { path: "/en/guides/independent-theater-buenos-aires" },
+            fallback: lazyFallback,
+          }),
+
+        EnGuideLiveMusic: () =>
+          GuidePage(h, {
+            key: "guide-live-music-en",
+            props: { path: "/en/guides/buenos-aires-live-music-venues" },
+            fallback: lazyFallback,
+          }),
+
+        EnGuideFreeCulture: () =>
+          GuidePage(h, {
+            key: "guide-free-culture-en",
+            props: { path: "/en/guides/free-culture-buenos-aires" },
+            fallback: lazyFallback,
+          }),
+
         VenueIndexEs: () =>
           VenueIndexPage(h, {
             key: "venues-es",
@@ -665,6 +710,7 @@ export const preloadLazyRoutesForTest = () =>
     BarrioIndexPage.preload(),
     VenueIndexPage.preload(),
     AboutPage.preload(),
+    GuidePage.preload(),
     EventDetailPage.preload(),
     ChatPage.preload(),
     LoginPage.preload(),

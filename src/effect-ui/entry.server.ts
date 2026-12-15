@@ -74,6 +74,7 @@ const responseHeadersForRoute = (
     route._tag === "VenueIndexEs" ||
     route._tag === "VenueDetail" ||
     route._tag === "AboutEs" ||
+    route._tag.startsWith("Guide") ||
     route._tag.startsWith("En")
   ) {
     return signedIn

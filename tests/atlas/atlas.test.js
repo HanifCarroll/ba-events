@@ -89,6 +89,14 @@ const pageExclusions = {
     "Uses the same searchable directory layout and sort controls as agenda-neighborhoods (/agenda/barrios).",
   "/en/venues":
     "Uses the same searchable directory layout and sort controls as /lugares and agenda-neighborhoods (/agenda/barrios).",
+  "/guia/teatro-independiente-buenos-aires":
+    "Uses the same Spanish guide template (capsules, table, venue cards, sources) as guide-music-page.",
+  "/guia/agenda-cultural-gratis-buenos-aires":
+    "Uses the same Spanish guide template (capsules, table, venue cards, sources) as guide-music-page.",
+  "/en/guides/independent-theater-buenos-aires":
+    "Uses the same English guide template (capsules, table, venue cards, sources) as guide-music-english-page.",
+  "/en/guides/free-culture-buenos-aires":
+    "Uses the same English guide template (capsules, table, venue cards, sources) as guide-music-english-page.",
 };
 
 function parseEffectUiRoutes(routePaths) {

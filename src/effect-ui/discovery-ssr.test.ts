@@ -7,6 +7,7 @@ import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { guidePages, guidePaths } from "#features/discovery/lib/guide-pages.ts";
 import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
 
 import { freshD1 } from "../../tests/support/d1.ts";
@@ -70,8 +71,10 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
           "/en/puerto-madero",
         ].includes(path);
         const isEventsList = path === "/events";
+        const isGuide =
+          path.startsWith("/guia/") || path.startsWith("/en/guides/");
         const shouldPreloadAgenda =
-          !isBarrioIndex && !isVenueIndex && !isEventsList;
+          !isBarrioIndex && !isVenueIndex && !isEventsList && !isGuide;
         const preloadedAgenda = shouldPreloadAgenda
           ? yield* backend.getDiscoveryAgenda(
               isVenueDetail
@@ -274,5 +277,56 @@ describe("Effect UI discovery SSR", () => {
         )
       )
     );
+  });
+
+  it("renders all six bilingual Content Capsule guides with Article/FAQ schema, hreflang, and two-way hub links", async () => {
+    const extractBlock = (html: string, marker: string, closingTag: string) => {
+      const startIdx = html.indexOf(marker);
+      expect(startIdx).toBeGreaterThan(-1);
+      const endIdx = html.indexOf(closingTag, startIdx);
+      expect(endIdx).toBeGreaterThan(startIdx);
+      return html.slice(startIdx, endIdx);
+    };
+
+    for (const path of guidePaths) {
+      const guide = guidePages[path];
+      const oppositeLocale = guide.lang === "es" ? "en" : "es";
+      const rendered = await renderDiscovery(guide.path, oppositeLocale);
+      expect(rendered.head.html.lang).toBe(guide.lang);
+
+      const article = extractBlock(
+        rendered.html,
+        'data-section="guide-article"',
+        "</article>"
+      );
+      expect(article).toContain('data-capsule="true"');
+      expect(article).toContain(`href="${guide.parentHub.href}"`);
+      const firstVenue = guide.sections.flatMap((sec) => sec.venues ?? [])[0];
+      expect(firstVenue).toBeDefined();
+      if (firstVenue) {
+        expect(article).toContain(`href="${firstVenue.href}"`);
+      }
+
+      const links = JSON.stringify(rendered.head.links);
+      expect(links).toContain(`"hreflang":"${oppositeLocale}"`);
+      expect(links).toContain(guide.alternatePath);
+
+      const jsonLd = JSON.stringify(rendered.head.jsonLd);
+      expect(jsonLd).toContain('"WebPage"');
+      expect(jsonLd).toContain('"Article"');
+      expect(jsonLd).toContain('"BreadcrumbList"');
+      expect(jsonLd).toContain('"FAQPage"');
+
+      const parentHub = await renderDiscovery(
+        guide.parentHub.href,
+        oppositeLocale
+      );
+      const callout = extractBlock(
+        parentHub.html,
+        'data-section="related-guide-callout"',
+        "</section>"
+      );
+      expect(callout).toContain(`href="${guide.path}"`);
+    }
   });
 });

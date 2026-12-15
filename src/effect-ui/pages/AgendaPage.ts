@@ -1,10 +1,11 @@
 /* oxlint-disable no-redeclare */
 import { Component, Head } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
+import { getGuideByParentHub } from "#features/discovery/lib/guide-pages.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import {
@@ -213,6 +214,46 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                 })
               )
             ),
+            (() => {
+              const relatedGuideOption = getGuideByParentHub(data.path);
+              if (Option.isNone(relatedGuideOption)) return false;
+              const relatedGuide = relatedGuideOption.value;
+              return h.section
+                .attrs({
+                  "data-section": "related-guide-callout",
+                  "aria-labelledby": "related-guide-heading",
+                })
+                .class("mx-auto max-w-[90rem] px-4 pb-6 sm:px-8 lg:px-12")
+                .children(
+                  h.div
+                    .class(
+                      "rounded-2xl border border-[#2d2d35] bg-[#16161a] p-5 sm:flex sm:items-center sm:justify-between sm:gap-6"
+                    )
+                    .children(
+                      h.div
+                        .class("space-y-1")
+                        .children(
+                          h.h2
+                            .attr("id", "related-guide-heading")
+                            .class("text-base font-semibold text-[#f6f6f7]")
+                            .children(relatedGuide.parentHub.hubBannerTitle),
+                          h.p
+                            .class("text-sm text-[#ccccd4]")
+                            .children(relatedGuide.parentHub.hubBannerCopy)
+                        ),
+                      h.a
+                        .attr("href", relatedGuide.path)
+                        .class(
+                          "mt-4 inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-4 text-sm font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110] sm:mt-0"
+                        )
+                        .children(
+                          relatedGuide.lang === "en"
+                            ? "Read the guide →"
+                            : "Leer la guía →"
+                        )
+                    )
+                );
+            })(),
             DiscoveryCta(h, { lang: data.lang }),
             data.faq.length > 0 &&
               h.section
