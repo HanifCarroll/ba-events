@@ -42,8 +42,10 @@ import {
   loadBarrioIndex,
   loadBarrioPage,
   loadEnglishBarrioPage,
+  loadVenueIndex,
   loadVenuePage,
 } from "#features/discovery/api/place-page.server.ts";
+import type { EnglishBarrioSlug } from "#features/discovery/lib/place-pages.ts";
 import {
   serveArtwork,
   type ArtworkBucket,
@@ -94,6 +96,7 @@ import {
   type AboutPagePayload,
   type BarrioIndexPayload,
   type CompactEvent,
+  type VenueIndexPayload,
   type DiscoveryAgendaPayload,
   type EventDetail,
   type FullEventDetailPayload,
@@ -151,6 +154,9 @@ export interface BaEventosBackendService {
   readonly getBarrioIndex: (query: {
     readonly lang: "es" | "en";
   }) => Effect.Effect<BarrioIndexPayload>;
+  readonly getVenueIndex: (query: {
+    readonly lang: "es" | "en";
+  }) => Effect.Effect<VenueIndexPayload>;
   readonly getAboutPage: (query: {
     readonly lang: "es" | "en";
   }) => Effect.Effect<AboutPagePayload>;
@@ -349,6 +355,37 @@ const EMPTY_BARRIO_INDEX: BarrioIndexPayload = {
   weeklyEventTotal: 0,
 };
 
+const emptyVenueIndex = (lang: "es" | "en"): VenueIndexPayload =>
+  lang === "en"
+    ? {
+        lang: "en",
+        path: "/en/venues",
+        canonical: "https://baeventos.com/en/venues",
+        title: "Buenos Aires cultural venues & clubs | BA Eventos",
+        heading: "Cultural venues and clubs in Buenos Aires",
+        description:
+          "Browse independent theaters, jazz clubs, cultural centers, and live music venues across Buenos Aires with live schedules.",
+        updated: "",
+        intro: "",
+        venues: [],
+        totalEvents: 0,
+        barrioCount: 0,
+      }
+    : {
+        lang: "es",
+        path: "/lugares",
+        canonical: "https://baeventos.com/lugares",
+        title: "Salas y centros culturales de Buenos Aires | BA Eventos",
+        heading: "Salas y centros culturales de Buenos Aires",
+        description:
+          "Explorá salas de teatro independiente, clubes de música, galerías y centros culturales de Buenos Aires con agenda actualizada.",
+        updated: "",
+        intro: "",
+        venues: [],
+        totalEvents: 0,
+        barrioCount: 0,
+      };
+
 const EMPTY_ABOUT_PAGE: AboutPagePayload = {
   path: "/que-es-ba-eventos",
   lang: "es",
@@ -378,6 +415,7 @@ export class BaEventosBackend extends Context.Service<
         getDiscoveryAgenda: () => Effect.succeed(null),
         getBarrioIndex: ({ lang }) =>
           Effect.succeed({ ...EMPTY_BARRIO_INDEX, lang }),
+        getVenueIndex: ({ lang }) => Effect.succeed(emptyVenueIndex(lang)),
         getAboutPage: ({ lang }) =>
           Effect.succeed({ ...EMPTY_ABOUT_PAGE, lang }),
         listEvents: () => Effect.succeed([]),
@@ -706,7 +744,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
               if (kind === "en-barrio") {
                 return toPureJson(
                   (await loadEnglishBarrioPage(
-                    slug as "palermo" | "recoleta" | "san-telmo",
+                    slug as EnglishBarrioSlug,
                     noopHeaders,
                     false
                   )) as unknown as DiscoveryAgendaPayload
@@ -763,6 +801,40 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
           },
           () => ({ ...EMPTY_BARRIO_INDEX, lang })
         ).pipe(Effect.orElseSucceed(() => ({ ...EMPTY_BARRIO_INDEX, lang })));
+      }),
+
+      getVenueIndex: Effect.fn("BaEventosBackend.getVenueIndex")(function* ({
+        lang,
+      }) {
+        return yield* withWorkerEnv(
+          async () => {
+            const raw = await loadVenueIndex(() => {}, false, lang);
+            return {
+              lang: raw.lang,
+              path: raw.path,
+              canonical: raw.canonical,
+              title: raw.title,
+              heading: raw.heading,
+              description: raw.description,
+              updated: raw.updated,
+              intro: raw.intro,
+              venues: raw.venues.map((entry) => ({
+                id: entry.id,
+                slug: entry.slug,
+                name: entry.name,
+                href: entry.href,
+                neighborhood: entry.neighborhood,
+                address: entry.address,
+                upcomingCount: entry.upcomingCount,
+                todayCount: entry.todayCount,
+                kinds: [...entry.topKinds],
+              })),
+              totalEvents: raw.totalEvents,
+              barrioCount: raw.barrioCount,
+            } satisfies VenueIndexPayload;
+          },
+          () => emptyVenueIndex(lang)
+        ).pipe(Effect.orElseSucceed(() => emptyVenueIndex(lang)));
       }),
 
       getAboutPage: Effect.fn("BaEventosBackend.getAboutPage")(function* ({
@@ -1585,6 +1657,9 @@ const DiscoveryHandlers = HttpApiBuilder.group(
       .handle("barrios", ({ query }) =>
         backend.getBarrioIndex({ lang: query.lang })
       )
+      .handle("venues", ({ query }) =>
+        backend.getVenueIndex({ lang: query.lang })
+      )
       .handle("about", ({ query }) =>
         backend.getAboutPage({ lang: query.lang })
       );
@@ -1986,6 +2061,7 @@ export function makeRequestCatalogFeedLayer(
           )
         ),
       getBarrioIndex: (args) => backend.getBarrioIndex(args),
+      getVenueIndex: (args) => backend.getVenueIndex(args),
       getAboutPage: (args) => backend.getAboutPage(args),
       getEventDetail: ({ id }) =>
         backend.getFullEventDetail(id).pipe(

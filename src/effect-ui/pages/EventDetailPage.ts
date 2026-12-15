@@ -190,6 +190,9 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
       Head.title(data.meta.title),
       HtmlHead.meta({ name: "description", content: localizedDescription }),
       HtmlHead.link({ rel: "canonical", href: data.meta.eventUrl }),
+      ...(data.agendaFollowUp.ended
+        ? [HtmlHead.meta({ name: "robots", content: "noindex, follow" })]
+        : []),
       HtmlHead.meta({ property: "og:type", content: "event" }),
       HtmlHead.meta({ property: "og:site_name", content: "BA Eventos" }),
       HtmlHead.meta({ property: "og:title", content: event.name }),

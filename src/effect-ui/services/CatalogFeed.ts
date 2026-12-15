@@ -7,6 +7,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import {
   AboutPagePayloadSchema,
   BarrioIndexPayloadSchema,
+  VenueIndexPayloadSchema,
   CompactEventSchema,
   DiscoveryAgendaPayloadSchema,
   FullEventDetailPayloadSchema,
@@ -15,6 +16,7 @@ import {
   SessionUserSchema,
   type AboutPagePayload,
   type BarrioIndexPayload,
+  type VenueIndexPayload,
   type CompactEvent,
   type DiscoveryAgendaPayload,
   type FullEventDetailPayload,
@@ -62,6 +64,9 @@ export interface CatalogFeedService {
   readonly getBarrioIndex: (args: {
     readonly lang: "es" | "en";
   }) => Effect.Effect<BarrioIndexPayload, CatalogUnavailableError>;
+  readonly getVenueIndex: (args: {
+    readonly lang: "es" | "en";
+  }) => Effect.Effect<VenueIndexPayload, CatalogUnavailableError>;
   readonly getAboutPage: (args: {
     readonly lang: "es" | "en";
   }) => Effect.Effect<AboutPagePayload, CatalogUnavailableError>;
@@ -153,6 +158,21 @@ export const SAMPLE_HOME_AGENDA: HomeAgendaPayload = {
   sourceCount: 150,
 };
 
+const SAMPLE_VENUES: VenueIndexPayload = {
+  lang: "es",
+  path: "/lugares",
+  canonical: "https://baeventos.com/lugares",
+  title: "Salas y centros culturales de Buenos Aires | BA Eventos",
+  heading: "Salas y centros culturales de Buenos Aires",
+  description:
+    "Explorá salas de teatro independiente, clubes de música, galerías y centros culturales de Buenos Aires con agenda actualizada.",
+  updated: "",
+  intro: "",
+  venues: [],
+  totalEvents: 0,
+  barrioCount: 0,
+};
+
 const SAMPLE_ABOUT: AboutPagePayload = {
   path: "/que-es-ba-eventos",
   lang: "es",
@@ -200,6 +220,12 @@ export class CatalogFeed extends Context.Service<
           ...SAMPLE_BARRIOS,
           lang,
           path: lang === "en" ? "/en/neighborhoods" : "/agenda/barrios",
+        }),
+      getVenueIndex: ({ lang }) =>
+        Effect.succeed({
+          ...SAMPLE_VENUES,
+          lang,
+          path: lang === "en" ? "/en/venues" : "/lugares",
         }),
       getAboutPage: ({ lang }) =>
         Effect.succeed({
@@ -303,6 +329,13 @@ export class CatalogFeed extends Context.Service<
             BarrioIndexPayloadSchema,
             "Unable to load neighborhood directory"
           ).pipe(Effect.withSpan("CatalogFeed.getBarrioIndex")),
+
+        getVenueIndex: ({ lang }) =>
+          fetchJson(
+            HttpClientRequest.get(`/api/discovery/venues?lang=${lang}`),
+            VenueIndexPayloadSchema,
+            "Unable to load venue directory"
+          ).pipe(Effect.withSpan("CatalogFeed.getVenueIndex")),
 
         getAboutPage: ({ lang }) =>
           fetchJson(
@@ -557,6 +590,22 @@ export class BarrioIndexQuery extends Query.Service<BarrioIndexQuery>()(
   );
 }
 
+export class VenueIndexQuery extends Query.Service<VenueIndexQuery>()(
+  "ba-events/VenueIndex",
+  {
+    args: {
+      lang: Schema.Literals(["es", "en"]),
+    },
+    success: VenueIndexPayloadSchema,
+    error: CatalogUnavailableError,
+    staleTime: "1 minute",
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync((feed) => (args) => feed.getVenueIndex(args))
+  );
+}
+
 export class AboutPageQuery extends Query.Service<AboutPageQuery>()(
   "ba-events/AboutPage",
   {
@@ -769,6 +818,7 @@ export const CatalogQueriesLayer = Layer.mergeAll(
   HomeAgendaQuery.layer,
   DiscoveryAgendaQuery.layer,
   BarrioIndexQuery.layer,
+  VenueIndexQuery.layer,
   AboutPageQuery.layer,
   FullEventDetailQuery.layer,
   LocalePreferenceQuery.layer,

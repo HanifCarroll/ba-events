@@ -74,7 +74,7 @@
     ]
   },
   "/en/free-events-this-week": {
-    "title": "Free things to do in Buenos Aires today and this week | BA Eventos",
+    "title": "Free events in Buenos Aires today & this week | BA Eventos",
     "description": "Free things to do in Buenos Aires today and this week: theater, live music, fairs, and exhibitions with times and venues. Pay-what-you-can shows excluded.",
     "heading": "Free things to do in Buenos Aires today and this week",
     "updated": "Updated {{updated_at}}",
@@ -96,5 +96,105 @@
     ],
     "todayHeading": "Free today",
     "weekHeading": "Free this week"
+  },
+  "/en/live-music": {
+    "title": "Live music & concerts in Buenos Aires this week | BA Eventos",
+    "description": "Intimate concerts, indie gigs, and live music in Buenos Aires venues this week, with times, neighborhoods, and direct links.",
+    "heading": "Live music in Buenos Aires this week",
+    "updated": "Updated {{updated_at}}",
+    "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} of live music at {{n_venues}} in Buenos Aires. Intimate gigs and cycles across local venues and cultural centers, with times and source links.",
+    "empty": "BA Eventos has no live music listed between today, {{today}}, and {{last_day}}. On BA Eventos, the next live music date is {{next_date}}. See [this week's events](/en/this-week) for other cultural plans.",
+    "faq": [
+      {
+        "question": "Where can I see live music in small Buenos Aires venues this week?",
+        "answer": "BA Eventos lists upcoming concerts and live sets across the local music rooms, clubs, and cultural centers it follows. Each card shows the venue, neighborhood, time, and direct link to the venue post or tickets."
+      },
+      {
+        "question": "Are there free live music shows in Buenos Aires?",
+        "answer": "Yes, when a venue charges no admission, BA Eventos marks the card «Free» and includes it on [free events in Buenos Aires](/en/free-events-this-week). Pay-what-you-can («a la gorra») shows are kept separate."
+      },
+      {
+        "question": "Can I filter live music by jazz or neighborhood?",
+        "answer": "Browse [live jazz in Buenos Aires](/en/jazz) or check neighborhood agendas such as [Palermo](/en/palermo), [Villa Crespo](/en/villa-crespo), and [San Telmo](/en/san-telmo), or ask the chat in English."
+      }
+    ]
+  },
+  "/en/jazz": {
+    "title": "Live jazz & jam sessions in Buenos Aires | BA Eventos",
+    "description": "Live jazz concerts, quartets, and jam sessions in Buenos Aires clubs and cultural spaces this week, with schedules and links.",
+    "heading": "Live jazz in Buenos Aires",
+    "updated": "Updated {{updated_at}}",
+    "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} of live jazz at {{n_venues}} in Buenos Aires. Concerts, trios, quartets, and jam sessions at local clubs and cultural spaces.",
+    "empty": "BA Eventos currently has no jazz dates listed. Browse [live music in Buenos Aires](/en/live-music) or ask the chat in English.",
+    "emptyLater": "BA Eventos has no jazz dates between today, {{today}}, and {{last_day}}. On BA Eventos, the next jazz date is {{next_date}}. Meanwhile, browse [live music in Buenos Aires](/en/live-music).",
+    "laterHeading": "Coming up later",
+    "faq": [
+      {
+        "question": "Where can I hear live jazz in Buenos Aires this week?",
+        "answer": "BA Eventos lists upcoming jazz concerts, trios, quartets, and jam sessions published by Buenos Aires clubs and cultural centers. Open each listing's link to confirm seating and ticket rules."
+      },
+      {
+        "question": "Are Buenos Aires jazz jam sessions free?",
+        "answer": "Some jazz nights and jam sessions have free entry and carry the «Free» label on BA Eventos, while others sell tickets or ask for a pay-what-you-can contribution («a la gorra»)."
+      }
+    ]
+  },
+  "/en/markets": {
+    "title": "Markets & fairs in Buenos Aires this week | BA Eventos",
+    "description": "Cultural, design, book, and weekend markets and fairs in Buenos Aires with dates, neighborhoods, and admission details.",
+    "heading": "Markets and fairs in Buenos Aires",
+    "updated": "Updated {{updated_at}}",
+    "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} of markets and fairs at {{n_venues}} in Buenos Aires. Book, craft, design, and neighborhood fairs published by local spaces.",
+    "empty": "BA Eventos currently has no fairs or markets listed. Check [things to do this weekend](/en/things-to-do-this-weekend) or ask the chat in English.",
+    "emptyLater": "BA Eventos has no markets or fairs between today, {{today}}, and {{last_day}}. On BA Eventos, the next market date is {{next_date}}. Check [things to do this weekend](/en/things-to-do-this-weekend) for other plans.",
+    "laterHeading": "Coming up later",
+    "faq": [
+      {
+        "question": "What markets and fairs happen in Buenos Aires this weekend?",
+        "answer": "BA Eventos lists cultural, independent publishing, design, and neighborhood fairs published by the venues and organizers it follows across Buenos Aires."
+      },
+      {
+        "question": "Is entry free at Buenos Aires markets and fairs?",
+        "answer": "Most cultural fairs offer free admission and carry the «Free» label when the organizer confirms it. Open the event link to verify hours and weather updates."
+      }
+    ]
+  },
+  "/en/theater": {
+    "title": "Independent theater in Buenos Aires this week | BA Eventos",
+    "description": "Plays and performances in Buenos Aires independent theaters over the next 7 days, with showtimes, venues, and ticket links.",
+    "heading": "Independent theater in Buenos Aires this week",
+    "updated": "Updated {{updated_at}}",
+    "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} of theater at {{n_venues}} in Buenos Aires. Plays and performances at independent theaters and cultural centers, with direct links to each venue.",
+    "empty": "BA Eventos has no theater listed between today, {{today}}, and {{last_day}}. On BA Eventos, the next theater date is {{next_date}}. Browse [this week's events](/en/this-week) for other cultural plans.",
+    "faq": [
+      {
+        "question": "How does independent theater in Buenos Aires work?",
+        "answer": "Buenos Aires has one of the largest independent theater circuits in the world, centered in Villa Crespo, Almagro, Abasto, Palermo, and Chacarita. Most performances are in Spanish and link directly to the room's post or ticket platform."
+      },
+      {
+        "question": "Does BA Eventos sell theater tickets?",
+        "answer": "No. BA Eventos is a free discovery agenda and links straight to each theater's own post or ticketing page."
+      }
+    ]
+  },
+  "/en/art-exhibitions": {
+    "title": "Art exhibitions & galleries in Buenos Aires | BA Eventos",
+    "description": "Current gallery exhibitions, openings, and museum art shows in Buenos Aires with dates, neighborhoods, and admission details.",
+    "heading": "Art exhibitions in Buenos Aires",
+    "updated": "Updated {{updated_at}}",
+    "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} of art exhibitions at {{n_venues}} in Buenos Aires. Gallery openings, visual art shows, and museum programs across the city.",
+    "empty": "BA Eventos currently has no art exhibitions listed. Browse [this week's events](/en/this-week) or ask the chat in English.",
+    "emptyLater": "BA Eventos has no art exhibitions between today, {{today}}, and {{last_day}}. On BA Eventos, the next exhibition opens {{next_date}}.",
+    "laterHeading": "Coming up later",
+    "faq": [
+      {
+        "question": "What art exhibitions are open in Buenos Aires right now?",
+        "answer": "BA Eventos tracks gallery openings, contemporary art shows, and museum exhibitions across the Buenos Aires spaces it follows, keeping ongoing multi-day exhibitions visible until they close."
+      },
+      {
+        "question": "Are Buenos Aires art gallery openings free?",
+        "answer": "Many independent gallery openings and cultural center shows are free. Check the price label on each card and confirm hours on the venue's link."
+      }
+    ]
   }
 }

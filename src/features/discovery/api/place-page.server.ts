@@ -15,6 +15,7 @@ import {
   barriosBySlug,
   barrioPaths,
   buildBarrioIndexEntries,
+  buildVenueIndexEntries,
   currentPlaceEvents,
   englishBarrioPaths,
   eventsByVenue,
@@ -190,16 +191,17 @@ export async function loadVenuePage(
   ]);
   const venue = venuesBySlug(venues).get(slug);
   if (!venue) error(404, "No encontramos ese lugar.");
-  const current = eventsByVenue(currentPlaceEvents(snapshot)).get(venue.id);
-  if (!current?.length) error(404, "No hay eventos próximos en este lugar.");
+  const current =
+    eventsByVenue(currentPlaceEvents(snapshot)).get(venue.id) ?? [];
   const venueProfile = await loadPublicVenueProfile(venue.id);
   const page = copy["/lugares/{slug}"];
   const cards = cardsFor(current, snapshot.asOf);
   const first = cards[0];
-  const firstDay =
-    agendaDisplayDay(first, snapshot.window.day) === snapshot.window.day
+  const firstDay = first
+    ? agendaDisplayDay(first, snapshot.window.day) === snapshot.window.day
       ? snapshot.window.start
-      : first.starts_at;
+      : first.starts_at
+    : undefined;
   const address = venue.address?.trim();
   const barrio = venue.neighborhood ?? undefined;
   const site = publicWeb(venue.website);
@@ -222,6 +224,48 @@ export async function loadVenuePage(
       ? [{ label: "Sitio web", value: site.hostname, href: site.href }]
       : []),
   ];
+
+  const isPaused = cards.length === 0;
+  const fallback = isPaused
+    ? barrio && barrioPaths.has(barrio)
+      ? selectNearbyBarrioEvents(snapshot, barrio, new Set(), 6)
+      : {
+          cards: cardsFor(
+            selectHomeEvents(snapshot, null),
+            snapshot.asOf
+          ).slice(0, 6),
+          details: selectHomeEvents(snapshot, null).slice(0, 6),
+          allAdjacent: false,
+        }
+    : null;
+  const fallbackHeading =
+    fallback && fallback.allAdjacent && barrio
+      ? page.nearbyHeading.replace("{{barrio}}", barrio)
+      : page.cityFallbackHeading;
+
+  const baseCopy = barrio
+    ? page
+    : {
+        ...page,
+        description: page.description.replace(", {{barrio}}", ""),
+        intro: page.intro.replace(", en {{barrio}}", ""),
+        empty: page.empty.replace(", en {{barrio}}", ""),
+      };
+  const resolvedCopy = isPaused
+    ? {
+        ...baseCopy,
+        faq: baseCopy.faq.map((item, idx) =>
+          idx === 0
+            ? {
+                ...item,
+                answer:
+                  "Hoy, {{hoy}}, BA Eventos no tiene eventos próximos cargados para {{venue}}. Cuando la sala publique nuevas fechas, aparecerán en BA Eventos.",
+              }
+            : item
+        ),
+      }
+    : baseCopy;
+
   setDiscoveryHeaders(setHeaders, signedIn);
   return buildAgendaPage({
     path: `/lugares/${slug}`,
@@ -229,23 +273,22 @@ export async function loadVenuePage(
     snapshot,
     current,
     later: [],
-    copy: barrio
-      ? page
-      : {
-          ...page,
-          description: page.description.replace(", {{barrio}}", ""),
-          intro: page.intro.replace(", en {{barrio}}", ""),
-        },
+    extraDetails: fallback?.details ?? [],
+    copy: resolvedCopy,
     values: {
       venue: venue.name,
       direccion: address || undefined,
       barrio,
       hoy: listDate(snapshot.window.start),
-      n_proximos: count(cards.length, "evento"),
-      proxima_fecha: listDate(firstDay),
+      n_proximos: cards.length ? count(cards.length, "evento") : undefined,
+      proxima_fecha: firstDay ? listDate(firstDay) : undefined,
       fecha_actualizacion: readDate(snapshot.asOf),
     },
-    sections: [{ cards: cards.slice(0, 30) }],
+    sections: isPaused
+      ? fallback?.cards.length
+        ? [{ heading: fallbackHeading, cards: fallback.cards }]
+        : []
+      : [{ cards: cards.slice(0, 30) }],
     info,
     venueProfile,
     venueSchema: {
@@ -300,7 +343,7 @@ export async function loadBarrioIndex(
     canonical: getSiteUrl() + path,
     title:
       lang === "en"
-        ? "Buenos Aires neighborhoods: cultural events by barrio | BA Eventos"
+        ? "Buenos Aires events by neighborhood | BA Eventos"
         : "Agenda por barrio en Buenos Aires | BA Eventos",
     heading:
       lang === "en"
@@ -324,3 +367,61 @@ export async function loadBarrioIndex(
 }
 
 export type BarrioIndexData = Awaited<ReturnType<typeof loadBarrioIndex>>;
+
+export async function loadVenueIndex(
+  setHeaders: (headers: Record<string, string>) => void,
+  signedIn: boolean,
+  lang: "es" | "en" = "es"
+) {
+  const [snapshot, allVenues] = await Promise.all([
+    readDiscoveryAgenda(),
+    getDiscoveryVenues(),
+  ]);
+  const path = lang === "en" ? "/en/venues" : "/lugares";
+  const venues = buildVenueIndexEntries(snapshot, allVenues);
+  const totalEvents = venues.reduce(
+    (sum, entry) => sum + entry.upcomingCount,
+    0
+  );
+  const barrioCount = new Set(
+    venues.flatMap((entry) => (entry.neighborhood ? [entry.neighborhood] : []))
+  ).size;
+
+  const intro =
+    lang === "en"
+      ? venues.length > 0
+        ? `Today, ${listDate(snapshot.window.start, "en")}, BA Eventos tracks ${count(venues.length, "active venue")} with ${count(totalEvents, "upcoming event")} across ${count(barrioCount, "Buenos Aires neighborhood")}. Each venue page shows schedules, address, and direct links in Spanish.`
+        : "Browse independent theaters, jazz clubs, cultural centers, and live music rooms across Buenos Aires on BA Eventos."
+      : venues.length > 0
+        ? `Hoy, ${listDate(snapshot.window.start)}, BA Eventos reúne ${count(venues.length, "sala y espacio activo", "salas y espacios activos")} con ${count(totalEvents, "evento próximo", "eventos próximos")} en ${count(barrioCount, "barrio")} de Buenos Aires.`
+        : "Explorá salas de teatro independiente, clubes de música, galerías y centros culturales de Buenos Aires en BA Eventos.";
+
+  setDiscoveryHeaders(setHeaders, signedIn);
+  return {
+    lang,
+    path,
+    canonical: getSiteUrl() + path,
+    title:
+      lang === "en"
+        ? "Buenos Aires cultural venues & clubs | BA Eventos"
+        : "Salas y centros culturales de Buenos Aires | BA Eventos",
+    heading:
+      lang === "en"
+        ? "Cultural venues and clubs in Buenos Aires"
+        : "Salas y centros culturales de Buenos Aires",
+    description:
+      lang === "en"
+        ? "Browse independent theaters, jazz clubs, cultural centers, and live music venues across Buenos Aires with live schedules."
+        : "Explorá salas de teatro independiente, clubes de música, galerías y centros culturales de Buenos Aires con agenda actualizada.",
+    updated:
+      lang === "en"
+        ? `Updated ${readDate(snapshot.asOf, "en")}`
+        : `Actualizado el ${readDate(snapshot.asOf)}`,
+    intro,
+    venues,
+    totalEvents,
+    barrioCount,
+  };
+}
+
+export type VenueIndexData = Awaited<ReturnType<typeof loadVenueIndex>>;

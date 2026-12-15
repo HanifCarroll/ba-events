@@ -174,7 +174,14 @@ describe("Effect UI EventDetailPage SSR", () => {
     expect(resEn.html).toContain('data-section="report-event-issue"');
     expect(resEn.html).toContain("Report a change or cancellation");
 
+    expect(resEs.head.meta.some((m) => m.name === "robots")).toBe(false);
+
     const resEnded = await renderEventDetail("past", "es");
     expect(resEnded.html).not.toContain('data-section="report-event-issue"');
+    expect(
+      resEnded.head.meta.some(
+        (m) => m.name === "robots" && m.content === "noindex, follow"
+      )
+    ).toBe(true);
   });
 });

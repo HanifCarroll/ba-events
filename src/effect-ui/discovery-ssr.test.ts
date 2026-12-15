@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /* oxlint-disable no-redeclare */
 import { Router } from "@effect/ui";
-import { ssr } from "@effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { TestHost } from "@effect/ui/testing";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
@@ -11,6 +11,7 @@ import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts"
 
 import { freshD1 } from "../../tests/support/d1.ts";
 import { App, preloadLazyRoutesForTest } from "./App.ts";
+import { MainLayoutChrome } from "./components/MainLayout.ts";
 import { AppRoute } from "./routes.ts";
 import {
   BaEventosBackend,
@@ -18,6 +19,7 @@ import {
   makeRequestCatalogFeedLayer,
 } from "./server/BaEventosServerLive.ts";
 import { AuthFeed } from "./services/AuthClient.ts";
+import { CatalogFeed } from "./services/CatalogFeed.ts";
 import { ChatBackend } from "./services/ChatRuntime.ts";
 import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
@@ -32,7 +34,7 @@ beforeAll(async () => {
   const futureEnd = new Date(Date.now() + 5 * 3600_000).toISOString();
   await fixture.db.batch([
     fixture.db.prepare(
-      `INSERT INTO venues (id, name, neighborhood) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro')`
+      `INSERT INTO venues (id, name, neighborhood) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro'), ('paused-sala', 'Sala En Pausa', 'Palermo')`
     ),
     fixture.db
       .prepare(
@@ -57,24 +59,50 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
         const backend = yield* BaEventosBackend;
         const isBarrioIndex =
           path === "/agenda/barrios" || path === "/en/neighborhoods";
+        const isVenueIndex = path === "/lugares" || path === "/en/venues";
+        const isVenueDetail = path.startsWith("/lugares/");
+        const isEnBarrio = [
+          "/en/palermo",
+          "/en/recoleta",
+          "/en/san-telmo",
+          "/en/villa-crespo",
+          "/en/la-boca",
+          "/en/puerto-madero",
+        ].includes(path);
         const isEventsList = path === "/events";
-        const preloadedAgenda =
-          isBarrioIndex || isEventsList
-            ? null
-            : yield* backend.getDiscoveryAgenda({ kind: "agenda", slug: path });
+        const shouldPreloadAgenda =
+          !isBarrioIndex && !isVenueIndex && !isEventsList;
+        const preloadedAgenda = shouldPreloadAgenda
+          ? yield* backend.getDiscoveryAgenda(
+              isVenueDetail
+                ? { kind: "venue", slug: path.slice("/lugares/".length) }
+                : isEnBarrio
+                  ? { kind: "en-barrio", slug: path.slice("/en/".length) }
+                  : { kind: "agenda", slug: path }
+            )
+          : null;
         const preloadedBarrios = isBarrioIndex
           ? yield* backend.getBarrioIndex({
               lang: path === "/en/neighborhoods" ? "en" : "es",
             })
           : null;
+        const preloadedVenues = isVenueIndex
+          ? yield* backend.getVenueIndex({
+              lang: path === "/en/venues" ? "en" : "es",
+            })
+          : null;
+        let notFoundTriggered = false;
         const feedLayer = makeRequestCatalogFeedLayer(
           {
             ...backend,
-            ...(preloadedAgenda !== null
+            ...(shouldPreloadAgenda
               ? { getDiscoveryAgenda: () => Effect.succeed(preloadedAgenda) }
               : {}),
             ...(preloadedBarrios !== null
               ? { getBarrioIndex: () => Effect.succeed(preloadedBarrios) }
+              : {}),
+            ...(preloadedVenues !== null
+              ? { getVenueIndex: () => Effect.succeed(preloadedVenues) }
               : {}),
           },
           {
@@ -83,9 +111,12 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
             }),
             locale,
             session: null,
+            onNotFound: () => {
+              notFoundTriggered = true;
+            },
           }
         );
-        return yield* ssr(App, Router.props(AppRoute), {
+        const result = yield* ssr(App, Router.props(AppRoute), {
           budget: "1000 millis",
         }).pipe(
           Effect.provide(
@@ -101,6 +132,8 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
             )
           )
         );
+
+        return { ...result, notFoundTriggered };
       }).pipe(Effect.provide(BaEventosBackendLive))
     )
   );
@@ -150,5 +183,96 @@ describe("Effect UI discovery SSR", () => {
         (m) => m.name === "robots" && m.content === "noindex, nofollow"
       )
     ).toBe(true);
+  });
+
+  it("renders /lugares and /en/venues directories linking active venues with bidirectional hreflang", async () => {
+    const es = await renderDiscovery("/lugares", "es");
+    expect(es.head.html.lang).toBe("es");
+    expect(es.html).toContain('href="/lugares/sala-de-ejemplo"');
+    expect(es.html).not.toContain('href="/lugares/sala-en-pausa"');
+    expect(JSON.stringify(es.head.jsonLd)).toContain("CollectionPage");
+    const esLinks = JSON.stringify(es.head.links);
+    expect(esLinks).toContain('"hreflang":"en"');
+    expect(esLinks).toContain("/en/venues");
+
+    const en = await renderDiscovery("/en/venues", "en");
+    expect(en.head.html.lang).toBe("en");
+    expect(en.html).toContain('href="/lugares/sala-de-ejemplo"');
+    const enLinks = JSON.stringify(en.head.links);
+    expect(enLinks).toContain('"hreflang":"es"');
+    expect(enLinks).toContain("/lugares");
+  });
+
+  it("keeps paused known venues at 200 with nearby fallback events while unknown slugs fail", async () => {
+    const paused = await renderDiscovery("/lugares/sala-en-pausa", "es");
+    expect(paused.notFoundTriggered).toBe(false);
+    expect(paused.html).toContain("Sala En Pausa");
+    expect(paused.html).toContain("Muestra de ejemplo");
+    expect(paused.html).not.toContain("No encontramos ese lugar.");
+    expect(JSON.stringify(paused.head.jsonLd)).toContain('"Place"');
+
+    const unknown = await renderDiscovery("/lugares/sala-inexistente", "es");
+    expect(unknown.notFoundTriggered).toBe(true);
+    expect(unknown.html).toContain("No encontramos ese lugar.");
+  });
+
+  it("renders new English topic and barrio hubs with bidirectional hreflang", async () => {
+    const exhibitions = await renderDiscovery("/en/art-exhibitions", "es");
+    expect(exhibitions.head.html.lang).toBe("en");
+    expect(exhibitions.html).toContain("Muestra de ejemplo");
+    const exLinks = JSON.stringify(exhibitions.head.links);
+    expect(exLinks).toContain('"hreflang":"es"');
+    expect(exLinks).toContain("/agenda/muestras");
+
+    const villaCrespo = await renderDiscovery("/en/villa-crespo", "es");
+    expect(villaCrespo.head.html.lang).toBe("en");
+    const vcLinks = JSON.stringify(villaCrespo.head.links);
+    expect(vcLinks).toContain('"hreflang":"es"');
+    expect(vcLinks).toContain("/agenda/barrio/villa-crespo");
+  });
+
+  it("exposes all new English topic, venue, and barrio shortcuts inside the open English navigation drawer", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(MainLayoutChrome, {
+            route: AppRoute.EnThisWeek(),
+            locale: "en",
+            user: null,
+          });
+          yield* play.click(HtmlLocator.role("button", { name: "Open menu" }));
+
+          const expectedLabels = [
+            "Live music",
+            "Jazz",
+            "Markets",
+            "Theater",
+            "Art exhibitions",
+            "Venues",
+            "Villa Crespo",
+            "La Boca",
+            "Puerto Madero",
+          ];
+          let verified = 0;
+          for (const label of expectedLabels) {
+            yield* play
+              .expect(HtmlLocator.role("link", { name: label }))
+              .toExist();
+            verified += 1;
+          }
+          expect(verified).toBe(expectedLabels.length);
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              Router.memory({ routes: AppRoute, url: "/en/this-week" }),
+              TestHost.layer(),
+              TestClock.layer(),
+              CatalogFeed.layerSample,
+              PwaController.layerSample
+            )
+          )
+        )
+      )
+    );
   });
 });

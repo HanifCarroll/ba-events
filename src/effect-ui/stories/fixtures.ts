@@ -113,6 +113,7 @@ export function makeStoryLayer(
         getHomeAgenda: () => Effect.succeed(SAMPLE_HOME_AGENDA),
         getDiscoveryAgenda: () => Effect.die("unused"),
         getBarrioIndex: () => Effect.die("unused"),
+        getVenueIndex: () => Effect.die("unused"),
         getAboutPage: () => Effect.die("unused"),
         getEventDetail: () => Effect.die("unused"),
         getSession: Effect.succeed(

@@ -69,6 +69,26 @@ const pageExclusions = {
     "Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).",
   "/en/recoleta":
     "Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).",
+  "/en/villa-crespo":
+    "Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).",
+  "/en/la-boca":
+    "Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).",
+  "/en/puerto-madero":
+    "Uses the same English neighborhood agenda template and controls as agenda-english-neighborhood-page (/en/san-telmo).",
+  "/en/live-music":
+    "Uses the same English discovery agenda template and controls as agenda-english-page.",
+  "/en/jazz":
+    "Uses the same English discovery agenda template and controls as agenda-english-page.",
+  "/en/markets":
+    "Uses the same English discovery agenda template and controls as agenda-english-page.",
+  "/en/theater":
+    "Uses the same English discovery agenda template and controls as agenda-english-page.",
+  "/en/art-exhibitions":
+    "Uses the same English discovery agenda template and controls as agenda-english-page.",
+  "/lugares":
+    "Uses the same searchable directory layout and sort controls as agenda-neighborhoods (/agenda/barrios).",
+  "/en/venues":
+    "Uses the same searchable directory layout and sort controls as /lugares and agenda-neighborhoods (/agenda/barrios).",
 };
 
 function parseEffectUiRoutes(routePaths) {
