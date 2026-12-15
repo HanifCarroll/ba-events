@@ -151,7 +151,7 @@ describe("GET /sitemap.xml", () => {
       xml.matchAll(/<loc>(.*?)<\/loc>/g),
       (match) => match[1]
     );
-    expect(urls.slice(0, 31)).toEqual([
+    expect(urls.slice(0, 37)).toEqual([
       "https://baeventos.com",
       "https://baeventos.com/mcp",
       "https://baeventos.com/events/starts-now",
@@ -177,6 +177,12 @@ describe("GET /sitemap.xml", () => {
       "https://baeventos.com/en/markets",
       "https://baeventos.com/en/theater",
       "https://baeventos.com/en/art-exhibitions",
+      "https://baeventos.com/guia/teatro-independiente-buenos-aires",
+      "https://baeventos.com/en/guides/independent-theater-buenos-aires",
+      "https://baeventos.com/guia/salas-musica-en-vivo-buenos-aires",
+      "https://baeventos.com/en/guides/buenos-aires-live-music-venues",
+      "https://baeventos.com/guia/agenda-cultural-gratis-buenos-aires",
+      "https://baeventos.com/en/guides/free-culture-buenos-aires",
       "https://baeventos.com/que-es-ba-eventos",
       "https://baeventos.com/en/about",
       "https://baeventos.com/agenda/barrios",
@@ -207,7 +213,11 @@ describe("GET /sitemap.xml", () => {
         xml.matchAll(/<lastmod>(.*?)<\/lastmod>/g),
         (match) => match[1]
       )
-    ).toEqual(Array.from({ length: 14 }, () => modified));
+    ).toEqual([
+      ...Array.from({ length: 8 }, () => modified),
+      ...Array.from({ length: 6 }, () => "2026-12-15"),
+      ...Array.from({ length: 6 }, () => modified),
+    ]);
   });
 
   it("uses the Agenda cutoffs for date-only, doors-only, and timed events", async () => {

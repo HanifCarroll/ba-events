@@ -5,6 +5,7 @@ export function discoveryLocale(pathname: string): "en" | "es" | undefined {
     pathname.startsWith("/agenda/") ||
     pathname === "/lugares" ||
     pathname.startsWith("/lugares/") ||
+    pathname.startsWith("/guia/") ||
     pathname === "/que-es-ba-eventos"
   )
     return "es";

@@ -379,3 +379,72 @@ export function buildMcpPageJsonLd(
     ],
   };
 }
+
+export function buildGuidePageJsonLd(input: {
+  readonly origin: string;
+  readonly path: string;
+  readonly lang: "es" | "en";
+  readonly title: string;
+  readonly heading: string;
+  readonly description: string;
+  readonly publishedAt: string;
+  readonly updatedAt: string;
+  readonly image: string;
+  readonly parentHub: {
+    readonly label: string;
+    readonly href: string;
+  };
+  readonly faq: ReadonlyArray<{
+    readonly question: string;
+    readonly answer: string;
+  }>;
+}): Record<string, unknown> {
+  const url = `${input.origin}${input.path}`;
+  const inLanguage = input.lang === "es" ? "es-AR" : "en";
+  const graph: Array<Record<string, unknown>> = [
+    {
+      "@type": "Article",
+      "@id": `${url}#article`,
+      headline: input.heading,
+      name: input.title,
+      description: input.description,
+      url,
+      mainEntityOfPage: { "@id": `${url}#webpage` },
+      inLanguage,
+      datePublished: `${input.publishedAt}T00:00:00-03:00`,
+      dateModified: `${input.updatedAt}T00:00:00-03:00`,
+      image: input.image,
+      author: { "@id": `${input.origin}/#organization` },
+      publisher: { "@id": `${input.origin}/#organization` },
+      isPartOf: { "@id": `${input.origin}${input.parentHub.href}#webpage` },
+    },
+    buildOrganizationJsonLd(input.origin, input.lang),
+    buildBreadcrumbJsonLd(input.origin, [
+      {
+        name: "BA Eventos",
+        path: input.lang === "en" ? "/en/this-week" : "/",
+      },
+      { name: input.parentHub.label, path: input.parentHub.href },
+      { name: input.heading, path: input.path },
+    ]),
+  ];
+  if (input.faq.length > 0) {
+    graph.push({
+      "@type": "FAQPage",
+      "@id": `${url}#faq`,
+      inLanguage,
+      mainEntity: input.faq.map((item) => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: item.answer,
+        },
+      })),
+    });
+  }
+  return {
+    "@context": "https://schema.org",
+    "@graph": graph,
+  };
+}

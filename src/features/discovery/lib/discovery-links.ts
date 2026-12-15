@@ -42,6 +42,23 @@ export const footerGroups = [
     ],
   },
   {
+    heading: "Guías",
+    links: [
+      {
+        label: "Guía de teatro independiente",
+        href: "/guia/teatro-independiente-buenos-aires",
+      },
+      {
+        label: "Guía de salas de música en vivo",
+        href: "/guia/salas-musica-en-vivo-buenos-aires",
+      },
+      {
+        label: "Guía de cultura gratis",
+        href: "/guia/agenda-cultural-gratis-buenos-aires",
+      },
+    ],
+  },
+  {
     heading: "BA Eventos",
     links: [
       { label: "Qué es BA Eventos", href: "/que-es-ba-eventos" },
@@ -72,6 +89,18 @@ export const footerGroups = [
       { label: "Villa Crespo", href: "/en/villa-crespo" },
       { label: "La Boca", href: "/en/la-boca" },
       { label: "Puerto Madero", href: "/en/puerto-madero" },
+      {
+        label: "Independent theater guide",
+        href: "/en/guides/independent-theater-buenos-aires",
+      },
+      {
+        label: "Live music venues guide",
+        href: "/en/guides/buenos-aires-live-music-venues",
+      },
+      {
+        label: "Free culture & a la gorra guide",
+        href: "/en/guides/free-culture-buenos-aires",
+      },
       { label: "About BA Eventos", href: "/en/about" },
     ],
   },
@@ -109,6 +138,18 @@ const translations = [
   ["/agenda/barrio/villa-crespo", "/en/villa-crespo"],
   ["/agenda/barrio/la-boca", "/en/la-boca"],
   ["/agenda/barrio/puerto-madero", "/en/puerto-madero"],
+  [
+    "/guia/teatro-independiente-buenos-aires",
+    "/en/guides/independent-theater-buenos-aires",
+  ],
+  [
+    "/guia/salas-musica-en-vivo-buenos-aires",
+    "/en/guides/buenos-aires-live-music-venues",
+  ],
+  [
+    "/guia/agenda-cultural-gratis-buenos-aires",
+    "/en/guides/free-culture-buenos-aires",
+  ],
   ["/que-es-ba-eventos", "/en/about"],
 ] as const;
 

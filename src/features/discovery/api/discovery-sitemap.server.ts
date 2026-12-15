@@ -2,6 +2,7 @@ import { getDiscoveryVenues } from "#shared/lib/db/client.server.ts";
 import { getSiteUrl } from "#shared/lib/utils/url.ts";
 
 import { agendaPages, lastmod, selectAgendaPage } from "../lib/agenda-pages.ts";
+import { GUIDE_PUBLISHED_AT, guidePaths } from "../lib/guide-pages.ts";
 import {
   barriosBySlug,
   currentPlaceEvents,
@@ -45,6 +46,10 @@ export async function readDiscoverySitemapUrls(asOf: Date) {
   });
   return [
     ...agendas,
+    ...guidePaths.map((path) => ({
+      loc: site + path,
+      lastmod: GUIDE_PUBLISHED_AT,
+    })),
     ...aboutPaths.map((path) => ({ loc: site + path })),
     {
       loc: `${site}/agenda/barrios`,

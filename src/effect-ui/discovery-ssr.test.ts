@@ -70,8 +70,10 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
           "/en/puerto-madero",
         ].includes(path);
         const isEventsList = path === "/events";
+        const isGuide =
+          path.startsWith("/guia/") || path.startsWith("/en/guides/");
         const shouldPreloadAgenda =
-          !isBarrioIndex && !isVenueIndex && !isEventsList;
+          !isBarrioIndex && !isVenueIndex && !isEventsList && !isGuide;
         const preloadedAgenda = shouldPreloadAgenda
           ? yield* backend.getDiscoveryAgenda(
               isVenueDetail
@@ -273,6 +275,43 @@ describe("Effect UI discovery SSR", () => {
           )
         )
       )
+    );
+  });
+
+  it("renders bilingual Content Capsule guides with Article/FAQ schema, hreflang, and hub links", async () => {
+    const esGuide = await renderDiscovery(
+      "/guia/teatro-independiente-buenos-aires",
+      "en"
+    );
+    expect(esGuide.head.html.lang).toBe("es");
+    expect(esGuide.html).toContain('data-section="guide-article"');
+    expect(esGuide.html).toContain('data-capsule="true"');
+    expect(esGuide.html).toContain('href="/agenda/teatro"');
+    expect(esGuide.html).toContain('href="/lugares/teatro-picadero"');
+    const esLinks = JSON.stringify(esGuide.head.links);
+    expect(esLinks).toContain('"hreflang":"en"');
+    expect(esLinks).toContain("/en/guides/independent-theater-buenos-aires");
+    const esJsonLd = JSON.stringify(esGuide.head.jsonLd);
+    expect(esJsonLd).toContain('"Article"');
+    expect(esJsonLd).toContain('"BreadcrumbList"');
+    expect(esJsonLd).toContain('"FAQPage"');
+
+    const enGuide = await renderDiscovery(
+      "/en/guides/free-culture-buenos-aires",
+      "es"
+    );
+    expect(enGuide.head.html.lang).toBe("en");
+    expect(enGuide.html).toContain('data-section="guide-article"');
+    expect(enGuide.html).toContain('href="/en/free-events-this-week"');
+    expect(enGuide.html).toContain('href="/lugares/usina-del-arte"');
+    const enLinks = JSON.stringify(enGuide.head.links);
+    expect(enLinks).toContain('"hreflang":"es"');
+    expect(enLinks).toContain("/guia/agenda-cultural-gratis-buenos-aires");
+
+    const parentHub = await renderDiscovery("/agenda/gratis", "es");
+    expect(parentHub.html).toContain('data-section="related-guide-callout"');
+    expect(parentHub.html).toContain(
+      'href="/guia/agenda-cultural-gratis-buenos-aires"'
     );
   });
 });
