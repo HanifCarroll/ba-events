@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /* oxlint-disable no-redeclare */
 import { Router } from "@effect/ui";
-import { ssr } from "@effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { TestHost } from "@effect/ui/testing";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
@@ -11,6 +11,7 @@ import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts"
 
 import { freshD1 } from "../../tests/support/d1.ts";
 import { App, preloadLazyRoutesForTest } from "./App.ts";
+import { MainLayoutChrome } from "./components/MainLayout.ts";
 import { AppRoute } from "./routes.ts";
 import {
   BaEventosBackend,
@@ -18,6 +19,7 @@ import {
   makeRequestCatalogFeedLayer,
 } from "./server/BaEventosServerLive.ts";
 import { AuthFeed } from "./services/AuthClient.ts";
+import { CatalogFeed } from "./services/CatalogFeed.ts";
 import { ChatBackend } from "./services/ChatRuntime.ts";
 import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
@@ -88,6 +90,7 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
               lang: path === "/en/venues" ? "en" : "es",
             })
           : null;
+        let notFoundTriggered = false;
         const feedLayer = makeRequestCatalogFeedLayer(
           {
             ...backend,
@@ -107,9 +110,12 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
             }),
             locale,
             session: null,
+            onNotFound: () => {
+              notFoundTriggered = true;
+            },
           }
         );
-        return yield* ssr(App, Router.props(AppRoute), {
+        const result = yield* ssr(App, Router.props(AppRoute), {
           budget: "1000 millis",
         }).pipe(
           Effect.provide(
@@ -125,6 +131,8 @@ async function renderDiscovery(path: string, locale: "es" | "en") {
             )
           )
         );
+
+        return { ...result, notFoundTriggered };
       }).pipe(Effect.provide(BaEventosBackendLive))
     )
   );
@@ -196,10 +204,15 @@ describe("Effect UI discovery SSR", () => {
 
   it("keeps paused known venues at 200 with nearby fallback events while unknown slugs fail", async () => {
     const paused = await renderDiscovery("/lugares/sala-en-pausa", "es");
+    expect(paused.notFoundTriggered).toBe(false);
     expect(paused.html).toContain("Sala En Pausa");
     expect(paused.html).toContain("Muestra de ejemplo");
     expect(paused.html).not.toContain("No encontramos ese lugar.");
     expect(JSON.stringify(paused.head.jsonLd)).toContain('"Place"');
+
+    const unknown = await renderDiscovery("/lugares/sala-inexistente", "es");
+    expect(unknown.notFoundTriggered).toBe(true);
+    expect(unknown.html).toContain("No encontramos ese lugar.");
   });
 
   it("renders new English topic and barrio hubs with bidirectional hreflang", async () => {
@@ -215,5 +228,50 @@ describe("Effect UI discovery SSR", () => {
     const vcLinks = JSON.stringify(villaCrespo.head.links);
     expect(vcLinks).toContain('"hreflang":"es"');
     expect(vcLinks).toContain("/agenda/barrio/villa-crespo");
+  });
+
+  it("exposes all new English topic, venue, and barrio shortcuts inside the open English navigation drawer", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(MainLayoutChrome, {
+            route: AppRoute.EnThisWeek(),
+            locale: "en",
+            user: null,
+          });
+          yield* play.click(HtmlLocator.role("button", { name: "Open menu" }));
+
+          const expectedLabels = [
+            "Live music",
+            "Jazz",
+            "Markets",
+            "Theater",
+            "Art exhibitions",
+            "Venues",
+            "Villa Crespo",
+            "La Boca",
+            "Puerto Madero",
+          ];
+          let verified = 0;
+          for (const label of expectedLabels) {
+            yield* play
+              .expect(HtmlLocator.role("link", { name: label }))
+              .toExist();
+            verified += 1;
+          }
+          expect(verified).toBe(expectedLabels.length);
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              Router.memory({ routes: AppRoute, url: "/en/this-week" }),
+              TestHost.layer(),
+              TestClock.layer(),
+              CatalogFeed.layerSample,
+              PwaController.layerSample
+            )
+          )
+        )
+      )
+    );
   });
 });

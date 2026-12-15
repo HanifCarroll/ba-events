@@ -24,6 +24,12 @@ export const englishTopicLinks = [
   { label: "Theater", href: "/en/theater" },
   { label: "Art exhibitions", href: "/en/art-exhibitions" },
   { label: "Venues", href: "/en/venues" },
+  { label: "Palermo", href: "/en/palermo" },
+  { label: "Recoleta", href: "/en/recoleta" },
+  { label: "San Telmo", href: "/en/san-telmo" },
+  { label: "Villa Crespo", href: "/en/villa-crespo" },
+  { label: "La Boca", href: "/en/la-boca" },
+  { label: "Puerto Madero", href: "/en/puerto-madero" },
 ];
 
 export const footerGroups = [

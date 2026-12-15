@@ -151,7 +151,7 @@ describe("GET /sitemap.xml", () => {
       xml.matchAll(/<loc>(.*?)<\/loc>/g),
       (match) => match[1]
     );
-    expect(urls.slice(0, 24)).toEqual([
+    expect(urls.slice(0, 31)).toEqual([
       "https://baeventos.com",
       "https://baeventos.com/mcp",
       "https://baeventos.com/events/starts-now",
@@ -172,10 +172,17 @@ describe("GET /sitemap.xml", () => {
       "https://baeventos.com/en/things-to-do-this-weekend",
       "https://baeventos.com/en/this-week",
       "https://baeventos.com/en/free-events-this-week",
+      "https://baeventos.com/en/live-music",
+      "https://baeventos.com/en/jazz",
+      "https://baeventos.com/en/markets",
+      "https://baeventos.com/en/theater",
+      "https://baeventos.com/en/art-exhibitions",
       "https://baeventos.com/que-es-ba-eventos",
       "https://baeventos.com/en/about",
       "https://baeventos.com/agenda/barrios",
       "https://baeventos.com/en/neighborhoods",
+      "https://baeventos.com/lugares",
+      "https://baeventos.com/en/venues",
     ]);
     const barrios = urls.filter((loc) => loc.includes("/agenda/barrio/"));
     expect(barrios).toHaveLength(48);
@@ -186,6 +193,9 @@ describe("GET /sitemap.xml", () => {
       "https://baeventos.com/en/palermo",
       "https://baeventos.com/en/recoleta",
       "https://baeventos.com/en/san-telmo",
+      "https://baeventos.com/en/villa-crespo",
+      "https://baeventos.com/en/la-boca",
+      "https://baeventos.com/en/puerto-madero",
     ]) {
       expect(urls).toContain(enBarrio);
     }
@@ -197,20 +207,7 @@ describe("GET /sitemap.xml", () => {
         xml.matchAll(/<lastmod>(.*?)<\/lastmod>/g),
         (match) => match[1]
       )
-    ).toEqual([
-      modified,
-      modified,
-      modified,
-      modified,
-      modified,
-      modified,
-      modified,
-      modified,
-      modified,
-      modified,
-      modified,
-      modified,
-    ]);
+    ).toEqual(Array.from({ length: 14 }, () => modified));
   });
 
   it("uses the Agenda cutoffs for date-only, doors-only, and timed events", async () => {
@@ -357,12 +354,13 @@ describe("GET /sitemap.xml", () => {
             )
           ).toEqual([`event-${id}`]);
         }
-        await expect(
-          loadVenuePage("sala-terminada", () => {}, false)
-        ).rejects.toMatchObject({
-          status: 404,
-          body: { message: "No hay eventos próximos en este lugar." },
-        });
+        const pausedEnded = await loadVenuePage(
+          "sala-terminada",
+          () => {},
+          false
+        );
+        expect(pausedEnded.path).toBe("/lugares/sala-terminada");
+        expect(pausedEnded.intro).toContain("no tiene eventos próximos");
         const xml = await (await GET()).text();
         expect(xml).toContain("/lugares/sala-puertas</loc>");
         expect(xml).toContain("/lugares/sala-activa</loc>");
@@ -524,15 +522,25 @@ describe("GET /sitemap.xml", () => {
     );
   });
 
-  it("returns a venue page for an eligible event and a 404 for a venue with only canceled events", async () => {
+  it("returns a venue page for an eligible event, keeps paused known venues at 200 with fallbacks, and 404s unknown slugs", async () => {
     const venue = await onFixtureDate(() =>
       loadVenuePage("sala-proof", () => {}, false)
     );
     expect(
       venue.sections.flatMap((section) => section.cards.map((card) => card.id))
     ).toEqual(["future&live"]);
+
+    const paused = await onFixtureDate(() =>
+      loadVenuePage("sala-sin-eventos", () => {}, false)
+    );
+    expect(paused.path).toBe("/lugares/sala-sin-eventos");
+    expect(paused.intro).toContain("no tiene eventos próximos");
+    expect(
+      paused.sections.flatMap((section) => section.cards.map((card) => card.id))
+    ).toContain("future&live");
+
     await expect(
-      onFixtureDate(() => loadVenuePage("sala-sin-eventos", () => {}, false))
+      onFixtureDate(() => loadVenuePage("sala-inexistente", () => {}, false))
     ).rejects.toMatchObject({ status: 404 });
   });
 });
