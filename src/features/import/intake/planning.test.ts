@@ -767,44 +767,75 @@ describe("Instagram candidate publication rules", () => {
       )
     ).toBe(false);
   });
-  it.each([
-    ["01:30", "Sábado 19/12", "1:30hs", []],
-    [
-      "06:00",
-      "Domingo 20/12",
-      "06:00",
-      ["Door time must appear in the cited excerpt"],
-    ],
-    [
-      "21:00",
-      "Domingo 20/12",
-      "21:00",
-      ["Door time must appear in the cited excerpt"],
-    ],
-  ])(
-    "checks same-date Puertas: 24 hs with a %s start",
-    (time, advertisedDate, startClock, reasons) => {
-      const caption = `Synthetic Jazz en Synthetic Venue — ${advertisedDate}\nPuertas: 24 hs\nShow + Fiesta: ${startClock}`;
+  describe("same-date doors around midnight", () => {
+    const missingDoorClock = "Door time must appear in the cited excerpt";
+    const verify = (
+      time: string | null,
+      schedule: string,
+      doors_time = "00:00"
+    ) => {
+      const caption = `Synthetic Jazz en Synthetic Venue — ${schedule}`;
       const input = {
         ...candidate(),
         date: "2026-12-20",
         time,
-        doors_time: "00:00",
+        doors_time,
         doors_date: "2026-12-20",
         evidence: [
           {
             observation_id: observationId,
-            fields: ["name", "venue", "date", "time", "doors_time"] as const,
+            fields: [
+              "name",
+              "venue",
+              "date",
+              "doors_time",
+              ...(time === null ? [] : (["time"] as const)),
+            ] as const,
             excerpt: caption,
             media_id: null,
           },
         ],
       };
-      expect(validateEvidence(input, [{ ...post, caption }], [], now)).toEqual(
-        reasons
-      );
-    }
-  );
+      return validateEvidence(input, [{ ...post, caption }], [], now);
+    };
+
+    it.each([
+      ["01:30", "Sábado 19/12\nPuertas: 24 hs\nShow + Fiesta: 1:30hs", []],
+      [
+        "06:00",
+        "Domingo 20/12\nPuertas: 24 hs\nShow + Fiesta: 06:00",
+        [missingDoorClock],
+      ],
+      [
+        "21:00",
+        "Domingo 20/12\nPuertas: 24 hs\nShow + Fiesta: 21:00",
+        [missingDoorClock],
+      ],
+      [null, "Domingo 20/12\nPuertas: 24 hs", [missingDoorClock]],
+    ])("checks Puertas: 24 hs with start %s", (time, schedule, reasons) => {
+      expect(verify(time, schedule)).toEqual(reasons);
+    });
+
+    it("rejects doors after a known start even when both times are after midnight", () => {
+      expect(
+        verify("00:15", "Domingo 20/12\nPuertas: 24 hs\nShow: 00:15", "00:30")
+      ).toEqual(["Doors cannot follow the known start time", missingDoorClock]);
+      expect(
+        verify("00:15", "Domingo 20/12\nPuertas: 00:30\nShow: 00:15", "00:30")
+      ).toEqual(["Doors cannot follow the known start time"]);
+    });
+
+    it("still requires two separate clocks when doors and start both fall at midnight", () => {
+      expect(
+        verify("00:00", "Sábado 19/12\nPuertas: 24 hs\nShow: 00:00")
+      ).toEqual([
+        "Equal doors and start times need two separate clocks in the doors excerpt",
+      ]);
+      expect(
+        verify("00:00", "Domingo 20/12\nPuertas: 00:00\nShow: 00:00")
+      ).toEqual([]);
+    });
+  });
   it("reads Puertas: 24 hs as midnight on the next calendar day when start is unknown", () => {
     const excerpt = "Puertas: 24 hs";
     const evidence = [
@@ -849,12 +880,7 @@ describe("Instagram candidate publication rules", () => {
         now
       )
     ).toEqual([]);
-    for (const doors_date of [
-      undefined,
-      "2026-12-18",
-      "2026-12-19",
-      "2026-12-21",
-    ]) {
+    for (const doors_date of [undefined, "2026-12-18", "2026-12-21"]) {
       expect(
         validateEvidence({ ...input, doors_date }, posts, [], now)
       ).toContain("Door time must appear in the cited excerpt");
