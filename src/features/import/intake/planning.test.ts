@@ -767,7 +767,45 @@ describe("Instagram candidate publication rules", () => {
       )
     ).toBe(false);
   });
-  it("reads Puertas: 24 hs as midnight only at the start of the next calendar day", () => {
+  it.each([
+    ["01:30", "Sábado 19/12", "1:30hs", []],
+    [
+      "06:00",
+      "Domingo 20/12",
+      "06:00",
+      ["Door time must appear in the cited excerpt"],
+    ],
+    [
+      "21:00",
+      "Domingo 20/12",
+      "21:00",
+      ["Door time must appear in the cited excerpt"],
+    ],
+  ])(
+    "checks same-date Puertas: 24 hs with a %s start",
+    (time, advertisedDate, startClock, reasons) => {
+      const caption = `Synthetic Jazz en Synthetic Venue — ${advertisedDate}\nPuertas: 24 hs\nShow + Fiesta: ${startClock}`;
+      const input = {
+        ...candidate(),
+        date: "2026-12-20",
+        time,
+        doors_time: "00:00",
+        doors_date: "2026-12-20",
+        evidence: [
+          {
+            observation_id: observationId,
+            fields: ["name", "venue", "date", "time", "doors_time"] as const,
+            excerpt: caption,
+            media_id: null,
+          },
+        ],
+      };
+      expect(validateEvidence(input, [{ ...post, caption }], [], now)).toEqual(
+        reasons
+      );
+    }
+  );
+  it("reads Puertas: 24 hs as midnight on the next calendar day when start is unknown", () => {
     const excerpt = "Puertas: 24 hs";
     const evidence = [
       {

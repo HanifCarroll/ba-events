@@ -477,18 +477,25 @@ export function validateEvidence(
     reasons.push("Invalid calendar date");
   }
   const doorTime = candidate.doors_time;
+  const afterMidnightCutoff = "06:00";
   if (candidate.doors_date && !doorTime)
     reasons.push("A separate doors date needs a door time");
-  if (doorTime && doorTime < "06:00" && !candidate.doors_date)
+  if (doorTime && doorTime < afterMidnightCutoff && !candidate.doors_date)
     reasons.push("State doors_date for an after-midnight door time");
-  let nextDayMidnight = false;
+  let acceptsPrintedMidnight = false;
   try {
     const doors = candidateDoors(candidate);
     if (doors) {
       const dateDistance =
         Date.parse(`${baDate(doors)}T00:00Z`) -
         Date.parse(`${candidate.date}T00:00Z`);
-      nextDayMidnight = doorTime === "00:00" && dateDistance === 86_400_000;
+      acceptsPrintedMidnight =
+        doorTime === "00:00" &&
+        (dateDistance === 86_400_000 ||
+          (candidate.doors_date === candidate.date &&
+            candidate.time !== null &&
+            candidate.time >= doorTime &&
+            candidate.time < afterMidnightCutoff));
       if (Math.abs(dateDistance) > 86_400_000)
         reasons.push("Door time must be on the event date or an adjacent day");
       if (candidate.time && doors > candidateStart(candidate))
@@ -578,7 +585,7 @@ export function validateEvidence(
       evidence.fields.includes("doors_time") &&
       !citesIntakeClock(evidence.excerpt, doorTime, caption, wholeLines) &&
       !(
-        nextDayMidnight &&
+        acceptsPrintedMidnight &&
         caption !== undefined &&
         citesIntakeClock(evidence.excerpt, "24:00", caption, wholeLines)
       )
