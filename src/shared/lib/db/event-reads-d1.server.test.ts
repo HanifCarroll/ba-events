@@ -818,7 +818,7 @@ describe("public event reads on D1", () => {
       {
         DB: db,
         MCP_RATE_LIMIT: { limit: async () => ({ success: true }) },
-      } as unknown as Env,
+      },
       {} as Parameters<typeof handler>[2]
     );
     const text = await response.text();

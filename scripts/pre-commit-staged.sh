@@ -33,7 +33,7 @@ while IFS= read -r file; do
   [[ -z "$file" ]] && continue
   [[ ! -f "$file" ]] && continue
   case "$file" in
-    src/lib/paraglide/*|migrations/*|openspec/*|atlas/*) continue ;;
+    src/lib/paraglide/*|migrations/*|atlas/*) continue ;;
   esac
   case "$file" in
     *.ts|*.tsx|*.js|*.jsx|*.mts|*.cts|*.mjs|*.cjs|*.json)

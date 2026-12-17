@@ -48,7 +48,6 @@
     "traits.ts",
     "oxlint.config.ts",
     "oxfmt.config.ts",
-    "worker-configuration.d.ts",
     "alchemy.run.ts"
   ],
   "exclude": ["scripts/**/*.mjs", "dist", "node_modules"]

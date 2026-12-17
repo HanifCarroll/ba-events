@@ -16,7 +16,6 @@ export default {
     "src/lib/paraglide/**",
     "static/**",
     "migrations/**",
-    "openspec/**",
     "atlas/**",
     "docs/**",
     "tests/fixtures/**",
