@@ -20,6 +20,8 @@ bunx tsc --noEmit
 
 Unit tests do not require real provider credentials or staging bindings. Orchestration tests use synthetic repository fixtures.
 
+The Reel layout test uses Google Chrome in headless mode with vendored fonts and synthetic artwork. With Chrome installed, run `bun run test src/features/instagram-publisher/reel/project.layout.test.ts`. To use Playwright's Chromium instead, set `PLAYWRIGHT_BROWSERS_PATH` to its install directory. Set `BA_REEL_LAYOUT_STILL` to an absolute PNG path outside the checkout to save the long-venue test frame.
+
 Run `node scripts/check-home-paging-browser.mjs <local-url>` with Chrome installed against an isolated local build seeded with at least 25 homepage cards, exactly eight Music cards, and a small Free view that scrolls less than two viewport heights at 390×844. It checks composer placement with and without JavaScript from 390 to 1440 pixels, mobile paging, back-to-top clearance and footer visibility, and both motion modes. It also checks that returning from event details does not count as a second install-hint visit, and that a late install prompt does not move the first card.
 
 Seed an isolated local build with a free, in-scope, scheduled listing with artwork that started on the previous Buenos Aires day and ends after the current time. With Playwright Chromium installed, run `node scripts/check-agenda-start-date-browser.mjs <local-url> <ongoing-event-id> <start-iso>` to verify that the homepage and `/agenda/gratis` show En curso and its actual start date at 390 and 1440 CSS pixels, with the card under Hoy on mobile with JavaScript disabled.
