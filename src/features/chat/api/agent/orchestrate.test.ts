@@ -5,6 +5,10 @@ import {
   upsertEventBackground,
   upsertVenueProfile,
 } from "#shared/lib/background/store.server.ts";
+import {
+  getEventFactsByIds,
+  getPinnedEventById,
+} from "#shared/lib/db/client.server.ts";
 import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 import { warmRecommendationFallback } from "#shared/lib/recommendation-framing.ts";
 import type {
@@ -17,12 +21,14 @@ import { freshD1 } from "../../../../../tests/support/d1.ts";
 import { createGetDirectionsTool } from "../tools/get-directions.ts";
 import type { SearchEventsInput } from "../tools/search-events.ts";
 import { asksForAlternatives } from "./answer-constraints.ts";
+import { buildPriorContext } from "./follow-up.ts";
 import {
   formatSearchStatusDetail,
   orchestrate,
   orchestrateEffect,
   type AgentRun,
 } from "./orchestrate.ts";
+import { searchContextFromCanonical } from "./search-context.ts";
 
 const base = {
   requestId: "request-1",
@@ -3536,5 +3542,290 @@ describe("scoped lookup_background and origin transit directions", () => {
     expect(res.canonical.events.map((e) => e.id)).toEqual(["e-baldomir"]);
     expect(res.canonical.venue?.venueName).toBe("Niceto Club");
     expect(res.canonical.text).toContain("Felipe Baldomir hace indie folk");
+  });
+
+  it("instructs pinned-event turns to read pinned_event directly without calling search_events", async () => {
+    let seenInstructions = "";
+    const result = await orchestrate({
+      ...base,
+      locale: "en",
+      originalQuery: "What kind of music do they play?",
+      pin: {
+        requested: true,
+        status: "resolved",
+        eventId: "pinned-vocal-1",
+        venueId: "venue-1",
+      },
+      pinFacts: {
+        name: "Concierto Coral Sintético",
+        venueName: "Sala Sintética",
+        neighborhood: "Retiro",
+        categories: ["music"],
+      },
+      readExecutors: {
+        eventDetails: async () => ({
+          success: true,
+          events: [priorEvent("pinned-vocal-1", "Concierto Coral Sintético")],
+          formatted: "{}",
+        }),
+      },
+      runAgentFn: async (input) => {
+        seenInstructions = input.instructions;
+        const detailsTool = input.tools.get_event_details as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<unknown>;
+        };
+        const out = await detailsTool.execute(
+          { eventRef: "pinned_event", purpose: "details", replyLocale: "en" },
+          { toolCallId: "d-pin-1" }
+        );
+        return {
+          text: "It is a 20th- and 21st-century vocal ensemble concert at Sala Sintética.",
+          steps: [
+            {
+              toolCalls: [
+                {
+                  toolCallId: "d-pin-1",
+                  toolName: "get_event_details",
+                  input: {
+                    eventRef: "pinned_event",
+                    purpose: "details",
+                    replyLocale: "en",
+                  },
+                },
+              ],
+              toolResults: [
+                {
+                  toolCallId: "d-pin-1",
+                  toolName: "get_event_details",
+                  output: out,
+                },
+              ],
+            },
+          ],
+          responseId: null,
+        };
+      },
+    });
+
+    expect(seenInstructions).toContain('eventRef="pinned_event"');
+    expect(seenInstructions).toContain('venueRef="pinned_venue"');
+    expect(seenInstructions).toContain("NEVER call search_events");
+    expect(seenInstructions).toContain(
+      "that is not about a pinned event MUST call search_events"
+    );
+    expect(result.canonical.kind).toBe("event_details");
+    expect(result.canonical.events.map((e) => e.id)).toEqual([
+      "pinned-vocal-1",
+    ]);
+  });
+
+  it("allows recommendations_mismatch after search_events returns unrelated fuzzy hits for a named event", async () => {
+    const result = await orchestrate({
+      ...base,
+      locale: "en",
+      originalQuery: "Tell me about Concierto Coral Sintético",
+      readExecutors: {
+        search: async (input) => ({
+          success: true,
+          events: [
+            priorEvent("other-1", "Ensambles Sintéticos"),
+            priorEvent("other-2", "Bingo para cantar"),
+            priorEvent("other-3", "Taller de Canto Colectivo"),
+          ],
+          formatted: "{}",
+          metadata: {
+            toolInput: input,
+            totalMatches: 3,
+            previouslyShownMatches: 0,
+          },
+        }),
+      },
+      runAgentFn: async (input) => {
+        const searchTool = input.tools.search_events as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<unknown>;
+        };
+        const mismatchTool = input.tools
+          .recommendations_mismatch as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<unknown>;
+        };
+        const searchOut = await searchTool.execute(
+          {
+            objective: "search",
+            query: "Concierto Coral Sintético",
+            replyLocale: "en",
+          },
+          { toolCallId: "s-miss-1" }
+        );
+        const mismatchOut = await mismatchTool.execute(
+          {
+            reason:
+              "I could not find Concierto Coral Sintético in the current BA Eventos listings. Want me to search for similar vocal concerts?",
+          },
+          { toolCallId: "m-miss-1" }
+        );
+        return {
+          text: "",
+          steps: [
+            {
+              toolResults: [
+                {
+                  toolCallId: "s-miss-1",
+                  toolName: "search_events",
+                  output: searchOut,
+                },
+                {
+                  toolCallId: "m-miss-1",
+                  toolName: "recommendations_mismatch",
+                  output: mismatchOut,
+                },
+              ],
+            },
+          ],
+          responseId: null,
+        };
+      },
+    });
+
+    expect(result.canonical.messageKey).toBe("recommendations_mismatch");
+    expect(result.canonical.events).toEqual([]);
+    expect(result.canonical.suggestions).toEqual([]);
+    expect(searchContextFromCanonical(result.canonical)).toBeNull();
+    expect(result.canonical.text).toContain(
+      "could not find Concierto Coral Sintético"
+    );
+  });
+
+  it("redacts hidden and TBA venue fields on pinned details before reaching the model or client", async () => {
+    for (const flag of ["location_hidden", "location_tba"] as const) {
+      let modelInstructions = "";
+      const result = await orchestrate({
+        ...base,
+        locale: "en",
+        originalQuery: "Tell me about Secret Concert",
+        pin: {
+          requested: true,
+          status: "resolved",
+          eventId: "e-private-1",
+          venueId: null,
+        },
+        pinnedAction: "details",
+        readExecutors: {
+          eventDetails: async () => ({
+            success: true,
+            events: [
+              {
+                ...priorEvent("e-private-1", "Secret Concert"),
+                venue_id: "v-private-1",
+                venue_name: "Private Loft",
+                venue_neighborhood: "Chacarita",
+                venue_address: "Hidden St 123",
+                venue_instagram_handle: "secretvenue",
+                [flag]: true,
+              },
+            ],
+            formatted: "{}",
+          }),
+        },
+        runAgentFn: async (input) => {
+          modelInstructions = input.instructions;
+          return {
+            text: "This event shares its venue only after registration.",
+            steps: [],
+            responseId: null,
+          };
+        },
+      });
+
+      expect(modelInstructions).not.toContain("Private Loft");
+      expect(modelInstructions).not.toContain("Hidden St 123");
+      expect(modelInstructions).not.toContain("Chacarita");
+      expect(modelInstructions).not.toContain("secretvenue");
+      expect(result.canonical.events[0]).toMatchObject({
+        venue_id: null,
+        venue_name: null,
+        venue_neighborhood: null,
+        venue_address: null,
+        venue_instagram_handle: null,
+      });
+    }
+  });
+
+  it("keeps hidden and TBA venue names out of Turn-2 rehydrated model instructions", async () => {
+    const { db, dispose } = await freshD1();
+    try {
+      bindTestRequestBindings({ DB: db });
+      await db.batch([
+        db.prepare(
+          "INSERT INTO venues (id, name, neighborhood, address, instagram_handle) VALUES ('v-priv', 'Private Loft', 'Chacarita', 'Hidden St 123', 'secretvenue')"
+        ),
+        db.prepare(
+          "INSERT INTO events (id, name, starts_at, venue_id, source, status, scope, location_hidden) VALUES ('e-priv-hidden', 'Secret Hidden Show', '2030-02-01T23:00:00.000Z', 'v-priv', 'luma', 'scheduled', 'in', 1)"
+        ),
+        db.prepare(
+          "INSERT INTO events (id, name, starts_at, venue_id, source, status, scope, location_tba) VALUES ('e-priv-tba', 'Secret TBA Show', '2030-02-02T23:00:00.000Z', 'v-priv', 'instagram', 'scheduled', 'in', 1)"
+        ),
+      ]);
+
+      for (const eventId of ["e-priv-hidden", "e-priv-tba"]) {
+        const pinned = await getPinnedEventById(eventId);
+        expect(pinned).toMatchObject({
+          id: eventId,
+          venue_id: null,
+          venue_name: null,
+          venue_neighborhood: null,
+        });
+
+        const facts = await getEventFactsByIds([eventId]);
+        expect(facts).toEqual([
+          {
+            id: eventId,
+            name:
+              eventId === "e-priv-hidden"
+                ? "Secret Hidden Show"
+                : "Secret TBA Show",
+            venue_id: null,
+            venue_name: null,
+            status: "scheduled",
+          },
+        ]);
+
+        const priorContext = buildPriorContext(
+          [
+            {
+              requestId: "turn-1",
+              assistantMessageId: "a-1",
+              createdAt: null,
+              events: [{ eventId, saved: null }],
+              operations: [],
+            },
+          ],
+          facts
+        );
+
+        let turn2Instructions = "";
+        await orchestrate({
+          ...base,
+          locale: "en",
+          originalQuery: "What is the venue like?",
+          priorDisplayedEvents: priorContext.groups,
+          venueByEventId: priorContext.venueByEventId,
+          runAgentFn: async (input) => {
+            turn2Instructions = input.instructions;
+            return {
+              text: "The venue is withheld until registration.",
+              steps: [],
+              responseId: null,
+            };
+          },
+        });
+
+        expect(turn2Instructions).not.toContain("Private Loft");
+        expect(turn2Instructions).not.toContain("secretvenue");
+        expect(turn2Instructions).not.toContain("Hidden St 123");
+      }
+    } finally {
+      bindTestRequestBindings({});
+      await dispose();
+    }
   });
 });

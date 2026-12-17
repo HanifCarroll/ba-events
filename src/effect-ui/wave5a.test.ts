@@ -336,6 +336,122 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
   );
 
   it.effect(
+    "EventDetailPage Ask button pins event into ChatPage without auto-submitting a search query",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+        const router = yield* Router.Router;
+
+        yield* play.click(
+          HtmlLocator.role("button", {
+            name: t("es", "home_ask_event", {
+              name: "Noche de Museos en MALBA",
+            }),
+          })
+        );
+
+        expect(router.location().url).toBe("/chat");
+        yield* play
+          .expect(Locator.text(t("es", "chat_asking_about")))
+          .toExist();
+        yield* play.expect(Locator.text("Noche de Museos en MALBA")).toExist();
+        yield* play
+          .expect(Locator.text(t("es", "chat_pinned_chip_details_label")))
+          .toExist();
+        yield* play
+          .expect(
+            Locator.text(
+              t("es", "home_happening_soon_prompt", {
+                name: "Noche de Museos en MALBA",
+              })
+            )
+          )
+          .toBeAbsent();
+      }).pipe(Effect.provide(makeWave5aLayer("/events/evt-malba-1")))
+  );
+
+  it.effect(
+    "EventDetailPage Ask preserves English locale and masks hidden venue fields on the pinned card",
+    () =>
+      Effect.gen(function* () {
+        const hiddenEventDetail: FullEventDetailPayload = {
+          ...sampleEventDetail,
+          event: {
+            ...sampleEventDetail.event,
+            location_hidden: true,
+            venue_name: "Private Loft",
+            venue_neighborhood: "Palermo",
+          },
+        };
+        const enHiddenLayer = Layer.mergeAll(
+          Router.memory({
+            routes: AppRoute,
+            url: "/events/evt-malba-1?lang=en",
+          }),
+          TestHost.layer(),
+          AuthFeed.layerSample,
+          ChatBackend.layerSample,
+          GuestChatStore.layerSample,
+          PwaController.layerSample,
+          TestClock.layer(),
+          CatalogFeed.layerTest({
+            happeningSoon: Effect.succeed([]),
+            getDiscoveryAgenda: Effect.fn("Wave5a.getDiscoveryAgenda")(() =>
+              Effect.succeed(sampleDiscovery)
+            ),
+            getBarrioIndex: Effect.fn("Wave5a.getBarrioIndex")(() =>
+              Effect.succeed(sampleBarrios)
+            ),
+            getAboutPage: Effect.fn("Wave5a.getAboutPage")(() =>
+              Effect.die("unused")
+            ),
+            getEventDetail: Effect.fn("Wave5a.getEventDetail")(() =>
+              Effect.succeed(hiddenEventDetail)
+            ),
+            getSession: Effect.succeed(null),
+            getLocale: Effect.succeed("en"),
+            isEventSaved: Effect.fn("Wave5a.isEventSaved")(() =>
+              Effect.succeed(false)
+            ),
+            setEventSaved: Effect.fn("Wave5a.setEventSaved")(({ saved }) =>
+              Effect.succeed(saved)
+            ),
+            reportEventIssue: Effect.fn("Wave5a.reportEventIssue")(
+              () => Effect.void
+            ),
+            submitFeedback: Effect.fn("Wave5a.submitFeedback")(
+              () => Effect.void
+            ),
+            signOut: Effect.void,
+            updateLocalePreference: Effect.fn("Wave5a.updateLocalePreference")(
+              () => Effect.void
+            ),
+          })
+        );
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+          const router = yield* Router.Router;
+
+          yield* play.click(
+            HtmlLocator.role("button", {
+              name: t("en", "home_ask_event", {
+                name: "Noche de Museos en MALBA",
+              }),
+            })
+          );
+
+          expect(router.location().url).toBe("/chat?lang=en");
+          yield* play
+            .expect(Locator.text(t("en", "chat_asking_about")))
+            .toExist();
+          yield* play.expect(Locator.text("Private Loft")).toBeAbsent();
+          yield* play.expect(Locator.text("Palermo")).toBeAbsent();
+        }).pipe(Effect.provide(enHiddenLayer));
+      })
+  );
+
+  it.effect(
     "renders McpPage endpoint and FeedbackDialog submission cleanly",
     () =>
       Effect.gen(function* () {

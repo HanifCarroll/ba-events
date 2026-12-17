@@ -109,7 +109,7 @@ export const TrackAgendaCard = Command.make(
   ({ eventId, surface, linkType }) =>
     Effect.sync(() => {
       if (linkType === "ask") {
-        track("chat:event_clicked", { event_id: eventId, source: "home" });
+        track("chat:event_clicked", { event_id: eventId, source: surface });
       } else {
         trackAgendaCardClick(eventId, surface as AgendaCardSurface, linkType);
       }

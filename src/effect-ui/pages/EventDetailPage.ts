@@ -61,6 +61,7 @@ import {
   TrackEventAgenda,
 } from "../services/BrowserEffects.ts";
 import { FullEventDetailQuery } from "../services/CatalogFeed.ts";
+import type { PinnedChatEvent } from "../services/GuestChatStore.ts";
 
 export const EventDetailPageProps = Schema.Struct({
   eventId: Schema.String,
@@ -70,9 +71,13 @@ export const EventDetailPageProps = Schema.Struct({
   chatConversationId: Schema.optional(Schema.String),
 });
 
+export const EventDetailEvents = UiSchema.TaggedEnum({
+  AskedEvent: { pinnedEvent: Schema.Unknown },
+});
+
 const EventDetailMessage = UiSchema.TaggedEnum({
   ClickedExternal: { url: Schema.String, linkType: Schema.String },
-  ClickedAsk: { eventName: Schema.String },
+  ClickedAsk: { pinnedEvent: Schema.Unknown },
   ClickedShare: {
     title: Schema.String,
     text: Schema.String,
@@ -96,6 +101,7 @@ const EventDetailDef = Html.component({
   props: EventDetailPageProps,
   model: Schema.Struct({ copied: Schema.Boolean }),
   message: EventDetailMessage,
+  events: EventDetailEvents,
   queries: {
     detail: {
       query: FullEventDetailQuery,
@@ -117,18 +123,18 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         OpenExternalUrl.make({ url })
       ),
 
-    ClickedAsk: ($, { eventName }) => {
-      const prompt = t($.props.locale, "home_happening_soon_prompt", {
-        name: eventName,
-      });
-      return $.run(
+    ClickedAsk: ($, { pinnedEvent }) => {
+      const pin = pinnedEvent as PinnedChatEvent;
+      return $.emit(EventDetailEvents.AskedEvent({ pinnedEvent: pin })).run(
+        TrackAgendaCard.make({
+          eventId: pin.id,
+          surface: "event_detail",
+          linkType: "ask",
+        }),
         Router.push(
           AppRoute,
           AppRoute.Chat({
-            search: {
-              q: prompt,
-              ...($.props.locale === "en" ? { lang: "en" } : {}),
-            },
+            search: $.props.locale === "en" ? { lang: "en" } : {},
           })
         ).pipe(Command.asNoop)
       );
@@ -914,7 +920,34 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                               .on(
                                 "click",
                                 EventDetailMessage.ClickedAsk({
-                                  eventName: event.name,
+                                  pinnedEvent: {
+                                    id: event.id,
+                                    name: event.name,
+                                    starts_at: event.starts_at,
+                                    ends_at: event.ends_at ?? null,
+                                    time_tba: Boolean(event.time_tba),
+                                    is_all_day: Boolean(event.is_all_day),
+                                    doors_at: event.doors_at ?? null,
+                                    venue_name:
+                                      event.location_hidden ||
+                                      event.location_tba
+                                        ? null
+                                        : (event.venue_name ?? null),
+                                    venue_neighborhood:
+                                      event.location_hidden ||
+                                      event.location_tba
+                                        ? null
+                                        : (event.venue_neighborhood ?? null),
+                                    price: event.price ?? null,
+                                    is_free: Boolean(event.is_free),
+                                    priceAdvance: Boolean(event.priceAdvance),
+                                    payWhatYouCan: Boolean(event.payWhatYouCan),
+                                    image_url: event.image_url
+                                      ? resolveSiteUrl(event.image_url)
+                                      : null,
+                                    image_width: event.image_width ?? null,
+                                    image_height: event.image_height ?? null,
+                                  } satisfies PinnedChatEvent,
                                 })
                               )
                               .children(

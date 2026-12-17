@@ -108,8 +108,23 @@ function filterSql(
       iso(now)
     );
     if (explicitStart) add("e.starts_at >= ?", iso(explicitStart));
-  } else if (filters.startsAfter)
-    add("e.starts_at >= ?", iso(filters.startsAfter));
+  } else if (filters.startsAfter) {
+    if (filters.ongoingAsOf) {
+      const ongoingAt = iso(filters.ongoingAsOf);
+      const recentStart = new Date(
+        Date.parse(ongoingAt) - UNKNOWN_END_DURATION_MS
+      ).toISOString();
+      add(
+        `(e.starts_at >= ? OR e.ends_at > ? OR (e.ends_at IS NULL AND e.is_all_day = 0 AND e.time_tba = 0 AND e.starts_at > ? AND e.starts_at < ?))`,
+        iso(filters.startsAfter),
+        ongoingAt,
+        recentStart,
+        ongoingAt
+      );
+    } else {
+      add("e.starts_at >= ?", iso(filters.startsAfter));
+    }
+  }
   if (filters.startsBefore)
     add(
       filters.today ? "e.starts_at < ?" : "e.starts_at <= ?",
@@ -252,6 +267,12 @@ export async function semanticEventSearchD1(
   if (earliestStart) startsAt.$gte = Date.parse(earliestStart);
   if (filters.startsBefore) startsAt.$lte = Date.parse(filters.startsBefore);
   const where = filterSql(filters, { priceCap: "or-null", avoidGenres: true });
+  const earlierUpperBound =
+    today && canStartBeforeToday
+      ? today.dayStart
+      : !today && filters.ongoingAsOf && filters.startsAfter
+        ? iso(filters.startsAfter)
+        : null;
   const [nearest, earlier] = await Promise.all([
     vectorize.query(embedding, {
       topK: VECTORIZE_TOP_K,
@@ -262,11 +283,11 @@ export async function semanticEventSearchD1(
         ...(Object.keys(startsAt).length ? { starts_at: startsAt } : {}),
       },
     }),
-    today && canStartBeforeToday
+    earlierUpperBound
       ? db
           .prepare(`SELECT e.id FROM ${FROM_EVENTS}
           WHERE e.status = 'scheduled' AND e.starts_at < ?${and(where)} ORDER BY e.starts_at DESC LIMIT ?`)
-          .bind(today.dayStart, ...where.values, VECTORIZE_TOP_K)
+          .bind(earlierUpperBound, ...where.values, VECTORIZE_TOP_K)
           .all<{ id: string }>()
       : Promise.resolve({ results: [] }),
   ]);

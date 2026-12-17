@@ -1102,6 +1102,72 @@ describe("the backend seam", () => {
     ).rejects.toThrow("VECTORIZE");
     bindTestRequestBindings({});
   });
+
+  it("includes ongoing scheduled events (with ends_at > now or unknown end within 3h) when ongoingAsOf is set", async () => {
+    const ongoingUnknownEnd = await event("Concierto Coral Sintético", {
+      starts_at: "2026-12-17T19:30:00Z",
+    });
+    const ongoingWithEnd = await event("Ensamble Coral Extendido", {
+      starts_at: "2026-12-17T16:00:00Z",
+      ends_at: "2026-12-17T22:00:00Z",
+    });
+    const staleUnknownEnd = await event("Concierto Coral Pasado", {
+      starts_at: "2026-12-17T16:30:00Z",
+    });
+    const upcoming = await event("Concierto Coral Nocturno", {
+      starts_at: "2026-12-17T23:00:00Z",
+    });
+
+    const nowIso = "2026-12-17T20:36:00Z";
+    const filters = {
+      startsAfter: nowIso,
+      ongoingAsOf: nowIso,
+    };
+
+    const lexical = await lexicalEventSearchD1(db, "Coral", filters, 10);
+    expect(ids(lexical)).toEqual(
+      expect.arrayContaining([ongoingUnknownEnd, ongoingWithEnd, upcoming])
+    );
+    expect(ids(lexical)).not.toContain(staleUnknownEnd);
+
+    const { index } = fakeVectorize([
+      {
+        id: ongoingUnknownEnd,
+        values: [1, 0],
+        status: "scheduled",
+        starts_at: "2026-12-17T19:30:00Z",
+      },
+      {
+        id: ongoingWithEnd,
+        values: [0.95, 0.1],
+        status: "scheduled",
+        starts_at: "2026-12-17T16:00:00Z",
+      },
+      {
+        id: staleUnknownEnd,
+        values: [1, 0],
+        status: "scheduled",
+        starts_at: "2026-12-17T16:30:00Z",
+      },
+      {
+        id: upcoming,
+        values: [0.9, 0.1],
+        status: "scheduled",
+        starts_at: "2026-12-17T23:00:00Z",
+      },
+    ]);
+    const semantic = await semanticEventSearchD1(
+      db,
+      index,
+      [1, 0],
+      filters,
+      10
+    );
+    expect(ids(semantic)).toEqual(
+      expect.arrayContaining([ongoingUnknownEnd, ongoingWithEnd, upcoming])
+    );
+    expect(ids(semantic)).not.toContain(staleUnknownEnd);
+  });
 });
 
 describe("venue similarity on D1", () => {
