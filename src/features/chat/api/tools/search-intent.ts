@@ -46,6 +46,7 @@ import { baToUTC } from "./utils.ts";
 export interface EventSearchMust {
   startsAfter?: string;
   startsBefore?: string;
+  ongoingAsOf?: string;
   today?: EventFilters["today"];
   /** Exact per-day windows for a multi-weekday ask ("Monday or Friday").
    *  Disjoint days are queried separately — never a spanning hull, which would
@@ -439,6 +440,7 @@ function applyTimeFilter(
   } else {
     // 'future' and default: unbounded upcoming window (no upper limit).
     after = now;
+    if (!timeFilter) must.ongoingAsOf = baToUTC(now);
   }
 
   must.startsAfter = baToUTC(after);
@@ -515,6 +517,7 @@ export function mustToFilters(must: EventSearchMust): EventFilters {
   const filters: EventFilters = {};
   if (must.startsAfter) filters.startsAfter = must.startsAfter;
   if (must.startsBefore) filters.startsBefore = must.startsBefore;
+  if (must.ongoingAsOf) filters.ongoingAsOf = must.ongoingAsOf;
   if (must.today) filters.today = must.today;
   if (must.neighborhoodIds?.length)
     filters.neighborhoods = must.neighborhoodIds;
@@ -667,6 +670,7 @@ export async function canonicalizeSearchIntent(
       const startsBefore = earliest(must.startsBefore, explicit.before);
       if (startsAfter !== undefined) must.startsAfter = startsAfter;
       if (startsBefore !== undefined) must.startsBefore = startsBefore;
+      if (input.dateFrom) delete must.ongoingAsOf;
       if (must.today && explicit.after)
         must.today.explicitStart = explicit.after;
     }

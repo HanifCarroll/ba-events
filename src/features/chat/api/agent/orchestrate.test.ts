@@ -3537,4 +3537,149 @@ describe("scoped lookup_background and origin transit directions", () => {
     expect(res.canonical.venue?.venueName).toBe("Niceto Club");
     expect(res.canonical.text).toContain("Felipe Baldomir hace indie folk");
   });
+
+  it("instructs pinned-event turns to read pinned_event directly without calling search_events", async () => {
+    let seenInstructions = "";
+    const result = await orchestrate({
+      ...base,
+      locale: "en",
+      originalQuery: "What kind of music do they play?",
+      pin: {
+        requested: true,
+        status: "resolved",
+        eventId: "pinned-vocal-1",
+        venueId: "venue-1",
+      },
+      pinFacts: {
+        name: "Concierto Coral Sintético",
+        venueName: "Sala Sintética",
+        neighborhood: "Retiro",
+        categories: ["music"],
+      },
+      readExecutors: {
+        eventDetails: async () => ({
+          success: true,
+          events: [priorEvent("pinned-vocal-1", "Concierto Coral Sintético")],
+          formatted: "{}",
+        }),
+      },
+      runAgentFn: async (input) => {
+        seenInstructions = input.instructions;
+        const detailsTool = input.tools.get_event_details as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<unknown>;
+        };
+        const out = await detailsTool.execute(
+          { eventRef: "pinned_event", purpose: "details", replyLocale: "en" },
+          { toolCallId: "d-pin-1" }
+        );
+        return {
+          text: "It is a 20th- and 21st-century vocal ensemble concert at Sala Sintética.",
+          steps: [
+            {
+              toolCalls: [
+                {
+                  toolCallId: "d-pin-1",
+                  toolName: "get_event_details",
+                  input: {
+                    eventRef: "pinned_event",
+                    purpose: "details",
+                    replyLocale: "en",
+                  },
+                },
+              ],
+              toolResults: [
+                {
+                  toolCallId: "d-pin-1",
+                  toolName: "get_event_details",
+                  output: out,
+                },
+              ],
+            },
+          ],
+          responseId: null,
+        };
+      },
+    });
+
+    expect(seenInstructions).toContain('eventRef="pinned_event"');
+    expect(seenInstructions).toContain("NEVER call search_events");
+    expect(result.canonical.kind).toBe("event_details");
+    expect(result.canonical.events.map((e) => e.id)).toEqual([
+      "pinned-vocal-1",
+    ]);
+  });
+
+  it("allows recommendations_mismatch after search_events returns unrelated fuzzy hits for a named event", async () => {
+    const result = await orchestrate({
+      ...base,
+      locale: "en",
+      originalQuery: "Tell me about Concierto Coral Sintético",
+      readExecutors: {
+        search: async (input) => ({
+          success: true,
+          events: [
+            priorEvent("other-1", "Ensambles Sintéticos"),
+            priorEvent("other-2", "Bingo para cantar"),
+            priorEvent("other-3", "Taller de Canto Colectivo"),
+          ],
+          formatted: "{}",
+          metadata: {
+            toolInput: input,
+            totalMatches: 3,
+            previouslyShownMatches: 0,
+          },
+        }),
+      },
+      runAgentFn: async (input) => {
+        const searchTool = input.tools.search_events as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<unknown>;
+        };
+        const mismatchTool = input.tools
+          .recommendations_mismatch as unknown as {
+          execute: (value: unknown, options: unknown) => Promise<unknown>;
+        };
+        const searchOut = await searchTool.execute(
+          {
+            objective: "search",
+            query: "Concierto Coral Sintético",
+            replyLocale: "en",
+          },
+          { toolCallId: "s-miss-1" }
+        );
+        const mismatchOut = await mismatchTool.execute(
+          {
+            reason:
+              "I could not find Concierto Coral Sintético in the current BA Eventos listings. Want me to search for similar vocal concerts?",
+          },
+          { toolCallId: "m-miss-1" }
+        );
+        return {
+          text: "",
+          steps: [
+            {
+              toolResults: [
+                {
+                  toolCallId: "s-miss-1",
+                  toolName: "search_events",
+                  output: searchOut,
+                },
+                {
+                  toolCallId: "m-miss-1",
+                  toolName: "recommendations_mismatch",
+                  output: mismatchOut,
+                },
+              ],
+            },
+          ],
+          responseId: null,
+        };
+      },
+    });
+
+    expect(result.canonical.messageKey).toBe("recommendations_mismatch");
+    expect(result.canonical.events).toEqual([]);
+    expect(result.canonical.text).toContain(
+      "could not find Concierto Coral Sintético"
+    );
+  });
 });

@@ -336,6 +336,41 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
   );
 
   it.effect(
+    "EventDetailPage Ask button pins event into ChatPage without auto-submitting a search query",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+        const router = yield* Router.Router;
+
+        yield* play.click(
+          HtmlLocator.role("button", {
+            name: t("es", "home_ask_event", {
+              name: "Noche de Museos en MALBA",
+            }),
+          })
+        );
+
+        expect(router.location().url).toBe("/chat");
+        yield* play
+          .expect(Locator.text(t("es", "chat_asking_about")))
+          .toExist();
+        yield* play.expect(Locator.text("Noche de Museos en MALBA")).toExist();
+        yield* play
+          .expect(Locator.text(t("es", "chat_pinned_chip_details_label")))
+          .toExist();
+        yield* play
+          .expect(
+            Locator.text(
+              t("es", "home_happening_soon_prompt", {
+                name: "Noche de Museos en MALBA",
+              })
+            )
+          )
+          .toBeAbsent();
+      }).pipe(Effect.provide(makeWave5aLayer("/events/evt-malba-1")))
+  );
+
+  it.effect(
     "renders McpPage endpoint and FeedbackDialog submission cleanly",
     () =>
       Effect.gen(function* () {

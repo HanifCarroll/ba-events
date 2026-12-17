@@ -803,3 +803,28 @@ describe("includeNearby bordering barrio expansion", () => {
     );
   });
 });
+
+describe("default unbounded search ongoingAsOf", () => {
+  it("sets ongoingAsOf on default unbounded searches and omits it for explicit future windows", async () => {
+    const unbounded = await canonicalizeSearchIntent(
+      { query: "Concierto Coral Sintético" },
+      WEDNESDAY_NOON
+    );
+    expect(unbounded.must.ongoingAsOf).toBe(baToUTC(WEDNESDAY_NOON));
+    expect(applyPreferAvoid(unbounded).ongoingAsOf).toBe(
+      baToUTC(WEDNESDAY_NOON)
+    );
+
+    const tomorrow = await canonicalizeSearchIntent(
+      { query: "Concierto Coral Sintético", timeFilter: "tomorrow" },
+      WEDNESDAY_NOON
+    );
+    expect(tomorrow.must.ongoingAsOf).toBeUndefined();
+
+    const explicitFuture = await canonicalizeSearchIntent(
+      { query: "Concierto Coral Sintético", dateFrom: "2026-08-20" },
+      WEDNESDAY_NOON
+    );
+    expect(explicitFuture.must.ongoingAsOf).toBeUndefined();
+  });
+});

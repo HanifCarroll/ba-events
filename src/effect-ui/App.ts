@@ -117,7 +117,11 @@ export const AppNoDeps = AppDef.make({
           Command.asNoop
         )
       ),
-    SelectedHomePrompt: ($, { pinnedEvent }) => $.evolve({ pinnedEvent }),
+    SelectedHomePrompt: ($, { pinnedEvent }) =>
+      $.evolve({
+        pinnedEvent,
+        ...(pinnedEvent ? { chatResetKey: (n) => n + 1 } : {}),
+      }),
     ClearedPinnedEvent: ($) => $.evolve({ pinnedEvent: null }),
   },
 
@@ -423,6 +427,10 @@ export const AppNoDeps = AppDef.make({
               ...(search.c ? { chatConversationId: search.c } : {}),
             },
             fallback: lazyFallback,
+            onEmit: {
+              AskedEvent: ({ pinnedEvent }) =>
+                AppMessage.SelectedHomePrompt({ pinnedEvent }),
+            },
           }),
 
         GuideTeatroEs: () =>

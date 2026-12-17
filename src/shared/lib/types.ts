@@ -319,6 +319,8 @@ export interface EventInsert extends EventSourceDetails {
 // Filters for querying events
 export interface EventFilters {
   startsAfter?: string | undefined; // ISO datetime
+  /** Default unbounded search anchor; includes scheduled events still ongoing at this instant. */
+  ongoingAsOf?: string | undefined;
   /** Today separates the local calendar date from the window for timed events. */
   today?:
     | {
