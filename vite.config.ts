@@ -20,6 +20,63 @@ const isAlchemyCloudflare =
   process.env.ALCHEMY_CLOUDFLARE_VITE_INJECTED === "1";
 const isVitest = process.env.VITEST === "true";
 
+const VIRTUAL_WORKER_ID = "virtual:ba-events/effect-ui-worker";
+const RESOLVED_VIRTUAL_WORKER_ID = `\0${VIRTUAL_WORKER_ID}`;
+
+function alchemyEffectUiWorkerFix(): Plugin {
+  return {
+    name: "ba-events:alchemy-effect-ui-worker-fix",
+    config(config) {
+      const input = config.environments?.ssr?.build?.rolldownOptions?.input;
+      if (
+        typeof input === "object" &&
+        input !== null &&
+        !Array.isArray(input) &&
+        "index" in input &&
+        input.index === "virtual:@effect/ui/server"
+      ) {
+        Object.assign(input, { index: VIRTUAL_WORKER_ID });
+        return {
+          build: { outDir: "dist" },
+          environments: { client: { build: { outDir: "dist/client" } } },
+        };
+      }
+      return {};
+    },
+    resolveId: (id) =>
+      id === VIRTUAL_WORKER_ID ? RESOLVED_VIRTUAL_WORKER_ID : null,
+    load: (id) =>
+      id === RESOLVED_VIRTUAL_WORKER_ID
+        ? [
+            'import * as Context from "effect/Context";',
+            'import { handler } from "virtual:@effect/ui/server";',
+            'import { checkRequestSecurity } from "/src/effect-ui/server/security.ts";',
+            'import { BaEventosWorkerEnv } from "/src/effect-ui/worker-env.ts";',
+            'export * from "virtual:@effect/ui/server";',
+            "export default {",
+            "  async fetch(request, env) {",
+            "    const blocked = checkRequestSecurity(request, {",
+            "      env,",
+            "      canonicalHost: env?.CANONICAL_HOST,",
+            "      skipCsrf: true,",
+            "    });",
+            "    if (blocked) return blocked;",
+            "    const response = await handler(",
+            "      request,",
+            "      Context.make(BaEventosWorkerEnv, env ?? {})",
+            "    );",
+            "    if (response.status === 404 && env?.ASSETS) {",
+            "      const asset = await env.ASSETS.fetch(request);",
+            "      if (asset.status !== 404) return asset;",
+            "    }",
+            "    return response;",
+            "  },",
+            "};",
+          ].join("\n")
+        : null,
+  };
+}
+
 function baEventosServiceWorker(): Plugin {
   const swEntry = path.resolve(
     import.meta.dirname,
@@ -112,6 +169,7 @@ export default defineConfig(({ command }) => ({
             serverOutDir: "dist/server",
           }),
           baEventosServiceWorker(),
+          ...(isAlchemyCloudflare ? [alchemyEffectUiWorkerFix()] : []),
           ...(command === "serve" ? [DevToolsVite.plugin()] : []),
         ]),
   ],
