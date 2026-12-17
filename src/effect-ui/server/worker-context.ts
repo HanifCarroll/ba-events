@@ -13,7 +13,6 @@ import { boundD1Database } from "#shared/lib/db/d1.server.ts";
 import {
   currentRequestD1,
   withRequestBindings,
-  withRequestBindingsEffect,
 } from "#shared/lib/db/request-bindings.server.ts";
 
 import {
@@ -98,11 +97,16 @@ export const withResolvedBindings = <A, E, R>(
   resolveWorkerEnvEffect.pipe(
     Effect.flatMap((env) =>
       env
-        ? Effect.suspend(() =>
-            workerEnvStorage.run(env as BaseWorkerBindingsEnv, () =>
-              withRequestBindingsEffect(env, build(env))
-            )
-          )
+        ? Effect.gen(function* () {
+            const services = yield* Effect.context<R>();
+            const runExit = Effect.runPromiseExitWith(services);
+            const exit = yield* Effect.promise(() =>
+              workerEnvStorage.run(env as BaseWorkerBindingsEnv, () =>
+                withRequestBindings(env, () => runExit(build(env)))
+              )
+            );
+            return yield* exit;
+          })
         : build(undefined)
     )
   );

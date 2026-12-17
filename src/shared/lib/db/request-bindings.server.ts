@@ -51,14 +51,22 @@ export function withRequestBindings<A>(env: unknown, fn: () => A): A {
 
 /**
  * Run an Effect with request-scoped AsyncLocalStorage bindings so both Effect
- * services and lower-level repository helpers see the exact request's env.
+ * services and lower-level repository helpers see the exact request's env
+ * across every async yield and fiber continuation.
  */
 export function withRequestBindingsEffect<A, E, R>(
   env: unknown,
   effect: Effect.Effect<A, E, R>
 ): Effect.Effect<A, E, R> {
   const bindings = extractRequestBindings(env);
-  return Effect.suspend(() => bindingsStorage.run(bindings, () => effect));
+  return Effect.gen(function* () {
+    const services = yield* Effect.context<R>();
+    const runExit = Effect.runPromiseExitWith(services);
+    const exit = yield* Effect.promise(() =>
+      bindingsStorage.run(bindings, () => runExit(effect))
+    );
+    return yield* exit;
+  });
 }
 
 /**

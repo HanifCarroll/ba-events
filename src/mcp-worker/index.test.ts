@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EMPTY_FACETS } from "#shared/lib/search-facets.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 
-import { createWorkerHandler } from "./index.ts";
+import { createWorkerHandler, type McpWorkerEnv } from "./index.ts";
 import {
   FeedbackUnavailableError,
   publicSearchInputSchema,
@@ -54,7 +54,7 @@ const event: EventWithVenue = {
 
 const ctx = {} as Parameters<ReturnType<typeof createWorkerHandler>>[2];
 
-function env(outcome: { success: boolean } = { success: true }): Env {
+function env(outcome: { success: boolean } = { success: true }): McpWorkerEnv {
   return { MCP_RATE_LIMIT: { limit: vi.fn(async () => outcome) } };
 }
 
@@ -81,7 +81,7 @@ async function rpc(
   handler: ReturnType<typeof createWorkerHandler>,
   method: string,
   params: object,
-  requestEnv: Env = env()
+  requestEnv: McpWorkerEnv = env()
 ) {
   const response = await handler(rpcRequest(method, params), requestEnv, ctx);
   const text = await response.text();

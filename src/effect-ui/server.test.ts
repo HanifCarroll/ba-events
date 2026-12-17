@@ -3,6 +3,10 @@ import { Context, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
+import {
+  currentRequestD1,
+  withRequestBindingsEffect,
+} from "#shared/lib/db/request-bindings.server.ts";
 import { testHttpClientLayer } from "#shared/lib/effect/http.ts";
 
 import { BaEventosRpc } from "./api/BaEventosRpc.ts";
@@ -411,4 +415,28 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
     expect(llmsText).toContain("https://baeventos.com/.well-known/mcp.json");
     expect(llmsText).toContain("send_feedback");
   });
+
+  it.live(
+    "preserves request-scoped D1 bindings across async yields inside withRequestBindingsEffect",
+    () =>
+      Effect.gen(function* () {
+        const dbA = { prepare: () => {}, batch: async () => [] };
+        const dbB = { prepare: () => {}, batch: async () => [] };
+        const readAfterYield = Effect.fnUntraced(function* (delayMs: number) {
+          yield* Effect.sleep(`${delayMs} millis`);
+          return currentRequestD1();
+        });
+
+        const [seenA, seenB] = yield* Effect.all(
+          [
+            withRequestBindingsEffect({ DB: dbA }, readAfterYield(15)),
+            withRequestBindingsEffect({ DB: dbB }, readAfterYield(5)),
+          ],
+          { concurrency: "unbounded" }
+        );
+        expect(seenA).toBe(dbA);
+        expect(seenB).toBe(dbB);
+        expect(currentRequestD1()).toBeNull();
+      })
+  );
 });

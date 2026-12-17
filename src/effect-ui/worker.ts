@@ -1,8 +1,10 @@
 import * as Context from "effect/Context";
 
 import { handler } from "#effect-ui-server";
+import { withRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 
 import { checkRequestSecurity } from "./server/security.ts";
+import { workerEnvStorage } from "./server/worker-context.ts";
 import { BaEventosWorkerEnv, type WorkerBindingsEnv } from "./worker-env.ts";
 
 export default {
@@ -13,6 +15,10 @@ export default {
       skipCsrf: true,
     });
     if (blocked) return blocked;
-    return handler(request, Context.make(BaEventosWorkerEnv, env));
+    return workerEnvStorage.run(env, () =>
+      withRequestBindings(env, () =>
+        handler(request, Context.make(BaEventosWorkerEnv, env))
+      )
+    );
   },
 };
