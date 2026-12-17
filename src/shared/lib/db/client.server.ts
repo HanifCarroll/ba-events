@@ -192,10 +192,14 @@ export async function getEventFactsByIds(
         location_tba: boolean;
       }>(row, FACT_COLUMNS)
     )
-    .map(({ location_hidden, location_tba, ...fact }) => ({
-      ...fact,
-      venue_id: location_hidden || location_tba ? null : fact.venue_id,
-    }));
+    .map(({ location_hidden, location_tba, ...fact }) => {
+      const hideLocation = Boolean(location_hidden) || location_tba;
+      return {
+        ...fact,
+        venue_id: hideLocation ? null : fact.venue_id,
+        venue_name: hideLocation ? null : fact.venue_name,
+      };
+    });
 }
 
 const PINNED_FACT_COLUMNS =

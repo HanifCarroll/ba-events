@@ -5,6 +5,10 @@ import {
   upsertEventBackground,
   upsertVenueProfile,
 } from "#shared/lib/background/store.server.ts";
+import {
+  getEventFactsByIds,
+  getPinnedEventById,
+} from "#shared/lib/db/client.server.ts";
 import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 import { warmRecommendationFallback } from "#shared/lib/recommendation-framing.ts";
 import type {
@@ -17,6 +21,7 @@ import { freshD1 } from "../../../../../tests/support/d1.ts";
 import { createGetDirectionsTool } from "../tools/get-directions.ts";
 import type { SearchEventsInput } from "../tools/search-events.ts";
 import { asksForAlternatives } from "./answer-constraints.ts";
+import { buildPriorContext } from "./follow-up.ts";
 import {
   formatSearchStatusDetail,
   orchestrate,
@@ -3714,6 +3719,7 @@ describe("scoped lookup_background and origin transit directions", () => {
                 venue_name: "Private Loft",
                 venue_neighborhood: "Chacarita",
                 venue_address: "Hidden St 123",
+                venue_instagram_handle: "secretvenue",
                 [flag]: true,
               },
             ],
@@ -3733,12 +3739,93 @@ describe("scoped lookup_background and origin transit directions", () => {
       expect(modelInstructions).not.toContain("Private Loft");
       expect(modelInstructions).not.toContain("Hidden St 123");
       expect(modelInstructions).not.toContain("Chacarita");
+      expect(modelInstructions).not.toContain("secretvenue");
       expect(result.canonical.events[0]).toMatchObject({
         venue_id: null,
         venue_name: null,
         venue_neighborhood: null,
         venue_address: null,
+        venue_instagram_handle: null,
       });
+    }
+  });
+
+  it("keeps hidden and TBA venue names out of Turn-2 rehydrated model instructions", async () => {
+    const { db, dispose } = await freshD1();
+    try {
+      bindTestRequestBindings({ DB: db });
+      await db.batch([
+        db.prepare(
+          "INSERT INTO venues (id, name, neighborhood, address, instagram_handle) VALUES ('v-priv', 'Private Loft', 'Chacarita', 'Hidden St 123', 'secretvenue')"
+        ),
+        db.prepare(
+          "INSERT INTO events (id, name, starts_at, venue_id, source, status, scope, location_hidden) VALUES ('e-priv-hidden', 'Secret Hidden Show', '2030-02-01T23:00:00.000Z', 'v-priv', 'luma', 'scheduled', 'in', 1)"
+        ),
+        db.prepare(
+          "INSERT INTO events (id, name, starts_at, venue_id, source, status, scope, location_tba) VALUES ('e-priv-tba', 'Secret TBA Show', '2030-02-02T23:00:00.000Z', 'v-priv', 'instagram', 'scheduled', 'in', 1)"
+        ),
+      ]);
+
+      for (const eventId of ["e-priv-hidden", "e-priv-tba"]) {
+        const pinned = await getPinnedEventById(eventId);
+        expect(pinned).toMatchObject({
+          id: eventId,
+          venue_id: null,
+          venue_name: null,
+          venue_neighborhood: null,
+        });
+
+        const facts = await getEventFactsByIds([eventId]);
+        expect(facts).toEqual([
+          {
+            id: eventId,
+            name:
+              eventId === "e-priv-hidden"
+                ? "Secret Hidden Show"
+                : "Secret TBA Show",
+            venue_id: null,
+            venue_name: null,
+            status: "scheduled",
+          },
+        ]);
+
+        const priorContext = buildPriorContext(
+          [
+            {
+              requestId: "turn-1",
+              assistantMessageId: "a-1",
+              createdAt: null,
+              events: [{ eventId, saved: null }],
+              operations: [],
+            },
+          ],
+          facts
+        );
+
+        let turn2Instructions = "";
+        await orchestrate({
+          ...base,
+          locale: "en",
+          originalQuery: "What is the venue like?",
+          priorDisplayedEvents: priorContext.groups,
+          venueByEventId: priorContext.venueByEventId,
+          runAgentFn: async (input) => {
+            turn2Instructions = input.instructions;
+            return {
+              text: "The venue is withheld until registration.",
+              steps: [],
+              responseId: null,
+            };
+          },
+        });
+
+        expect(turn2Instructions).not.toContain("Private Loft");
+        expect(turn2Instructions).not.toContain("secretvenue");
+        expect(turn2Instructions).not.toContain("Hidden St 123");
+      }
+    } finally {
+      bindTestRequestBindings({});
+      await dispose();
     }
   });
 });

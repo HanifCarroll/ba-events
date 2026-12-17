@@ -119,6 +119,7 @@ export function ensureChatEventPayload(
     venue_name: hideLocation ? null : event.venue_name,
     venue_neighborhood: hideLocation ? null : event.venue_neighborhood,
     venue_address: hideLocation ? null : event.venue_address,
+    ...(hideLocation ? { venue_instagram_handle: null } : {}),
   };
 }
 

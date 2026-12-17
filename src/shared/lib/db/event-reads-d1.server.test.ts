@@ -853,23 +853,36 @@ describe("public event reads on D1", () => {
       venue_id: bar,
       location_tba: true,
     });
-    const facts = await getEventFactsByIds([shown, tba, shown, id()]);
-    expect(facts.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
-      {
-        id: shown,
-        name: "Visible",
-        venue_id: bar,
-        venue_name: "Bar Sintético",
-        status: "scheduled",
-      },
-      {
-        id: tba,
-        name: "A confirmar",
-        venue_id: null,
-        venue_name: "Bar Sintético",
-        status: "scheduled",
-      },
-    ]);
+    const hidden = await event("Oculto", {
+      venue_id: bar,
+      location_hidden: true,
+    });
+    const facts = await getEventFactsByIds([shown, tba, hidden, shown, id()]);
+    expect(facts.sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+      [
+        {
+          id: shown,
+          name: "Visible",
+          venue_id: bar,
+          venue_name: "Bar Sintético",
+          status: "scheduled",
+        },
+        {
+          id: tba,
+          name: "A confirmar",
+          venue_id: null,
+          venue_name: null,
+          status: "scheduled",
+        },
+        {
+          id: hidden,
+          name: "Oculto",
+          venue_id: null,
+          venue_name: null,
+          status: "scheduled",
+        },
+      ].sort((a, b) => a.id.localeCompare(b.id))
+    );
     expect(await getEventFactsByIds([])).toEqual([]);
   });
 
@@ -896,6 +909,7 @@ describe("public event reads on D1", () => {
       id: hidden,
       name: "Secreto",
       venue_id: null,
+      venue_name: null,
       venue_neighborhood: null,
       status: "scheduled",
     });
