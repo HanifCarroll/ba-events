@@ -20,22 +20,46 @@ const FONT_CACHE = "google-fonts";
 const FONT_MAX_ENTRIES = 20;
 const FONT_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
+interface SwExtendableEvent {
+  waitUntil: (promise: Promise<unknown>) => void;
+}
+
+interface SwMessageEvent {
+  readonly data?: { readonly type?: unknown } | null;
+}
+
+interface SwFetchEvent extends SwExtendableEvent {
+  readonly request: Request;
+  respondWith: (response: Promise<Response> | Response) => void;
+}
+
 interface SwGlobal {
-  addEventListener: (type: string, listener: (event: any) => void) => void;
+  addEventListener(
+    type: "install" | "activate",
+    listener: (event: SwExtendableEvent) => void
+  ): void;
+  addEventListener(
+    type: "message",
+    listener: (event: SwMessageEvent) => void
+  ): void;
+  addEventListener(
+    type: "fetch",
+    listener: (event: SwFetchEvent) => void
+  ): void;
   skipWaiting: () => Promise<void>;
   clients: { claim: () => Promise<void> };
 }
 
 const sw = globalThis as unknown as SwGlobal;
 
-sw.addEventListener("install", (event: any) => {
+sw.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(SW_CACHE_VERSION).then((cache) => cache.addAll(PRECACHE_ASSETS))
   );
   event.waitUntil(sw.skipWaiting());
 });
 
-sw.addEventListener("activate", (event: any) => {
+sw.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
@@ -50,13 +74,13 @@ sw.addEventListener("activate", (event: any) => {
   event.waitUntil(sw.clients.claim());
 });
 
-sw.addEventListener("message", (event: any) => {
+sw.addEventListener("message", (event) => {
   if (event?.data?.type === "SKIP_WAITING") {
     void sw.skipWaiting();
   }
 });
 
-sw.addEventListener("fetch", (event: any) => {
+sw.addEventListener("fetch", (event) => {
   const request: Request = event.request;
   if (request.method !== "GET") return;
 

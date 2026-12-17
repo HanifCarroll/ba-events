@@ -28,29 +28,29 @@ const sessionOf = (user: AuthUser, profile: Profile | null): SessionUser => ({
 });
 
 /** Better Auth on D1, for a Worker that binds `DB`. Without AUTH_SECRET nobody is signed in. */
-function betterAuthSessionEffect(event: RequestEvent) {
-  return Effect.gen(function* () {
-    const user = yield* Effect.tryPromise({
-      try: () => betterAuthUser(event),
-      catch: (cause) =>
-        new SessionLookupError({
-          message: "Failed to read the session",
-          cause,
-        }),
-    });
-    if (!user) return null;
-    const profile = yield* Effect.match(
-      Effect.tryPromise({
-        try: () =>
-          d1UserStore(boundD1Database(platformEnv(event))!).profile(user.id),
-        catch: () =>
-          new SessionLookupError({ message: "Failed to read profile" }),
+const betterAuthSessionEffect = Effect.fn("auth.betterAuthSession")(function* (
+  event: RequestEvent
+) {
+  const user = yield* Effect.tryPromise({
+    try: () => betterAuthUser(event),
+    catch: (cause) =>
+      new SessionLookupError({
+        message: "Failed to read the session",
+        cause,
       }),
-      { onFailure: () => null, onSuccess: (row) => row }
-    );
-    return sessionOf(user, profile);
   });
-}
+  if (!user) return null;
+  const profile = yield* Effect.match(
+    Effect.tryPromise({
+      try: () =>
+        d1UserStore(boundD1Database(platformEnv(event))!).profile(user.id),
+      catch: () =>
+        new SessionLookupError({ message: "Failed to read profile" }),
+    }),
+    { onFailure: () => null, onSuccess: (row) => row }
+  );
+  return sessionOf(user, profile);
+});
 
 /**
  * Get the current authenticated user with their profile.
@@ -78,11 +78,9 @@ export function requireAuthEffect(
   redirectTo?: string
 ): Effect.Effect<SessionUser, never> {
   return Effect.map(getSessionUserEffect(event), (session) => {
-    if (!session)
-      throw redirect(
-        303,
-        redirectTo ? `/login?redirect=${redirectTo}` : "/login"
-      );
+    if (!session) {
+      redirect(303, redirectTo ? `/login?redirect=${redirectTo}` : "/login");
+    }
     return session;
   });
 }
@@ -100,12 +98,12 @@ export function requireAdminEffect(
   redirectTo?: string
 ): Effect.Effect<SessionUser, never> {
   return Effect.map(getSessionUserEffect(event), (session) => {
-    if (!session)
-      throw redirect(
-        303,
-        redirectTo ? `/login?redirect=${redirectTo}` : "/login"
-      );
-    if (!session.isAdmin) throw redirect(303, "/");
+    if (!session) {
+      redirect(303, redirectTo ? `/login?redirect=${redirectTo}` : "/login");
+    }
+    if (!session.isAdmin) {
+      redirect(303, "/");
+    }
     return session;
   });
 }

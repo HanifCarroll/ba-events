@@ -432,7 +432,7 @@ export class Job {
   loadDraft(id: string): Draft | null {
     const source = this.draftSource(id);
     if (source === null) return null;
-    const draft: Draft = JSON.parse(source);
+    const draft = JSON.parse(source) as Draft;
     this.snapshots.set(draft, source);
     return draft;
   }

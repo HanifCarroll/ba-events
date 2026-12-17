@@ -63,41 +63,40 @@ function sessionUserIdEffect(event: RequestEvent, action: string) {
  * Delete the signed-in user's account. The client's `userId` only guards against a replaced account; the session
  * decides who is deleted.
  */
-export function deleteAccountEffect(
+export const deleteAccountEffect = Effect.fn("auth.deleteAccount")(function* (
   event: RequestEvent,
   data: { userId: string }
 ) {
-  return Effect.gen(function* () {
-    const userId = yield* sessionUserIdEffect(event, "delete your account");
-    if (data.userId !== userId)
-      return yield* authFailure("Account changed during deletion");
-    const db = d1Of(event);
-    if (!db) return yield* authFailure("Missing DB binding");
-    yield* authEffect(
-      () => d1UserStore(db).deleteAccount(userId),
-      "Failed to delete account"
-    );
-    return { success: true };
-  });
-}
+  const userId = yield* sessionUserIdEffect(event, "delete your account");
+  if (data.userId !== userId)
+    return yield* authFailure("Account changed during deletion");
+  const db = d1Of(event);
+  if (!db) return yield* authFailure("Missing DB binding");
+  yield* authEffect(
+    () => d1UserStore(db).deleteAccount(userId),
+    "Failed to delete account"
+  );
+  return { success: true };
+});
 
 export function deleteAccount(event: RequestEvent, data: { userId: string }) {
   return Effect.runPromise(deleteAccountEffect(event, data));
 }
 
 /** Update the signed-in user's display name or locale in D1 `profiles`. */
-export function updateProfileEffect(event: RequestEvent, patch: ProfilePatch) {
+export const updateProfileEffect = Effect.fn("auth.updateProfile")(function* (
+  event: RequestEvent,
+  patch: ProfilePatch
+) {
   const db = d1Of(event);
-  return Effect.gen(function* () {
-    if (!db) return yield* authFailure("Missing DB binding");
-    const userId = yield* sessionUserIdEffect(event, "update your profile");
-    yield* authEffect(
-      () => d1UserStore(db).updateProfile(userId, patch),
-      "Failed to update profile"
-    );
-    return { success: true };
-  });
-}
+  if (!db) return yield* authFailure("Missing DB binding");
+  const userId = yield* sessionUserIdEffect(event, "update your profile");
+  yield* authEffect(
+    () => d1UserStore(db).updateProfile(userId, patch),
+    "Failed to update profile"
+  );
+  return { success: true };
+});
 
 /**
  * Update locale preference in profiles table (server-side).

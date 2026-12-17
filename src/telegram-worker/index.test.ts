@@ -3,8 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { TelegramApiError } from "#features/telegram/client.ts";
 import { searchVenuesByName } from "#shared/lib/db/client.server.ts";
-import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
-import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 
 import { freshD1 } from "../../tests/support/d1.ts";
 import worker, {
@@ -279,8 +278,7 @@ describe("Telegram inbox on a DB-bound Worker", () => {
     ({ db, dispose } = await freshD1());
   }, 60_000);
   afterAll(async () => {
-    useCloudflareBindings(undefined);
-    useD1Binding(undefined);
+    bindTestRequestBindings(undefined);
     await dispose();
   });
 
@@ -290,8 +288,7 @@ describe("Telegram inbox on a DB-bound Worker", () => {
         "INSERT INTO venues (id, name) VALUES ('00000000-0000-4000-8000-0000000000aa', 'Teatro Colón')"
       )
       .run();
-    useCloudflareBindings(undefined);
-    useD1Binding(undefined);
+    bindTestRequestBindings(undefined);
     let found: string[] = [];
     const inbox = new TelegramInbox(
       { storage: storage() },

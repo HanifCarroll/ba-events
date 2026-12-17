@@ -37,9 +37,9 @@ import {
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import { lexicalEventSearch, semanticEventSearch } from "./client.server.ts";
 import {
-  cloudflareSearchBackend,
-  useCloudflareBindings,
-} from "./search-bindings.server.ts";
+  bindTestRequestBindings,
+  currentSearchBackend,
+} from "./request-bindings.server.ts";
 import {
   countEventsWithFiltersD1,
   getEventsHappeningNowD1,
@@ -54,7 +54,7 @@ let db: D1Database;
 let dispose: () => Promise<void>;
 beforeAll(async () => ({ db, dispose } = await freshD1()), 60_000);
 afterAll(async () => {
-  useCloudflareBindings({});
+  bindTestRequestBindings({});
   await dispose();
 });
 
@@ -172,7 +172,7 @@ it("leaves out-of-scope and unjudged events out of all discovery results and cov
 });
 
 it("replays today and alternatives against a fixture catalog without repeating cards", async () => {
-  useCloudflareBindings({ DB: db });
+  bindTestRequestBindings({ DB: db });
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-24T11:30:00Z"));
   try {
@@ -306,7 +306,7 @@ it("replays today and alternatives against a fixture catalog without repeating c
     });
   } finally {
     vi.useRealTimers();
-    useCloudflareBindings({});
+    bindTestRequestBindings({});
   }
 });
 
@@ -318,7 +318,7 @@ it.each([
 ] as const)(
   "re-resolves the %s window when the chip is tapped",
   async (timeFilter, originalQuery, expected) => {
-    useCloudflareBindings({ DB: db });
+    bindTestRequestBindings({ DB: db });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-25T05:00:00Z"));
     try {
@@ -364,7 +364,7 @@ it.each([
       );
     } finally {
       vi.useRealTimers();
-      useCloudflareBindings({});
+      bindTestRequestBindings({});
     }
   }
 );
@@ -1053,7 +1053,7 @@ describe("filter-only reads", () => {
       venue_id: other,
       starts_at: "2099-01-10T23:00:00Z",
     });
-    useCloudflareBindings({ DB: db });
+    bindTestRequestBindings({ DB: db });
     try {
       const result = await searchEventsTool.execute(
         { venueName: "casa gómez", timeFilter: "future" },
@@ -1063,15 +1063,15 @@ describe("filter-only reads", () => {
       expect(result.formatted).not.toContain("unknown venue");
       expect(ids(result.events ?? [])).toEqual([there]);
     } finally {
-      useCloudflareBindings({});
+      bindTestRequestBindings({});
     }
   });
 });
 
 describe("the backend seam", () => {
   it("requires DB and requires Vectorize for semantic search", async () => {
-    useCloudflareBindings({});
-    expect(cloudflareSearchBackend).toThrow("Missing DB binding");
+    bindTestRequestBindings({});
+    expect(currentSearchBackend).toThrow("Missing DB binding");
 
     const live = await event("Peña folklórica", {
       search_document: "Peña folklórica con empanadas",
@@ -1084,7 +1084,7 @@ describe("the backend seam", () => {
         starts_at: "2026-12-01T22:00:00Z",
       },
     ]);
-    useCloudflareBindings({ DB: db, VECTORIZE: index });
+    bindTestRequestBindings({ DB: db, VECTORIZE: index });
     expect(ids(await lexicalEventSearch("empanadas", {}))).toEqual([live]);
     expect(
       ids(
@@ -1094,13 +1094,13 @@ describe("the backend seam", () => {
       )
     ).toEqual([live]);
 
-    useCloudflareBindings({ DB: db });
+    bindTestRequestBindings({ DB: db });
     await expect(
       semanticEventSearch("folk", {}, 10, undefined, {
         embedQuery: async () => [1, 0],
       })
     ).rejects.toThrow("VECTORIZE");
-    useCloudflareBindings({});
+    bindTestRequestBindings({});
   });
 });
 

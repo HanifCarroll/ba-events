@@ -1,6 +1,6 @@
+import { describe, expect, it } from "@effect/vitest";
 import type { UIMessageChunk } from "ai";
 import { Effect, Stream } from "effect";
-import { describe, expect, it } from "vitest";
 
 import type { CanonicalChatResponse } from "#shared/lib/types.ts";
 import { CHAT_CONTRACT_VERSION } from "#shared/lib/types.ts";
@@ -62,85 +62,87 @@ const canonical: CanonicalChatResponse = {
 };
 
 describe("bounded chat stream Effect UI delivery", () => {
-  it("streams transient statuses without leaking them into the canonical Completed response", async () => {
-    const messageId = "assistant-server-1";
-    const requestId = "request-1";
-    const textId = "text-1";
+  it.live(
+    "streams transient statuses without leaking them into the canonical Completed response",
+    () =>
+      Effect.gen(function* () {
+        const messageId = "assistant-server-1";
+        const requestId = "request-1";
+        const textId = "text-1";
 
-    const chunks: UIMessageChunk[] = [
-      { type: "start", messageId },
-      {
-        type: "data-status",
-        id: `status:${requestId}`,
-        transient: true,
-        data: { phase: "thinking", requestId },
-      },
-      {
-        type: "data-status",
-        id: `status:${requestId}`,
-        transient: true,
-        data: { phase: "persisting", requestId },
-      },
-      { type: "text-start", id: textId },
-      { type: "text-delta", id: textId, delta: "Go to Tango night." },
-      { type: "text-end", id: textId },
-      { type: "data-response", data: canonical },
-      {
-        type: "data-execution-trace",
-        id: `trace:${requestId}`,
-        transient: true,
-        data: { requestId, assistantMessageId: messageId, steps: [] },
-      },
-      { type: "finish", finishReason: "stop" },
-    ];
-
-    const emitted = (await Effect.runPromise(
-      Stream.runCollect(
-        streamSseDelivery(
+        const chunks: UIMessageChunk[] = [
+          { type: "start", messageId },
           {
-            turn: {
-              conversationId: "conv-1",
-              startingConversationId: null,
-              turnId: "turn-1",
-              claimId: "claim-1",
-              userClientMessageId: "user-msg-1",
-              assistantClientMessageId: messageId,
-              userId: null,
-              locale: "en",
-              content: "romantic night",
-            },
-            historyMessages: [],
-            identity: {
-              turnId: "turn-1",
-              attemptId: "attempt-1",
-              token: "a".repeat(64),
-            },
-            retry: false,
+            type: "data-status",
+            id: `status:${requestId}`,
+            transient: true,
+            data: { phase: "thinking", requestId },
           },
-          sseFetch(chunks)
-        )
-      )
-    )) as ReadonlyArray<ChatStreamEvent>;
+          {
+            type: "data-status",
+            id: `status:${requestId}`,
+            transient: true,
+            data: { phase: "persisting", requestId },
+          },
+          { type: "text-start", id: textId },
+          { type: "text-delta", id: textId, delta: "Go to Tango night." },
+          { type: "text-end", id: textId },
+          { type: "data-response", data: canonical },
+          {
+            type: "data-execution-trace",
+            id: `trace:${requestId}`,
+            transient: true,
+            data: { requestId, assistantMessageId: messageId, steps: [] },
+          },
+          { type: "finish", finishReason: "stop" },
+        ];
 
-    const phases = emitted.filter((e) => e._tag === "PhaseChanged");
-    expect(phases.map((e) => e.phase)).toEqual([
-      "thinking",
-      "persisting",
-      "persisting",
-    ]);
+        const emitted = (yield* Stream.runCollect(
+          streamSseDelivery(
+            {
+              turn: {
+                conversationId: "conv-1",
+                startingConversationId: null,
+                turnId: "turn-1",
+                claimId: "claim-1",
+                userClientMessageId: "user-msg-1",
+                assistantClientMessageId: messageId,
+                userId: null,
+                locale: "en",
+                content: "romantic night",
+              },
+              historyMessages: [],
+              identity: {
+                turnId: "turn-1",
+                attemptId: "attempt-1",
+                token: "a".repeat(64),
+              },
+              retry: false,
+            },
+            sseFetch(chunks)
+          )
+        )) as ReadonlyArray<ChatStreamEvent>;
 
-    const deltas = emitted.filter((e) => e._tag === "TextDelta");
-    expect(deltas.map((e) => e.delta).join("")).toBe("Go to Tango night.");
+        const phases = emitted.filter((e) => e._tag === "PhaseChanged");
+        expect(phases.map((e) => e.phase)).toEqual([
+          "thinking",
+          "persisting",
+          "persisting",
+        ]);
 
-    const completed = emitted.filter((e) => e._tag === "Completed");
-    expect(completed).toHaveLength(1);
-    const responseData = completed[0]!.canonical;
-    expect(responseData.requestId).toBe("request-1");
-    expect(responseData.contractVersion).toBe(CHAT_CONTRACT_VERSION);
-    expect(responseData.clarificationQuestions).toHaveLength(1);
+        const deltas = emitted.filter((e) => e._tag === "TextDelta");
+        expect(deltas.map((e) => e.delta).join("")).toBe("Go to Tango night.");
 
-    for (const op of responseData.operations) {
-      expect(responseData.text).not.toContain(op.message);
-    }
-  });
+        const completed = emitted.filter((e) => e._tag === "Completed");
+        expect(completed).toHaveLength(1);
+        const responseData = completed[0]!.canonical;
+        expect(responseData.requestId).toBe("request-1");
+        expect(responseData.contractVersion).toBe(CHAT_CONTRACT_VERSION);
+        expect(responseData.clarificationQuestions).toHaveLength(1);
+
+        for (const op of responseData.operations) {
+          expect(responseData.text).not.toContain(op.message);
+        }
+      })
+  );
 });

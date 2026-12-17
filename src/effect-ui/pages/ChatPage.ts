@@ -1,4 +1,4 @@
-/* oxlint-disable no-redeclare */
+/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import {
   Command,
   Component,
@@ -1016,7 +1016,7 @@ export const ChatPageNoDeps = Html.component({
           return t(locale, "chat_status_persisting");
         case "error":
           return t(locale, "chat_status_error");
-        default:
+        case "idle":
           return t(locale, "chat_thinking");
       }
     })();

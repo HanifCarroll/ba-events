@@ -13,16 +13,14 @@ import {
 } from "#features/events/lib/event-detail-data.ts";
 import { readEventBackground } from "#shared/lib/background/store.server.ts";
 import type { StoredEventBackground } from "#shared/lib/background/types.ts";
-import { readPublicD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import { error } from "#shared/lib/http/request-event.ts";
 
 import { getEventWithVenueByIdEffect } from "./crud.server.ts";
 
 function readEventDetail(id: string) {
   return Effect.match(getEventWithVenueByIdEffect(id), {
-    onFailure: () => {
-      throw error(404, "Event not found");
-    },
+    onFailure: () => error(404, "Event not found"),
     onSuccess: (event) => event,
   });
 }
@@ -31,7 +29,7 @@ async function readEventBackgroundFailOpen(
   id: string
 ): Promise<StoredEventBackground | null> {
   try {
-    const db = readPublicD1();
+    const db = currentRequestD1();
     return db ? await readEventBackground(db, id) : null;
   } catch {
     return null;

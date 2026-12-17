@@ -39,7 +39,9 @@ const Main = Layer.effectDiscard(
       App,
       Router.props(AppRoute),
       appElement,
-      JSON.parse(stateElement.textContent)
+      JSON.parse(stateElement.textContent) as Parameters<
+        typeof HtmlHydrate.hydrateEffect
+      >[3]
     );
     yield* root.adopted;
   })

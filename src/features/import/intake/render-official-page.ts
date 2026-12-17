@@ -118,7 +118,9 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
               blocked ?? new Error("browser could not load the official page")
             );
           });
-        if (blocked) throw blocked;
+        if (blocked) {
+          throw new Error(String(blocked));
+        }
         for (
           let request = response?.request();
           request;
@@ -178,7 +180,9 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
             };
           });
         })()`);
-        if (blocked) throw blocked;
+        if (blocked) {
+          throw new Error(String(blocked));
+        }
         requireOfficialPageUrl(snapshot.url, sites, snapshot.url !== url);
         return renderedPageRead(url, snapshot);
       } finally {

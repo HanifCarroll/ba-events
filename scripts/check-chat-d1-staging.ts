@@ -22,6 +22,7 @@ import { getPlatformProxy, unstable_splitSqlQuery } from "wrangler";
 import * as chat from "../src/features/chat/api/chat-d1.server.ts";
 import { purgeRetention } from "../src/features/telegram/retention.ts";
 import * as telegram from "../src/features/telegram/telegram-d1.server.ts";
+import { CLOUDFLARE_STAGES } from "../src/shared/config/cloudflare-resources.ts";
 import { checkRateLimitD1 } from "../src/shared/lib/db/rate-limit-d1.server.ts";
 import { freshD1 } from "../tests/support/d1.ts";
 
@@ -79,30 +80,19 @@ let localDispose: (() => Promise<void>) | undefined;
 try {
   // ---------------------------------------------------------------------------------------------------------------
   // 1. Read paths against remote staging, SELECT only.
-  const info = JSON.parse(
-    wrangler([
-      "d1",
-      "info",
-      DATABASE,
-      "--json",
-      "--config",
-      "wrangler.staging.jsonc",
-    ])
-  ) as { uuid: string };
+  const staging = CLOUDFLARE_STAGES.staging;
   const config = join(dir, "wrangler.json");
   writeFileSync(
     config,
     JSON.stringify({
       name: "chat-check",
-      compatibility_date: "2026-08-25",
-      account_id: /"account_id":\s*"(\w+)"/.exec(
-        readFileSync(join(root, "wrangler.staging.jsonc"), "utf8")
-      )![1],
+      compatibility_date: staging.compatibilityDate,
+      account_id: staging.accountId,
       d1_databases: [
         {
-          binding: "DB",
-          database_name: DATABASE,
-          database_id: info.uuid,
+          binding: staging.d1.binding,
+          database_name: staging.d1.name,
+          database_id: staging.d1.id,
           remote: true,
         },
       ],
@@ -314,7 +304,7 @@ try {
     "--output",
     dump,
     "--config",
-    "wrangler.staging.jsonc",
+    config,
   ]);
   const local = await freshD1();
   localDispose = local.dispose;

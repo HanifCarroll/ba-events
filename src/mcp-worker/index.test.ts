@@ -5,7 +5,11 @@ import { EMPTY_FACETS } from "#shared/lib/search-facets.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 
 import { createWorkerHandler } from "./index.ts";
-import { publicSearchInputSchema, toPublicEvent } from "./public.ts";
+import {
+  FeedbackUnavailableError,
+  publicSearchInputSchema,
+  toPublicEvent,
+} from "./public.ts";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -159,7 +163,7 @@ describe("public MCP boundary", () => {
     });
   }
 
-  it("lists exactly the two public read tools", async () => {
+  it("lists all three public tools including send_feedback", async () => {
     const handler = createWorkerHandler();
     const { response, body } = await rpc(handler, "tools/list", {});
     const result = body.result as { tools: Array<{ name: string }> };
@@ -168,10 +172,11 @@ describe("public MCP boundary", () => {
     expect(result.tools.map((tool) => tool.name)).toEqual([
       "search_events",
       "get_event",
+      "send_feedback",
     ]);
   });
 
-  it("calls search_events through the protocol and returns only whitelisted fields", async () => {
+  it("calls search_events through the protocol, returns whitelisted fields and nextActions", async () => {
     const search = vi.fn(async () => ({ success: true, events: [event] }));
     const handler = createWorkerHandler({ search });
     const { response, body } = await rpc(handler, "tools/call", {
@@ -179,7 +184,10 @@ describe("public MCP boundary", () => {
       arguments: { query: "music", limit: 1 },
     });
     const result = body.result as {
-      structuredContent: { events: Array<Record<string, unknown>> };
+      structuredContent: {
+        events: Array<Record<string, unknown>>;
+        nextActions?: Array<{ tool: string; label: string }>;
+      };
     };
 
     expect(response.status).toBe(200);
@@ -187,9 +195,149 @@ describe("public MCP boundary", () => {
     expect(result.structuredContent.events[0]).toEqual(
       expect.objectContaining({ id: EVENT_ID, name: "Public show" })
     );
+    expect(result.structuredContent.nextActions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tool: "get_event" }),
+        expect.objectContaining({ tool: "send_feedback" }),
+      ])
+    );
     expect(JSON.stringify(result)).not.toContain("embedding");
     expect(JSON.stringify(result)).not.toContain("external_id");
     expect(JSON.stringify(result)).not.toContain("enrichment");
+  });
+
+  it("Law 3: separates genuine not_found from timeout and backend failure on get_event", async () => {
+    const notFoundHandler = createWorkerHandler({
+      get: async () => null,
+    });
+    const notFoundRes = await rpc(notFoundHandler, "tools/call", {
+      name: "get_event",
+      arguments: { eventId: EVENT_ID },
+    });
+    const notFoundResult = notFoundRes.body.result as {
+      isError: boolean;
+      structuredContent: { error: string; errorCode: string };
+    };
+    expect(notFoundResult.isError).toBe(true);
+    expect(notFoundResult.structuredContent.errorCode).toBe("not_found");
+    expect(notFoundResult.structuredContent.error).toContain("not found");
+
+    const timeoutHandler = createWorkerHandler({
+      toolTimeoutMs: 5,
+      get: async () => new Promise<never>(() => {}),
+    });
+    const timeoutRes = await rpc(timeoutHandler, "tools/call", {
+      name: "get_event",
+      arguments: { eventId: EVENT_ID },
+    });
+    const timeoutResult = timeoutRes.body.result as {
+      isError: boolean;
+      structuredContent: { error: string; errorCode: string };
+    };
+    expect(timeoutResult.isError).toBe(true);
+    expect(timeoutResult.structuredContent.errorCode).toBe("timeout");
+    expect(timeoutResult.structuredContent.error.toLowerCase()).not.toContain(
+      "not found"
+    );
+
+    const unavailableHandler = createWorkerHandler({
+      get: async () => {
+        throw new Error("D1 connection reset");
+      },
+    });
+    const unavailableRes = await rpc(unavailableHandler, "tools/call", {
+      name: "get_event",
+      arguments: { eventId: EVENT_ID },
+    });
+    const unavailableResult = unavailableRes.body.result as {
+      isError: boolean;
+      structuredContent: { error: string; errorCode: string };
+    };
+    expect(unavailableResult.isError).toBe(true);
+    expect(unavailableResult.structuredContent.errorCode).toBe("unavailable");
+    expect(
+      unavailableResult.structuredContent.error.toLowerCase()
+    ).not.toContain("not found");
+  });
+
+  it("Law 3: distinguishes valid empty search from timeout and backend unavailability", async () => {
+    const emptyHandler = createWorkerHandler({
+      search: async () => ({ success: true, events: [] }),
+    });
+    const emptyRes = await rpc(emptyHandler, "tools/call", {
+      name: "search_events",
+      arguments: { query: "obscure" },
+    });
+    const emptyResult = emptyRes.body.result as {
+      isError?: boolean;
+      structuredContent: {
+        count: number;
+        errorCode?: string;
+        nextActions?: Array<{ tool: string }>;
+      };
+    };
+    expect(emptyResult.isError).toBeUndefined();
+    expect(emptyResult.structuredContent.count).toBe(0);
+    expect(emptyResult.structuredContent.errorCode).toBeUndefined();
+    expect(emptyResult.structuredContent.nextActions?.length).toBeGreaterThan(
+      0
+    );
+
+    const failedHandler = createWorkerHandler({
+      search: async () => {
+        throw new Error("Vectorize unavailable");
+      },
+    });
+    const failedRes = await rpc(failedHandler, "tools/call", {
+      name: "search_events",
+      arguments: { query: "music" },
+    });
+    const failedResult = failedRes.body.result as {
+      isError: boolean;
+      structuredContent: { errorCode: string };
+    };
+    expect(failedResult.isError).toBe(true);
+    expect(failedResult.structuredContent.errorCode).toBe("unavailable");
+  });
+
+  it("records agent feedback via send_feedback and handles read-only failures cleanly", async () => {
+    const submitFeedback = vi.fn(async () => ({ id: "fb-1" }));
+    const handler = createWorkerHandler({ submitFeedback });
+    const okRes = await rpc(handler, "tools/call", {
+      name: "send_feedback",
+      arguments: {
+        message: "Concert start time changed to 22:00",
+        category: "wrong_info",
+        eventId: EVENT_ID,
+        client: "claude-desktop",
+      },
+    });
+    const okResult = okRes.body.result as {
+      isError?: boolean;
+      structuredContent: { ok: boolean; id: string };
+    };
+    expect(okResult.isError).toBeUndefined();
+    expect(okResult.structuredContent.ok).toBe(true);
+    expect(okResult.structuredContent.id).toBe("fb-1");
+    expect(submitFeedback).toHaveBeenCalledOnce();
+
+    const readOnlyHandler = createWorkerHandler({
+      submitFeedback: async () => {
+        throw new FeedbackUnavailableError({ reason: "read_only" });
+      },
+    });
+    const readOnlyRes = await rpc(readOnlyHandler, "tools/call", {
+      name: "send_feedback",
+      arguments: { message: "Missing show" },
+    });
+    const readOnlyResult = readOnlyRes.body.result as {
+      isError: boolean;
+      structuredContent: { ok: boolean; errorCode: string; error: string };
+    };
+    expect(readOnlyResult.isError).toBe(true);
+    expect(readOnlyResult.structuredContent.ok).toBe(false);
+    expect(readOnlyResult.structuredContent.errorCode).toBe("unavailable");
+    expect(readOnlyResult.structuredContent.error).toContain("read-only");
   });
 
   it("rejects invalid search input before execution", async () => {

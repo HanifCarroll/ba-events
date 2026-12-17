@@ -1,5 +1,5 @@
+import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
 
 import { matchVenueEffect } from "../scrapers/venue-matcher.ts";
 import type { CatalogStore } from "./catalog-store.ts";
@@ -110,35 +110,40 @@ describe("matchVenueEffect", () => {
     neighborhood: "Palermo",
     created_at: "2026-01-01T00:00:00Z",
   };
-  it("returns the fuzzy match once the catalog lookup answers", async () => {
-    const db = {
-      similarVenue: async () => ({
-        id: "sala",
-        name: sala.name,
-        similarity: 0.9,
-      }),
-      venuesNamed: async (name: string) =>
-        venueNameKey(name) === "sala sintetica"
-          ? [{ ...sala, event_count: 4 }]
-          : [],
-    } as unknown as CatalogStore;
-    expect(
-      await Effect.runPromise(matchVenueEffect("Sala Sintetica Bar", 0.6, db))
-    ).toMatchObject({
-      matchType: "fuzzy",
-      confidence: 0.9,
-      venue: { id: "sala" },
-    });
-  });
+  it.live("returns the fuzzy match once the catalog lookup answers", () =>
+    Effect.gen(function* () {
+      const db = {
+        similarVenue: async () => ({
+          id: "sala",
+          name: sala.name,
+          similarity: 0.9,
+        }),
+        venuesNamed: async (name: string) =>
+          venueNameKey(name) === "sala sintetica"
+            ? [{ ...sala, event_count: 4 }]
+            : [],
+      } as unknown as CatalogStore;
+      expect(
+        yield* matchVenueEffect("Sala Sintetica Bar", 0.6, db)
+      ).toMatchObject({
+        matchType: "fuzzy",
+        confidence: 0.9,
+        venue: { id: "sala" },
+      });
+    })
+  );
 
-  it("fails instead of reporting no match when a lookup errors", async () => {
-    const db = {
-      venuesNamed: async () => {
-        throw new Error("database unavailable");
-      },
-    } as unknown as CatalogStore;
-    await expect(
-      Effect.runPromise(matchVenueEffect("Sala Sintética", 0.6, db))
-    ).rejects.toThrow("database unavailable");
-  });
+  it.live("fails instead of reporting no match when a lookup errors", () =>
+    Effect.gen(function* () {
+      const db = {
+        venuesNamed: async () => {
+          throw new Error("database unavailable");
+        },
+      } as unknown as CatalogStore;
+      const err = yield* Effect.flip(
+        matchVenueEffect("Sala Sintética", 0.6, db)
+      );
+      expect(String(err)).toContain("database unavailable");
+    })
+  );
 });

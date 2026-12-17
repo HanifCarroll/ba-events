@@ -25,10 +25,35 @@ export class InstagramError extends Error {
   }
 }
 
+export interface InstagramMediaItem {
+  readonly id?: string;
+  readonly caption?: string;
+  readonly permalink?: string;
+  readonly timestamp?: string;
+  readonly media_type?: string;
+  readonly media_product_type?: string;
+  readonly quota_usage?: number;
+  readonly config?: { readonly quota_total?: number };
+}
+
+export interface InstagramGraphResponse {
+  readonly id?: string;
+  readonly status_code?: string;
+  readonly permalink?: string;
+  readonly data?: InstagramMediaItem[];
+  readonly error?: { readonly message?: string };
+}
+
 /** The HTTP seam. `params` never reach a log: errors carry only Instagram's message. */
 export interface InstagramApi {
-  get(path: string, params?: Record<string, string>): Promise<any>;
-  post(path: string, params: Record<string, string>): Promise<any>;
+  get(
+    path: string,
+    params?: Record<string, string>
+  ): Promise<InstagramGraphResponse>;
+  post(
+    path: string,
+    params: Record<string, string>
+  ): Promise<InstagramGraphResponse>;
 }
 
 export function instagramApi(
@@ -57,7 +82,9 @@ export function instagramApi(
         false
       );
     }
-    const json = (await response.json().catch(() => null)) as any;
+    const json = (await response
+      .json()
+      .catch(() => null)) as InstagramGraphResponse | null;
     if (response.ok && json && !json.error) return json;
     const message = json?.error?.message ?? `HTTP ${response.status}`;
     // A 4xx with Instagram's error body means the request was refused; a 5xx or garbled body might have done something.
@@ -246,6 +273,8 @@ async function createContainer(
       caption: job.caption ?? "",
       share_to_feed: "true",
     });
+    if (!id)
+      throw new InstagramError("REELS media creation returned no id", false);
     return id;
   }
   if (job.kind === "story") {
@@ -256,6 +285,8 @@ async function createContainer(
       image_url: slide.url,
       ...tagsParam(slide, true),
     });
+    if (!id)
+      throw new InstagramError("STORIES media creation returned no id", false);
     return id;
   }
   const children = unit.childIds!;
@@ -267,6 +298,8 @@ async function createContainer(
       is_carousel_item: "true",
       ...tagsParam(slide, false),
     });
+    if (!id)
+      throw new InstagramError("CAROUSEL item creation returned no id", false);
     children[index] = id;
     await deps.save(state);
   }
@@ -287,6 +320,7 @@ async function createContainer(
     children: children.join(","),
     caption: job.caption ?? "",
   });
+  if (!id) throw new InstagramError("CAROUSEL creation returned no id", false);
   return id;
 }
 
@@ -373,7 +407,7 @@ async function publishUnit(
     const { id } = await deps.api.post(`${job.igUserId}/media_publish`, {
       creation_id: unit.containerId,
     });
-    unit.mediaId = id;
+    unit.mediaId = id ?? null;
     unit.published = true;
     unit.pendingSince = null;
   } catch (error) {

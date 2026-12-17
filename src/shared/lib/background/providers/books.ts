@@ -1,3 +1,4 @@
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 /**
  * Literature lookup via Google Books API (optional key) and Open Library API (free, keyless).
  * Confirms via title + author (creator) match.
@@ -237,7 +238,7 @@ export async function fetchBooksSnippet(
   ctx: BackgroundQueryContext,
   fetchFn: FetchLike,
   abortSignal?: AbortSignal,
-  googleBooksApiKey = process.env.GOOGLE_BOOKS_API_KEY
+  googleBooksApiKey = readAppConfig().googleBooksApiKey
 ): Promise<ProviderSnippetMatch | null> {
   if (ctx.kind !== "work" || ctx.workType !== "literature") return null;
   const [googleMatch, openLibraryMatch] = await Promise.all([

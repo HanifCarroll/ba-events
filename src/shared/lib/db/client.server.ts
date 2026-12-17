@@ -23,7 +23,7 @@ import {
   venueByIdD1,
 } from "./event-reads-d1.server.ts";
 import { withReadSignal } from "./read-signal.ts";
-import { cloudflareSearchBackend } from "./search-bindings.server.ts";
+import { currentSearchBackend } from "./request-bindings.server.ts";
 import {
   countEventsWithFiltersD1,
   getEventsHappeningNowD1,
@@ -34,7 +34,7 @@ import {
   semanticEventSearchD1,
 } from "./search-d1.server.ts";
 
-const boundCatalogD1 = () => cloudflareSearchBackend().db;
+const boundCatalogD1 = () => currentSearchBackend().db;
 
 function requireRow<T>(row: T | null, what: string): T {
   if (!row) throw new Error(`${what} not found`);
@@ -328,7 +328,7 @@ export async function semanticEventSearch(
   abortSignal?.throwIfAborted();
   if (!query.trim()) return [];
 
-  const { db, vectorize } = cloudflareSearchBackend();
+  const { db, vectorize } = currentSearchBackend();
   if (!vectorize)
     throw new Error("Semantic search on D1 needs the VECTORIZE binding");
   const queryEmbedding = await (dependencies.embedQuery ?? generateEmbedding)(

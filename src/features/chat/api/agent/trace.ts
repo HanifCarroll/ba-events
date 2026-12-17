@@ -31,7 +31,7 @@ export function toJsonSafe(value: unknown): Json | null {
   if (value === undefined) return null;
   try {
     return JSON.parse(
-      JSON.stringify(value, (key, inner) => {
+      JSON.stringify(value, (key, inner: unknown) => {
         if (key === "embedding") return undefined;
         if (typeof inner === "bigint") return Number(inner);
         return inner;

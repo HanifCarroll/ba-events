@@ -57,10 +57,16 @@ describe("concierge prose quality evidence and grades", () => {
             toolName: "search_events",
             input: { objective: "search", isFree: true, limit: 1 },
           };
-          const output = await (input.tools.search_events as any).execute(
-            call.input,
-            { toolCallId: call.toolCallId, messages: input.messages }
-          );
+          const searchTool = input.tools.search_events as {
+            execute: (
+              args: unknown,
+              ctx: { toolCallId: string; messages: unknown }
+            ) => Promise<unknown>;
+          };
+          const output = await searchTool.execute(call.input, {
+            toolCallId: call.toolCallId,
+            messages: input.messages,
+          });
           return {
             text: "This event is free.",
             responseId: null,

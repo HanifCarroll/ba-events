@@ -16,8 +16,8 @@
  * vitest mock registry into extract-facets.test.ts when both files run in one
  * `bun test` process.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Mock } from "vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
+import { vi, type Mock } from "vitest";
 
 import type {
   CatalogStore,
@@ -217,35 +217,36 @@ describe("imported pending rows leave the enrichment queue", () => {
     return catalog as unknown as CatalogStore;
   }
 
-  it("completes an imported row (embedding + Spanish description) once, then reselection and a retried batch spend nothing", async () => {
-    embedEventWithDocumentMock.mockReset();
-    embedEventWithDocumentMock.mockResolvedValue({
-      embedding: [0.4],
-      searchDocument: "Jazz",
-    });
-    getEnrichmentAdapterMock.mockReset();
-    const extractFacets = vi.fn(async () => ({ genres: ["jazz"] }));
-    const buildPresentationFields = vi.fn(async () => ({
-      description_display_es: "Jazz.",
-      description_display_en: "Jazz.",
-      description_summary_es: null,
-      description_summary_en: null,
-    }));
-    const rows: EnrichmentRow[] = [
-      {
-        id: "imported",
-        name: "Jazz",
-        link: "https://example.com/jazz",
-        source: "meetup",
-        description_es: "Jazz en vivo.",
-        description_en: "Live jazz.",
-        enrichment_status: "pending",
-      },
-    ];
-    const client = eventsTable(rows);
-    const batch = () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
+  it.live(
+    "completes an imported row (embedding + Spanish description) once, then reselection and a retried batch spend nothing",
+    () =>
+      Effect.gen(function* () {
+        embedEventWithDocumentMock.mockReset();
+        embedEventWithDocumentMock.mockResolvedValue({
+          embedding: [0.4],
+          searchDocument: "Jazz",
+        });
+        getEnrichmentAdapterMock.mockReset();
+        const extractFacets = vi.fn(async () => ({ genres: ["jazz"] }));
+        const buildPresentationFields = vi.fn(async () => ({
+          description_display_es: "Jazz.",
+          description_display_en: "Jazz.",
+          description_summary_es: null,
+          description_summary_en: null,
+        }));
+        const rows: EnrichmentRow[] = [
+          {
+            id: "imported",
+            name: "Jazz",
+            link: "https://example.com/jazz",
+            source: "meetup",
+            description_es: "Jazz en vivo.",
+            description_en: "Live jazz.",
+            enrichment_status: "pending",
+          },
+        ];
+        const client = eventsTable(rows);
+        const batch = Effect.fnUntraced(function* () {
           const events = yield* getEventsNeedingEnrichmentEffect(client, {
             statuses: ["pending"],
           });
@@ -253,18 +254,18 @@ describe("imported pending rows leave the enrichment queue", () => {
             extractFacets: extractFacets as never,
             buildPresentationFields,
           });
-        })
-      );
+        });
 
-    expect((await batch()).enriched).toBe(1);
-    expect(rows[0].enrichment_status).toBe("completed");
-    // The next batch reselects, and a Workflow retry reruns the same batch.
-    expect((await batch()).total).toBe(0);
-    expect((await batch()).total).toBe(0);
-    expect(extractFacets).toHaveBeenCalledTimes(1);
-    expect(embedEventWithDocumentMock).toHaveBeenCalledTimes(1);
-    expect(buildPresentationFields).toHaveBeenCalledTimes(1);
-  });
+        expect((yield* batch()).enriched).toBe(1);
+        expect(rows[0].enrichment_status).toBe("completed");
+        // The next batch reselects, and a Workflow retry reruns the same batch.
+        expect((yield* batch()).total).toBe(0);
+        expect((yield* batch()).total).toBe(0);
+        expect(extractFacets).toHaveBeenCalledTimes(1);
+        expect(embedEventWithDocumentMock).toHaveBeenCalledTimes(1);
+        expect(buildPresentationFields).toHaveBeenCalledTimes(1);
+      })
+  );
 
   it("persists guests-only Luma detail before translating its stored description", async () => {
     const client = makeClient();
@@ -351,38 +352,39 @@ describe("imported pending rows leave the enrichment queue", () => {
     ]);
   });
 
-  it("keeps a Spanish-only row retryable when translation fails, then completes it on the catch-up retry", async () => {
-    embedEventWithDocumentMock.mockReset();
-    embedEventWithDocumentMock.mockResolvedValue({
-      embedding: [0.4],
-      searchDocument: "Tango",
-    });
-    getEnrichmentAdapterMock.mockReset();
-    const extractFacets = vi.fn(async () => ({ genres: ["tango"] }));
-    const buildPresentationFields = vi.fn(async () => ({
-      description_display_es: "Tango.",
-      description_display_en: "Tango.",
-      description_summary_es: null,
-      description_summary_en: null,
-    }));
-    const rows: EnrichmentRow[] = [
-      {
-        id: "ba-tourism-1",
-        name: "Tango",
-        link: "https://example.com/tango",
-        source: "ba-tourism",
-        description_es: "Tango en la plaza.",
-        description_en: null,
-        enrichment_status: "pending",
-      },
-    ];
-    const client = eventsTable(rows);
-    const batch = (
-      statuses: Array<"pending" | "failed">,
-      translate: (text: string) => Promise<string | null>
-    ) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
+  it.live(
+    "keeps a Spanish-only row retryable when translation fails, then completes it on the catch-up retry",
+    () =>
+      Effect.gen(function* () {
+        embedEventWithDocumentMock.mockReset();
+        embedEventWithDocumentMock.mockResolvedValue({
+          embedding: [0.4],
+          searchDocument: "Tango",
+        });
+        getEnrichmentAdapterMock.mockReset();
+        const extractFacets = vi.fn(async () => ({ genres: ["tango"] }));
+        const buildPresentationFields = vi.fn(async () => ({
+          description_display_es: "Tango.",
+          description_display_en: "Tango.",
+          description_summary_es: null,
+          description_summary_en: null,
+        }));
+        const rows: EnrichmentRow[] = [
+          {
+            id: "ba-tourism-1",
+            name: "Tango",
+            link: "https://example.com/tango",
+            source: "ba-tourism",
+            description_es: "Tango en la plaza.",
+            description_en: null,
+            enrichment_status: "pending",
+          },
+        ];
+        const client = eventsTable(rows);
+        const batch = Effect.fnUntraced(function* (
+          statuses: Array<"pending" | "failed">,
+          translate: (text: string) => Promise<string | null>
+        ) {
           const events = yield* getEventsNeedingEnrichmentEffect(client, {
             statuses,
           });
@@ -391,34 +393,36 @@ describe("imported pending rows leave the enrichment queue", () => {
             buildPresentationFields,
             translate: translate as never,
           });
-        })
-      );
+        });
 
-    // Provider error: translateText resolves null.
-    expect((await batch(["pending"], async () => null)).failed).toBe(1);
-    expect(rows[0]).toMatchObject({
-      enrichment_status: "failed",
-      enrichment_error: "Failed to translate description to English",
-      description_es: "Tango en la plaza.",
-      description_en: null,
-    });
-    expect(embedEventWithDocumentMock).not.toHaveBeenCalled();
-    // The daily chain only reselects pending rows; the failed row waits for the catch-up.
-    expect((await batch(["pending"], async () => "unused")).total).toBe(0);
+        // Provider error: translateText resolves null.
+        expect((yield* batch(["pending"], async () => null)).failed).toBe(1);
+        expect(rows[0]).toMatchObject({
+          enrichment_status: "failed",
+          enrichment_error: "Failed to translate description to English",
+          description_es: "Tango en la plaza.",
+          description_en: null,
+        });
+        expect(embedEventWithDocumentMock).not.toHaveBeenCalled();
+        // The daily chain only reselects pending rows; the failed row waits for the catch-up.
+        expect((yield* batch(["pending"], async () => "unused")).total).toBe(0);
 
-    // Catch-up batch 1 retries failed rows.
-    expect(
-      (await batch(["pending", "failed"], async () => "Tango in the square."))
-        .enriched
-    ).toBe(1);
-    expect(rows[0]).toMatchObject({
-      enrichment_status: "completed",
-      enrichment_error: null,
-      description_es: "Tango en la plaza.",
-      description_en: "Tango in the square.",
-    });
-    expect(embedEventWithDocumentMock).toHaveBeenCalledTimes(1);
-  });
+        // Catch-up batch 1 retries failed rows.
+        expect(
+          (yield* batch(
+            ["pending", "failed"],
+            async () => "Tango in the square."
+          )).enriched
+        ).toBe(1);
+        expect(rows[0]).toMatchObject({
+          enrichment_status: "completed",
+          enrichment_error: null,
+          description_es: "Tango en la plaza.",
+          description_en: "Tango in the square.",
+        });
+        expect(embedEventWithDocumentMock).toHaveBeenCalledTimes(1);
+      })
+  );
 });
 
 describe("enrichSingleEvent source provenance", () => {

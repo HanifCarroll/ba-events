@@ -5,7 +5,7 @@
 
 import type { D1Database } from "@cloudflare/workers-types";
 
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 
 import { FAILED_RETRY_COOLDOWN_MS } from "./enrich-event.ts";
 import { retrieveBackground } from "./retrieve.ts";
@@ -52,7 +52,7 @@ export async function enrichSingleVenueProfile(
   venueId: string;
   status: "completed" | "no_match" | "failed" | "unchanged";
 }> {
-  if (isReadOnly(process.env)) {
+  if (isProcessReadOnly()) {
     return { venueId: venue.id, status: "unchanged" };
   }
 

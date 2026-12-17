@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 
 import {
   persistGuestChatDebug,
@@ -9,7 +9,7 @@ import {
 } from "./guest-debug.server.ts";
 
 function bindRun(run: () => Promise<unknown>) {
-  useD1Binding({
+  bindTestRequestBindings({
     DB: {
       prepare: () => ({ bind: () => ({ first: async () => null, run }) }),
       batch: vi.fn(),
@@ -18,7 +18,7 @@ function bindRun(run: () => Promise<unknown>) {
 }
 afterEach(() => {
   vi.useRealTimers();
-  useD1Binding(undefined);
+  bindTestRequestBindings(undefined);
 });
 
 const transcript = () =>

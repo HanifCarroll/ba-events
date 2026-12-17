@@ -12,7 +12,11 @@ import {
   type RecoveryCheckpoint,
 } from "#features/chat/lib/delivery-protocol.ts";
 
-import { ChatDelivery, type ChatDeliveryEnv } from "./index.ts";
+import {
+  ChatDelivery,
+  nextDeliveryAlarm,
+  type ChatDeliveryEnv,
+} from "./index.ts";
 
 const encoder = new TextEncoder();
 const frame = (chunk: unknown) =>
@@ -740,5 +744,48 @@ describe("workflow-backed chat delivery", () => {
     expect((failed.values.get("metadata") as { phase: string }).phase).toBe(
       "failed"
     );
+  });
+
+  it("Law 5: nextDeliveryAlarm always picks the single earliest active obligation", () => {
+    const base = {
+      owner: "guest",
+      tokenHash: "h",
+      payloadHash: "p",
+      turnId: "t1",
+      attemptId: "a1",
+      phase: "running" as const,
+      sequence: 0,
+      bytes: 0,
+      createdAt: 1000,
+      expiresAt: 100_000,
+      hasCanonical: false,
+      workflowId: "wf-1",
+      workflowAdmitted: false,
+      deadline: 60_000,
+    };
+
+    // Unadmitted workflow schedules the earliest admission retry (now + 1000).
+    expect(nextDeliveryAlarm(base, 5_000)).toBe(6_000);
+    // If deadline is sooner than now + 1000, deadline wins.
+    expect(nextDeliveryAlarm(base, 59_500)).toBe(60_000);
+    // Once admitted, active turn deadline wins over retention expiry.
+    expect(nextDeliveryAlarm({ ...base, workflowAdmitted: true }, 5_000)).toBe(
+      60_000
+    );
+    // If retention expiry is earlier than deadline, expiry wins.
+    expect(
+      nextDeliveryAlarm(
+        { ...base, workflowAdmitted: true, expiresAt: 50_000 },
+        5_000
+      )
+    ).toBe(50_000);
+    // Terminal deliveries schedule only retention expiry.
+    expect(nextDeliveryAlarm({ ...base, phase: "completed" }, 5_000)).toBe(
+      100_000
+    );
+    // Expired markers schedule no further alarm.
+    expect(
+      nextDeliveryAlarm({ phase: "expired", expiresAt: 100_000 }, 200_000)
+    ).toBeNull();
   });
 });

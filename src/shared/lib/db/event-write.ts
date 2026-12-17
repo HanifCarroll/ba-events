@@ -196,7 +196,7 @@ export async function writeEvent(
       .first<Row & { protected_fields: string | null; can_age: number }>();
     if (!previous) return { applied: [], kept: [], vectorUpdated: false };
     const protectedSet = new Set<string>(
-      JSON.parse(previous.protected_fields ?? "[]")
+      JSON.parse(previous.protected_fields ?? "[]") as string[]
     );
     const locked = publisherSet(previous);
     const kept: EventColumn[] = [];

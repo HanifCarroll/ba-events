@@ -1,6 +1,7 @@
 import type { TelemetryOptions } from "ai";
 
 import type { ChatTiming } from "#features/chat/lib/timing.ts";
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 
 import { redactingSpanProcessor } from "./trace-redaction.ts";
 
@@ -23,15 +24,14 @@ type Runtime = {
 let runtime: Promise<Runtime> | undefined;
 
 export function langfuseConfigured(): boolean {
-  return Boolean(
-    process.env.LANGFUSE_PUBLIC_KEY && process.env.LANGFUSE_SECRET_KEY
-  );
+  const cfg = readAppConfig();
+  return Boolean(cfg.langfusePublicKey && cfg.langfuseSecretKey);
 }
 
 /** Lazy SDK boundary: no credentials means no exporter, timers, or network traffic. */
 export async function initializeLangfuse(): Promise<Runtime | undefined> {
-  if (!langfuseConfigured() || process.env.LANGFUSE_TRACING_ENABLED === "false")
-    return undefined;
+  const cfg = readAppConfig();
+  if (!langfuseConfigured() || !cfg.langfuseTracingEnabled) return undefined;
   runtime ??= (async () => {
     const [
       { context, trace },
@@ -49,16 +49,16 @@ export async function initializeLangfuse(): Promise<Runtime | undefined> {
       import("@langfuse/tracing"),
     ]);
     const processor = new LangfuseSpanProcessor({
-      ...(process.env.LANGFUSE_PUBLIC_KEY !== undefined
-        ? { publicKey: process.env.LANGFUSE_PUBLIC_KEY }
+      ...(cfg.langfusePublicKey !== undefined
+        ? { publicKey: cfg.langfusePublicKey }
         : {}),
-      ...(process.env.LANGFUSE_SECRET_KEY !== undefined
-        ? { secretKey: process.env.LANGFUSE_SECRET_KEY }
+      ...(cfg.langfuseSecretKey !== undefined
+        ? { secretKey: cfg.langfuseSecretKey }
         : {}),
-      baseUrl: process.env.LANGFUSE_BASE_URL ?? "https://us.cloud.langfuse.com",
-      environment: process.env.LANGFUSE_TRACING_ENVIRONMENT ?? "development",
-      ...(process.env.LANGFUSE_RELEASE !== undefined
-        ? { release: process.env.LANGFUSE_RELEASE }
+      baseUrl: cfg.langfuseBaseUrl,
+      environment: cfg.langfuseTracingEnvironment,
+      ...(cfg.langfuseRelease !== undefined
+        ? { release: cfg.langfuseRelease }
         : {}),
       timeout: 2,
       mediaUploadEnabled: false,

@@ -188,7 +188,7 @@ export class ChatDeliveryClient extends Context.Service<
               });
             }
             const input = yield* Effect.tryPromise({
-              try: () => response.json(),
+              try: () => response.json() as Promise<unknown>,
               catch: (cause) =>
                 new ChatDeliveryClientError({
                   operation: "ChatDeliveryClient.getCheckpoint",
@@ -218,13 +218,21 @@ export class ChatDeliveryClient extends Context.Service<
     return Layer.succeed(
       ChatDeliveryClient,
       ChatDeliveryClient.of({
-        forward: () => Effect.succeed(new Response(null, { status: 204 })),
-        beginCommit: () => Effect.void,
-        saveCheckpoint: (_id, _headers, value) =>
-          Effect.sync(() => {
-            checkpoint = value;
-          }),
-        getCheckpoint: () => Effect.sync(() => checkpoint),
+        forward: Effect.fn("ChatDeliveryClient.forward")(() =>
+          Effect.succeed(new Response(null, { status: 204 }))
+        ),
+        beginCommit: Effect.fn("ChatDeliveryClient.beginCommit")(
+          () => Effect.void
+        ),
+        saveCheckpoint: Effect.fn("ChatDeliveryClient.saveCheckpoint")(
+          (_id, _headers, value) =>
+            Effect.sync(() => {
+              checkpoint = value;
+            })
+        ),
+        getCheckpoint: Effect.fn("ChatDeliveryClient.getCheckpoint")(() =>
+          Effect.sync(() => checkpoint)
+        ),
         ...overrides,
       })
     );

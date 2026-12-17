@@ -16,6 +16,7 @@
 import { Effect, Schema } from "effect";
 
 import type { EventSearchPrefer } from "#features/chat/api/tools/search-intent.ts";
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 import {
   effectFetchOrDefault,
   httpErrorMessage,
@@ -239,7 +240,8 @@ export async function rerankEvents<T extends { id: string }>(
   abortSignal?: AbortSignal
 ): Promise<{ ordered: T[]; meta: RerankMeta }> {
   abortSignal?.throwIfAborted();
-  const apiKey = process.env.VOYAGE_API_KEY;
+  const cfg = readAppConfig();
+  const apiKey = cfg.voyageApiKey;
   if (!apiKey) {
     return { ordered: [...candidates], meta: { status: "disabled" } };
   }
@@ -250,7 +252,7 @@ export async function rerankEvents<T extends { id: string }>(
   }
 
   const startedAt = performance.now();
-  const model = process.env.VOYAGE_RERANK_MODEL ?? DEFAULT_MODEL;
+  const model = cfg.voyageRerankModel ?? DEFAULT_MODEL;
   const documents = candidates.map((c) =>
     buildRerankDocument(c as unknown as RerankDocumentEvent)
   );

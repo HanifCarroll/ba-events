@@ -70,7 +70,7 @@ export class StoryCDP {
 
   private constructor(private readonly socket: WebSocket) {
     socket.addEventListener("message", ({ data }) => {
-      const message = JSON.parse(data) as Message;
+      const message = JSON.parse(String(data)) as Message;
       const waiter = message.id
         ? this.pending.get(message.id)
         : this.events.get(message.method ?? "");

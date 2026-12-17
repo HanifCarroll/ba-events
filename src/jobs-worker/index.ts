@@ -450,7 +450,9 @@ export class CatalogTaskWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
             abortSignal: AbortSignal.timeout(120_000),
           });
         }
-        return JSON.parse(JSON.stringify(await runCatalogTask(task, this.env)));
+        return JSON.parse(
+          JSON.stringify(await runCatalogTask(task, this.env))
+        ) as Record<string, unknown>;
       }
     );
   }

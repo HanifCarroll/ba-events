@@ -105,6 +105,7 @@ export function reviewField(field: string | null) {
     ?.trim()
     .toLowerCase()
     .replace(/[_\s-]+/gu, " ");
+  if (!normalized) return "content";
   switch (normalized) {
     case "barrio":
     case "neighborhood":

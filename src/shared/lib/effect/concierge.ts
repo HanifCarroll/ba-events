@@ -7,6 +7,8 @@ import {
   embeddingModel,
 } from "#shared/lib/ai/providers.ts";
 
+import { readAppConfig } from "./config.ts";
+
 export class ConciergeModelError extends Schema.TaggedError<
   ConciergeModelError,
   { readonly brand: unique symbol }
@@ -42,16 +44,12 @@ export class ConciergeModel extends Context.Service<
         embeddingModel,
         thinkingOptions: CHAT_THINKING,
         noThinkingOptions: NO_THINKING,
-        hasApiKey: Effect.sync(() =>
-          Boolean(
-            env?.AI_API_KEY ??
-            env?.DEEPSEEK_API_KEY ??
-            env?.ANTHROPIC_API_KEY ??
-            process.env.AI_API_KEY ??
-            process.env.DEEPSEEK_API_KEY ??
-            process.env.ANTHROPIC_API_KEY
-          )
-        ),
+        hasApiKey: Effect.sync(() => {
+          const cfg = readAppConfig(env as Record<string, unknown> | undefined);
+          return Boolean(
+            cfg.aiApiKey ?? cfg.deepseekApiKey ?? cfg.anthropicApiKey
+          );
+        }),
       })
     );
 

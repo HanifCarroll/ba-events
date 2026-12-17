@@ -1,7 +1,7 @@
 import { Data, Effect } from "effect";
 
 import { sortMessagesByTurnOrderAsc } from "#features/chat/lib/message-order.ts";
-import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   Message,
@@ -55,7 +55,7 @@ export function addMessageEffect(
   return d1Effect(
     () =>
       d1.insertMessage(
-        requireD1(),
+        requireRequestD1(),
         { userId },
         {
           conversationId: data.conversationId,
@@ -89,7 +89,7 @@ export function getMessagesEffect(
   return d1Effect(
     async () =>
       sortMessagesByTurnOrderAsc(
-        await d1.getMessages(requireD1(), userId, data.conversationId)
+        await d1.getMessages(requireRequestD1(), userId, data.conversationId)
       ),
     "Failed to get messages"
   );
@@ -112,7 +112,7 @@ export function updateMessageAttachedDataEffect(
   return d1Effect(
     () =>
       d1.updateMessageAttachedData(
-        requireD1(),
+        requireRequestD1(),
         userId,
         data.messageId,
         data.attachedData

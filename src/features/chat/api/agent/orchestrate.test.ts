@@ -1,11 +1,11 @@
-import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Exit, Fiber } from "effect";
 
 import {
   upsertEventBackground,
   upsertVenueProfile,
 } from "#shared/lib/background/store.server.ts";
-import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 import { warmRecommendationFallback } from "#shared/lib/recommendation-framing.ts";
 import type {
   CanonicalChatResponse,
@@ -1112,51 +1112,50 @@ describe("recommendation follow-ups", () => {
     expect(previews).toEqual([]);
   });
 
-  it("interrupting the owning Effect aborts its runner and pending read", async () => {
-    const owner = new AbortController();
-    let started: () => void = () => {};
-    const ready = new Promise<void>((resolve) => {
-      started = resolve;
-    });
-    let readSignal: AbortSignal | undefined;
-    let runnerSignal: AbortSignal | undefined;
-    const previews: unknown[] = [];
-    const running = Effect.runPromise(
-      orchestrateEffect({
-        ...base,
-        onProgress: (preview) => previews.push(preview),
-        readExecutors: {
-          search: async (_input, context) => {
-            readSignal = context.abortSignal;
-            started();
-            return new Promise(() => {});
-          },
-        },
-        runAgentFn: async (input) => {
-          runnerSignal = input.abortSignal;
-          const search = input.tools.search_events as unknown as {
-            execute: (value: unknown, options: unknown) => Promise<unknown>;
-          };
-          await search.execute(
-            { objective: "search" },
-            { toolCallId: "interrupted" }
-          );
-          return { text: "Late reply", steps: [], responseId: null };
-        },
-      }),
-      { signal: owner.signal }
-    );
-    const outcome = running.then(
-      () => ({ rejected: false }),
-      () => ({ rejected: true })
-    );
-    await ready;
-    owner.abort();
-    expect((await outcome).rejected).toBe(true);
-    expect(readSignal?.aborted).toBe(true);
-    expect(runnerSignal?.aborted).toBe(true);
-    expect(previews).toEqual([]);
-  });
+  it.live(
+    "interrupting the owning Effect aborts its runner and pending read",
+    () =>
+      Effect.gen(function* () {
+        let started: () => void = () => {};
+        const ready = new Promise<void>((resolve) => {
+          started = resolve;
+        });
+        let readSignal: AbortSignal | undefined;
+        let runnerSignal: AbortSignal | undefined;
+        const previews: unknown[] = [];
+        const fiber = yield* Effect.forkChild(
+          orchestrateEffect({
+            ...base,
+            onProgress: (preview) => previews.push(preview),
+            readExecutors: {
+              search: async (_input, context) => {
+                readSignal = context.abortSignal;
+                started();
+                return new Promise(() => {});
+              },
+            },
+            runAgentFn: async (input) => {
+              runnerSignal = input.abortSignal;
+              const search = input.tools.search_events as unknown as {
+                execute: (value: unknown, options: unknown) => Promise<unknown>;
+              };
+              await search.execute(
+                { objective: "search" },
+                { toolCallId: "interrupted" }
+              );
+              return { text: "Late reply", steps: [], responseId: null };
+            },
+          })
+        );
+        yield* Effect.promise(() => ready);
+        yield* Fiber.interrupt(fiber);
+        const exit = yield* Fiber.await(fiber);
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect(readSignal?.aborted).toBe(true);
+        expect(runnerSignal?.aborted).toBe(true);
+        expect(previews).toEqual([]);
+      })
+  );
 
   it("passes producer cancellation to the actual read executor", async () => {
     const controller = new AbortController();
@@ -2843,7 +2842,7 @@ describe("scoped lookup_background and origin transit directions", () => {
         ],
       });
 
-      useD1Binding({ DB: db });
+      bindTestRequestBindings({ DB: db });
 
       let lookupCalls = 0;
       let lookupStarted = 0;
@@ -3029,7 +3028,7 @@ describe("scoped lookup_background and origin transit directions", () => {
       expect(lookupStarted).toBe(0);
       expect(result.canonical.text).toContain("alternativateatral.com");
     } finally {
-      useD1Binding(undefined);
+      bindTestRequestBindings(undefined);
       await dispose();
     }
   });
@@ -3090,7 +3089,7 @@ describe("scoped lookup_background and origin transit directions", () => {
         sourceFingerprint: "fp-bill",
       });
 
-      useD1Binding({ DB: db });
+      bindTestRequestBindings({ DB: db });
 
       let venueReads = 0;
       const lookedUpSubjects: string[] = [];
@@ -3241,7 +3240,7 @@ describe("scoped lookup_background and origin transit directions", () => {
       expect(venueReads).toBe(0);
       expect(lookedUpSubjects).toEqual(["Opener"]);
     } finally {
-      useD1Binding(undefined);
+      bindTestRequestBindings(undefined);
       await dispose();
     }
   });

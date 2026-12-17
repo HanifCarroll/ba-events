@@ -7,9 +7,9 @@ import {
   toEventBackgroundContext,
 } from "#shared/lib/background/store.server.ts";
 import { getEventWithVenue } from "#shared/lib/db/client.server.ts";
-import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
 import { withReadSignal } from "#shared/lib/db/read-signal.ts";
+import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   ChatEventPayload,
@@ -221,7 +221,7 @@ export function getEventDetailsForUserEffect(
         : fiberSignal;
       const event = await getEventWithVenue(eventId, signal);
       if (!event) return null;
-      const db = boundD1();
+      const db = currentRequestD1();
       const bgMap = db
         ? await readConfirmedEventBackgrounds(db, [event.id])
         : null;

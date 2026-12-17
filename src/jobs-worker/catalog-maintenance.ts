@@ -11,6 +11,7 @@ import {
   boundVectorize,
   reconcileCatalog,
 } from "#shared/lib/db/vector-sync.ts";
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 
 import type { CRON_TASKS } from "./schedule.ts";
 
@@ -27,16 +28,8 @@ export interface CatalogTaskEnv {
 }
 
 export function hasLlmKey(env: CatalogTaskEnv): boolean {
-  return Boolean(
-    (
-      env.DEEPSEEK_API_KEY ??
-      env.AI_API_KEY ??
-      env.ANTHROPIC_API_KEY ??
-      process.env.DEEPSEEK_API_KEY ??
-      process.env.AI_API_KEY ??
-      process.env.ANTHROPIC_API_KEY
-    )?.trim()
-  );
+  const cfg = readAppConfig(env as Record<string, unknown>);
+  return Boolean(cfg.deepseekApiKey ?? cfg.aiApiKey ?? cfg.anthropicApiKey);
 }
 
 const HOUR = 3_600_000;

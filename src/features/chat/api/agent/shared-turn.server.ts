@@ -85,64 +85,65 @@ export function runSharedChatTurnEffect(
   return Effect.gen(function* () {
     const normalized = normalizeChatTurn(input.text, input.locale);
     const contextProgram = Effect.gen(function* () {
-      const rehydrate = (hints: PriorResponseHint[]) =>
-        Effect.gen(function* () {
-          const ids = collectEventIds(hints);
-          const started = performance.now();
-          const [membership, facts] = yield* Effect.all(
-            [
-              input.userContext.isAuthenticated
-                ? Effect.tryPromise({
-                    try: (fiberSignal) =>
-                      getSavedMembership(
-                        input.userContext,
-                        ids,
-                        input.abortSignal
-                          ? AbortSignal.any([input.abortSignal, fiberSignal])
-                          : fiberSignal
-                      ),
-                    catch: (cause) =>
-                      new SharedChatTurnError({
-                        message: "Failed to load saved membership",
-                        cause,
-                      }),
-                  }).pipe(
-                    Effect.tap((membership) =>
-                      Effect.sync(() => {
-                        logger.info("[chat] pre-agent membership stage", {
-                          durationMs: Math.round(performance.now() - started),
-                          requestedCount: ids.length,
-                          authenticated: true,
-                          resultCount:
-                            membership.status === "complete"
-                              ? membership.savedIds.size
-                              : 0,
-                        });
-                      })
-                    )
+      const rehydrate = Effect.fnUntraced(function* (
+        hints: PriorResponseHint[]
+      ) {
+        const ids = collectEventIds(hints);
+        const started = performance.now();
+        const [membership, facts] = yield* Effect.all(
+          [
+            input.userContext.isAuthenticated
+              ? Effect.tryPromise({
+                  try: (fiberSignal) =>
+                    getSavedMembership(
+                      input.userContext,
+                      ids,
+                      input.abortSignal
+                        ? AbortSignal.any([input.abortSignal, fiberSignal])
+                        : fiberSignal
+                    ),
+                  catch: (cause) =>
+                    new SharedChatTurnError({
+                      message: "Failed to load saved membership",
+                      cause,
+                    }),
+                }).pipe(
+                  Effect.tap((membership) =>
+                    Effect.sync(() => {
+                      logger.info("[chat] pre-agent membership stage", {
+                        durationMs: Math.round(performance.now() - started),
+                        requestedCount: ids.length,
+                        authenticated: true,
+                        resultCount:
+                          membership.status === "complete"
+                            ? membership.savedIds.size
+                            : 0,
+                      });
+                    })
                   )
-                : Effect.undefined,
-              ids.length
-                ? Effect.tryPromise({
-                    try: (fiberSignal) =>
-                      fetchEventFacts(
-                        ids,
-                        input.abortSignal
-                          ? AbortSignal.any([input.abortSignal, fiberSignal])
-                          : fiberSignal
-                      ),
-                    catch: (cause) =>
-                      new SharedChatTurnError({
-                        message: "Failed to rehydrate prior context",
-                        cause,
-                      }),
-                  })
-                : Effect.succeed([]),
-            ],
-            { concurrency: 2 }
-          );
-          return buildPriorContext(hints, facts, membership);
-        });
+                )
+              : Effect.undefined,
+            ids.length
+              ? Effect.tryPromise({
+                  try: (fiberSignal) =>
+                    fetchEventFacts(
+                      ids,
+                      input.abortSignal
+                        ? AbortSignal.any([input.abortSignal, fiberSignal])
+                        : fiberSignal
+                    ),
+                  catch: (cause) =>
+                    new SharedChatTurnError({
+                      message: "Failed to rehydrate prior context",
+                      cause,
+                    }),
+                })
+              : Effect.succeed([]),
+          ],
+          { concurrency: 2 }
+        );
+        return buildPriorContext(hints, facts, membership);
+      });
 
       const rehydrateStarted = performance.now();
       let priorContext = yield* rehydrate(input.priorHints);

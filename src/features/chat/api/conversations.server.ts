@@ -4,8 +4,8 @@ import {
   compareMessagesByTurnOrderAsc,
   sortMessagesByTurnOrderAsc,
 } from "#features/chat/lib/message-order.ts";
-import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
 import { withReadSignal } from "#shared/lib/db/read-signal.ts";
+import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   Conversation,
@@ -94,7 +94,7 @@ export function listConversationsEffect(
     });
   return d1Effect(async () => {
     const page = await d1.listConversations(
-      requireD1(),
+      requireRequestD1(),
       userId,
       data.limit ?? 50,
       data.offset ?? 0
@@ -130,7 +130,7 @@ export function searchConversationsEffect(
     const seen = new Set<string>();
     const results: ConversationListItem[] = [];
     for (const row of await d1.searchConversations(
-      requireD1(),
+      requireRequestD1(),
       userId,
       data.query,
       limit
@@ -165,7 +165,7 @@ export function getConversationEffect(
   if (!userId) return Effect.succeed(null);
   return d1Effect(async (signal) => {
     const conversation = await withReadSignal(
-      () => d1.getConversation(requireD1(), userId, data.id),
+      () => d1.getConversation(requireRequestD1(), userId, data.id),
       signal
     );
     return conversation
@@ -185,21 +185,18 @@ export function getConversation(event: RequestEvent, data: { id: string }) {
 }
 
 /** Effect-native conversation creation program. */
-export function createConversationEffect(
-  event: RequestEvent,
-  data: ConversationInsert
-) {
-  return Effect.gen(function* () {
+export const createConversationEffect = Effect.fn("chat.createConversation")(
+  function* (event: RequestEvent, data: ConversationInsert) {
     if (data.id && !UUID_RE.test(data.id))
       return yield* persistenceFailure("Failed to create conversation");
     const userId = event.locals?.user?.id;
     if (!userId) return yield* authFailure("Not authenticated");
     return yield* d1Effect(
-      () => d1.createConversation(requireD1(), userId, data),
+      () => d1.createConversation(requireRequestD1(), userId, data),
       "Failed to create conversation"
     );
-  });
-}
+  }
+);
 
 /** Create an authenticated conversation, retaining idempotent client ids. */
 export function createConversation(
@@ -220,7 +217,8 @@ export function updateConversationEffect(
   const userId = event.locals?.user?.id;
   if (!userId) return Effect.fail(authFailure("Not authenticated"));
   return d1Effect(
-    () => d1.updateConversation(requireD1(), userId, data.id, data.updates),
+    () =>
+      d1.updateConversation(requireRequestD1(), userId, data.id, data.updates),
     "Failed to update conversation"
   );
 }
@@ -243,7 +241,7 @@ export function deleteConversationEffect(
   const userId = event.locals?.user?.id;
   if (!userId) return Effect.fail(authFailure("Not authenticated"));
   return d1Effect(async () => {
-    await d1.softDeleteConversation(requireD1(), userId, data.id);
+    await d1.softDeleteConversation(requireRequestD1(), userId, data.id);
     return { success: true };
   }, "Failed to delete conversation");
 }

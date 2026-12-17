@@ -4,7 +4,7 @@ import {
 } from "#features/events/lib/home-feed.ts";
 import { readLatestCompletedVenueProfile } from "#shared/lib/background/store.server.ts";
 import { getDiscoveryVenues } from "#shared/lib/db/client.server.ts";
-import { readPublicD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import { error } from "#shared/lib/http/request-event.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
 import { getSiteUrl } from "#shared/lib/utils/url.ts";
@@ -170,7 +170,7 @@ function publicWeb(value: string | null): URL | null {
 
 async function loadPublicVenueProfile(venueId: string) {
   try {
-    const db = readPublicD1();
+    const db = currentRequestD1();
     if (!db) return null;
     return toPublicVenueProfile(
       await readLatestCompletedVenueProfile(db, venueId)

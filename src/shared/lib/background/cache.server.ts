@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 
 import type { D1Database } from "@cloudflare/workers-types";
 
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 
 import { normalizeForMatch } from "./http.ts";
 import type { BackgroundLookupData, BackgroundQueryContext } from "./types.ts";
@@ -76,7 +76,7 @@ export async function writeBackgroundCache(
   data: BackgroundLookupData,
   nowMs = Date.now()
 ): Promise<void> {
-  if (isReadOnly(process.env) || data.snippets.length === 0) return;
+  if (isProcessReadOnly() || data.snippets.length === 0) return;
   try {
     const ttlMs =
       data.matchConfidence === "confirmed"

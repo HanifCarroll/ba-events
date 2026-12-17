@@ -144,7 +144,7 @@ function extractPartialNominatimData(rawData: unknown): NominatimResult | null {
     return null;
   }
 
-  const firstResult = rawData[0];
+  const firstResult: unknown = rawData[0];
   if (typeof firstResult !== "object" || firstResult === null) {
     return null;
   }

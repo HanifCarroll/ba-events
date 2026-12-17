@@ -1,4 +1,4 @@
-/* oxlint-disable no-redeclare */
+/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/rpc client (see docs/effect-4.md) */
 import { Command, Query } from "@effect/ui";
 import { Context, Effect, Layer, Schema } from "effect";
@@ -61,17 +61,33 @@ const parseHttpError = (body: unknown, fallback: string): string => {
 export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
   "@baeventos/AuthFeed"
 ) {
+  static readonly sampleService: AuthFeedService = AuthFeed.of({
+    sendMagicLink: Effect.fn("AuthFeed.sample.sendMagicLink")(
+      () => Effect.void
+    ),
+    signInWithGoogle: Effect.fn("AuthFeed.sample.signInWithGoogle")(() =>
+      Effect.succeed(null)
+    ),
+    updateDisplayName: Effect.fn("AuthFeed.sample.updateDisplayName")(
+      () => Effect.void
+    ),
+    deleteAccount: Effect.void,
+    signOut: Effect.void,
+    listSavedEvents: Effect.succeed([]),
+  });
+
   static readonly layerSample: Layer.Layer<AuthFeed> = Layer.succeed(
     AuthFeed,
-    AuthFeed.of({
-      sendMagicLink: () => Effect.void,
-      signInWithGoogle: () => Effect.succeed(null),
-      updateDisplayName: () => Effect.void,
-      deleteAccount: Effect.void,
-      signOut: Effect.void,
-      listSavedEvents: Effect.succeed([]),
-    })
+    AuthFeed.sampleService
   );
+
+  static readonly layerTest = (
+    overrides: Partial<AuthFeedService> = {}
+  ): Layer.Layer<AuthFeed> =>
+    Layer.succeed(
+      AuthFeed,
+      AuthFeed.of({ ...AuthFeed.sampleService, ...overrides })
+    );
 
   static readonly layerHttp: Layer.Layer<
     AuthFeed,
@@ -117,48 +133,62 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
           );
 
       return AuthFeed.of({
-        sendMagicLink: ({ email, locale, redirectTo }) =>
-          postAuth<unknown>(
-            "/sign-in/magic-link",
-            {
-              email: email.trim().toLowerCase(),
-              callbackURL: redirectTo || "/",
-              errorCallbackURL: "/auth/callback",
-              metadata: { locale },
-            },
-            "Sign-in failed"
-          ).pipe(Effect.asVoid),
+        sendMagicLink: Effect.fn("AuthFeed.sendMagicLink")(
+          ({
+            email,
+            locale,
+            redirectTo,
+          }: Parameters<AuthFeedService["sendMagicLink"]>[0]) =>
+            postAuth<unknown>(
+              "/sign-in/magic-link",
+              {
+                email: email.trim().toLowerCase(),
+                callbackURL: redirectTo || "/",
+                errorCallbackURL: "/auth/callback",
+                metadata: { locale },
+              },
+              "Sign-in failed"
+            ).pipe(Effect.asVoid)
+        ),
 
-        signInWithGoogle: ({ redirectTo }) =>
-          postAuth<{ url?: string }>(
-            "/sign-in/social",
-            {
-              provider: "google",
-              callbackURL: redirectTo || "/",
-              errorCallbackURL: "/auth/callback",
-            },
-            "Google sign-in failed"
-          ).pipe(
-            Effect.tap((data) =>
-              Effect.sync(() => {
-                if (typeof window !== "undefined" && data?.url) {
-                  window.location.assign(data.url);
-                }
-              })
-            ),
-            Effect.map((data) => data?.url ?? null)
-          ),
-
-        updateDisplayName: ({ displayName }) =>
-          rpc.updateDisplayName({ displayName }).pipe(
-            Effect.mapError(
-              () =>
-                new AuthActionError({
-                  message: "Failed to update display name",
+        signInWithGoogle: Effect.fn("AuthFeed.signInWithGoogle")(
+          ({
+            redirectTo,
+          }: Parameters<AuthFeedService["signInWithGoogle"]>[0]) =>
+            postAuth<{ url?: string }>(
+              "/sign-in/social",
+              {
+                provider: "google",
+                callbackURL: redirectTo || "/",
+                errorCallbackURL: "/auth/callback",
+              },
+              "Google sign-in failed"
+            ).pipe(
+              Effect.tap((data) =>
+                Effect.sync(() => {
+                  if (typeof window !== "undefined" && data?.url) {
+                    window.location.assign(data.url);
+                  }
                 })
-            ),
-            Effect.asVoid
-          ),
+              ),
+              Effect.map((data) => data?.url ?? null)
+            )
+        ),
+
+        updateDisplayName: Effect.fn("AuthFeed.updateDisplayName")(
+          ({
+            displayName,
+          }: Parameters<AuthFeedService["updateDisplayName"]>[0]) =>
+            rpc.updateDisplayName({ displayName }).pipe(
+              Effect.mapError(
+                () =>
+                  new AuthActionError({
+                    message: "Failed to update display name",
+                  })
+              ),
+              Effect.asVoid
+            )
+        ),
 
         deleteAccount: rpc.deleteAccount({}).pipe(
           Effect.mapError(

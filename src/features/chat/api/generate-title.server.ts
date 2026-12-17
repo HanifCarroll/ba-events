@@ -12,7 +12,7 @@ import {
   normalizeConversationTitle,
 } from "#features/chat/lib/title.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
-import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import { updateConversation } from "./chat-d1.server.ts";
@@ -74,7 +74,7 @@ export async function generateAndSaveTitle(
   if (!userId) throw new Error("Not authenticated");
   const { title } = await generateTitle({ firstMessage: data.firstMessage });
   // Don't throw: title generation worked, only saving failed.
-  await updateConversation(requireD1(), userId, data.conversationId, {
+  await updateConversation(requireRequestD1(), userId, data.conversationId, {
     title,
   }).catch((error) =>
     console.error("[generateAndSaveTitle] Error updating conversation:", error)

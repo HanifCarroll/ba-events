@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 
+import { createBaEventosWebHandler } from "../../src/effect-ui/server/BaEventosServerLive.ts";
 import type { ChatTurnBootstrapInput } from "../../src/features/chat/api/turn-authority.ts";
 import { openTelegramEnvelope } from "../../src/features/telegram/envelope.server.ts";
 import { parseTelegramPlaintextPayload } from "../../src/features/telegram/task-payload.ts";
@@ -8,17 +9,11 @@ import {
   parseTelegramText,
 } from "../../src/features/telegram/update.ts";
 import { handleTelegramWebhook } from "../../src/features/telegram/webhook.server.ts";
-import { useD1Binding } from "../../src/shared/lib/db/d1-binding.server.ts";
-import type { RequestEvent } from "../../src/shared/lib/http/request-event.ts";
 import { chatDeliveryFixture } from "../support/chat-delivery-fixture.ts";
 import { freshD1 } from "../support/d1.ts";
 import { runSchemathesis } from "./schemathesis.mjs";
 
 // All credentials, sessions, and persisted rows here are synthetic.
-process.env.ADMIN_API_KEY = "fuzz-only-local-api-key";
-const events = await import("../../src/server/routes/api/events/+server");
-const bootstrap =
-  await import("../../src/server/routes/api/chat/bootstrap/+server");
 const key = Buffer.alloc(32, 7).toString("base64");
 const ownerId = "10000000-0000-4000-8000-000000000001";
 let successfulBootstraps = 0,
@@ -34,14 +29,26 @@ await runSchemathesis(async (origin: string) => {
     .run();
   let writes = 0;
   const bootstrappedTurns = new Map<string, string>();
-  useD1Binding({
-    DB: {
-      prepare: db.prepare.bind(db),
-      batch: (...args: Parameters<typeof db.batch>) => {
-        writes++;
-        return db.batch(...args);
-      },
+  const trackedDb = {
+    prepare: db.prepare.bind(db),
+    batch: (...args: Parameters<typeof db.batch>) => {
+      writes++;
+      return db.batch(...args);
     },
+  };
+  const webApp = createBaEventosWebHandler({
+    env: { DB: trackedDb },
+    sessionOverride: (request: Request) =>
+      request.headers.get("x-test-session") === "owner"
+        ? {
+            id: ownerId,
+            name: "Owner",
+            email: "owner@example.test",
+            image: null,
+            locale: "es" as const,
+            isAdmin: false,
+          }
+        : null,
   });
   const application = {
     async handle(request: Request) {
@@ -50,17 +57,8 @@ await runSchemathesis(async (origin: string) => {
         request.headers.get("x-test-session") === "owner"
           ? { id: ownerId }
           : null;
-      const event = {
-        request,
-        url,
-        locals: { user },
-        params: {},
-        cookies: { getAll: () => [], set() {} },
-        getClientAddress: () => "127.0.0.1",
-      } as unknown as RequestEvent;
-      if (url.pathname === "/api/events") {
-        if (request.method === "GET") return events.GET(event);
-        if (request.method === "POST") return events.POST(event);
+      if (url.pathname === "/api/events" && request.method === "GET") {
+        return webApp.handler(request);
       }
       if (url.pathname === "/api/chat/bootstrap" && request.method === "POST") {
         const before = writes;
@@ -68,7 +66,7 @@ await runSchemathesis(async (origin: string) => {
           .clone()
           .json()
           .catch(() => null)) as ChatTurnBootstrapInput | null;
-        const response = await bootstrap.POST(event);
+        const response = await webApp.handler(request);
         if (response.status === 200) {
           assert.ok(user && input);
           const { turn } = (await response.clone().json()) as {
@@ -226,6 +224,7 @@ await runSchemathesis(async (origin: string) => {
       return new Response(null, { status: 404 });
     },
     async close() {
+      await webApp.dispose();
       await dispose();
       assert.ok(
         successfulBootstraps > 0,

@@ -1,4 +1,4 @@
-/* oxlint-disable no-redeclare */
+/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import { Command, Component, Router, UiSchema, type View } from "@effect/ui";
 import { Button, Drawer } from "@effect/ui-kit";
 import { Html } from "@effect/ui/html";

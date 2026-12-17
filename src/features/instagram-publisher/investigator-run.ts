@@ -183,7 +183,13 @@ export function fixLog(dir: string) {
         .trim()
         .split("\n")
         .filter(Boolean)
-        .map((line) => JSON.parse(line))
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              state: "submitted" | "applied" | "refused";
+              receipt: FixReceipt;
+            }
+        )
     : [];
   const applied = records
     .filter((item) => item.state === "applied")
@@ -211,19 +217,12 @@ async function withProductionD1<T>(use: (query: CatalogQuery) => Promise<T>) {
   const token = readFileSync(tokenFile, "utf8").trim();
   if (!/^\S+$/u.test(token))
     throw new Error("Invalid publisher D1 Write token file.");
-  const { unstable_readConfig } = await import("wrangler");
-  const source = unstable_readConfig({
-    config: join(runtime.REPO, "wrangler.jobs.jsonc"),
-  });
-  const binding = source.d1_databases.find(
-    (item: { binding: string; database_name?: string }) =>
-      item.binding === "DB" && item.database_name === "baeventos-production"
-  );
-  if (!binding || !source.account_id)
-    throw new Error("Production catalog binding is not configured.");
+  const { CLOUDFLARE_STAGES } =
+    await import("#shared/config/cloudflare-resources.ts");
+  const prod = CLOUDFLARE_STAGES.production;
   return use(async (sql, params) => {
     const response = await fetchViaHttpLayer(
-      `https://api.cloudflare.com/client/v4/accounts/${source.account_id}/d1/database/${binding.database_id}/query`,
+      `https://api.cloudflare.com/client/v4/accounts/${prod.accountId}/d1/database/${prod.d1.id}/query`,
       {
         method: "POST",
         headers: {
@@ -235,12 +234,18 @@ async function withProductionD1<T>(use: (query: CatalogQuery) => Promise<T>) {
         body: JSON.stringify({ sql, params }),
       }
     );
-    const data = await response.json();
+    const data = (await response.json()) as {
+      success?: boolean;
+      result?: Array<{
+        success?: boolean;
+        results?: Record<string, unknown>[];
+      }>;
+    };
     if (
       !response.ok ||
       data.success !== true ||
       data.result?.length !== 1 ||
-      data.result[0].success !== true ||
+      data.result[0]?.success !== true ||
       !Array.isArray(data.result[0].results)
     ) {
       throw new Error("D1 did not acknowledge the operation.");

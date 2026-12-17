@@ -13,7 +13,7 @@ import {
   isGarbageVenueName,
 } from "#features/import/core/venue-settlement.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
 import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
@@ -551,7 +551,7 @@ export async function persistVenueInstagramIfEmpty(
   handle: string,
   nowMs = Date.now()
 ): Promise<boolean> {
-  if (isReadOnly(process.env)) return false;
+  if (isProcessReadOnly()) return false;
   const normalized = normalizeInstagramHandle(handle);
   if (!normalized) return false;
   const nowIso = new Date(nowMs).toISOString();
@@ -593,7 +593,7 @@ export async function enrichVenueInstagramsBatch(
     abortSignal?: AbortSignal | undefined;
   } = {}
 ): Promise<BatchVenueInstagramResult> {
-  if (isReadOnly(process.env)) {
+  if (isProcessReadOnly()) {
     return {
       selected: 0,
       updated: 0,

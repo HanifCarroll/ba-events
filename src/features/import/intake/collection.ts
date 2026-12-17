@@ -350,7 +350,7 @@ export async function fetchInstagramImage(
   } catch (error) {
     // A timeout here is before headers. The separate body reader never raises a fallback error.
     const cause = error instanceof Error ? error.cause : undefined;
-    const reason = signal.aborted
+    const reason: unknown = signal.aborted
       ? signal.reason
       : isTimeout(cause)
         ? cause
@@ -617,7 +617,7 @@ export const retainProfilesEffect = Effect.fn("intake.retainProfiles")(
     usernames: readonly string[],
     sourceStates: readonly SourcePollState[] = [],
     fetcher: typeof fetchInstagramImage = fetchInstagramImage,
-    now = new Date()
+    now: Date = new Date()
   ) {
     const profiles = yield* decodeProfiles(raw).pipe(
       Effect.mapError(() => fail("Apify profile dataset has an invalid shape"))
@@ -1167,7 +1167,7 @@ export const collectInstagramEffect = Effect.fn("intake.collect")(function* (
       return yield* fail(
         "Dataset incomplete or larger than the supported bound"
       );
-    items.push(...page);
+    items.push(...(page as unknown[]));
     if (page.length < 500) break;
   }
   const isProfileRun = actor === "apify~instagram-profile-scraper";

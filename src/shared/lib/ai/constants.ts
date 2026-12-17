@@ -1,3 +1,5 @@
+import { readAppConfig } from "#shared/lib/effect/config.ts";
+
 export const EMBEDDING_MODEL = "text-embedding-3-small";
 export const EMBEDDING_DIMENSIONS = 1536;
 
@@ -10,5 +12,6 @@ export const EMBEDDING_DIMENSIONS = 1536;
 // src/shared/lib/ai/providers.ts.
 export const DEEPSEEK_MODEL = "deepseek-flash";
 export const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
-export const AI_MODEL = process.env.AI_MODEL ?? DEEPSEEK_MODEL;
-export const AI_BASE_URL = process.env.AI_BASE_URL ?? DEEPSEEK_BASE_URL;
+const startupConfig = readAppConfig();
+export const AI_MODEL = startupConfig.aiModel ?? DEEPSEEK_MODEL;
+export const AI_BASE_URL = startupConfig.aiBaseUrl ?? DEEPSEEK_BASE_URL;

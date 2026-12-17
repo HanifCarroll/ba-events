@@ -119,7 +119,10 @@ function isEventType(value: unknown): boolean {
 function jsonLdEvent(html: string): Record<string, unknown> | null {
   for (const data of extractJsonLd(html)) {
     const graph = asRecord(data)?.["@graph"];
-    const candidates = [data, ...(Array.isArray(graph) ? graph : [])];
+    const candidates: unknown[] = [
+      data,
+      ...(Array.isArray(graph) ? (graph as unknown[]) : []),
+    ];
     const event = candidates.find((candidate) =>
       isEventType(asRecord(candidate)?.["@type"])
     );

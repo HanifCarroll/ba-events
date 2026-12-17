@@ -1,4 +1,4 @@
-/* oxlint-disable no-redeclare */
+/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http client boundary (see docs/effect-4.md) */
 import { Command, Query } from "@effect/ui";
 import { Context, Effect, Layer, Schema } from "effect";
@@ -206,45 +206,81 @@ export class CatalogFeed extends Context.Service<
   CatalogFeed,
   CatalogFeedService
 >()("@baeventos/CatalogFeed") {
-  static readonly layerSample: Layer.Layer<CatalogFeed> = Layer.succeed(
-    CatalogFeed,
-    CatalogFeed.of({
-      happeningSoon: Effect.succeed(SAMPLE_EVENTS),
-      getHomeAgenda: () => Effect.succeed(SAMPLE_HOME_AGENDA),
-      getDiscoveryAgenda: ({ kind, slug }) =>
+  static readonly sampleService: CatalogFeedService = CatalogFeed.of({
+    happeningSoon: Effect.succeed(SAMPLE_EVENTS),
+    getHomeAgenda: Effect.fn("CatalogFeed.sample.getHomeAgenda")(() =>
+      Effect.succeed(SAMPLE_HOME_AGENDA)
+    ),
+    getDiscoveryAgenda: Effect.fn("CatalogFeed.sample.getDiscoveryAgenda")(
+      ({
+        kind,
+        slug,
+      }: Parameters<CatalogFeedService["getDiscoveryAgenda"]>[0]) =>
         Effect.fail(
           new CatalogNotFoundError({ message: `Not found: ${kind}/${slug}` })
-        ),
-      getBarrioIndex: ({ lang }) =>
+        )
+    ),
+    getBarrioIndex: Effect.fn("CatalogFeed.sample.getBarrioIndex")(
+      ({ lang }: Parameters<CatalogFeedService["getBarrioIndex"]>[0]) =>
         Effect.succeed({
           ...SAMPLE_BARRIOS,
           lang,
           path: lang === "en" ? "/en/neighborhoods" : "/agenda/barrios",
-        }),
-      getVenueIndex: ({ lang }) =>
+        })
+    ),
+    getVenueIndex: Effect.fn("CatalogFeed.sample.getVenueIndex")(
+      ({ lang }: Parameters<CatalogFeedService["getVenueIndex"]>[0]) =>
         Effect.succeed({
           ...SAMPLE_VENUES,
           lang,
           path: lang === "en" ? "/en/venues" : "/lugares",
-        }),
-      getAboutPage: ({ lang }) =>
+        })
+    ),
+    getAboutPage: Effect.fn("CatalogFeed.sample.getAboutPage")(
+      ({ lang }: Parameters<CatalogFeedService["getAboutPage"]>[0]) =>
         Effect.succeed({
           ...SAMPLE_ABOUT,
           lang,
           path: lang === "en" ? "/en/about" : "/que-es-ba-eventos",
-        }),
-      getEventDetail: ({ id }) =>
-        Effect.fail(new CatalogNotFoundError({ message: `Not found: ${id}` })),
-      getSession: Effect.succeed(null),
-      getLocale: Effect.succeed("es"),
-      isEventSaved: () => Effect.succeed(false),
-      setEventSaved: ({ saved }) => Effect.succeed(saved),
-      reportEventIssue: () => Effect.void,
-      submitFeedback: () => Effect.void,
-      signOut: Effect.void,
-      updateLocalePreference: () => Effect.void,
-    })
+        })
+    ),
+    getEventDetail: Effect.fn("CatalogFeed.sample.getEventDetail")(
+      ({ id }: Parameters<CatalogFeedService["getEventDetail"]>[0]) =>
+        Effect.fail(new CatalogNotFoundError({ message: `Not found: ${id}` }))
+    ),
+    getSession: Effect.succeed(null),
+    getLocale: Effect.succeed("es"),
+    isEventSaved: Effect.fn("CatalogFeed.sample.isEventSaved")(() =>
+      Effect.succeed(false)
+    ),
+    setEventSaved: Effect.fn("CatalogFeed.sample.setEventSaved")(
+      ({ saved }: Parameters<CatalogFeedService["setEventSaved"]>[0]) =>
+        Effect.succeed(saved)
+    ),
+    reportEventIssue: Effect.fn("CatalogFeed.sample.reportEventIssue")(
+      () => Effect.void
+    ),
+    submitFeedback: Effect.fn("CatalogFeed.sample.submitFeedback")(
+      () => Effect.void
+    ),
+    signOut: Effect.void,
+    updateLocalePreference: Effect.fn(
+      "CatalogFeed.sample.updateLocalePreference"
+    )(() => Effect.void),
+  });
+
+  static readonly layerSample: Layer.Layer<CatalogFeed> = Layer.succeed(
+    CatalogFeed,
+    CatalogFeed.sampleService
   );
+
+  static readonly layerTest = (
+    overrides: Partial<CatalogFeedService> = {}
+  ): Layer.Layer<CatalogFeed> =>
+    Layer.succeed(
+      CatalogFeed,
+      CatalogFeed.of({ ...CatalogFeed.sampleService, ...overrides })
+    );
 
   static readonly layerHttp: Layer.Layer<
     CatalogFeed,
@@ -302,56 +338,73 @@ export class CatalogFeed extends Context.Service<
           Effect.withSpan("CatalogFeed.happeningSoon")
         ),
 
-        getHomeAgenda: ({ f, n }) => {
-          const params = new URLSearchParams();
-          if (f) params.set("f", f);
-          if (n) params.set("n", n);
-          const qs = params.toString();
-          return fetchJson(
-            HttpClientRequest.get(`/api/home-agenda${qs ? `?${qs}` : ""}`),
-            HomeAgendaPayloadSchema,
-            "Unable to load home agenda"
-          ).pipe(Effect.withSpan("CatalogFeed.getHomeAgenda"));
-        },
+        getHomeAgenda: Effect.fn("CatalogFeed.getHomeAgenda")(
+          ({ f, n }: Parameters<CatalogFeedService["getHomeAgenda"]>[0]) => {
+            const params = new URLSearchParams();
+            if (f) params.set("f", f);
+            if (n) params.set("n", n);
+            const qs = params.toString();
+            return fetchJson(
+              HttpClientRequest.get(`/api/home-agenda${qs ? `?${qs}` : ""}`),
+              HomeAgendaPayloadSchema,
+              "Unable to load home agenda"
+            );
+          }
+        ),
 
-        getDiscoveryAgenda: ({ kind, slug }) => {
-          const params = new URLSearchParams({ kind, slug });
-          return fetchJsonOrNotFound(
-            HttpClientRequest.get(`/api/discovery/agenda?${params.toString()}`),
-            DiscoveryAgendaPayloadSchema,
-            "Discovery agenda not found"
-          ).pipe(Effect.withSpan("CatalogFeed.getDiscoveryAgenda"));
-        },
+        getDiscoveryAgenda: Effect.fn("CatalogFeed.getDiscoveryAgenda")(
+          ({
+            kind,
+            slug,
+          }: Parameters<CatalogFeedService["getDiscoveryAgenda"]>[0]) => {
+            const params = new URLSearchParams({ kind, slug });
+            return fetchJsonOrNotFound(
+              HttpClientRequest.get(
+                `/api/discovery/agenda?${params.toString()}`
+              ),
+              DiscoveryAgendaPayloadSchema,
+              "Discovery agenda not found"
+            );
+          }
+        ),
 
-        getBarrioIndex: ({ lang }) =>
-          fetchJson(
-            HttpClientRequest.get(`/api/discovery/barrios?lang=${lang}`),
-            BarrioIndexPayloadSchema,
-            "Unable to load neighborhood directory"
-          ).pipe(Effect.withSpan("CatalogFeed.getBarrioIndex")),
+        getBarrioIndex: Effect.fn("CatalogFeed.getBarrioIndex")(
+          ({ lang }: Parameters<CatalogFeedService["getBarrioIndex"]>[0]) =>
+            fetchJson(
+              HttpClientRequest.get(`/api/discovery/barrios?lang=${lang}`),
+              BarrioIndexPayloadSchema,
+              "Unable to load neighborhood directory"
+            )
+        ),
 
-        getVenueIndex: ({ lang }) =>
-          fetchJson(
-            HttpClientRequest.get(`/api/discovery/venues?lang=${lang}`),
-            VenueIndexPayloadSchema,
-            "Unable to load venue directory"
-          ).pipe(Effect.withSpan("CatalogFeed.getVenueIndex")),
+        getVenueIndex: Effect.fn("CatalogFeed.getVenueIndex")(
+          ({ lang }: Parameters<CatalogFeedService["getVenueIndex"]>[0]) =>
+            fetchJson(
+              HttpClientRequest.get(`/api/discovery/venues?lang=${lang}`),
+              VenueIndexPayloadSchema,
+              "Unable to load venue directory"
+            )
+        ),
 
-        getAboutPage: ({ lang }) =>
-          fetchJson(
-            HttpClientRequest.get(`/api/discovery/about?lang=${lang}`),
-            AboutPagePayloadSchema,
-            "Unable to load about page"
-          ).pipe(Effect.withSpan("CatalogFeed.getAboutPage")),
+        getAboutPage: Effect.fn("CatalogFeed.getAboutPage")(
+          ({ lang }: Parameters<CatalogFeedService["getAboutPage"]>[0]) =>
+            fetchJson(
+              HttpClientRequest.get(`/api/discovery/about?lang=${lang}`),
+              AboutPagePayloadSchema,
+              "Unable to load about page"
+            )
+        ),
 
-        getEventDetail: ({ id }) =>
-          fetchJsonOrNotFound(
-            HttpClientRequest.get(
-              `/api/discovery/event/${encodeURIComponent(id)}`
-            ),
-            FullEventDetailPayloadSchema,
-            "Event not found"
-          ).pipe(Effect.withSpan("CatalogFeed.getEventDetail")),
+        getEventDetail: Effect.fn("CatalogFeed.getEventDetail")(
+          ({ id }: Parameters<CatalogFeedService["getEventDetail"]>[0]) =>
+            fetchJsonOrNotFound(
+              HttpClientRequest.get(
+                `/api/discovery/event/${encodeURIComponent(id)}`
+              ),
+              FullEventDetailPayloadSchema,
+              "Event not found"
+            )
+        ),
 
         getLocale: Effect.sync(() => {
           if (typeof document !== "undefined") {
@@ -372,103 +425,126 @@ export class CatalogFeed extends Context.Service<
           Effect.orElseSucceed(() => null)
         ),
 
-        isEventSaved: ({ eventId, userId }) => {
-          const params = new URLSearchParams({
-            ids: eventId,
-            expectedUserId: userId,
-          });
-          return fetchJson(
-            HttpClientRequest.get(`/api/saved?${params.toString()}`),
-            Schema.Struct({ savedIds: Schema.Array(Schema.String) }),
-            "Unable to read saved status"
-          ).pipe(Effect.map((res) => res.savedIds.includes(eventId)));
-        },
-
-        setEventSaved: ({ eventId, userId, saved }) => {
-          const req = (
-            saved
-              ? HttpClientRequest.post("/api/saved")
-              : HttpClientRequest.delete("/api/saved")
-          ).pipe(
-            HttpClientRequest.bodyJsonUnsafe({
-              eventId,
+        isEventSaved: Effect.fn("CatalogFeed.isEventSaved")(
+          ({
+            eventId,
+            userId,
+          }: Parameters<CatalogFeedService["isEventSaved"]>[0]) => {
+            const params = new URLSearchParams({
+              ids: eventId,
               expectedUserId: userId,
-            })
-          );
-          return client.execute(req).pipe(
-            Effect.flatMap((res) =>
-              res.status >= 200 && res.status < 300
-                ? Effect.succeed(saved)
-                : Effect.fail(
-                    new SavedMutationError({
-                      message: `Saved-event request failed (${res.status})`,
-                    })
-                  )
-            ),
-            Effect.catchTag("HttpClientError", () =>
-              Effect.fail(
-                new SavedMutationError({
-                  message: "Saved-event request failed",
-                })
-              )
-            )
-          );
-        },
+            });
+            return fetchJson(
+              HttpClientRequest.get(`/api/saved?${params.toString()}`),
+              Schema.Struct({ savedIds: Schema.Array(Schema.String) }),
+              "Unable to read saved status"
+            ).pipe(Effect.map((res) => res.savedIds.includes(eventId)));
+          }
+        ),
 
-        reportEventIssue: ({ eventId, issueType, note, locale, website }) => {
-          const req = HttpClientRequest.post(
-            `/api/events/${encodeURIComponent(eventId)}/report`
-          ).pipe(
-            HttpClientRequest.bodyJsonUnsafe({
-              issueType,
-              ...(note !== undefined ? { note } : {}),
-              ...(locale !== undefined ? { locale } : {}),
-              ...(website !== undefined ? { website } : {}),
-            })
-          );
-          return client.execute(req).pipe(
-            Effect.flatMap((res) =>
-              res.status >= 200 && res.status < 300
-                ? Effect.void
-                : Effect.fail(
-                    new FeedbackFailedError({
-                      message: "Event issue report failed",
-                    })
-                  )
-            ),
-            Effect.catchTag("HttpClientError", () =>
-              Effect.fail(
-                new FeedbackFailedError({
-                  message: "Event issue report failed",
-                })
+        setEventSaved: Effect.fn("CatalogFeed.setEventSaved")(
+          ({
+            eventId,
+            userId,
+            saved,
+          }: Parameters<CatalogFeedService["setEventSaved"]>[0]) => {
+            const req = (
+              saved
+                ? HttpClientRequest.post("/api/saved")
+                : HttpClientRequest.delete("/api/saved")
+            ).pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                eventId,
+                expectedUserId: userId,
+              })
+            );
+            return client.execute(req).pipe(
+              Effect.flatMap((res) =>
+                res.status >= 200 && res.status < 300
+                  ? Effect.succeed(saved)
+                  : Effect.fail(
+                      new SavedMutationError({
+                        message: `Saved-event request failed (${res.status})`,
+                      })
+                    )
+              ),
+              Effect.catchTag("HttpClientError", () =>
+                Effect.fail(
+                  new SavedMutationError({
+                    message: "Saved-event request failed",
+                  })
+                )
               )
-            )
-          );
-        },
+            );
+          }
+        ),
 
-        submitFeedback: ({ message }) => {
-          const req = HttpClientRequest.post("/api/feedback").pipe(
-            HttpClientRequest.bodyJsonUnsafe({ message })
-          );
-          return client.execute(req).pipe(
-            Effect.flatMap((res) =>
-              res.status >= 200 && res.status < 300
-                ? Effect.void
-                : Effect.fail(
-                    new FeedbackFailedError({
-                      message: "Feedback submission failed",
-                    })
-                  )
-            ),
-            Effect.catchTag("HttpClientError", () =>
-              Effect.fail(
-                new FeedbackFailedError({
-                  message: "Feedback submission failed",
-                })
+        reportEventIssue: Effect.fn("CatalogFeed.reportEventIssue")(
+          ({
+            eventId,
+            issueType,
+            note,
+            locale,
+            website,
+          }: Parameters<CatalogFeedService["reportEventIssue"]>[0]) => {
+            const req = HttpClientRequest.post(
+              `/api/events/${encodeURIComponent(eventId)}/report`
+            ).pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                issueType,
+                ...(note !== undefined ? { note } : {}),
+                ...(locale !== undefined ? { locale } : {}),
+                ...(website !== undefined ? { website } : {}),
+              })
+            );
+            return client.execute(req).pipe(
+              Effect.flatMap((res) =>
+                res.status >= 200 && res.status < 300
+                  ? Effect.void
+                  : Effect.fail(
+                      new FeedbackFailedError({
+                        message: "Event issue report failed",
+                      })
+                    )
+              ),
+              Effect.catchTag("HttpClientError", () =>
+                Effect.fail(
+                  new FeedbackFailedError({
+                    message: "Event issue report failed",
+                  })
+                )
               )
-            )
-          );
-        },
+            );
+          }
+        ),
+
+        submitFeedback: Effect.fn("CatalogFeed.submitFeedback")(
+          ({
+            message,
+          }: Parameters<CatalogFeedService["submitFeedback"]>[0]) => {
+            const req = HttpClientRequest.post("/api/feedback").pipe(
+              HttpClientRequest.bodyJsonUnsafe({ message })
+            );
+            return client.execute(req).pipe(
+              Effect.flatMap((res) =>
+                res.status >= 200 && res.status < 300
+                  ? Effect.void
+                  : Effect.fail(
+                      new FeedbackFailedError({
+                        message: "Feedback submission failed",
+                      })
+                    )
+              ),
+              Effect.catchTag("HttpClientError", () =>
+                Effect.fail(
+                  new FeedbackFailedError({
+                    message: "Feedback submission failed",
+                  })
+                )
+              )
+            );
+          }
+        ),
 
         signOut: client
           .execute(
@@ -491,36 +567,40 @@ export class CatalogFeed extends Context.Service<
             )
           ),
 
-        updateLocalePreference: ({ locale }) =>
-          client
-            .execute(
-              HttpClientRequest.post("/api/rpc").pipe(
-                HttpClientRequest.bodyJsonUnsafe({
-                  _tag: "Request",
-                  id: "updateLocalePreference",
-                  tag: "updateLocalePreference",
-                  payload: { locale },
-                })
-              )
-            )
-            .pipe(
-              Effect.flatMap((res) =>
-                res.status >= 200 && res.status < 300
-                  ? Effect.void
-                  : Effect.fail(
-                      new CatalogUnavailableError({
-                        message: "Locale preference update failed",
-                      })
-                    )
-              ),
-              Effect.catchTag("HttpClientError", () =>
-                Effect.fail(
-                  new CatalogUnavailableError({
-                    message: "Locale preference update failed",
+        updateLocalePreference: Effect.fn("CatalogFeed.updateLocalePreference")(
+          ({
+            locale,
+          }: Parameters<CatalogFeedService["updateLocalePreference"]>[0]) =>
+            client
+              .execute(
+                HttpClientRequest.post("/api/rpc").pipe(
+                  HttpClientRequest.bodyJsonUnsafe({
+                    _tag: "Request",
+                    id: "updateLocalePreference",
+                    tag: "updateLocalePreference",
+                    payload: { locale },
                   })
                 )
               )
-            ),
+              .pipe(
+                Effect.flatMap((res) =>
+                  res.status >= 200 && res.status < 300
+                    ? Effect.void
+                    : Effect.fail(
+                        new CatalogUnavailableError({
+                          message: "Locale preference update failed",
+                        })
+                      )
+                ),
+                Effect.catchTag("HttpClientError", () =>
+                  Effect.fail(
+                    new CatalogUnavailableError({
+                      message: "Locale preference update failed",
+                    })
+                  )
+                )
+              )
+        ),
       });
     })
   );

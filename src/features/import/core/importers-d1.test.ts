@@ -1,8 +1,9 @@
 /** Exercise real import, settlement, and storage on local D1, with synthetic catalogs and no network. */
 import assert from "node:assert/strict";
 
+import { afterAll, beforeAll, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { vi } from "vitest";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import { fakeVectorize } from "../../../../tests/support/vectorize.ts";
@@ -257,27 +258,33 @@ vi.mock("#features/import/scrapers/ba-tourism/browser-scraper.ts", () => ({
 }));
 
 const coordinators = {
-  luma: async (catalog: CatalogStore) =>
-    Effect.runPromise(
-      (await import("./luma.ts")).processLumaImportEffect(catalog, {
-        scrapeRunId: null,
-      })
+  luma: (catalog: CatalogStore) =>
+    Effect.promise(() => import("./luma.ts")).pipe(
+      Effect.flatMap((mod) =>
+        mod.processLumaImportEffect(catalog, {
+          scrapeRunId: null,
+        })
+      )
     ),
-  meetup: async (catalog: CatalogStore) =>
-    Effect.runPromise(
-      (await import("./meetup.ts")).processMeetupImportEffect(catalog, {
-        startDate: "2030-01-01",
-        endDate: "2030-02-01",
-        expandRecurringWeeks: 0,
-        openBrowser: () => Promise.reject(new Error("mocked")),
-      })
+  meetup: (catalog: CatalogStore) =>
+    Effect.promise(() => import("./meetup.ts")).pipe(
+      Effect.flatMap((mod) =>
+        mod.processMeetupImportEffect(catalog, {
+          startDate: "2030-01-01",
+          endDate: "2030-02-01",
+          expandRecurringWeeks: 0,
+          openBrowser: () => Promise.reject(new Error("mocked")),
+        })
+      )
     ),
-  "ba-tourism": async (catalog: CatalogStore) =>
-    Effect.runPromise(
-      (await import("./ba-tourism.ts")).processBATourismImportEffect(catalog, {
-        referenceDate: new Date(2030, 0, 10),
-        openBrowser: () => Promise.reject(new Error("mocked")),
-      })
+  "ba-tourism": (catalog: CatalogStore) =>
+    Effect.promise(() => import("./ba-tourism.ts")).pipe(
+      Effect.flatMap((mod) =>
+        mod.processBATourismImportEffect(catalog, {
+          referenceDate: new Date(2030, 0, 10),
+          openBrowser: () => Promise.reject(new Error("mocked")),
+        })
+      )
     ),
 };
 
@@ -289,258 +296,319 @@ afterAll(async () => {
   await fixture?.dispose();
 });
 
-it.each(Object.entries(coordinators))(
+it.live.each(Object.entries(coordinators))(
   "imports and updates %s on D1 and Vectorize without duplicating events",
-  async (source, run) => {
-    const { db } = fixture;
-    hiddenNow = false;
-    await db.batch(
-      ["venue_review_queue", "events", "venues", "import_blocklist"].map(
-        (table) => db.prepare(`DELETE FROM ${table}`)
-      )
-    );
-    const { index, vectors } = fakeVectorize();
-    await db
-      .prepare(
-        "INSERT INTO import_blocklist (id, pattern, target_field, source) VALUES ('b', 'promo', 'event_name', 'all')"
-      )
-      .run();
-    const events = () =>
-      db
-        .prepare(`SELECT e.id, e.name, e.venue_id, e.location_hidden, e.location_tba,
+  ([source, run]) =>
+    Effect.gen(function* () {
+      const { db } = fixture;
+      hiddenNow = false;
+      yield* Effect.promise(() =>
+        db.batch(
+          ["venue_review_queue", "events", "venues", "import_blocklist"].map(
+            (table) => db.prepare(`DELETE FROM ${table}`)
+          )
+        )
+      );
+      const { index, vectors } = fakeVectorize();
+      yield* Effect.promise(() =>
+        db
+          .prepare(
+            "INSERT INTO import_blocklist (id, pattern, target_field, source) VALUES ('b', 'promo', 'event_name', 'all')"
+          )
+          .run()
+      );
+      const events = () =>
+        Effect.promise(() =>
+          db
+            .prepare(`SELECT e.id, e.name, e.venue_id, e.location_hidden, e.location_tba,
     e.description_es, e.description_en, e.categories, e.facets, e.enrichment_status, e.search_document,
     e.embedding_version, e.status, v.name AS venue_name FROM events e LEFT JOIN venues v ON v.id = e.venue_id
     ORDER BY e.starts_at`)
-        .all<Record<string, unknown>>()
-        .then((r) => r.results);
+            .all<Record<string, unknown>>()
+            .then((r) => r.results)
+        );
 
-    const first = await run(d1Catalog(db, index));
-    let rows = await events();
-    expect(first).toMatchObject({ eventsInserted: 3, eventsSkipped: 0 });
-    assert.deepEqual(
-      rows.map((row) => row.name),
-      ["Noche Sintética", "Cena Privada Sintética", "Feria Sintética"],
-      "the blocklisted event is filtered out"
-    );
-    const [publicEvent, hiddenEvent, barrioEvent] = rows;
-    assert.equal(publicEvent.venue_name, "Sala Sintética");
-    assert.equal(
-      hiddenEvent.venue_id,
-      publicEvent.venue_id,
-      "same name and address share one venue"
-    );
-    assert.equal(
-      barrioEvent.venue_id,
-      null,
-      "a barrio name without its own street address gets no venue (PR #48)"
-    );
-    assert.equal(
-      await db.prepare("SELECT count(*) AS n FROM venues").first("n"),
-      1
-    );
-    for (const row of rows) {
-      assert.equal(row.enrichment_status, "pending");
-      assert.equal(row.embedding_version, 2);
-      assert.equal(row.categories, '["music"]');
-      const vector = vectors.get(row.id as string);
-      assert(vector, `vector for ${String(row.name)}`);
-      assert.deepEqual(vector.metadata, {
-        status: "scheduled",
-        starts_at: Date.parse(
-          (await db
+      const first = yield* run(d1Catalog(db, index));
+      let rows = yield* events();
+      expect(first).toMatchObject({ eventsInserted: 3, eventsSkipped: 0 });
+      assert.deepEqual(
+        rows.map((row) => row.name),
+        ["Noche Sintética", "Cena Privada Sintética", "Feria Sintética"],
+        "the blocklisted event is filtered out"
+      );
+      const [publicEvent, hiddenEvent, barrioEvent] = rows;
+      assert.equal(publicEvent.venue_name, "Sala Sintética");
+      assert.equal(
+        hiddenEvent.venue_id,
+        publicEvent.venue_id,
+        "same name and address share one venue"
+      );
+      assert.equal(
+        barrioEvent.venue_id,
+        null,
+        "a barrio name without its own street address gets no venue (PR #48)"
+      );
+      assert.equal(
+        yield* Effect.promise(() =>
+          db.prepare("SELECT count(*) AS n FROM venues").first("n")
+        ),
+        1
+      );
+      for (const row of rows) {
+        assert.equal(row.enrichment_status, "pending");
+        assert.equal(row.embedding_version, 2);
+        assert.equal(row.categories, '["music"]');
+        const vector = vectors.get(row.id as string);
+        assert(vector, `vector for ${String(row.name)}`);
+        const startsAt = yield* Effect.promise(() =>
+          db
             .prepare("SELECT starts_at FROM events WHERE id = ?")
             .bind(row.id)
-            .first<string>("starts_at"))!
+            .first<string>("starts_at")
+        );
+        assert.deepEqual(vector.metadata, {
+          status: "scheduled",
+          starts_at: Date.parse(startsAt!),
+        });
+      }
+
+      const enriched = {
+        description_es: "Resumen enriquecido.",
+        description_en: "Enriched summary.",
+        categories: '["arts"]',
+        facets: '{"genres":["jazz"]}',
+        enrichment_status: "completed",
+      };
+      yield* Effect.promise(() =>
+        db
+          .prepare(
+            "UPDATE events SET description_es = ?, description_en = ?, categories = ?, facets = ?, enrichment_status = ? WHERE id = ?"
+          )
+          .bind(
+            enriched.description_es,
+            enriched.description_en,
+            enriched.categories,
+            enriched.facets,
+            enriched.enrichment_status,
+            hiddenEvent.id
+          )
+          .run()
+      );
+
+      // Each import starts with a fresh catalog, as the jobs Worker does.
+      const embedsBefore = embeds;
+      const second = yield* run(d1Catalog(db, index));
+      assert.equal(second.eventsInserted, 0);
+      assert.equal(second.eventsUpdated, 0);
+      assert.equal(
+        embeds,
+        embedsBefore,
+        "an unchanged event is not re-embedded"
+      );
+
+      hiddenNow = true;
+      yield* run(d1Catalog(db, index));
+      rows = yield* events();
+      assert.equal(rows.length, 3, "still one row per event");
+      const hidden = rows[1];
+      expect(hidden).toMatchObject(enriched);
+      if (source === "luma") {
+        // Luma says the address is shared after registration: hidden, and the venue goes (PR #48).
+        assert.equal(hidden.location_hidden, 1);
+        assert.equal(hidden.venue_id, null);
+      } else {
+        // Meetup and BA Tourism show a placeholder: the event keeps its venue (an empty scrape never clears one) and is TBA.
+        assert.equal(hidden.location_tba, 1);
+        assert.equal(hidden.venue_id, publicEvent.venue_id);
+      }
+      assert.equal(
+        yield* Effect.promise(() =>
+          db.prepare("SELECT count(*) AS n FROM venues").first("n")
         ),
-      });
-    }
-
-    const enriched = {
-      description_es: "Resumen enriquecido.",
-      description_en: "Enriched summary.",
-      categories: '["arts"]',
-      facets: '{"genres":["jazz"]}',
-      enrichment_status: "completed",
-    };
-    await db
-      .prepare(
-        "UPDATE events SET description_es = ?, description_en = ?, categories = ?, facets = ?, enrichment_status = ? WHERE id = ?"
-      )
-      .bind(
-        enriched.description_es,
-        enriched.description_en,
-        enriched.categories,
-        enriched.facets,
-        enriched.enrichment_status,
-        hiddenEvent.id
-      )
-      .run();
-
-    // Each import starts with a fresh catalog, as the jobs Worker does.
-    const embedsBefore = embeds;
-    const second = await run(d1Catalog(db, index));
-    assert.equal(second.eventsInserted, 0);
-    assert.equal(second.eventsUpdated, 0);
-    assert.equal(embeds, embedsBefore, "an unchanged event is not re-embedded");
-
-    hiddenNow = true;
-    await run(d1Catalog(db, index));
-    rows = await events();
-    assert.equal(rows.length, 3, "still one row per event");
-    const hidden = rows[1];
-    expect(hidden).toMatchObject(enriched);
-    if (source === "luma") {
-      // Luma says the address is shared after registration: hidden, and the venue goes (PR #48).
-      assert.equal(hidden.location_hidden, 1);
-      assert.equal(hidden.venue_id, null);
-    } else {
-      // Meetup and BA Tourism show a placeholder: the event keeps its venue (an empty scrape never clears one) and is TBA.
-      assert.equal(hidden.location_tba, 1);
-      assert.equal(hidden.venue_id, publicEvent.venue_id);
-    }
-    assert.equal(
-      await db.prepare("SELECT count(*) AS n FROM venues").first("n"),
-      1,
-      "a placeholder never becomes a venue"
-    );
-  },
+        1,
+        "a placeholder never becomes a venue"
+      );
+    }),
   30_000
 );
 
-it("counts a committed Luma update even when its Vectorize write fails", async () => {
-  const { db } = fixture;
-  hiddenNow = false;
-  await db.batch(
-    ["venue_review_queue", "events", "venues", "import_blocklist"].map(
-      (table) => db.prepare(`DELETE FROM ${table}`)
-    )
-  );
-  const { index, vectors, failUpserts } = fakeVectorize();
-  const run = () => coordinators.luma(d1Catalog(db, index));
-  await run();
-  const id = (await db
-    .prepare("SELECT id FROM events WHERE external_id = 'evt-public'")
-    .first<string>("id"))!;
-  const original = vectors.get(id);
-  await db
-    .prepare("UPDATE events SET name = 'Previous title' WHERE id = ?")
-    .bind(id)
-    .run();
-  failUpserts(1);
+it.live(
+  "counts a committed Luma update even when its Vectorize write fails",
+  () =>
+    Effect.gen(function* () {
+      const { db } = fixture;
+      hiddenNow = false;
+      yield* Effect.promise(() =>
+        db.batch(
+          ["venue_review_queue", "events", "venues", "import_blocklist"].map(
+            (table) => db.prepare(`DELETE FROM ${table}`)
+          )
+        )
+      );
+      const { index, vectors, failUpserts } = fakeVectorize();
+      const run = () => coordinators.luma(d1Catalog(db, index));
+      yield* run();
+      const id = (yield* Effect.promise(() =>
+        db
+          .prepare("SELECT id FROM events WHERE external_id = 'evt-public'")
+          .first<string>("id")
+      ))!;
+      const original = vectors.get(id);
+      yield* Effect.promise(() =>
+        db
+          .prepare("UPDATE events SET name = 'Previous title' WHERE id = ?")
+          .bind(id)
+          .run()
+      );
+      failUpserts(1);
 
-  const result = await run();
-  expect(result).toMatchObject({ eventsUpdated: 1, eventsSkipped: 0 });
-  expect(
-    await db
-      .prepare("SELECT name, search_document FROM events WHERE id = ?")
-      .bind(id)
-      .first()
-  ).toEqual({
-    name: "Noche Sintética",
-    search_document: "doc Noche Sintética",
-  });
-  expect(vectors.get(id)).toEqual(original);
-  expect(
-    await db
-      .prepare("SELECT event_id FROM vector_sync WHERE event_id = ?")
-      .bind(id)
-      .first("event_id")
-  ).toBe(id);
-}, 30_000);
+      const result = yield* run();
+      expect(result).toMatchObject({ eventsUpdated: 1, eventsSkipped: 0 });
+      expect(
+        yield* Effect.promise(() =>
+          db
+            .prepare("SELECT name, search_document FROM events WHERE id = ?")
+            .bind(id)
+            .first()
+        )
+      ).toEqual({
+        name: "Noche Sintética",
+        search_document: "doc Noche Sintética",
+      });
+      expect(vectors.get(id)).toEqual(original);
+      expect(
+        yield* Effect.promise(() =>
+          db
+            .prepare("SELECT event_id FROM vector_sync WHERE event_id = ?")
+            .bind(id)
+            .first("event_id")
+        )
+      ).toBe(id);
+    }),
+  30_000
+);
 
-it("does not embed or count a Luma update refused by a publisher lock", async () => {
-  const { db } = fixture;
-  hiddenNow = false;
-  await db.batch(
-    ["venue_review_queue", "events", "venues", "import_blocklist"].map(
-      (table) => db.prepare(`DELETE FROM ${table}`)
-    )
-  );
-  const { index, vectors } = fakeVectorize();
-  const run = () => coordinators.luma(d1Catalog(db, index));
-  await run();
-  const id = await db
-    .prepare("SELECT id FROM events WHERE external_id = 'evt-public'")
-    .first<string>("id");
-  assert(id);
-  const original = vectors.get(id);
-  await db
-    .prepare(
-      "INSERT INTO publisher_catalog_fixes (operation, field, changes) VALUES ('luma-fixture', 'name', ?)"
-    )
-    .bind(
-      JSON.stringify([
-        {
-          id,
-          to: "Nombre corregido",
-          document: "doc Nombre corregido",
-          version: 2,
-        },
-      ])
-    )
-    .run();
-  const before = embeds;
-  expect(await run()).toMatchObject({
-    eventsUpdated: 0,
-    eventsInserted: 0,
-    eventsSkipped: 0,
-  });
-  expect(embeds).toBe(before);
-  expect(
-    await db
-      .prepare("SELECT name, search_document FROM events WHERE id = ?")
-      .bind(id)
-      .first()
-  ).toEqual({
-    name: "Nombre corregido",
-    search_document: "doc Nombre corregido",
-  });
-  expect(vectors.get(id)).toEqual(original);
-}, 30_000);
+it.live(
+  "does not embed or count a Luma update refused by a publisher lock",
+  () =>
+    Effect.gen(function* () {
+      const { db } = fixture;
+      hiddenNow = false;
+      yield* Effect.promise(() =>
+        db.batch(
+          ["venue_review_queue", "events", "venues", "import_blocklist"].map(
+            (table) => db.prepare(`DELETE FROM ${table}`)
+          )
+        )
+      );
+      const { index, vectors } = fakeVectorize();
+      const run = () => coordinators.luma(d1Catalog(db, index));
+      yield* run();
+      const id = yield* Effect.promise(() =>
+        db
+          .prepare("SELECT id FROM events WHERE external_id = 'evt-public'")
+          .first<string>("id")
+      );
+      assert(id);
+      const original = vectors.get(id);
+      yield* Effect.promise(() =>
+        db
+          .prepare(
+            "INSERT INTO publisher_catalog_fixes (operation, field, changes) VALUES ('luma-fixture', 'name', ?)"
+          )
+          .bind(
+            JSON.stringify([
+              {
+                id,
+                to: "Nombre corregido",
+                document: "doc Nombre corregido",
+                version: 2,
+              },
+            ])
+          )
+          .run()
+      );
+      const before = embeds;
+      expect(yield* run()).toMatchObject({
+        eventsUpdated: 0,
+        eventsInserted: 0,
+        eventsSkipped: 0,
+      });
+      expect(embeds).toBe(before);
+      expect(
+        yield* Effect.promise(() =>
+          db
+            .prepare("SELECT name, search_document FROM events WHERE id = ?")
+            .bind(id)
+            .first()
+        )
+      ).toEqual({
+        name: "Nombre corregido",
+        search_document: "doc Nombre corregido",
+      });
+      expect(vectors.get(id)).toEqual(original);
+    }),
+  30_000
+);
 
-it("does not count a protected-only Luma update in eventsUpdated", async () => {
-  const { db } = fixture;
-  hiddenNow = false;
-  await db.batch(
-    ["venue_review_queue", "events", "venues", "import_blocklist"].map(
-      (table) => db.prepare(`DELETE FROM ${table}`)
-    )
-  );
-  const { index, vectors } = fakeVectorize();
-  const run = () => coordinators.luma(d1Catalog(db, index));
-  await run();
-  const id = await db
-    .prepare("SELECT id FROM events WHERE external_id = 'evt-public'")
-    .first<string>("id");
-  const original = vectors.get(id!);
-  await db.batch([
-    db
-      .prepare("UPDATE events SET name = 'Nombre confirmado' WHERE id = ?")
-      .bind(id),
-    db.prepare(
-      "INSERT INTO intake_candidates (id, revision, payload) VALUES ('protected', 1, '{}')"
-    ),
-    db
-      .prepare(
-        "INSERT INTO intake_plans (id, candidate_id, revision, action, event_id, payload, evidence, reasons) VALUES ('protected', 'protected', 1, 'update', ?, '{}', '[]', '[]')"
-      )
-      .bind(id),
-    db
-      .prepare(`INSERT INTO event_intake_protection (event_id, fields, plan_id, authority, observed_at)
+it.live(
+  "does not count a protected-only Luma update in eventsUpdated",
+  () =>
+    Effect.gen(function* () {
+      const { db } = fixture;
+      hiddenNow = false;
+      yield* Effect.promise(() =>
+        db.batch(
+          ["venue_review_queue", "events", "venues", "import_blocklist"].map(
+            (table) => db.prepare(`DELETE FROM ${table}`)
+          )
+        )
+      );
+      const { index, vectors } = fakeVectorize();
+      const run = () => coordinators.luma(d1Catalog(db, index));
+      yield* run();
+      const id = yield* Effect.promise(() =>
+        db
+          .prepare("SELECT id FROM events WHERE external_id = 'evt-public'")
+          .first<string>("id")
+      );
+      const original = vectors.get(id!);
+      yield* Effect.promise(() =>
+        db.batch([
+          db
+            .prepare(
+              "UPDATE events SET name = 'Nombre confirmado' WHERE id = ?"
+            )
+            .bind(id),
+          db.prepare(
+            "INSERT INTO intake_candidates (id, revision, payload) VALUES ('protected', 1, '{}')"
+          ),
+          db
+            .prepare(
+              "INSERT INTO intake_plans (id, candidate_id, revision, action, event_id, payload, evidence, reasons) VALUES ('protected', 'protected', 1, 'update', ?, '{}', '[]', '[]')"
+            )
+            .bind(id),
+          db
+            .prepare(`INSERT INTO event_intake_protection (event_id, fields, plan_id, authority, observed_at)
       VALUES (?, '["name"]', 'protected', 2, '2026-11-01T00:00:00.000Z')`)
-      .bind(id),
-  ]);
-  const outcome = await run();
-  expect(outcome).toMatchObject({
-    eventsUpdated: 0,
-    eventsInserted: 0,
-    eventsSkipped: 0,
-  });
-  expect(
-    await db
-      .prepare("SELECT name FROM events WHERE id = ?")
-      .bind(id)
-      .first("name")
-  ).toBe("Nombre confirmado");
-  expect(vectors.get(id!)).toEqual(original);
-}, 30_000);
+            .bind(id),
+        ])
+      );
+      const outcome = yield* run();
+      expect(outcome).toMatchObject({
+        eventsUpdated: 0,
+        eventsInserted: 0,
+        eventsSkipped: 0,
+      });
+      expect(
+        yield* Effect.promise(() =>
+          db
+            .prepare("SELECT name FROM events WHERE id = ?")
+            .bind(id)
+            .first("name")
+        )
+      ).toBe("Nombre confirmado");
+      expect(vectors.get(id!)).toEqual(original);
+    }),
+  30_000
+);

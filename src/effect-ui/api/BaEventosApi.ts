@@ -5,35 +5,29 @@ import {
   HttpApiEndpoint,
   HttpApiGroup,
   HttpApiSchema,
+  OpenApi,
 } from "effect/http-api";
 
-export const CompactEventSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  venueName: Schema.NullOr(Schema.String),
-  neighborhood: Schema.NullOr(Schema.String),
-  startsAt: Schema.String,
-  category: Schema.NullOr(Schema.String),
-  isFree: Schema.Boolean,
-  artworkUrl: Schema.NullOr(Schema.String),
-});
-export type CompactEvent = typeof CompactEventSchema.Type;
+import {
+  CompactEventSchema,
+  EventDetailSchema,
+  FeedbackBodySchema,
+  FeedbackResponseSchema,
+  type CompactEvent,
+  type EventDetail,
+} from "#shared/contracts/public-catalog.ts";
+import { SessionUserSchema, type SessionUser } from "#shared/contracts/user.ts";
 
-export const EventDetailSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  description: Schema.NullOr(Schema.String),
-  venueName: Schema.NullOr(Schema.String),
-  neighborhood: Schema.NullOr(Schema.String),
-  address: Schema.NullOr(Schema.String),
-  startsAt: Schema.String,
-  endsAt: Schema.NullOr(Schema.String),
-  category: Schema.NullOr(Schema.String),
-  isFree: Schema.Boolean,
-  ticketUrl: Schema.NullOr(Schema.String),
-  artworkUrl: Schema.NullOr(Schema.String),
-});
-export type EventDetail = typeof EventDetailSchema.Type;
+export {
+  CompactEventSchema,
+  EventDetailSchema,
+  FeedbackBodySchema,
+  FeedbackResponseSchema,
+  SessionUserSchema,
+  type CompactEvent,
+  type EventDetail,
+  type SessionUser,
+};
 
 export const HomeAgendaCardEventSchema = Schema.Struct({
   id: Schema.String,
@@ -265,16 +259,6 @@ export const FullEventDetailPayloadSchema = Schema.Struct({
 });
 export type FullEventDetailPayload = typeof FullEventDetailPayloadSchema.Type;
 
-export const SessionUserSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  email: Schema.String,
-  image: Schema.NullOr(Schema.String),
-  locale: Schema.Literals(["en", "es"]),
-  isAdmin: Schema.Boolean,
-});
-export type SessionUser = typeof SessionUserSchema.Type;
-
 export const SessionStatusResponseSchema = Schema.Struct({
   user: Schema.NullOr(SessionUserSchema),
 });
@@ -343,14 +327,6 @@ export const ReportEventIssueResponseSchema = Schema.Struct({
 });
 export type ReportEventIssueResponse =
   typeof ReportEventIssueResponseSchema.Type;
-
-export const FeedbackBodySchema = Schema.Struct({
-  message: Schema.optional(Schema.String),
-});
-
-export const FeedbackResponseSchema = Schema.Struct({
-  success: Schema.Literal(true),
-});
 
 export class ApiValidationError extends Schema.TaggedError<
   ApiValidationError,
@@ -545,4 +521,12 @@ export class BaEventosApi extends HttpApi.make("ba-events")
         ],
       })
     )
+  )
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "BA Eventos Public API",
+      version: "1.0.0",
+      description:
+        "Public agenda, event, neighborhood, venue, and feedback API for Buenos Aires cultural events.",
+    })
   ) {}

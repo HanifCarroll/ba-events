@@ -152,8 +152,23 @@ export const DEFAULT_REVIEW: ReviewConfig = {
   keyFile: join(HOME, ".config/ba-events/openai-review-key"),
 };
 
+interface RawPublisherConfig {
+  auto?: { hoy?: unknown; finde?: unknown; gratis?: unknown; reel?: unknown };
+  r2?: { bucket?: unknown; publicBaseUrl?: unknown };
+  reel?: { musicDir?: unknown };
+  threads?: {
+    enabled?: unknown;
+    auto?: { hoy?: unknown; finde?: unknown; gratis?: unknown };
+  };
+  review?: { model?: unknown; keyFile?: unknown };
+  slack?: { channel?: unknown };
+  linkStickers?: { hoy?: unknown };
+}
+
 export function readConfig(path = CONFIG_FILE): Config {
-  const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  const raw = (
+    existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
+  ) as RawPublisherConfig;
   const auto = {
     hoy: raw.auto?.hoy === true,
     finde: raw.auto?.finde === true,
@@ -247,35 +262,40 @@ WHERE e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= '${start}' AN
 ORDER BY e.starts_at`;
 }
 
-export function toCatalogEvent(row: Record<string, any>): CatalogEvent {
+export function toCatalogEvent(row: Record<string, unknown>): CatalogEvent {
+  const str = (key: string) =>
+    typeof row[key] === "string" ? (row[key] as string) : null;
   return {
-    id: row.id,
-    name: row.name,
-    startsAt: row.starts_at,
-    endsAt: row.ends_at ?? null,
-    price: row.price ?? null,
+    id: String(row.id ?? ""),
+    name: String(row.name ?? ""),
+    startsAt: String(row.starts_at ?? ""),
+    endsAt: str("ends_at"),
+    price: typeof row.price === "number" ? row.price : null,
     isFree: row.is_free === 1,
     priceAdvance: row.price_advance === 1,
     payWhatYouWant:
       typeof row.price_note === "string" &&
       PAY_WHAT_YOU_WANT.test(row.price_note),
-    status: row.status,
+    status: String(row.status ?? ""),
     timeTba: row.time_tba === 1,
     isAllDay: row.is_all_day === 1,
     categories: (() => {
       try {
-        return JSON.parse(row.categories ?? "[]");
+        const parsed: unknown = JSON.parse(str("categories") ?? "[]");
+        return Array.isArray(parsed)
+          ? parsed.filter((item): item is string => typeof item === "string")
+          : [];
       } catch {
         return [];
       }
     })(),
     eventKind: isEventKind(row.event_kind) ? row.event_kind : null,
-    summary: row.summary ?? null,
-    imageUrl: typeof row.image_url === "string" ? row.image_url : null,
-    venue: row.venue ?? null,
-    barrio: row.barrio ?? null,
-    venueHandle: row.venue_handle ?? null,
-    sourceAccount: row.source_account ?? null,
+    summary: str("summary"),
+    imageUrl: str("image_url"),
+    venue: str("venue"),
+    barrio: str("barrio"),
+    venueHandle: str("venue_handle"),
+    sourceAccount: str("source_account"),
     intakeTimeUnknown: row.intake_time_unknown === 1,
   };
 }
@@ -306,15 +326,21 @@ export async function readEvents(
   const rows = await d1Read(
     `SELECT id, status, starts_at, ends_at, scope FROM events WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`
   );
-  if (
-    !Array.isArray(rows) ||
-    rows.some(
-      (row) =>
-        typeof row?.id !== "string" ||
-        typeof row?.status !== "string" ||
-        typeof row?.starts_at !== "string"
-    )
-  ) {
+  const isEventRow = (
+    row: unknown
+  ): row is {
+    id: string;
+    status: string;
+    starts_at: string;
+    ends_at?: string | null;
+    scope?: string;
+  } =>
+    typeof row === "object" &&
+    row !== null &&
+    typeof (row as Record<string, unknown>).id === "string" &&
+    typeof (row as Record<string, unknown>).status === "string" &&
+    typeof (row as Record<string, unknown>).starts_at === "string";
+  if (!Array.isArray(rows) || !rows.every(isEventRow)) {
     throw new Error(
       `D1 read returned an error: ${JSON.stringify(rows).slice(0, 300)}`
     );
@@ -336,18 +362,22 @@ export async function readEvents(
 }
 
 export async function readCatalog(window: RunWindow): Promise<CatalogEvent[]> {
-  const rows = (await d1Read(catalogSql(window))) as any;
+  const rows = await d1Read(catalogSql(window));
   if (
     !Array.isArray(rows) ||
     rows.some(
-      (row) => typeof row?.id !== "string" || typeof row?.starts_at !== "string"
+      (row) =>
+        typeof row !== "object" ||
+        row === null ||
+        typeof (row as Record<string, unknown>).id !== "string" ||
+        typeof (row as Record<string, unknown>).starts_at !== "string"
     )
   ) {
     throw new Error(
       `D1 read returned an error: ${JSON.stringify(rows).slice(0, 300)}`
     );
   }
-  return rows.map(toCatalogEvent);
+  return (rows as Record<string, unknown>[]).map(toCatalogEvent);
 }
 
 // Rendering: Playwright's Chromium, in a memory-capped scope.
@@ -755,9 +785,19 @@ export async function checkReel(video: string, total: number) {
     "json",
     video,
   ]);
-  const info = JSON.parse(probe.out || "{}");
-  const v = info.streams?.find((stream: any) => stream.codec_type === "video");
-  const a = info.streams?.find((stream: any) => stream.codec_type === "audio");
+  const info = JSON.parse(probe.out || "{}") as {
+    streams?: Array<{
+      codec_type?: string;
+      codec_name?: string;
+      width?: number;
+      height?: number;
+      pix_fmt?: string;
+      r_frame_rate?: string;
+    }>;
+    format?: { duration?: string | number };
+  };
+  const v = info.streams?.find((stream) => stream.codec_type === "video");
+  const a = info.streams?.find((stream) => stream.codec_type === "audio");
   const duration = Number(info.format?.duration);
   const ok =
     v?.codec_name === "h264" &&
@@ -913,7 +953,7 @@ export async function slack(
   method: string,
   args: Record<string, string>,
   api = SLACK_API
-): Promise<any> {
+): Promise<Record<string, unknown>> {
   // The args file holds only message text and ids; the bot token stays inside slack_api.py.
   const dir = join(STATE_DIR, "tmp");
   mkdirSync(dir, { recursive: true });
@@ -926,7 +966,10 @@ export async function slack(
     );
     const body = (() => {
       try {
-        return JSON.parse(out);
+        return JSON.parse(out) as { ok?: boolean; error?: string } & Record<
+          string,
+          unknown
+        >;
       } catch {
         return null;
       }
@@ -936,6 +979,7 @@ export async function slack(
       // A timeout or an internal Slack error does not prove a write failed.
       if (
         body?.ok === false &&
+        typeof body.error === "string" &&
         ![
           "internal_error",
           "fatal_error",
@@ -961,10 +1005,17 @@ export async function slackUploadFiles(
   for (const [index, path] of frames.entries()) {
     const bytes = readFileSync(path);
     const filename = `${draftId}-${index + 1}${extname(path)}`;
-    const { upload_url: uploadUrl, file_id: id } = await slack(
-      "files.getUploadURLExternal",
-      { filename, length: String(bytes.length) }
-    );
+    const uploaded = (await slack("files.getUploadURLExternal", {
+      filename,
+      length: String(bytes.length),
+    })) as { upload_url?: string; file_id?: string };
+    const uploadUrl = uploaded.upload_url;
+    const id = uploaded.file_id;
+    if (!uploadUrl || !id) {
+      throw new Error(
+        "Slack files.getUploadURLExternal returned incomplete response"
+      );
+    }
     const response = await fetchViaHttpLayer(uploadUrl, {
       method: "POST",
       body: bytes,
@@ -995,10 +1046,17 @@ export async function slackShareTs(
   channel: string
 ): Promise<string | null> {
   for (let attempt = 0; attempt < 10; attempt++) {
-    const { file } = await slack("files.info", { file: fileId });
+    const info = (await slack("files.info", { file: fileId })) as {
+      file?: {
+        shares?: {
+          public?: Record<string, Array<{ ts?: string }>>;
+          private?: Record<string, Array<{ ts?: string }>>;
+        };
+      };
+    };
     const ts =
-      file?.shares?.public?.[channel]?.[0]?.ts ??
-      file?.shares?.private?.[channel]?.[0]?.ts;
+      info.file?.shares?.public?.[channel]?.[0]?.ts ??
+      info.file?.shares?.private?.[channel]?.[0]?.ts;
     if (ts) return ts;
     await sleep(3_000);
   }
@@ -1104,16 +1162,16 @@ export async function slackPermalink(
 }
 
 export async function slackReactions(ts: string, channel: string) {
-  const { message } = await slack("reactions.get", {
+  const { message } = (await slack("reactions.get", {
     channel,
     timestamp: ts,
     full: "true",
-  });
+  })) as {
+    message?: { reactions?: Array<{ name: string; users?: string[] }> };
+  };
   if (!message)
     throw new Error("Slack reactions.get returned no preview message");
-  return message.reactions as
-    | Array<{ name: string; users?: string[] }>
-    | undefined;
+  return message.reactions;
 }
 
 // R2, through the Cloudflare API with the same token file bin/ba-d1-read.sh reads.
@@ -1166,7 +1224,7 @@ export async function loadToken(
   let token: InstagramToken;
   // JSON parse errors can include a snippet of the secret-bearing file.
   try {
-    token = JSON.parse(json);
+    token = JSON.parse(json) as InstagramToken;
   } catch {
     throw new Error("The Instagram token file contains invalid JSON.");
   }
@@ -1185,7 +1243,11 @@ export async function loadToken(
       const response = await fetchImpl(url, {
         signal: AbortSignal.timeout(30_000),
       });
-      const body = (await response.json().catch(() => null)) as any;
+      const body = (await response.json().catch(() => null)) as {
+        access_token?: unknown;
+        expires_in?: unknown;
+        error?: { message?: string };
+      } | null;
       if (
         !response.ok ||
         typeof body?.access_token !== "string" ||

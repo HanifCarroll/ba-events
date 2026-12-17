@@ -10,7 +10,7 @@
 
 import { Data, Effect } from "effect";
 
-import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import {
   CHAT_CONTRACT_VERSION,
@@ -58,7 +58,7 @@ export function persistAssistantMessageV4Effect(
       const id = yield* Effect.tryPromise({
         try: () =>
           findOwnMessageId(
-            requireD1(),
+            requireRequestD1(),
             user.id,
             input.conversationId,
             userClientMessageId

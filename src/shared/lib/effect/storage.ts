@@ -62,7 +62,7 @@ export class Vectorize extends Context.Service<Vectorize, VectorizeInterface>()(
       Vectorize,
       Vectorize.of({
         index: null,
-        query: () => Effect.succeed(initial),
+        query: Effect.fn("Vectorize.query")(() => Effect.succeed(initial)),
       })
     );
 }
@@ -140,7 +140,8 @@ function makeMemoryR2Impl(): R2BucketServiceInterface {
           size: bytes.byteLength,
           arrayBuffer: async () => bytes.slice().buffer,
           text: async () => new TextDecoder().decode(bytes),
-          json: async () => JSON.parse(new TextDecoder().decode(bytes)),
+          json: async <T = unknown>() =>
+            JSON.parse(new TextDecoder().decode(bytes)) as T,
           body: new ReadableStream({
             start(controller) {
               controller.enqueue(bytes);

@@ -34,16 +34,17 @@ function readEntries(storage?: Storage): Entry[] {
     const value: unknown = JSON.parse(storage?.getItem(STORAGE_KEY) ?? "[]");
     if (!Array.isArray(value)) return [];
     return value
-      .filter(
-        (entry): entry is Entry =>
-          entry !== null &&
-          typeof entry === "object" &&
-          typeof entry.responseId === "string" &&
-          typeof entry.shown === "boolean" &&
-          (entry.rating === null ||
-            entry.rating === "helpful" ||
-            entry.rating === "not_helpful")
-      )
+      .filter((entry): entry is Entry => {
+        if (entry === null || typeof entry !== "object") return false;
+        const record = entry as Record<string, unknown>;
+        return (
+          typeof record.responseId === "string" &&
+          typeof record.shown === "boolean" &&
+          (record.rating === null ||
+            record.rating === "helpful" ||
+            record.rating === "not_helpful")
+        );
+      })
       .slice(-MAX_ENTRIES);
   } catch {
     return [];

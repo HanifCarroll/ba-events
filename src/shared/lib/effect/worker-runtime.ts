@@ -11,6 +11,7 @@ import {
 } from "./background.ts";
 import { ChatDeliveryClient } from "./chat-delivery.ts";
 import { ConciergeModel } from "./concierge.ts";
+import { AppConfig } from "./config.ts";
 import { Db, DbError } from "./db.ts";
 import { httpLayer, type HttpClient } from "./http.ts";
 import { ArtworkR2, IntakeEvidenceR2, Vectorize } from "./storage.ts";
@@ -28,6 +29,7 @@ export interface WorkerEnvLike extends BackgroundProvidersEnv {
 }
 
 export type WorkerServices =
+  | AppConfig
   | HttpClient.HttpClient
   | Telemetry
   | ConciergeModel
@@ -49,6 +51,7 @@ export function makeRequestLayer(
   const evidence = (env.INTAKE_EVIDENCE as R2Bucket | undefined) ?? null;
 
   const base = Layer.mergeAll(
+    AppConfig.layer(env as Readonly<Record<string, unknown>>),
     httpLayer,
     Telemetry.layer,
     ConciergeModel.layer(env),

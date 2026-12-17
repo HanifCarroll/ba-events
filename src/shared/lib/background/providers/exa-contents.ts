@@ -1,3 +1,4 @@
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 /**
  * Exa Contents API provider used as a low-cost targeted snippet-expansion step
  * when Serper returns promising non-social cultural URLs whose 2-line Google snippet
@@ -105,7 +106,7 @@ export async function fetchExaContentsWithStatus(
   urls: readonly string[],
   fetchFn: FetchLike,
   abortSignal?: AbortSignal,
-  apiKey = process.env.EXA_API_KEY
+  apiKey = readAppConfig().exaApiKey
 ): Promise<ExaContentsFetchResult> {
   const snippets = new Map<string, ExaContentSnippet>();
   const key = apiKey?.trim();
@@ -192,7 +193,7 @@ export async function fetchExaContentsSnippets(
   urls: readonly string[],
   fetchFn: FetchLike,
   abortSignal?: AbortSignal,
-  apiKey = process.env.EXA_API_KEY
+  apiKey = readAppConfig().exaApiKey
 ): Promise<Map<string, ExaContentSnippet>> {
   const { snippets } = await fetchExaContentsWithStatus(
     urls,

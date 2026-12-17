@@ -13,6 +13,7 @@ import {
 } from "../Icons.ts";
 
 const renderSuggestionIcon = <M>(h: Html.H<M>, icon: string | undefined) => {
+  if (!icon) return null;
   switch (icon) {
     case "moon":
       return IconMoon(h, "size-3.5 shrink-0");

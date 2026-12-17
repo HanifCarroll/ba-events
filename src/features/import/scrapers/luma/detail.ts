@@ -85,10 +85,15 @@ export function parseLumaEventDetail(body: unknown): LumaEventDetail | null {
   );
   let organizer: EventCredit | undefined;
   if (Array.isArray(data.hosts)) {
-    for (const host of data.hosts) {
-      const name = typeof host?.name === "string" && host.name.trim();
+    for (const rawHost of data.hosts as unknown[]) {
+      const host =
+        typeof rawHost === "object" && rawHost !== null
+          ? (rawHost as Record<string, unknown>)
+          : null;
+      const name = typeof host?.name === "string" ? host.name.trim() : "";
       if (!name) continue;
-      const { api_id: id, username } = host;
+      const id = host?.api_id;
+      const username = host?.username;
       const profile =
         typeof id === "string" && /^usr-[a-z0-9]+$/i.test(id)
           ? id

@@ -2,57 +2,58 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { CLOUDFLARE_STAGES } from "../src/shared/config/cloudflare-resources.ts";
 import {
   PLACEHOLDER,
-  PRODUCTION_CONFIGS,
-  unfilledConfigs,
+  unfilledProductionBindings,
 } from "./check-production-bindings.ts";
 
-const repo = (file: string) =>
-  readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-const config = (id: string) =>
-  `{ "d1_databases": [{ "binding": "DB", "database_name": "baeventos-production", "database_id": "${id}" }] }`;
-const ID = "11111111-2222-4333-8444-555555555555";
-
-describe("production D1 binding guard (synthetic configs)", () => {
-  it("refuses the placeholder", () => {
-    expect(unfilledConfigs(() => config(PLACEHOLDER))).toHaveLength(
-      PRODUCTION_CONFIGS.length
-    );
+describe("production binding guard (synthetic configs)", () => {
+  it("refuses the D1 placeholder", () => {
+    expect(
+      unfilledProductionBindings({
+        ...CLOUDFLARE_STAGES.production,
+        d1: { ...CLOUDFLARE_STAGES.production.d1, id: PLACEHOLDER },
+      })
+    ).toEqual(["production D1 database_id is still the placeholder"]);
   });
 
-  it("passes when every config has the same real id", () => {
-    expect(unfilledConfigs(() => config(ID))).toEqual([]);
+  it("refuses staging resources in production config", () => {
+    expect(
+      unfilledProductionBindings({
+        ...CLOUDFLARE_STAGES.production,
+        r2: {
+          ...CLOUDFLARE_STAGES.production.r2,
+          artwork: "baeventos-artwork-staging",
+        },
+      })
+    ).toEqual([
+      'production resource "baeventos-artwork-staging" references -staging',
+    ]);
   });
 
-  it("refuses configs with different ids, and a config without the binding", () => {
+  it("refuses empty-string secret defaults in alchemy.run.ts", () => {
     expect(
-      unfilledConfigs((file) =>
-        config(file === "wrangler.jsonc" ? ID.replace("1", "9") : ID)
+      unfilledProductionBindings(
+        CLOUDFLARE_STAGES.production,
+        'const secret = () => Redacted.make(""); CLOUDFLARE_STAGES'
       )
-    ).toEqual(["the production configs bind different database ids"]);
-    expect(
-      unfilledConfigs((file) =>
-        file === "wrangler.mcp.jsonc" ? "{}" : config(ID)
-      )
-    ).toEqual(["wrangler.mcp.jsonc: no baeventos-production D1 binding"]);
+    ).toEqual([
+      "alchemy.run.ts must not default Worker secrets to empty strings",
+    ]);
   });
 });
 
-describe("checked-in production configs", () => {
-  it("bind baeventos-production and Vectorize, never a -staging resource (placeholder or filled in)", () => {
-    for (const file of PRODUCTION_CONFIGS) {
-      expect(repo(file)).toMatch(/"database_name":\s*"baeventos-production"/);
-      expect(repo(file)).toContain('"index_name": "baeventos-events"');
-      expect(repo(file)).not.toContain("-staging");
-    }
-    // Only placeholder or one shared id problems are allowed here, so CI passes in both the held and the filled state.
-    const problems = unfilledConfigs(repo);
+describe("checked-in production Alchemy manifest", () => {
+  it("binds baeventos-production and Vectorize with no staging drift and safe secrets", () => {
+    const alchemySource = readFileSync(
+      new URL("../alchemy.run.ts", import.meta.url),
+      "utf8"
+    );
     expect(
-      problems.every((problem) =>
-        problem.endsWith("database_id is still the placeholder")
-      )
-    ).toBe(true);
-    expect(repo("wrangler.chat.jsonc")).not.toContain("d1_databases");
+      unfilledProductionBindings(CLOUDFLARE_STAGES.production, alchemySource)
+    ).toEqual([]);
+    expect(alchemySource).toContain("SERPER_API_KEY");
+    expect(alchemySource).toContain("TMDB_API_KEY");
   });
 });

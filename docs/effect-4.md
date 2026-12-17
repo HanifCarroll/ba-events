@@ -38,8 +38,9 @@ Cloudflare platform primitives remain the durability authority:
 ## Verification commands
 
 ```sh
-bun run check            # svelte-check + type-aware oxlint + effect-language-service --strict + oxfmt --check
+bun run check            # typecheck + type-aware oxlint + effect-language-service --strict + oxfmt --check
 bun run test             # deterministic Vitest suite
+bun run test:tear        # real-workerd Durable Object concurrency suites
 bun run cloudflare:ci    # full CI gate
 bun run build            # production Cloudflare bundle
 ```

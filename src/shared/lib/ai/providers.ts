@@ -1,6 +1,8 @@
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import { createOpenAI } from "@ai-sdk/openai";
 
+import { readAppConfig } from "#shared/lib/effect/config.ts";
+
 import { AI_BASE_URL, AI_MODEL, EMBEDDING_MODEL } from "./constants.ts";
 
 /**
@@ -10,10 +12,11 @@ import { AI_BASE_URL, AI_MODEL, EMBEDDING_MODEL } from "./constants.ts";
  * endpoint (@ai-sdk/deepseek). Embeddings stay on OpenAI (@ai-sdk/openai) —
  * DeepSeek has no embeddings API.
  */
+const startupConfig = readAppConfig();
 const deepseekApiKey =
-  process.env.AI_API_KEY ??
-  process.env.DEEPSEEK_API_KEY ??
-  process.env.ANTHROPIC_API_KEY;
+  startupConfig.aiApiKey ??
+  startupConfig.deepseekApiKey ??
+  startupConfig.anthropicApiKey;
 
 export const deepseek = createDeepSeek({
   ...(deepseekApiKey !== undefined ? { apiKey: deepseekApiKey } : {}),
@@ -26,7 +29,7 @@ const DEEPSEEK_FLASH_MODEL = "deepseek-flash";
 
 export function shouldUseDeepSeekFlashCanary(
   requestId: string,
-  percentage = Number(process.env.DEEPSEEK_FLASH_CANARY_PERCENT ?? 0)
+  percentage = readAppConfig().deepseekFlashCanaryPercent
 ): boolean {
   if (!Number.isFinite(percentage) || percentage <= 0) return false;
   if (percentage >= 100) return true;
@@ -43,8 +46,8 @@ export function textModelForRequest(requestId: string) {
 }
 
 export const openai = createOpenAI(
-  process.env.OPENAI_API_KEY !== undefined
-    ? { apiKey: process.env.OPENAI_API_KEY }
+  startupConfig.openaiApiKey !== undefined
+    ? { apiKey: startupConfig.openaiApiKey }
     : {}
 );
 export const embeddingModel = openai.textEmbeddingModel(EMBEDDING_MODEL);

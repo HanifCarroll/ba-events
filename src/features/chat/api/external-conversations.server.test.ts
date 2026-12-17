@@ -9,7 +9,7 @@ import {
   it,
 } from "vitest";
 
-import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import { EXTERNAL_CHANNEL } from "./channels.ts";
@@ -30,8 +30,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await dispose();
 });
-beforeEach(() => useD1Binding({ DB: db }));
-afterEach(() => useD1Binding(undefined));
+beforeEach(() => bindTestRequestBindings({ DB: db }));
+afterEach(() => bindTestRequestBindings(undefined));
 
 const channel = EXTERNAL_CHANNEL.telegram;
 

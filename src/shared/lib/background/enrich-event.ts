@@ -14,7 +14,7 @@ import {
   generateEmbedding,
 } from "#shared/lib/ai/embeddings.ts";
 import { writeEvent } from "#shared/lib/db/event-write.ts";
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 import { sourceForEmbedding } from "#shared/lib/db/vector-sync.ts";
 
 import {
@@ -277,7 +277,7 @@ export async function enrichSingleEventBackground(
   event: EventBackgroundCandidate,
   options: EnrichEventBackgroundOptions = {}
 ): Promise<EnrichEventBackgroundOutcome> {
-  if (isReadOnly(process.env)) {
+  if (isProcessReadOnly()) {
     return {
       eventId: event.id,
       status: "skipped",

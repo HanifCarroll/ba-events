@@ -136,18 +136,17 @@ function executeWithHttpClient(
       Effect.flatMap((response) =>
         Option.match(HttpClientResponse.toWeb(response), {
           onSome: (webResponse) => Effect.succeed(webResponse),
-          onNone: () =>
-            Effect.gen(function* () {
-              const buffer = yield* response.arrayBuffer;
-              const headers = new globalThis.Headers();
-              for (const [k, v] of Object.entries(response.headers)) {
-                if (typeof v === "string") headers.set(k, v);
-              }
-              return new Response(buffer, {
-                status: response.status,
-                headers,
-              });
-            }),
+          onNone: Effect.fnUntraced(function* () {
+            const buffer = yield* response.arrayBuffer;
+            const headers = new globalThis.Headers();
+            for (const [k, v] of Object.entries(response.headers)) {
+              if (typeof v === "string") headers.set(k, v);
+            }
+            return new Response(buffer, {
+              status: response.status,
+              headers,
+            });
+          }),
         })
       )
     );

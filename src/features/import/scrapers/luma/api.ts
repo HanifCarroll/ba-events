@@ -35,7 +35,7 @@ async function fetchDiscoverEntries(
     )) as { entries?: unknown; has_more?: unknown; next_cursor?: unknown };
     if (!Array.isArray(body.entries))
       throw new Error("Luma discover response has no entries");
-    entries.push(...body.entries);
+    entries.push(...(body.entries as unknown[]));
     if (body.has_more !== true || typeof body.next_cursor !== "string")
       return entries;
     cursor = body.next_cursor;

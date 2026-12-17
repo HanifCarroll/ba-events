@@ -106,41 +106,35 @@ export function makeStoryLayer(
     Router.memory({ routes: AppRoute, url: "/chat" }),
     TestHost.layer(),
     TestClock.layer(),
-    Layer.succeed(
-      CatalogFeed,
-      CatalogFeed.of({
-        happeningSoon: Effect.succeed([]),
-        getHomeAgenda: () => Effect.succeed(SAMPLE_HOME_AGENDA),
-        getDiscoveryAgenda: () => Effect.die("unused"),
-        getBarrioIndex: () => Effect.die("unused"),
-        getVenueIndex: () => Effect.die("unused"),
-        getAboutPage: () => Effect.die("unused"),
-        getEventDetail: () => Effect.die("unused"),
-        getSession: Effect.succeed(
-          signedIn
-            ? {
-                id: "story-user-1",
-                name: "Lucía",
-                email: "lucia@example.com",
-                image: null,
-                locale,
-                isAdmin: false,
-              }
-            : null
-        ),
-        getLocale: Effect.succeed(locale),
-        isEventSaved: () => Effect.succeed(saved),
-        setEventSaved: ({ saved: next }) =>
+    CatalogFeed.layerTest({
+      happeningSoon: Effect.succeed([]),
+      getHomeAgenda: Effect.fn("Story.getHomeAgenda")(() =>
+        Effect.succeed(SAMPLE_HOME_AGENDA)
+      ),
+      getSession: Effect.succeed(
+        signedIn
+          ? {
+              id: "story-user-1",
+              name: "Lucía",
+              email: "lucia@example.com",
+              image: null,
+              locale,
+              isAdmin: false,
+            }
+          : null
+      ),
+      getLocale: Effect.succeed(locale),
+      isEventSaved: Effect.fn("Story.isEventSaved")(() =>
+        Effect.succeed(saved)
+      ),
+      setEventSaved: Effect.fn("Story.setEventSaved")(
+        ({ saved: next }: { readonly saved: boolean }) =>
           Effect.sync(() => {
             saved = next;
             options.onSavedChange?.(next);
             return saved;
-          }),
-        reportEventIssue: () => Effect.void,
-        submitFeedback: () => Effect.void,
-        signOut: Effect.void,
-        updateLocalePreference: () => Effect.void,
-      })
-    )
+          })
+      ),
+    })
   );
 }
