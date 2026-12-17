@@ -543,7 +543,23 @@ function selectedFanzPerformance(
       json
     );
   try {
-    const data = JSON.parse(json);
+    const data = JSON.parse(json) as {
+      page?: unknown;
+      query?: { eventId?: unknown; eventDateId?: unknown };
+      props?: {
+        pageProps?: {
+          whiteLabel?: unknown;
+          event?: {
+            id?: unknown;
+            title?: unknown;
+            isExternal?: unknown;
+            timezone?: unknown;
+            Dates?: unknown;
+            isFinished?: unknown;
+          };
+        };
+      };
+    };
     const pageProps = data?.props?.pageProps;
     const event = pageProps?.event;
     identified ||=
@@ -573,13 +589,17 @@ function selectedFanzPerformance(
       !event.title.trim() ||
       event.isExternal !== false ||
       !Array.isArray(event.Dates) ||
+      typeof event.timezone !== "string" ||
       !["America/Buenos_Aires", "America/Argentina/Buenos_Aires"].includes(
         event.timezone
       )
     )
       return null;
-    const dates: Array<{ id?: unknown; start?: unknown; end?: unknown }> =
-      event.Dates;
+    const dates = event.Dates as Array<{
+      id?: unknown;
+      start?: unknown;
+      end?: unknown;
+    }>;
     const matches = dates.filter((date) => date?.id === Number(dateId));
     if (matches.length !== 1) return null;
     const [{ start, end }] = matches;
@@ -1423,141 +1443,138 @@ const excerptPattern = (excerpt: string) =>
   );
 
 /** The reasons official-page evidence doesn't verify now; empty when every page was fetched and backs its facts. */
-export const verifyOfficialPagesEffect = (
+export const verifyOfficialPagesEffect = Effect.fn(
+  "intake.verifyOfficialPages"
+)(function* (
   evidence: readonly Evidence[],
   facts: PageFacts,
   readPage: ReadPage = readOfficialPage,
   renderPage?: RenderPage
-) =>
-  Effect.gen(function* () {
-    const pages = evidence.filter(isOfficialPage);
-    const sites = new Set(facts.sites);
-    const website = facts.venueWebsite?.includes("://")
-      ? facts.venueWebsite
-      : facts.venueWebsite && `https://${facts.venueWebsite}`;
+) {
+  const pages = evidence.filter(isOfficialPage);
+  const sites = new Set(facts.sites);
+  const website = facts.venueWebsite?.includes("://")
+    ? facts.venueWebsite
+    : facts.venueWebsite && `https://${facts.venueWebsite}`;
+  if (
+    website &&
+    publicPageUrl(website) &&
+    pages.some(
+      ({ url }) =>
+        publicPageUrl(url) &&
+        fanzSubdomain(hostnameKey(new URL(url).hostname)) &&
+        !officialPageAllowed(url, sites)
+    )
+  ) {
+    const venueHost = new URL(website).hostname;
+    const source = yield* Effect.promise(() =>
+      readResult(readPage(website, new Set([officialSiteOf(venueHost)])))
+    );
     if (
-      website &&
-      publicPageUrl(website) &&
-      pages.some(
-        ({ url }) =>
-          publicPageUrl(url) &&
-          fanzSubdomain(hostnameKey(new URL(url).hostname)) &&
-          !officialPageAllowed(url, sites)
+      "value" in source &&
+      source.value.url &&
+      calendarHost(new URL(source.value.url).hostname) ===
+        calendarHost(venueHost)
+    ) {
+      for (const host of source.value.linkedFanzHosts ?? []) sites.add(host);
+    }
+  }
+  const groups = new Map<
+    string,
+    Array<{
+      index: number;
+      quoted: RegExp;
+      check: (page: PageRead) => string | null;
+    }>
+  >();
+  const reasons = new Array<string | undefined>(pages.length);
+  for (const [index, page] of pages.entries()) {
+    if (!publicPageUrl(page.url)) {
+      reasons[index] =
+        `Official page must be a public HTTPS address: ${page.url}`;
+      continue;
+    }
+    if (!officialPageAllowed(page.url, sites)) {
+      reasons[index] =
+        `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${page.url}`;
+      continue;
+    }
+    const excerpt = normalizePageText(page.excerpt);
+    // A complete clock token can itself be shorter than a general page excerpt.
+    if (
+      excerpt.length < MIN_EXCERPT &&
+      !(
+        (page.fields.includes("time") || page.fields.includes("doors_time")) &&
+        [...clockTokens(excerpt)].length
       )
     ) {
-      const venueHost = new URL(website).hostname;
-      const source = yield* Effect.promise(() =>
-        readResult(readPage(website, new Set([officialSiteOf(venueHost)])))
-      );
-      if (
-        "value" in source &&
-        source.value.url &&
-        calendarHost(new URL(source.value.url).hostname) ===
-          calendarHost(venueHost)
-      ) {
-        for (const host of source.value.linkedFanzHosts ?? []) sites.add(host);
-      }
+      reasons[index] =
+        `Official page excerpt is too short to verify: ${page.url}`;
+      continue;
     }
-    const groups = new Map<
-      string,
-      Array<{
-        index: number;
-        quoted: RegExp;
-        check: (page: PageRead) => string | null;
-      }>
-    >();
-    const reasons: Array<string | undefined> = new Array(pages.length);
-    for (const [index, page] of pages.entries()) {
-      if (!publicPageUrl(page.url)) {
-        reasons[index] =
-          `Official page must be a public HTTPS address: ${page.url}`;
-        continue;
-      }
-      if (!officialPageAllowed(page.url, sites)) {
-        reasons[index] =
-          `Official page must be on the venue's website, a site a cited post links to, the post-backed ticket site, or a known ticket seller: ${page.url}`;
-        continue;
-      }
-      const excerpt = normalizePageText(page.excerpt);
-      // A complete clock token can itself be shorter than a general page excerpt.
-      if (
-        excerpt.length < MIN_EXCERPT &&
-        !(
-          (page.fields.includes("time") ||
-            page.fields.includes("doors_time")) &&
-          [...clockTokens(excerpt)].length
+    const quoted = excerptPattern(excerpt);
+    const group = groups.get(page.url) ?? [];
+    group.push({
+      index,
+      quoted,
+      check: (value) => pageReason(value, quoted, excerpt, page.fields, facts),
+    });
+    groups.set(page.url, group);
+  }
+  for (const [url, group] of groups) {
+    const initial = yield* Effect.promise(() =>
+      readResult(readPage(url, sites))
+    );
+    let result = initial;
+    let failures =
+      "value" in initial ? group.map((item) => item.check(initial.value)) : [];
+    if (
+      renderPage &&
+      ("error" in initial
+        ? initial.error instanceof RenderableReadError
+        : failures.some(
+            (reason) =>
+              reason === MISSING_EXCERPT ||
+              reason === MISSING_PERFORMANCE ||
+              reason === INVALID_FANZ_SELECTION ||
+              reason === UNCONFIRMED_HEADING
+          ))
+    ) {
+      const hydrated = yield* Effect.promise(() =>
+        readResult(
+          renderPage(
+            url,
+            sites,
+            group.map((item) => item.quoted)
+          ).then((rendered) => {
+            requireOfficialPageUrl(rendered.url, sites, rendered.url !== url);
+            if (!rendered.visible.trim() || challengeTitle(rendered.title))
+              throw new Error(UNREADABLE);
+            // A redirect or changed page cannot replace a recognized selection with generic page evidence.
+            if (
+              "value" in initial &&
+              initial.value.selected !== undefined &&
+              rendered.selected === undefined
+            )
+              return { ...rendered, selected: null };
+            if ("value" in initial && initial.value.cinema !== undefined)
+              return { ...rendered, cinema: null };
+            return rendered;
+          })
         )
-      ) {
-        reasons[index] =
-          `Official page excerpt is too short to verify: ${page.url}`;
-        continue;
-      }
-      const quoted = excerptPattern(excerpt);
-      const group = groups.get(page.url) ?? [];
-      group.push({
-        index,
-        quoted,
-        check: (value) =>
-          pageReason(value, quoted, excerpt, page.fields, facts),
-      });
-      groups.set(page.url, group);
-    }
-    for (const [url, group] of groups) {
-      const initial = yield* Effect.promise(() =>
-        readResult(readPage(url, sites))
       );
-      let result = initial;
-      let failures =
-        "value" in initial
-          ? group.map((item) => item.check(initial.value))
-          : [];
-      if (
-        renderPage &&
-        ("error" in initial
-          ? initial.error instanceof RenderableReadError
-          : failures.some(
-              (reason) =>
-                reason === MISSING_EXCERPT ||
-                reason === MISSING_PERFORMANCE ||
-                reason === INVALID_FANZ_SELECTION ||
-                reason === UNCONFIRMED_HEADING
-            ))
-      ) {
-        const hydrated = yield* Effect.promise(() =>
-          readResult(
-            renderPage(
-              url,
-              sites,
-              group.map((item) => item.quoted)
-            ).then((rendered) => {
-              requireOfficialPageUrl(rendered.url, sites, rendered.url !== url);
-              if (!rendered.visible.trim() || challengeTitle(rendered.title))
-                throw new Error(UNREADABLE);
-              // A redirect or changed page cannot replace a recognized selection with generic page evidence.
-              if (
-                "value" in initial &&
-                initial.value.selected !== undefined &&
-                rendered.selected === undefined
-              )
-                return { ...rendered, selected: null };
-              if ("value" in initial && initial.value.cinema !== undefined)
-                return { ...rendered, cinema: null };
-              return rendered;
-            })
-          )
-        );
-        // Never combine an early static excerpt with another excerpt from the page after hydration.
-        result = hydrated;
-        if ("value" in hydrated)
-          failures = group.map((item) => item.check(hydrated.value));
-      }
-      for (const [position, { index }] of group.entries()) {
-        if ("error" in result)
-          reasons[index] =
-            `Official page could not be read: ${url} (${result.error instanceof Error ? result.error.message : String(result.error)})`;
-        else if (failures[position])
-          reasons[index] = `${failures[position]}: ${url}`;
-      }
+      // Never combine an early static excerpt with another excerpt from the page after hydration.
+      result = hydrated;
+      if ("value" in hydrated)
+        failures = group.map((item) => item.check(hydrated.value));
     }
-    return reasons.filter((reason): reason is string => reason !== undefined);
-  });
+    for (const [position, { index }] of group.entries()) {
+      if ("error" in result)
+        reasons[index] =
+          `Official page could not be read: ${url} (${result.error instanceof Error ? result.error.message : String(result.error)})`;
+      else if (failures[position])
+        reasons[index] = `${failures[position]}: ${url}`;
+    }
+  }
+  return reasons.filter((reason): reason is string => reason !== undefined);
+});

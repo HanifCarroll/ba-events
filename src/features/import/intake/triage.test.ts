@@ -1,5 +1,5 @@
+import { describe, expect, it, vi } from "@effect/vitest";
 import { Effect } from "effect";
-import { describe, expect, it, vi } from "vitest";
 
 import type { IntakeStore } from "./store.ts";
 import {
@@ -134,124 +134,130 @@ describe("caption-first triage guardrails", () => {
 });
 
 describe("triagePendingEffect", () => {
-  it("marks high-confidence skips reviewed, fails open on errors, and paginates with a cursor without re-evaluating kept rows", async () => {
-    const rows = [
-      {
-        id: "00000000-0000-4000-8000-000000000001",
-        observed_at: "2026-12-06T10:00:00.000Z",
-        source_username: "venue_a",
-        caption: "Short",
-        published_at: "2026-12-06T09:00:00.000Z",
-        media_urls: ["https://a.jpg"],
-      },
-      {
-        id: "00000000-0000-4000-8000-000000000002",
-        observed_at: "2026-12-06T10:01:00.000Z",
-        source_username: "venue_b",
-        caption:
-          "Gracias a todo el público que llenó la sala ayer por la noche, compartimos algunas fotos del encuentro que vivimos juntos.",
-        published_at: "2026-12-06T09:00:00.000Z",
-        media_urls: ["https://b.jpg"],
-      },
-      {
-        id: "00000000-0000-4000-8000-000000000003",
-        observed_at: "2026-12-06T10:02:00.000Z",
-        source_username: "venue_c",
-        caption:
-          "Este viernes 12 de diciembre a las 21 hs presentamos un concierto acústico de folklore independiente en nuestra sala principal.",
-        published_at: "2026-12-06T09:00:00.000Z",
-        media_urls: ["https://c.jpg"],
-      },
-      {
-        id: "00000000-0000-4000-8000-000000000004",
-        observed_at: "2026-12-06T10:03:00.000Z",
-        source_username: "venue_d",
-        caption:
-          "Una noche más de fiesta en el boliche con DJ set de cachengue y electrónica hasta las 6 am, barra libre toda la noche.",
-        published_at: "2026-12-06T09:00:00.000Z",
-        media_urls: ["https://d.jpg"],
-      },
-    ];
-    const reviewed = new Map<string, string>();
-    const store = {
-      unreviewedObservations: Effect.sync(() =>
-        rows.filter((r) => !reviewed.has(r.id))
-      ),
-      reviewObservation: (id: string, note: string) =>
-        Effect.sync(() => {
-          reviewed.set(id, note);
-          return { id, reviewed_at: "2026-12-06T12:00:00.000Z" };
-        }),
-    } as unknown as IntakeStore;
+  it.live(
+    "marks high-confidence skips reviewed, fails open on errors, and paginates with a cursor without re-evaluating kept rows",
+    () =>
+      Effect.gen(function* () {
+        const rows = [
+          {
+            id: "00000000-0000-4000-8000-000000000001",
+            observed_at: "2026-12-06T10:00:00.000Z",
+            source_username: "venue_a",
+            caption: "Short",
+            published_at: "2026-12-06T09:00:00.000Z",
+            media_urls: ["https://a.jpg"],
+          },
+          {
+            id: "00000000-0000-4000-8000-000000000002",
+            observed_at: "2026-12-06T10:01:00.000Z",
+            source_username: "venue_b",
+            caption:
+              "Gracias a todo el público que llenó la sala ayer por la noche, compartimos algunas fotos del encuentro que vivimos juntos.",
+            published_at: "2026-12-06T09:00:00.000Z",
+            media_urls: ["https://b.jpg"],
+          },
+          {
+            id: "00000000-0000-4000-8000-000000000003",
+            observed_at: "2026-12-06T10:02:00.000Z",
+            source_username: "venue_c",
+            caption:
+              "Este viernes 12 de diciembre a las 21 hs presentamos un concierto acústico de folklore independiente en nuestra sala principal.",
+            published_at: "2026-12-06T09:00:00.000Z",
+            media_urls: ["https://c.jpg"],
+          },
+          {
+            id: "00000000-0000-4000-8000-000000000004",
+            observed_at: "2026-12-06T10:03:00.000Z",
+            source_username: "venue_d",
+            caption:
+              "Una noche más de fiesta en el boliche con DJ set de cachengue y electrónica hasta las 6 am, barra libre toda la noche.",
+            published_at: "2026-12-06T09:00:00.000Z",
+            media_urls: ["https://d.jpg"],
+          },
+        ];
+        const reviewed = new Map<string, string>();
+        const store = {
+          unreviewedObservations: Effect.sync(() =>
+            rows.filter((r) => !reviewed.has(r.id))
+          ),
+          reviewObservation: (id: string, note: string) =>
+            Effect.sync(() => {
+              reviewed.set(id, note);
+              return { id, reviewed_at: "2026-12-06T12:00:00.000Z" };
+            }),
+        } as unknown as IntakeStore;
 
-    const seen: string[] = [];
-    const classifier: TriageClassifier = vi.fn<TriageClassifier>(
-      async ({ observation }) => {
-        seen.push(observation.id);
-        if (observation.id.endsWith("2"))
-          return {
-            decision: "skip",
-            confidence: "high",
-            category: "recap_or_past",
-            reason: "Thank-you recap from yesterday",
-          };
-        if (observation.id.endsWith("3"))
-          throw new Error("Transient model timeout");
-        return {
-          decision: "skip",
-          confidence: "high",
-          category: "out_of_scope_party",
-          reason: "Boliche DJ night",
-        };
-      }
-    );
+        const seen: string[] = [];
+        const classifier: TriageClassifier = vi.fn<TriageClassifier>(
+          async ({ observation }) => {
+            seen.push(observation.id);
+            if (observation.id.endsWith("2"))
+              return {
+                decision: "skip",
+                confidence: "high",
+                category: "recap_or_past",
+                reason: "Thank-you recap from yesterday",
+              };
+            if (observation.id.endsWith("3"))
+              throw new Error("Transient model timeout");
+            return {
+              decision: "skip",
+              confidence: "high",
+              category: "out_of_scope_party",
+              reason: "Boliche DJ night",
+            };
+          }
+        );
 
-    const page1 = await Effect.runPromise(
-      triagePendingEffect(store, { limit: 2, today: "2026-12-06", classifier })
-    );
-    expect(page1).toEqual({
-      evaluated: 1,
-      skipped: 1,
-      kept: 0,
-      bypassed_guardrail: 1,
-      errors: 0,
-      by_category: { recap_or_past: 1 },
-      skipped_ids: ["00000000-0000-4000-8000-000000000002"],
-      next_cursor: {
-        observed_at: "2026-12-06T10:01:00.000Z",
-        id: "00000000-0000-4000-8000-000000000002",
-      },
-    });
+        const page1 = yield* triagePendingEffect(store, {
+          limit: 2,
+          today: "2026-12-06",
+          classifier,
+        });
+        expect(page1).toEqual({
+          evaluated: 1,
+          skipped: 1,
+          kept: 0,
+          bypassed_guardrail: 1,
+          errors: 0,
+          by_category: { recap_or_past: 1 },
+          skipped_ids: ["00000000-0000-4000-8000-000000000002"],
+          next_cursor: {
+            observed_at: "2026-12-06T10:01:00.000Z",
+            id: "00000000-0000-4000-8000-000000000002",
+          },
+        });
 
-    const page2 = await Effect.runPromise(
-      triagePendingEffect(store, {
-        limit: 2,
-        after: page1.next_cursor!,
-        today: "2026-12-06",
-        classifier,
+        const page2 = yield* triagePendingEffect(store, {
+          limit: 2,
+          after: page1.next_cursor!,
+          today: "2026-12-06",
+          classifier,
+        });
+        expect(page2).toEqual({
+          evaluated: 2,
+          skipped: 1,
+          kept: 0,
+          bypassed_guardrail: 0,
+          errors: 1,
+          by_category: { out_of_scope_party: 1 },
+          skipped_ids: ["00000000-0000-4000-8000-000000000004"],
+          next_cursor: null,
+        });
+        expect(seen).toEqual([
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+        ]);
+        expect(reviewed.get("00000000-0000-4000-8000-000000000002")).toBe(
+          "auto-triage: recap_or_past: Thank-you recap from yesterday"
+        );
+        expect(reviewed.has("00000000-0000-4000-8000-000000000003")).toBe(
+          false
+        );
+        expect(reviewed.get("00000000-0000-4000-8000-000000000004")).toBe(
+          "auto-triage: out_of_scope_party: Boliche DJ night"
+        );
       })
-    );
-    expect(page2).toEqual({
-      evaluated: 2,
-      skipped: 1,
-      kept: 0,
-      bypassed_guardrail: 0,
-      errors: 1,
-      by_category: { out_of_scope_party: 1 },
-      skipped_ids: ["00000000-0000-4000-8000-000000000004"],
-      next_cursor: null,
-    });
-    expect(seen).toEqual([
-      "00000000-0000-4000-8000-000000000002",
-      "00000000-0000-4000-8000-000000000003",
-      "00000000-0000-4000-8000-000000000004",
-    ]);
-    expect(reviewed.get("00000000-0000-4000-8000-000000000002")).toBe(
-      "auto-triage: recap_or_past: Thank-you recap from yesterday"
-    );
-    expect(reviewed.has("00000000-0000-4000-8000-000000000003")).toBe(false);
-    expect(reviewed.get("00000000-0000-4000-8000-000000000004")).toBe(
-      "auto-triage: out_of_scope_party: Boliche DJ night"
-    );
-  });
+  );
 });

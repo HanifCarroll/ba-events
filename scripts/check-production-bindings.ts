@@ -1,45 +1,85 @@
 /**
- * Refuses a production deploy while a production wrangler config still has the D1 cutover placeholder
- * (docs/ops/d1-cutover.md). Hermes replaces it with the id of `baeventos-production` when he creates the database.
- * Run by the CI deploy job before the migrations and the Workers deploy: `bun scripts/check-production-bindings.ts`.
+ * Refuses a production deploy while the production Cloudflare resource manifest
+ * or `alchemy.run.ts` still holds a D1 placeholder, binds a `-staging` resource,
+ * or defaults Worker secrets to an empty string (which would overwrite
+ * externally-managed Cloudflare Worker secrets).
+ *
+ * Run by the CI deploy job before deploying: `bun scripts/check-production-bindings.ts`.
  */
 import { readFileSync } from "node:fs";
 
-export const PRODUCTION_CONFIGS = [
-  "wrangler.jsonc",
-  "wrangler.mcp.jsonc",
-  "wrangler.telegram.jsonc",
-  "wrangler.jobs.jsonc",
-];
-export const PLACEHOLDER = "REPLACE_WITH_BAEVENTOS_PRODUCTION_D1_ID";
+import {
+  CLOUDFLARE_STAGES,
+  PLACEHOLDER_D1_ID,
+  type CloudflareStageResources,
+} from "../src/shared/config/cloudflare-resources.ts";
 
-/** The configs that still hold the placeholder, or bind a D1 other than `baeventos-production` with a different id. */
-export function unfilledConfigs(read: (file: string) => string): string[] {
-  const ids = new Map<string, string>();
+export const PLACEHOLDER = PLACEHOLDER_D1_ID;
+
+export function unfilledProductionBindings(
+  production: CloudflareStageResources = CLOUDFLARE_STAGES.production,
+  alchemySource?: string
+): string[] {
   const problems: string[] = [];
-  for (const file of PRODUCTION_CONFIGS) {
-    const text = read(file);
-    if (text.includes(PLACEHOLDER))
-      problems.push(`${file}: database_id is still the placeholder`);
-    for (const [, id] of text.matchAll(
-      /"database_name":\s*"baeventos-production",\s*"database_id":\s*"([^"]+)"/g
-    ))
-      ids.set(file, id!);
-    if (!ids.has(file))
-      problems.push(`${file}: no baeventos-production D1 binding`);
+
+  if (production.d1.name !== "baeventos-production") {
+    problems.push(
+      `production D1 name must be "baeventos-production", got "${production.d1.name}"`
+    );
   }
-  if (new Set(ids.values()).size > 1)
-    problems.push("the production configs bind different database ids");
+  if (!production.d1.id || production.d1.id === PLACEHOLDER) {
+    problems.push("production D1 database_id is still the placeholder");
+  }
+  if (production.vectorize.indexName !== "baeventos-events") {
+    problems.push(
+      `production Vectorize index must be "baeventos-events", got "${production.vectorize.indexName}"`
+    );
+  }
+  const prodValues = [
+    production.canonicalHost,
+    production.d1.name,
+    production.vectorize.indexName,
+    production.r2.artwork,
+    production.r2.intakeEvidence,
+    ...Object.values(production.workers),
+    ...Object.values(production.workflows),
+  ];
+  for (const value of prodValues) {
+    if (value.includes("-staging")) {
+      problems.push(`production resource "${value}" references -staging`);
+    }
+  }
+
+  if (alchemySource !== undefined) {
+    if (alchemySource.includes('Redacted.make("")')) {
+      problems.push(
+        "alchemy.run.ts must not default Worker secrets to empty strings"
+      );
+    }
+    if (!alchemySource.includes("CLOUDFLARE_STAGES")) {
+      problems.push(
+        "alchemy.run.ts must source stage resource names from CLOUDFLARE_STAGES"
+      );
+    }
+  }
+
   return problems;
 }
 
 if (import.meta.main) {
-  const problems = unfilledConfigs((file) => readFileSync(file, "utf8"));
+  const alchemySource = readFileSync(
+    new URL("../alchemy.run.ts", import.meta.url),
+    "utf8"
+  );
+  const problems = unfilledProductionBindings(
+    CLOUDFLARE_STAGES.production,
+    alchemySource
+  );
   if (problems.length) {
-    console.error(
-      `Refusing to deploy: ${problems.join("; ")}. See docs/ops/d1-cutover.md.`
-    );
+    console.error(`Refusing to deploy: ${problems.join("; ")}.`);
     process.exit(1);
   }
-  console.log("Production configs bind baeventos-production.");
+  console.log(
+    "Production Alchemy config and resource manifest bind baeventos-production."
+  );
 }

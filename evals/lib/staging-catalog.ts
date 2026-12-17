@@ -1,19 +1,14 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { getPlatformProxy, unstable_readConfig } from "wrangler";
+import { getPlatformProxy } from "wrangler";
 
-import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
+import { CLOUDFLARE_STAGES } from "#shared/config/cloudflare-resources.ts";
 import {
-  cloudflareSearchBackend,
-  useCloudflareBindings,
-} from "#shared/lib/db/search-bindings.server.ts";
-
-const configPath = fileURLToPath(
-  new URL("../../wrangler.staging.jsonc", import.meta.url)
-);
+  bindTestRequestBindings,
+  currentSearchBackend,
+} from "#shared/lib/db/request-bindings.server.ts";
 
 /** Live evals may only bind the staging catalog, never chat, auth, or storage resources. */
 export async function openStagingCatalog(
@@ -30,25 +25,20 @@ export async function openStagingCatalog(
 ): Promise<AsyncDisposable> {
   if (target !== "--staging")
     throw new Error("Live evaluation requires --staging as its first argument");
-  const config = unstable_readConfig({ config: configPath });
-  const [db] = config.d1_databases;
-  const [index] = config.vectorize;
+  const staging = CLOUDFLARE_STAGES.staging;
   if (
-    db?.binding !== "DB" ||
-    db.database_name !== "baeventos-staging" ||
-    index?.binding !== "VECTORIZE" ||
-    index.index_name !== "baeventos-events-staging"
+    staging.d1.name !== "baeventos-staging" ||
+    staging.vectorize.indexName !== "baeventos-events-staging"
   ) {
     throw new Error(
-      "Unexpected D1 or Vectorize target in wrangler.staging.jsonc"
+      "Unexpected D1 or Vectorize target in CLOUDFLARE_STAGES.staging"
     );
   }
 
   const dir = await mkdtemp(join(tmpdir(), "ba-eval-staging-"));
   let proxy: Awaited<ReturnType<typeof connect>> | undefined;
   async function dispose() {
-    useD1Binding(null);
-    useCloudflareBindings(null);
+    bindTestRequestBindings(null);
     try {
       await proxy?.dispose();
     } finally {
@@ -61,25 +51,28 @@ export async function openStagingCatalog(
       path,
       JSON.stringify({
         name: "baeventos-eval-staging",
-        account_id: config.account_id,
-        compatibility_date: config.compatibility_date,
+        account_id: staging.accountId,
+        compatibility_date: staging.compatibilityDate,
         d1_databases: [
           {
-            binding: "DB",
-            database_name: db.database_name,
-            database_id: db.database_id,
+            binding: staging.d1.binding,
+            database_name: staging.d1.name,
+            database_id: staging.d1.id,
             remote: true,
           },
         ],
         vectorize: [
-          { binding: "VECTORIZE", index_name: index.index_name, remote: true },
+          {
+            binding: staging.vectorize.binding,
+            index_name: staging.vectorize.indexName,
+            remote: true,
+          },
         ],
       })
     );
     proxy = await connect(path);
-    useD1Binding(proxy.env);
-    useCloudflareBindings(proxy.env);
-    if (!cloudflareSearchBackend().vectorize)
+    bindTestRequestBindings(proxy.env);
+    if (!currentSearchBackend().vectorize)
       throw new Error("Missing staging VECTORIZE binding");
     return { [Symbol.asyncDispose]: dispose };
   } catch (error) {

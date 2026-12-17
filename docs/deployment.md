@@ -6,15 +6,15 @@ Cloudflare Workers Builds is disconnected and does not deploy on push; do not re
 
 ## Order
 
-The job builds the SvelteKit Worker. It then runs `bun scripts/check-production-bindings.ts`, which refuses to deploy while a production config still has the D1 id placeholder (see [the D1 cutover runbook](ops/d1-cutover.md)). Next, `bun run migrate:production` applies pending D1 migrations to `baeventos-production` (`wrangler d1 migrations apply --remote`), before any Worker runs code that needs them. A new migration must therefore work with the Workers still running the previous release. Finally, `bun run cloudflare:deploy` deploys the five Cloudflare Workers in this order:
+The job builds the Effect UI web Worker. It then runs `bun scripts/check-production-bindings.ts`, which verifies the production resource manifest (`src/shared/config/cloudflare-resources.ts`) and `alchemy.run.ts` bind `baeventos-production` without staging drift or empty-string secret defaults. Next, `bun run migrate:production` applies pending D1 migrations to `baeventos-production` before any Worker runs code that needs them. A new migration must therefore work with the Workers still running the previous release. Finally, `bun run cloudflare:deploy` runs `alchemy deploy --stage production --no-input`, deploying the five Cloudflare Workers and their bindings as one Alchemy stack:
 
-1. `baeventos-telegram` (`wrangler.telegram.jsonc`)
-2. `baeventos-mcp` (`wrangler.mcp.jsonc`)
-3. `baeventos` (`wrangler.jsonc`)
-4. `baeventos-chat-delivery` (`wrangler.chat.jsonc`)
-5. `baeventos-jobs` (`wrangler.jobs.jsonc`), the scheduled import, enrichment, and retention Workflows
+1. `baeventos` (`Web`)
+2. `baeventos-chat-delivery` (`ChatDeliveryWorker`)
+3. `baeventos-jobs` (`JobsWorker`), the scheduled import, enrichment, and retention Workflows
+4. `baeventos-mcp` (`McpWorker`)
+5. `baeventos-telegram` (`TelegramWorker`)
 
-The deploy script uses `&&`, so a failed Worker stops the remaining deploys. The web release precedes the workflow delivery release so the staged private execution endpoint is ready before new workflows start. See [chat streaming](chat-streaming.md) for first-time provisioning. The `env -u WRANGLER_CI_*` prefixes in the script are left over from Workers Builds and are harmless outside it.
+Externally-managed Cloudflare Worker secrets are preserved automatically because `alchemy.run.ts` only attaches a secret binding when the deploy environment explicitly provides a non-empty value.
 
 ## Settings
 
@@ -82,11 +82,8 @@ From the repository root:
 
 ```sh
 bun run cloudflare:build
-bunx wrangler deploy --config wrangler.jsonc --dry-run
-bun run telegram:dry-run
-bun run mcp:dry-run
-bun run chat:dry-run
-bun run jobs:dry-run
+bun run alchemy:plan:staging
+bun run alchemy:plan:production
 ```
 
-Do not run a real deploy from local checks. `bun run cloudflare:deploy` and `bun run jobs:deploy` are reserved for the `deploy` job or an explicitly approved operator run.
+Do not run a real deploy from local checks. `bun run cloudflare:deploy` and `bun run alchemy:deploy:production` are reserved for the `deploy` job or an explicitly approved operator run.

@@ -20,7 +20,7 @@ import {
   readLatestCompletedVenueProfile,
 } from "#shared/lib/background/store.server.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
-import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import { logger } from "#shared/lib/logger.ts";
 import {
@@ -1254,7 +1254,7 @@ function buildTools(
                 readContext.abortSignal?.throwIfAborted();
               }
             }
-            const d1 = boundD1();
+            const d1 = currentRequestD1();
             const locale = input.replyLocale ?? readContext.locale;
             if (d1) {
               if (input.kind === "venue" && venueEligible && venueId) {

@@ -1,3 +1,5 @@
+import { readAppConfig } from "#shared/lib/effect/config.ts";
+
 /**
  * `DB_READ_ONLY=1` freezes writes during the D1 cutover window (docs/ops/d1-cutover.md): anything written then would be
  * missing from the copy. Set it as a Worker secret, so deploys keep it, and delete it to end the window.
@@ -6,6 +8,11 @@ export function isReadOnly(env: unknown): boolean {
   return (
     (env as { DB_READ_ONLY?: unknown } | null | undefined)?.DB_READ_ONLY === "1"
   );
+}
+
+/** Read-only check backed by validated AppConfig when no Worker env is passed. */
+export function isProcessReadOnly(): boolean {
+  return readAppConfig().dbReadOnly;
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

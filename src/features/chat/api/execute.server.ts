@@ -29,7 +29,7 @@ import {
   createUIMessageStream,
   createUIMessageStreamResponse,
 } from "ai";
-import { Clock, Data, Effect } from "effect";
+import { Clock, Data, Effect, Fiber } from "effect";
 
 import {
   checkRateLimit,
@@ -92,7 +92,6 @@ import { getPinnedEventById } from "#shared/lib/db/client.server.ts";
 import {
   makeRequestLayer,
   platformEnvFromEvent,
-  runRequestEventEffect,
   type WorkerServices,
 } from "#shared/lib/effect/worker-runtime.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
@@ -331,19 +330,6 @@ export const POST = (
       }
       timing.mark("claim_ready");
 
-      if (!userContext.isAuthenticated) {
-        void runRequestEventEffect(
-          event,
-          persistGuestChatDebugEffect({
-            conversationId,
-            locale,
-            ip,
-            messages: uiMessages,
-            lastUserText: originalQuery || null,
-          })
-        );
-      }
-
       const preparePin = Effect.gen(function* () {
         let pin: PinResolution = { requested: false };
         let pinFacts: PinFacts | null = null;
@@ -503,9 +489,33 @@ export const POST = (
       const runStreamWith = Effect.runPromiseWith(requestServices);
       const stream = createUIMessageStream({
         execute: ({ writer }) => {
+          let initialGuestDebugFiber: Fiber.Fiber<void, never> | null = null;
+          let startedGuestFiber: Fiber.Fiber<void, never> | null = null;
           const streamProgram = Effect.gen(function* () {
             let assistantMessageId: string | undefined;
             let providerRequestId: string | null = null;
+            if (!userContext.isAuthenticated) {
+              initialGuestDebugFiber = yield* Effect.forkChild(
+                persistGuestChatDebugEffect({
+                  conversationId,
+                  locale,
+                  ip,
+                  messages: uiMessages,
+                  lastUserText: originalQuery || null,
+                })
+              );
+            }
+
+            const awaitGuestPreWrites = Effect.gen(function* () {
+              if (initialGuestDebugFiber) {
+                yield* Fiber.await(initialGuestDebugFiber);
+                initialGuestDebugFiber = null;
+              }
+              if (startedGuestFiber) {
+                yield* Fiber.await(startedGuestFiber);
+                startedGuestFiber = null;
+              }
+            });
 
             const writeStatus = (
               phase: ChatStreamStatusPhase,
@@ -584,18 +594,16 @@ export const POST = (
               }
 
               if (!userContext.isAuthenticated && stage !== "commit") {
-                const startedWrite = runRequestEventEffect(
-                  event,
+                startedGuestFiber = yield* Effect.forkChild(
                   recordGuestRequestStartedEffect({
                     requestId,
                     conversationId,
                   })
                 );
-                event.platform?.context?.waitUntil(startedWrite);
               }
               timing.mark("guest_lifecycle_ready");
 
-              const statusClock = Date.now();
+              const statusClock = yield* Clock.currentTimeMillis;
               const result =
                 checkpoint ??
                 (yield* runSharedChatTurnEffect({
@@ -707,6 +715,7 @@ export const POST = (
               timing.mark("final_written");
 
               if (!userContext.isAuthenticated) {
+                yield* awaitGuestPreWrites;
                 yield* Effect.all(
                   [
                     persistGuestChatDebugEffect({
@@ -776,6 +785,7 @@ export const POST = (
               });
               writer.write({ type: "finish", finishReason: "error" });
               if (!userContext.isAuthenticated) {
+                yield* awaitGuestPreWrites;
                 yield* Effect.all(
                   [
                     persistGuestChatDebugEffect({
@@ -804,8 +814,22 @@ export const POST = (
                 );
               }
             }
-          }).pipe(Effect.orDie);
+          }).pipe(
+            Effect.ensuring(
+              Effect.gen(function* () {
+                if (initialGuestDebugFiber) {
+                  yield* Fiber.await(initialGuestDebugFiber);
+                }
+                if (startedGuestFiber) {
+                  yield* Fiber.await(startedGuestFiber);
+                }
+              })
+            ),
+            Effect.orDie
+          );
 
+          // Retain the Worker isolate for the active SSE stream lifetime;
+          // all durable DB writes inside `streamProgram` are awaited before stream close.
           const execution = runStreamWith(streamProgram, {
             signal: request.signal,
           });

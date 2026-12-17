@@ -94,32 +94,46 @@ export class TelegramBotClient extends Context.Service<
           });
         };
         return TelegramBotClient.of({
-          sendMessage: (chatId, text, replyMarkup, signal) =>
-            wrapTelegram(
-              "sendMessage",
-              (s) =>
-                getClient().sendMessage(String(chatId), text, replyMarkup, s),
-              signal
-            ),
-          sendMessageDraft: (chatId, draftId, text, signal) =>
-            wrapTelegram(
-              "sendMessageDraft",
-              (s) =>
-                getClient().sendMessageDraft(String(chatId), draftId, text, s),
-              signal
-            ),
-          sendChatAction: (chatId, action, signal) =>
-            wrapTelegram(
-              "sendChatAction",
-              (s) => getClient().sendChatAction(String(chatId), action, s),
-              signal
-            ),
-          answerCallbackQuery: (callbackQueryId, text, signal) =>
+          sendMessage: Effect.fn("TelegramBotClient.sendMessage")(
+            (chatId, text, replyMarkup, signal) =>
+              wrapTelegram(
+                "sendMessage",
+                (s) =>
+                  getClient().sendMessage(String(chatId), text, replyMarkup, s),
+                signal
+              )
+          ),
+          sendMessageDraft: Effect.fn("TelegramBotClient.sendMessageDraft")(
+            (chatId, draftId, text, signal) =>
+              wrapTelegram(
+                "sendMessageDraft",
+                (s) =>
+                  getClient().sendMessageDraft(
+                    String(chatId),
+                    draftId,
+                    text,
+                    s
+                  ),
+                signal
+              )
+          ),
+          sendChatAction: Effect.fn("TelegramBotClient.sendChatAction")(
+            (chatId, action, signal) =>
+              wrapTelegram(
+                "sendChatAction",
+                (s) => getClient().sendChatAction(String(chatId), action, s),
+                signal
+              )
+          ),
+          answerCallbackQuery: Effect.fn(
+            "TelegramBotClient.answerCallbackQuery"
+          )((callbackQueryId, text, signal) =>
             wrapTelegram(
               "answerCallbackQuery",
               (s) => getClient().answerCallbackQuery(callbackQueryId, text, s),
               signal
-            ),
+            )
+          ),
           getWebhookInfo: wrapTelegram("getWebhookInfo", () =>
             getClient().getWebhookInfo()
           ),
@@ -133,10 +147,18 @@ export class TelegramBotClient extends Context.Service<
     Layer.succeed(
       TelegramBotClient,
       TelegramBotClient.of({
-        sendMessage: () => Effect.succeed({ message_id: 1 }),
-        sendMessageDraft: () => Effect.void,
-        sendChatAction: () => Effect.void,
-        answerCallbackQuery: () => Effect.void,
+        sendMessage: Effect.fn("TelegramBotClient.sendMessage")(() =>
+          Effect.succeed({ message_id: 1 })
+        ),
+        sendMessageDraft: Effect.fn("TelegramBotClient.sendMessageDraft")(
+          () => Effect.void
+        ),
+        sendChatAction: Effect.fn("TelegramBotClient.sendChatAction")(
+          () => Effect.void
+        ),
+        answerCallbackQuery: Effect.fn("TelegramBotClient.answerCallbackQuery")(
+          () => Effect.void
+        ),
         getWebhookInfo: Effect.succeed({
           url: "https://example.test/api/telegram",
           pending_update_count: 0,

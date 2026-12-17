@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-/* oxlint-disable no-redeclare */
+/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import { Router } from "@effect/ui";
 import { ssr } from "@effect/ui/html/testing";
 import { TestHost } from "@effect/ui/testing";
-import { Effect, Layer } from "effect";
-import { TestClock } from "effect/testing";
 import {
   afterAll,
   afterEach,
@@ -13,10 +11,12 @@ import {
   expect,
   it,
   vi,
-} from "vitest";
+} from "@effect/vitest";
+import { Effect, Layer } from "effect";
+import { TestClock } from "effect/testing";
 
 import { ENRICHMENT_VERSION } from "#shared/lib/background/store.server.ts";
-import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 
 import { freshD1 } from "../../tests/support/d1.ts";
 import { App, preloadLazyRoutesForTest } from "./App.ts";
@@ -41,7 +41,7 @@ let fixture: Awaited<ReturnType<typeof freshD1>>;
 beforeAll(async () => {
   await preloadLazyRoutesForTest();
   fixture = await freshD1();
-  useCloudflareBindings({ DB: fixture.db });
+  bindTestRequestBindings({ DB: fixture.db });
   await fixture.db.batch([
     fixture.db.prepare(
       `INSERT INTO venues (id, name, neighborhood, address)
@@ -84,104 +84,108 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  useCloudflareBindings({});
+  bindTestRequestBindings({});
   await fixture?.dispose();
 });
 
-async function renderEventDetail(
-  id: string,
-  locale: "es" | "en",
-  pathSuffix = ""
-) {
+function renderEventDetail(id: string, locale: "es" | "en", pathSuffix = "") {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(asOf));
-  return Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const backend = yield* BaEventosBackend;
-        const url = `/events/${id}${pathSuffix}`;
-        const preloaded = yield* backend.getFullEventDetail(id);
-        const feedLayer = makeRequestCatalogFeedLayer(
-          {
-            ...backend,
-            getFullEventDetail: () => Effect.succeed(preloaded),
-          },
-          {
-            request: new Request(`https://baeventos.com${url}`),
-            locale,
-            session: null,
-          }
-        );
-        return yield* ssr(App, Router.props(AppRoute), {
-          budget: "1000 millis",
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              Router.memory({ routes: AppRoute, url }),
-              TestHost.layer(),
-              TestClock.layer(),
-              feedLayer,
-              AuthFeed.layerSample,
-              ChatBackend.layerSample,
-              GuestChatStore.layerSample,
-              PwaController.layerSample
-            )
-          )
-        );
-      }).pipe(Effect.provide(BaEventosBackendLive))
-    )
-  );
+  return Effect.gen(function* () {
+    const backend = yield* BaEventosBackend;
+    const url = `/events/${id}${pathSuffix}`;
+    const preloaded = yield* backend.getFullEventDetail(id);
+    const feedLayer = makeRequestCatalogFeedLayer(
+      {
+        ...backend,
+        getFullEventDetail: () => Effect.succeed(preloaded),
+      },
+      {
+        request: new Request(`https://baeventos.com${url}`),
+        locale,
+        session: null,
+      }
+    );
+    return yield* ssr(App, Router.props(AppRoute), {
+      budget: "1000 millis",
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Router.memory({ routes: AppRoute, url }),
+          TestHost.layer(),
+          TestClock.layer(),
+          feedLayer,
+          AuthFeed.layerSample,
+          ChatBackend.layerSample,
+          GuestChatStore.layerSample,
+          PwaController.layerSample
+        )
+      )
+    );
+  }).pipe(Effect.provide(BaEventosBackendLive));
 }
 
 describe("Effect UI EventDetailPage SSR", () => {
-  it("renders event details, cultural background card, and localized from=chat back link", async () => {
-    const resEs = await renderEventDetail("upcoming", "es", "?from=chat");
-    expect(resEs.html).toContain("Recital Futuro");
-    expect(resEs.html).toContain("Sala de Ejemplo");
-    expect(resEs.html).toContain("Honduras 4800");
-    expect(resEs.html).toContain("Contexto cultural de ejemplo.");
-    expect(resEs.html).toContain('href="/chat"');
+  it.live(
+    "renders event details, cultural background card, and localized from=chat back link",
+    () =>
+      Effect.gen(function* () {
+        const resEs = yield* renderEventDetail("upcoming", "es", "?from=chat");
+        expect(resEs.html).toContain("Recital Futuro");
+        expect(resEs.html).toContain("Sala de Ejemplo");
+        expect(resEs.html).toContain("Honduras 4800");
+        expect(resEs.html).toContain("Contexto cultural de ejemplo.");
+        expect(resEs.html).toContain('href="/chat"');
 
-    const resEsMetaDesc = resEs.head.meta.find(
-      (m) => m.name === "description"
-    )?.content;
-    expect(resEsMetaDesc).toBe("Descripción del recital.");
-    expect(JSON.stringify(resEs.head.jsonLd)).toContain(
-      "Descripción del recital."
-    );
+        const resEsMetaDesc = resEs.head.meta.find(
+          (m) => m.name === "description"
+        )?.content;
+        expect(resEsMetaDesc).toBe("Descripción del recital.");
+        expect(JSON.stringify(resEs.head.jsonLd)).toContain(
+          "Descripción del recital."
+        );
 
-    const resEn = await renderEventDetail("upcoming", "en");
-    expect(resEn.html).toContain("Sample cultural background.");
-    expect(resEn.html).toContain('href="/"');
-    const resEnMetaDesc = resEn.head.meta.find(
-      (m) => m.name === "description"
-    )?.content;
-    expect(resEnMetaDesc).toBe("Concert description.");
-  });
+        const resEn = yield* renderEventDetail("upcoming", "en");
+        expect(resEn.html).toContain("Sample cultural background.");
+        expect(resEn.html).toContain('href="/"');
+        const resEnMetaDesc = resEn.head.meta.find(
+          (m) => m.name === "description"
+        )?.content;
+        expect(resEnMetaDesc).toBe("Concert description.");
+      })
+  );
 
-  it("hides private location details when location_hidden is set", async () => {
-    const res = await renderEventDetail("hidden-loc", "es");
-    expect(res.html).toContain("Fiesta Secreta");
-    expect(res.html).not.toContain("Honduras 4800");
-  });
+  it.live("hides private location details when location_hidden is set", () =>
+    Effect.gen(function* () {
+      const res = yield* renderEventDetail("hidden-loc", "es");
+      expect(res.html).toContain("Fiesta Secreta");
+      expect(res.html).not.toContain("Honduras 4800");
+    })
+  );
 
-  it("renders bilingual report-issue trigger on upcoming standalone pages and omits it on ended pages", async () => {
-    const resEs = await renderEventDetail("upcoming", "es");
-    expect(resEs.html).toContain('data-section="report-event-issue"');
-    expect(resEs.html).toContain("Reportar un cambio o cancelación");
+  it.live(
+    "renders bilingual report-issue trigger on upcoming standalone pages and omits it on ended pages",
+    () =>
+      Effect.gen(function* () {
+        const resEs = yield* renderEventDetail("upcoming", "es");
+        expect(resEs.html).toContain('data-section="report-event-issue"');
+        expect(resEs.html).toContain("Reportar un cambio o cancelación");
 
-    const resEn = await renderEventDetail("upcoming", "en");
-    expect(resEn.html).toContain('data-section="report-event-issue"');
-    expect(resEn.html).toContain("Report a change or cancellation");
+        const resEn = yield* renderEventDetail("upcoming", "en");
+        expect(resEn.html).toContain('data-section="report-event-issue"');
+        expect(resEn.html).toContain("Report a change or cancellation");
 
-    expect(resEs.head.meta.some((m) => m.name === "robots")).toBe(false);
+        expect(resEs.head.meta.some((m) => m.name === "robots")).toBe(false);
 
-    const resEnded = await renderEventDetail("past", "es");
-    expect(resEnded.html).not.toContain('data-section="report-event-issue"');
-    expect(
-      resEnded.head.meta.some(
-        (m) => m.name === "robots" && m.content === "noindex, follow"
-      )
-    ).toBe(true);
-  });
+        const resEnded = yield* renderEventDetail("past", "es");
+        expect(resEnded.html).not.toContain(
+          'data-section="report-event-issue"'
+        );
+        expect(
+          resEnded.head.meta.some(
+            (m) => m.name === "robots" && m.content === "noindex, follow"
+          )
+        ).toBe(true);
+      })
+  );
 });

@@ -20,7 +20,7 @@ import {
   hybridEventSearch,
   getEventsHappeningNow,
 } from "#shared/lib/db/client.server.ts";
-import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import { logger } from "#shared/lib/logger.ts";
 import { rerankEvents, type RerankMeta } from "#shared/lib/search/rerank.ts";
 import { CATEGORIES, type EventFilters } from "#shared/lib/types.ts";
@@ -631,7 +631,7 @@ The result includes coverage metadata: the window you searched, total matches, a
         });
       }
 
-      const db = boundD1();
+      const db = currentRequestD1();
       const bgMap =
         db && results.length > 0
           ? await readConfirmedEventBackgrounds(

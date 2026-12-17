@@ -218,94 +218,116 @@ function telegramTurnService(
   dependencies: TelegramTurnDependencies
 ): TelegramTurnService["Service"] {
   return TelegramTurnService.of({
-    getEnvelopeKey: (updateId) =>
-      effectFromDependency(
-        dependencies.getEnvelopeKeyEffect
-          ? () => dependencies.getEnvelopeKeyEffect!(updateId)
-          : undefined,
-        () => dependencies.getEnvelopeKey(updateId),
-        "Failed to load Telegram envelope key"
-      ),
-    getConversation: (input) =>
-      effectFromDependency(
-        dependencies.getConversationEffect
-          ? () => dependencies.getConversationEffect!(input)
-          : undefined,
-        () => dependencies.getConversation(input),
-        "Failed to get external conversation"
-      ),
-    loadMessages: (input) =>
-      effectFromDependency(
-        dependencies.loadMessagesEffect
-          ? () => dependencies.loadMessagesEffect!(input)
-          : undefined,
-        () => dependencies.loadMessages(input),
-        "Failed to load external conversation messages"
-      ),
-    insertMessage: (input) =>
-      effectFromDependency(
-        dependencies.insertMessageEffect
-          ? () => dependencies.insertMessageEffect!(input)
-          : undefined,
-        () => dependencies.insertMessage(input),
-        "Failed to insert external conversation message"
-      ),
-    updateMetadata: (input) =>
-      effectFromDependency(
-        dependencies.updateMetadataEffect
-          ? () => dependencies.updateMetadataEffect!(input)
-          : undefined,
-        () => dependencies.updateMetadata(input),
-        "Failed to update external conversation metadata"
-      ),
-    clearMessages: (input) =>
-      effectFromDependency(
-        dependencies.clearMessagesEffect
-          ? () => dependencies.clearMessagesEffect!(input)
-          : undefined,
-        () => dependencies.clearMessages(input),
-        "Failed to clear external conversation messages"
-      ),
-    deleteConversation: (input) =>
-      effectFromDependency(
-        dependencies.deleteConversationEffect
-          ? () => dependencies.deleteConversationEffect!(input)
-          : undefined,
-        () => dependencies.deleteConversation(input),
-        "Failed to delete external conversation"
-      ),
-    redactClaims: (input) =>
-      effectFromDependency(
-        dependencies.redactClaimsEffect
-          ? () => dependencies.redactClaimsEffect!(input)
-          : undefined,
-        () => dependencies.redactClaims(input),
-        "Failed to redact Telegram identity claims"
-      ),
-    runTurn: (input) =>
-      effectFromDependency(
-        dependencies.runTurnEffect
-          ? () => dependencies.runTurnEffect!(input)
-          : undefined,
-        () => dependencies.runTurn(input),
-        "Failed to run Telegram chat turn"
-      ),
-    markCompleted: (updateId, conversationId) =>
-      effectFromDependency(
-        dependencies.markCompletedEffect
-          ? () => dependencies.markCompletedEffect!(updateId, conversationId)
-          : undefined,
-        () => dependencies.markCompleted(updateId, conversationId),
-        "Failed to complete Telegram update claim"
-      ),
-    markFailed: (updateId, errorCode) =>
-      effectFromDependency(
-        dependencies.markFailedEffect
-          ? () => dependencies.markFailedEffect!(updateId, errorCode)
-          : undefined,
-        () => dependencies.markFailed(updateId, errorCode),
-        "Failed to mark Telegram update failed"
-      ),
+    getEnvelopeKey: Effect.fn("TelegramTurnService.getEnvelopeKey")(
+      (updateId: string) =>
+        effectFromDependency(
+          dependencies.getEnvelopeKeyEffect
+            ? () => dependencies.getEnvelopeKeyEffect!(updateId)
+            : undefined,
+          () => dependencies.getEnvelopeKey(updateId),
+          "Failed to load Telegram envelope key"
+        )
+    ),
+    getConversation: Effect.fn("TelegramTurnService.getConversation")(
+      (input: Parameters<TelegramTurnDependencies["getConversation"]>[0]) =>
+        effectFromDependency(
+          dependencies.getConversationEffect
+            ? () => dependencies.getConversationEffect!(input)
+            : undefined,
+          () => dependencies.getConversation(input),
+          "Failed to get external conversation"
+        )
+    ),
+    loadMessages: Effect.fn("TelegramTurnService.loadMessages")(
+      (input: Parameters<TelegramTurnDependencies["loadMessages"]>[0]) =>
+        effectFromDependency(
+          dependencies.loadMessagesEffect
+            ? () => dependencies.loadMessagesEffect!(input)
+            : undefined,
+          () => dependencies.loadMessages(input),
+          "Failed to load external conversation messages"
+        )
+    ),
+    insertMessage: Effect.fn("TelegramTurnService.insertMessage")(
+      (input: Parameters<TelegramTurnDependencies["insertMessage"]>[0]) =>
+        effectFromDependency(
+          dependencies.insertMessageEffect
+            ? () => dependencies.insertMessageEffect!(input)
+            : undefined,
+          () => dependencies.insertMessage(input),
+          "Failed to insert external conversation message"
+        )
+    ),
+    updateMetadata: Effect.fn("TelegramTurnService.updateMetadata")(
+      (input: Parameters<TelegramTurnDependencies["updateMetadata"]>[0]) =>
+        effectFromDependency(
+          dependencies.updateMetadataEffect
+            ? () => dependencies.updateMetadataEffect!(input)
+            : undefined,
+          () => dependencies.updateMetadata(input),
+          "Failed to update external conversation metadata"
+        )
+    ),
+    clearMessages: Effect.fn("TelegramTurnService.clearMessages")(
+      (input: Parameters<TelegramTurnDependencies["clearMessages"]>[0]) =>
+        effectFromDependency(
+          dependencies.clearMessagesEffect
+            ? () => dependencies.clearMessagesEffect!(input)
+            : undefined,
+          () => dependencies.clearMessages(input),
+          "Failed to clear external conversation messages"
+        )
+    ),
+    deleteConversation: Effect.fn("TelegramTurnService.deleteConversation")(
+      (input: Parameters<TelegramTurnDependencies["deleteConversation"]>[0]) =>
+        effectFromDependency(
+          dependencies.deleteConversationEffect
+            ? () => dependencies.deleteConversationEffect!(input)
+            : undefined,
+          () => dependencies.deleteConversation(input),
+          "Failed to delete external conversation"
+        )
+    ),
+    redactClaims: Effect.fn("TelegramTurnService.redactClaims")(
+      (input: Parameters<TelegramTurnDependencies["redactClaims"]>[0]) =>
+        effectFromDependency(
+          dependencies.redactClaimsEffect
+            ? () => dependencies.redactClaimsEffect!(input)
+            : undefined,
+          () => dependencies.redactClaims(input),
+          "Failed to redact Telegram identity claims"
+        )
+    ),
+    runTurn: Effect.fn("TelegramTurnService.runTurn")(
+      (input: Parameters<TelegramTurnDependencies["runTurn"]>[0]) =>
+        effectFromDependency(
+          dependencies.runTurnEffect
+            ? () => dependencies.runTurnEffect!(input)
+            : undefined,
+          () => dependencies.runTurn(input),
+          "Failed to run Telegram chat turn"
+        )
+    ),
+    markCompleted: Effect.fn("TelegramTurnService.markCompleted")(
+      (updateId: string, conversationId: string | null) =>
+        effectFromDependency(
+          dependencies.markCompletedEffect
+            ? () => dependencies.markCompletedEffect!(updateId, conversationId)
+            : undefined,
+          () => dependencies.markCompleted(updateId, conversationId),
+          "Failed to complete Telegram update claim"
+        )
+    ),
+    markFailed: Effect.fn("TelegramTurnService.markFailed")(
+      (updateId: string, errorCode: string) =>
+        effectFromDependency(
+          dependencies.markFailedEffect
+            ? () => dependencies.markFailedEffect!(updateId, errorCode)
+            : undefined,
+          () => dependencies.markFailed(updateId, errorCode),
+          "Failed to mark Telegram update failed"
+        )
+    ),
     render: dependencies.render,
     sendMessage: dependencies.sendMessage,
     sendTyping: dependencies.sendTyping,

@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 
+import { createBaEventosWebHandler } from "#effect-ui/server/BaEventosServerLive.ts";
 import {
   checkApiRateLimit,
   checkRateLimit,
@@ -40,9 +41,8 @@ import { purgeTelegramRetention } from "#features/telegram/retention.ts";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import { purgeGuestLifecycleRetention } from "../../../jobs-worker/guest-lifecycle-retention.ts";
-import { POST as postFeedback } from "../../../server/routes/api/feedback/+server.ts";
-import { useD1Binding } from "./d1-binding.server.ts";
 import { checkRateLimitD1 } from "./rate-limit-d1.server.ts";
+import { bindTestRequestBindings } from "./request-bindings.server.ts";
 
 let db: D1Database;
 let dispose: () => Promise<void>;
@@ -52,9 +52,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await dispose();
 });
-beforeEach(() => useD1Binding({ DB: db }));
+beforeEach(() => bindTestRequestBindings({ DB: db }));
 afterEach(() => {
-  useD1Binding(undefined);
+  bindTestRequestBindings(undefined);
   vi.restoreAllMocks();
 });
 
@@ -144,7 +144,7 @@ describe("check_rate_limit on D1", () => {
   });
 
   it("fails closed when D1 is unavailable", async () => {
-    useD1Binding({
+    bindTestRequestBindings({
       DB: {
         prepare: () => {
           throw new Error("private detail");
@@ -598,16 +598,40 @@ describe("Telegram on D1", () => {
 
 describe("/api/feedback on D1", () => {
   const ALICE = "00000000-0000-4000-8000-00000000000a";
-  const request = (locals: { user: { id: string } | null }, body: unknown) =>
-    ({
-      request: new Request("https://baeventos.com/api/feedback", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-      locals,
-      platform: {},
-      getClientAddress: () => `198.51.100.${Math.floor(Math.random() * 250)}`,
-    }) as never;
+  const postFeedback = async (
+    userId: string | null,
+    body: unknown,
+    database: D1Database | undefined = db
+  ) => {
+    const webApp = createBaEventosWebHandler({
+      env: { DB: database },
+      sessionOverride: () =>
+        userId
+          ? {
+              id: userId,
+              name: "Alice",
+              email: "alice@example.test",
+              image: null,
+              locale: "es" as const,
+              isAdmin: false,
+            }
+          : null,
+    });
+    try {
+      return await webApp.handler(
+        new Request("https://baeventos.com/api/feedback", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 250)}`,
+          },
+          body: JSON.stringify(body),
+        })
+      );
+    } finally {
+      await webApp.dispose();
+    }
+  };
 
   it("stores feedback with the session user, never an id from the body", async () => {
     await db.batch([
@@ -621,21 +645,16 @@ describe("/api/feedback on D1", () => {
     ]);
     expect(
       (
-        await postFeedback(
-          request(
-            { user: { id: ALICE } },
-            { message: " Great app ", user_id: "someone-else" }
-          )
-        )
+        await postFeedback(ALICE, {
+          message: " Great app ",
+          user_id: "someone-else",
+        })
       ).status
     ).toBe(200);
-    expect(
-      (await postFeedback(request({ user: null }, { message: "Anonymous" })))
-        .status
-    ).toBe(200);
-    expect(
-      (await postFeedback(request({ user: null }, { message: "" }))).status
-    ).toBe(400);
+    expect((await postFeedback(null, { message: "Anonymous" })).status).toBe(
+      200
+    );
+    expect((await postFeedback(null, { message: "" })).status).toBe(400);
     const rows = await db
       .prepare("SELECT user_id, message FROM product_feedback ORDER BY message")
       .all();
@@ -646,16 +665,20 @@ describe("/api/feedback on D1", () => {
   });
 
   it("returns 503 when the rate limiter is unavailable", async () => {
-    useD1Binding({
-      DB: {
-        prepare: () => {
-          throw new Error("down");
-        },
-        batch: async () => [],
+    const brokenDb = {
+      prepare: () => {
+        throw new Error("down");
       },
-    });
+      batch: async () => [],
+    };
     expect(
-      (await postFeedback(request({ user: null }, { message: "x" }))).status
+      (
+        await postFeedback(
+          null,
+          { message: "x" },
+          brokenDb as unknown as D1Database
+        )
+      ).status
     ).toBe(503);
   });
 });

@@ -1,7 +1,9 @@
-/* oxlint-disable no-redeclare */
+/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/rpc contract (see docs/effect-4.md) */
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
+
+import { SessionUserSchema, type SessionUser } from "#shared/contracts/user.ts";
 
 export const RpcAuthError = Schema.TaggedStruct("RpcAuthError", {
   message: Schema.String,
@@ -22,15 +24,8 @@ export const RpcDomainError = Schema.Union([
 ]);
 export type RpcDomainError = typeof RpcDomainError.Type;
 
-export const UserProfileSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  email: Schema.String,
-  image: Schema.NullOr(Schema.String),
-  locale: Schema.Literals(["en", "es"]),
-  isAdmin: Schema.Boolean,
-});
-export type UserProfile = typeof UserProfileSchema.Type;
+export const UserProfileSchema = SessionUserSchema;
+export type UserProfile = SessionUser;
 
 export const ConversationSummarySchema = Schema.Struct({
   id: Schema.String,

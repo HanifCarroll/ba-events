@@ -6,6 +6,7 @@ import vitest from "ultracite/oxlint/vitest";
 export default defineConfig({
   env: core.env,
   extends: [core, vitest, recommended],
+  jsPlugins: ["./scripts/oxlint-plugin-baeventos.mjs"],
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     "src/lib/paraglide/**",
@@ -16,9 +17,15 @@ export default defineConfig({
     typeAware: true,
   },
   rules: {
+    // ── BA Eventos custom architecture & fence rules ─────────────────────────
+    "baeventos/no-browser-server-imports": "error",
+    "baeventos/no-vendor-in-core": "error",
+    "baeventos/no-test-landmines": "error",
+    "baeventos/require-override-reason": "error",
+    "baeventos/no-effect-run-in-tests": "error",
+    "baeventos/no-global-db-bindings": "error",
+
     // ── Vitest 4 / Effect 4 narrow overrides ─────────────────────────────────
-    // Route handlers throw Redirect and HttpError objects from redirect()/error().
-    "typescript/only-throw-error": "off",
     // Fire-and-forget async calls use void intentionally.
     "no-void": "off",
     // Effect 4 Schema.TaggedError<Self, Brand>()(...) uses a curried class factory without `new`.
@@ -86,7 +93,6 @@ export default defineConfig({
     "typescript/no-confusing-void-expression": "off",
     "typescript/no-deprecated": "off",
     "typescript/no-empty-object-type": "off",
-    "typescript/no-explicit-any": "off",
     "typescript/no-inferrable-types": "off",
     "typescript/no-invalid-void-type": "off",
     "typescript/no-non-null-assertion": "off",
@@ -94,11 +100,6 @@ export default defineConfig({
     "typescript/no-unnecessary-type-parameters": "off",
     "typescript/no-unnecessary-type-assertion": "off",
     "typescript/no-unnecessary-type-conversion": "off",
-    "typescript/no-unsafe-argument": "off",
-    "typescript/no-unsafe-assignment": "off",
-    "typescript/no-unsafe-call": "off",
-    "typescript/no-unsafe-member-access": "off",
-    "typescript/no-unsafe-return": "off",
     "typescript/no-unsafe-type-assertion": "off",
     "typescript/parameter-properties": "off",
     "typescript/prefer-find": "off",
@@ -110,7 +111,6 @@ export default defineConfig({
     "typescript/return-await": "off",
     "typescript/strict-boolean-expressions": "off",
     "typescript/strict-void-return": "off",
-    "typescript/switch-exhaustiveness-check": "off",
     "typescript/unbound-method": "off",
     "typescript/use-unknown-in-catch-callback-variable": "off",
     "unicorn/catch-error-name": "off",
@@ -175,11 +175,21 @@ export default defineConfig({
     },
     {
       files: [
-        "**/*.{test,spec,test-d,spec-d}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+        "**/*.{test,spec,test-d,spec-d,fixture}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
         "**/__tests__/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+        "tests/**/*.{ts,tsx,js,jsx,mts,cts}",
+        "evals/**/*.{ts,tsx,js,jsx,mts,cts}",
       ],
       plugins: ["vitest"],
       rules: {
+        // @effect/vitest is marked @stability unstable in Effect 4.2.x.
+        "effecttsgo/unstable-api-usage": "off",
+        // Test and eval fixtures parse untyped JSON responses (`response.json()`) and dynamic mocks.
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
         // Vitest 4 accepts expect(actual, message) (2 arguments); oxlint-vitest enforces a 1-arg limit.
         "vitest/valid-expect": "off",
         // Shared Vitest assertion helpers invoke expect outside top-level test blocks.

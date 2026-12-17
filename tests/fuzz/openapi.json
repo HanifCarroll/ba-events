@@ -9,8 +9,8 @@
     "/api/events": {
       "get": {
         "responses": {
-          "401": {
-            "description": "Documented response",
+          "200": {
+            "description": "Public events list response",
             "content": {
               "application/json": {
                 "schema": {
@@ -18,36 +18,26 @@
                   "properties": {
                     "success": {
                       "type": "boolean",
-                      "enum": [
-                        false
-                      ]
+                      "enum": [true]
                     },
-                    "error": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "meta": {
                       "type": "object",
                       "properties": {
-                        "message": {
-                          "type": "string",
-                          "enum": [
-                            "Unauthorized"
-                          ]
-                        },
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "UNAUTHORIZED"
-                          ]
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       },
-                      "required": [
-                        "message",
-                        "code"
-                      ]
+                      "required": ["total"]
                     }
                   },
-                  "required": [
-                    "success",
-                    "error"
-                  ],
+                  "required": ["success", "data", "meta"],
                   "additionalProperties": false
                 }
               }
@@ -56,81 +46,14 @@
         },
         "parameters": [
           {
-            "name": "cookie",
-            "in": "header",
+            "name": "q",
+            "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 80
             }
           }
         ]
-      },
-      "post": {
-        "responses": {
-          "401": {
-            "description": "Documented response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean",
-                      "enum": [
-                        false
-                      ]
-                    },
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "message": {
-                          "type": "string",
-                          "enum": [
-                            "Unauthorized"
-                          ]
-                        },
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "UNAUTHORIZED"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "message",
-                        "code"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "error"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "cookie",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        }
       }
     },
     "/api/chat/bootstrap": {
@@ -142,10 +65,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "enum": [
-                "owner",
-                "anonymous"
-              ]
+              "enum": ["owner", "anonymous"]
             },
             "example": "owner"
           }
@@ -184,10 +104,7 @@
                   },
                   "locale": {
                     "type": "string",
-                    "enum": [
-                      "en",
-                      "es"
-                    ]
+                    "enum": ["en", "es"]
                   }
                 },
                 "required": [
@@ -256,16 +173,11 @@
                         },
                         "locale": {
                           "type": "string",
-                          "enum": [
-                            "en",
-                            "es"
-                          ]
+                          "enum": ["en", "es"]
                         },
                         "status": {
                           "type": "string",
-                          "enum": [
-                            "pending"
-                          ]
+                          "enum": ["pending"]
                         },
                         "claim_id": {
                           "nullable": true
@@ -275,9 +187,7 @@
                         },
                         "attempt_count": {
                           "type": "integer",
-                          "enum": [
-                            0
-                          ]
+                          "enum": [0]
                         },
                         "last_error": {
                           "nullable": true
@@ -301,9 +211,7 @@
                       "additionalProperties": false
                     }
                   },
-                  "required": [
-                    "turn"
-                  ],
+                  "required": ["turn"],
                   "additionalProperties": false
                 }
               }
@@ -318,14 +226,10 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "enum": [
-                        "Invalid request"
-                      ]
+                      "enum": ["Invalid request"]
                     }
                   },
-                  "required": [
-                    "error"
-                  ],
+                  "required": ["error"],
                   "additionalProperties": false
                 }
               }
@@ -340,14 +244,10 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "enum": [
-                        "Not authenticated"
-                      ]
+                      "enum": ["Not authenticated"]
                     }
                   },
-                  "required": [
-                    "error"
-                  ],
+                  "required": ["error"],
                   "additionalProperties": false
                 }
               }
@@ -360,7 +260,12 @@
                 "schema": {
                   "type": "object",
                   "required": ["error"],
-                  "properties": { "error": { "type": "string", "enum": ["Unable to save chat turn"] } },
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": ["Unable to save chat turn"]
+                    }
+                  },
                   "additionalProperties": false
                 }
               }
@@ -378,10 +283,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "enum": [
-                "synthetic-secret",
-                "wrong"
-              ]
+              "enum": ["synthetic-secret", "wrong"]
             },
             "example": "synthetic-secret"
           }
@@ -418,15 +320,10 @@
                               },
                               "is_bot": {
                                 "type": "boolean",
-                                "enum": [
-                                  false
-                                ]
+                                "enum": [false]
                               }
                             },
-                            "required": [
-                              "id",
-                              "is_bot"
-                            ],
+                            "required": ["id", "is_bot"],
                             "additionalProperties": false
                           },
                           "chat": {
@@ -439,15 +336,10 @@
                               },
                               "type": {
                                 "type": "string",
-                                "enum": [
-                                  "private"
-                                ]
+                                "enum": ["private"]
                               }
                             },
-                            "required": [
-                              "id",
-                              "type"
-                            ],
+                            "required": ["id", "type"],
                             "additionalProperties": false
                           },
                           "date": {
@@ -471,10 +363,7 @@
                         "additionalProperties": false
                       }
                     },
-                    "required": [
-                      "update_id",
-                      "message"
-                    ],
+                    "required": ["update_id", "message"],
                     "additionalProperties": false
                   },
                   {
@@ -503,15 +392,10 @@
                               },
                               "is_bot": {
                                 "type": "boolean",
-                                "enum": [
-                                  false
-                                ]
+                                "enum": [false]
                               }
                             },
-                            "required": [
-                              "id",
-                              "is_bot"
-                            ],
+                            "required": ["id", "is_bot"],
                             "additionalProperties": false
                           },
                           "message": {
@@ -532,22 +416,14 @@
                                   },
                                   "type": {
                                     "type": "string",
-                                    "enum": [
-                                      "private"
-                                    ]
+                                    "enum": ["private"]
                                   }
                                 },
-                                "required": [
-                                  "id",
-                                  "type"
-                                ],
+                                "required": ["id", "type"],
                                 "additionalProperties": false
                               }
                             },
-                            "required": [
-                              "message_id",
-                              "chat"
-                            ],
+                            "required": ["message_id", "chat"],
                             "additionalProperties": false
                           },
                           "data": {
@@ -560,19 +436,11 @@
                             ]
                           }
                         },
-                        "required": [
-                          "id",
-                          "from",
-                          "message",
-                          "data"
-                        ],
+                        "required": ["id", "from", "message", "data"],
                         "additionalProperties": false
                       }
                     },
-                    "required": [
-                      "update_id",
-                      "callback_query"
-                    ],
+                    "required": ["update_id", "callback_query"],
                     "additionalProperties": false
                   }
                 ]
@@ -621,10 +489,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "enum": [
-                "owner",
-                "anonymous"
-              ]
+              "enum": ["owner", "anonymous"]
             },
             "example": "owner"
           },
@@ -663,9 +528,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "data"
-                  ],
+                  "required": ["data"],
                   "additionalProperties": false
                 }
               }
@@ -683,10 +546,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "enum": [
-                "owner",
-                "anonymous"
-              ]
+              "enum": ["owner", "anonymous"]
             },
             "example": "owner"
           },
@@ -723,10 +583,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "enum": [
-                "owner",
-                "anonymous"
-              ]
+              "enum": ["owner", "anonymous"]
             },
             "example": "owner"
           },
@@ -762,9 +619,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "data"
-                  ],
+                  "required": ["data"],
                   "additionalProperties": false
                 }
               }
@@ -789,9 +644,7 @@
                     "maxLength": 1000
                   }
                 },
-                "required": [
-                  "message"
-                ],
+                "required": ["message"],
                 "additionalProperties": false
               },
               "example": {

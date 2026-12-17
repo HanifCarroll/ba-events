@@ -80,6 +80,7 @@ export function sanitizePublicExternalUrl(
 export function resolveEventBackgroundEyebrowKind(
   eventKind: string | null | undefined
 ): EventBackgroundEyebrowKind {
+  if (!eventKind) return "other";
   switch (eventKind) {
     case "film":
       return "film";

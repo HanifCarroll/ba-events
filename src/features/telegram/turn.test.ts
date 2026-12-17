@@ -8,7 +8,7 @@ import {
   insertExternalConversationMessage,
   loadExternalConversationMessages,
 } from "#features/chat/api/external-conversations.server.ts";
-import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 
 import { freshD1 } from "../../../tests/support/d1.ts";
 import { sealTelegramEnvelope } from "./envelope.server.ts";
@@ -673,7 +673,7 @@ describe("Telegram turn processor", () => {
 
   it("loads history, clears with /new, and deletes with /delete through chat on D1", async () => {
     const { db, dispose } = await freshD1();
-    useD1Binding({ DB: db });
+    bindTestRequestBindings({ DB: db });
     try {
       const channel = EXTERNAL_CHANNEL.telegram;
       const created = await getOrCreateExternalConversation({
@@ -733,7 +733,7 @@ describe("Telegram turn processor", () => {
       });
       expect(restarted.id).not.toBe(created.id);
     } finally {
-      useD1Binding(undefined);
+      bindTestRequestBindings(undefined);
       await dispose();
     }
   }, 60_000);

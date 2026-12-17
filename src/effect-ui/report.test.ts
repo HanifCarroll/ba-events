@@ -16,8 +16,7 @@ import {
   vi,
 } from "vitest";
 
-import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
-import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 
 import { freshD1 } from "../../tests/support/d1.ts";
 import {
@@ -54,15 +53,13 @@ beforeAll(async () => {
     },
   };
   (globalThis as { __baEventosTestEnv?: unknown }).__baEventosTestEnv = testEnv;
-  useD1Binding({ DB: db });
-  useCloudflareBindings({ DB: db });
+  bindTestRequestBindings({ DB: db });
   webApp = makeReportWebApp();
 }, 60_000);
 
 afterAll(async () => {
   delete (globalThis as { __baEventosTestEnv?: unknown }).__baEventosTestEnv;
-  useD1Binding({});
-  useCloudflareBindings({});
+  bindTestRequestBindings({});
   await webApp?.dispose();
   await dispose?.();
 });

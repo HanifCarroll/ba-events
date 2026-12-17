@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-/* oxlint-disable no-redeclare */
+/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import { Router } from "@effect/ui";
 import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
+import { beforeAll, describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { beforeAll, describe, expect, it } from "vitest";
 
 import type {
   BarrioIndexPayload,
@@ -181,16 +181,17 @@ function makeWave5aLayer(url: string, signedIn = false) {
     GuestChatStore.layerSample,
     PwaController.layerSample,
     TestClock.layer(),
-    Layer.succeed(
-      CatalogFeed,
-      CatalogFeed.of({
-        happeningSoon: Effect.succeed([]),
-        getHomeAgenda: () => Effect.succeed(SAMPLE_HOME_AGENDA),
-        getDiscoveryAgenda: () => Effect.succeed(sampleDiscovery),
-        getBarrioIndex: ({ lang }) =>
-          Effect.succeed({ ...sampleBarrios, lang }),
-        getVenueIndex: () => Effect.die("unused"),
-        getAboutPage: ({ lang }) =>
+    CatalogFeed.layerTest({
+      happeningSoon: Effect.succeed([]),
+      getDiscoveryAgenda: Effect.fn("Wave5a.getDiscoveryAgenda")(() =>
+        Effect.succeed(sampleDiscovery)
+      ),
+      getBarrioIndex: Effect.fn("Wave5a.getBarrioIndex")(
+        ({ lang }: { readonly lang: "es" | "en" }) =>
+          Effect.succeed({ ...sampleBarrios, lang })
+      ),
+      getAboutPage: Effect.fn("Wave5a.getAboutPage")(
+        ({ lang }: { readonly lang: "es" | "en" }) =>
           Effect.succeed({
             path: lang === "en" ? "/en/about" : "/que-es-ba-eventos",
             lang,
@@ -200,33 +201,35 @@ function makeWave5aLayer(url: string, signedIn = false) {
             description: "Agenda cultural de Buenos Aires.",
             updated: "Actualizado",
             blocks: ["Agenda abierta de cultura en Buenos Aires."],
-          }),
-        getEventDetail: () => Effect.succeed(sampleEventDetail),
-        getSession: Effect.succeed(
-          signedIn
-            ? {
-                id: "user-1",
-                name: "Lucia",
-                email: "lucia@baeventos.com",
-                image: null,
-                locale: "es",
-                isAdmin: false,
-              }
-            : null
-        ),
-        getLocale: Effect.succeed(url.startsWith("/en") ? "en" : "es"),
-        isEventSaved: () => Effect.succeed(saved),
-        setEventSaved: ({ saved: next }) =>
+          })
+      ),
+      getEventDetail: Effect.fn("Wave5a.getEventDetail")(() =>
+        Effect.succeed(sampleEventDetail)
+      ),
+      getSession: Effect.succeed(
+        signedIn
+          ? {
+              id: "user-1",
+              name: "Lucia",
+              email: "lucia@baeventos.com",
+              image: null,
+              locale: "es",
+              isAdmin: false,
+            }
+          : null
+      ),
+      getLocale: Effect.succeed(url.startsWith("/en") ? "en" : "es"),
+      isEventSaved: Effect.fn("Wave5a.isEventSaved")(() =>
+        Effect.succeed(saved)
+      ),
+      setEventSaved: Effect.fn("Wave5a.setEventSaved")(
+        ({ saved: next }: { readonly saved: boolean }) =>
           Effect.sync(() => {
             saved = next;
             return saved;
-          }),
-        reportEventIssue: () => Effect.void,
-        submitFeedback: () => Effect.void,
-        signOut: Effect.void,
-        updateLocalePreference: () => Effect.void,
-      })
-    )
+          })
+      ),
+    })
   );
 }
 
@@ -248,123 +251,115 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
     }
   });
 
-  it("renders BarrioIndexPage with interactive BarrioMiniMap, filter, and sort toggle", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
-          const router = yield* Router.Router;
+  it.effect(
+    "renders BarrioIndexPage with interactive BarrioMiniMap, filter, and sort toggle",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+        const router = yield* Router.Router;
 
-          yield* play
-            .expect(
-              HtmlLocator.role("heading", {
-                name: "Agenda por barrio en Buenos Aires",
-              })
-            )
-            .toExist();
-          yield* play.expect(Locator.text("San Telmo")).toExist();
-
-          yield* play.type(
-            HtmlLocator.role("searchbox", { name: "Buscar barrio" }),
-            "Palermo"
-          );
-          yield* play.expect(Locator.text("Palermo")).toExist();
-
-          yield* play.click(HtmlLocator.role("button", { name: "A–Z" }));
-          yield* play.click(
-            HtmlLocator.role("link", {
-              name: /Palermo: 14 eventos esta semana/i,
+        yield* play
+          .expect(
+            HtmlLocator.role("heading", {
+              name: "Agenda por barrio en Buenos Aires",
             })
-          );
-          expect(router.location().url).toBe("/agenda/barrio/palermo");
-        }).pipe(Effect.provide(makeWave5aLayer("/agenda/barrios")))
-      )
-    ));
+          )
+          .toExist();
+        yield* play.expect(Locator.text("San Telmo")).toExist();
 
-  it('SSR renders English discovery page with hreflang links, <html lang="en">, and JSON-LD', () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const rendered = yield* ssr(App, Router.props(AppRoute), {
-            budget: "300 millis",
-          });
-          expect(rendered.html).toContain("Things to do in Palermo");
-          expect(JSON.stringify(rendered.head.links)).toContain("hreflang");
-          expect(rendered.head.jsonLd.length).toBeGreaterThan(0);
-          expect(rendered.head.html.lang).toBe("en");
-        }).pipe(Effect.provide(makeWave5aLayer("/en/palermo")))
-      )
-    ));
+        yield* play.type(
+          HtmlLocator.role("searchbox", { name: "Buscar barrio" }),
+          "Palermo"
+        );
+        yield* play.expect(Locator.text("Palermo")).toExist();
 
-  it("renders EventDetailPage markdown, EventBackgroundCard, and SaveEventButton toggle", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+        yield* play.click(HtmlLocator.role("button", { name: "A–Z" }));
+        yield* play.click(
+          HtmlLocator.role("link", {
+            name: /Palermo: 14 eventos esta semana/i,
+          })
+        );
+        expect(router.location().url).toBe("/agenda/barrio/palermo");
+      }).pipe(Effect.provide(makeWave5aLayer("/agenda/barrios")))
+  );
 
-          yield* play
-            .expect(
-              HtmlLocator.role("heading", { name: "Noche de Museos en MALBA" })
-            )
-            .toExist();
-          yield* play
-            .expect(HtmlLocator.role("heading", { name: "Lineup" }))
-            .toExist();
-          yield* play.expect(Locator.text("Puerta")).toExist();
-          yield* play.expect(Locator.text("Colección MALBA")).toExist();
+  it.effect(
+    'SSR renders English discovery page with hreflang links, <html lang="en">, and JSON-LD',
+    () =>
+      Effect.gen(function* () {
+        const rendered = yield* ssr(App, Router.props(AppRoute), {
+          budget: "300 millis",
+        });
+        expect(rendered.html).toContain("Things to do in Palermo");
+        expect(JSON.stringify(rendered.head.links)).toContain("hreflang");
+        expect(rendered.head.jsonLd.length).toBeGreaterThan(0);
+        expect(rendered.head.html.lang).toBe("en");
+      }).pipe(Effect.provide(makeWave5aLayer("/en/palermo")))
+  );
 
-          yield* play.click(
-            HtmlLocator.role("button", { name: t("es", "event_save") })
-          );
-          yield* play
-            .expect(
-              HtmlLocator.role("button", {
-                name: /Guardado|Quitar de guardados/i,
-              })
-            )
-            .toExist();
-          const renderedEvent = yield* ssr(App, Router.props(AppRoute), {
-            budget: "300 millis",
-          });
-          expect(renderedEvent.html).toContain(
-            'data-section="event-description"'
-          );
-          expect(renderedEvent.html).toContain("<h2>Lineup</h2>");
-          expect(renderedEvent.html).toContain(
-            'data-section="event-background"'
-          );
-        }).pipe(Effect.provide(makeWave5aLayer("/events/evt-malba-1", true)))
-      )
-    ));
+  it.effect(
+    "renders EventDetailPage markdown, EventBackgroundCard, and SaveEventButton toggle",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
-  it("renders McpPage endpoint and FeedbackDialog submission cleanly", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const renderedMcp = yield* ssr(App, Router.props(AppRoute), {
-            budget: "300 millis",
-          }).pipe(Effect.provide(makeWave5aLayer("/mcp")));
-          expect(renderedMcp.html).toContain(
-            "https://baeventos-mcp.paseaban-decorosa0m.workers.dev/mcp"
-          );
+        yield* play
+          .expect(
+            HtmlLocator.role("heading", { name: "Noche de Museos en MALBA" })
+          )
+          .toExist();
+        yield* play
+          .expect(HtmlLocator.role("heading", { name: "Lineup" }))
+          .toExist();
+        yield* play.expect(Locator.text("Puerta")).toExist();
+        yield* play.expect(Locator.text("Colección MALBA")).toExist();
 
-          const play = yield* HtmlPlay.make(FeedbackDialog, {
-            open: true,
-            locale: "es",
-          }).pipe(Effect.provide(makeWave5aLayer("/")));
-          yield* play.type(
-            HtmlLocator.role("textbox", {
-              name: t("es", "feedback_prompt"),
-            }),
-            "Excelente agenda cultural!"
-          );
-          yield* play.click(
-            HtmlLocator.role("button", { name: t("es", "feedback_send") })
-          );
-          yield* play
-            .expect(Locator.text(t("es", "feedback_thanks")))
-            .toExist();
-        })
-      )
-    ));
+        yield* play.click(
+          HtmlLocator.role("button", { name: t("es", "event_save") })
+        );
+        yield* play
+          .expect(
+            HtmlLocator.role("button", {
+              name: /Guardado|Quitar de guardados/i,
+            })
+          )
+          .toExist();
+        const renderedEvent = yield* ssr(App, Router.props(AppRoute), {
+          budget: "300 millis",
+        });
+        expect(renderedEvent.html).toContain(
+          'data-section="event-description"'
+        );
+        expect(renderedEvent.html).toContain("<h2>Lineup</h2>");
+        expect(renderedEvent.html).toContain('data-section="event-background"');
+      }).pipe(Effect.provide(makeWave5aLayer("/events/evt-malba-1", true)))
+  );
+
+  it.effect(
+    "renders McpPage endpoint and FeedbackDialog submission cleanly",
+    () =>
+      Effect.gen(function* () {
+        const renderedMcp = yield* ssr(App, Router.props(AppRoute), {
+          budget: "300 millis",
+        }).pipe(Effect.provide(makeWave5aLayer("/mcp")));
+        expect(renderedMcp.html).toContain(
+          "https://baeventos-mcp.paseaban-decorosa0m.workers.dev/mcp"
+        );
+
+        const play = yield* HtmlPlay.make(FeedbackDialog, {
+          open: true,
+          locale: "es",
+        }).pipe(Effect.provide(makeWave5aLayer("/")));
+        yield* play.type(
+          HtmlLocator.role("textbox", {
+            name: t("es", "feedback_prompt"),
+          }),
+          "Excelente agenda cultural!"
+        );
+        yield* play.click(
+          HtmlLocator.role("button", { name: t("es", "feedback_send") })
+        );
+        yield* play.expect(Locator.text(t("es", "feedback_thanks"))).toExist();
+      })
+  );
 });

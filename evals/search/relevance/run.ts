@@ -243,7 +243,9 @@ function intentSatisfiesMust(
   }
   if (
     must.neighborhood !== undefined &&
-    !(m.neighborhoodIds ?? []).includes(must.neighborhood as any)
+    !(m.neighborhoodIds as ReadonlyArray<string> | undefined)?.includes(
+      must.neighborhood
+    )
   )
     return false;
   if (must.venueId !== undefined && !(m.venueIds ?? []).includes(must.venueId))
@@ -269,8 +271,8 @@ function toolInputIsFaithful(
   const m = intent.must;
   if (ti.isFree !== undefined && m.isFree !== ti.isFree) return false;
   if (ti.neighborhoods?.length) {
-    const got = m.neighborhoodIds ?? [];
-    if (!ti.neighborhoods.every((n) => got.includes(n as any))) return false;
+    const got: ReadonlyArray<string> = m.neighborhoodIds ?? [];
+    if (!ti.neighborhoods.every((n) => got.includes(n))) return false;
   }
   if (
     ti.venueIds?.length &&

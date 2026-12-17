@@ -81,24 +81,27 @@ export class BackgroundProviders extends Context.Service<
     Layer.succeed(
       BackgroundProviders,
       BackgroundProviders.of({
-        retrieve: (input) =>
-          Effect.tryPromise({
-            try: async () =>
-              stub
-                ? await stub(input)
-                : {
-                    snippets: [],
-                    matchConfidence: "unverified_title" as const,
-                    providerConfirmed: false,
-                    metadata: {},
-                  },
-            catch: (cause) =>
-              new BackgroundProviderError({
-                operation: "BackgroundProviders.test",
-                message: cause instanceof Error ? cause.message : String(cause),
-                cause,
-              }),
-          }),
+        retrieve: Effect.fn("BackgroundProviders.test.retrieve")(
+          (input: BackgroundQueryContext) =>
+            Effect.tryPromise({
+              try: async () =>
+                stub
+                  ? await stub(input)
+                  : {
+                      snippets: [],
+                      matchConfidence: "unverified_title" as const,
+                      providerConfirmed: false,
+                      metadata: {},
+                    },
+              catch: (cause) =>
+                new BackgroundProviderError({
+                  operation: "BackgroundProviders.test",
+                  message:
+                    cause instanceof Error ? cause.message : String(cause),
+                  cause,
+                }),
+            })
+        ),
       })
     );
 }

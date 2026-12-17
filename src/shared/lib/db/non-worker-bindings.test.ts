@@ -9,11 +9,11 @@ import { openStagingCatalog } from "../../../../evals/lib/staging-catalog.ts";
 import { inspectEvents } from "../../../../evals/search/inspect-events.ts";
 import { openDogfoodCatalog } from "../../../../tests/support/dogfood-chat-catalog.ts";
 import { lexicalEventSearch, semanticEventSearch } from "./client.server.ts";
-import { boundD1, useD1Binding } from "./d1-binding.server.ts";
 import {
-  cloudflareSearchBackend,
-  useCloudflareBindings,
-} from "./search-bindings.server.ts";
+  currentRequestD1,
+  currentSearchBackend,
+  withRequestBindings,
+} from "./request-bindings.server.ts";
 
 it("requires an explicit staging target before connecting, and scopes the proxy to the two catalog bindings", async () => {
   let path: string | undefined;
@@ -59,8 +59,8 @@ it("requires an explicit staging target before connecting, and scopes the proxy 
   expect(path).toBeUndefined();
   {
     await using staging = await openStagingCatalog("--staging", connect);
-    expect(cloudflareSearchBackend()).toEqual({ db: DB, vectorize: VECTORIZE });
-    expect(boundD1()).toBe(DB);
+    expect(currentSearchBackend()).toEqual({ db: DB, vectorize: VECTORIZE });
+    expect(currentRequestD1()).toBe(DB);
     expect(
       await semanticEventSearch("music", {}, 5, undefined, {
         embedQuery: async () => [1],
@@ -69,8 +69,8 @@ it("requires an explicit staging target before connecting, and scopes the proxy 
   }
   expect(disposed).toBe(true);
   expect(path && existsSync(path)).toBe(false);
-  expect(boundD1()).toBeNull();
-  expect(() => cloudflareSearchBackend()).toThrow("Missing DB binding");
+  expect(currentRequestD1()).toBeNull();
+  expect(() => currentSearchBackend()).toThrow("Missing DB binding");
 });
 
 it("opens staging bindings before inspecting the catalog for golden labels", async () => {
@@ -100,36 +100,52 @@ it("opens staging bindings before inspecting the catalog for golden labels", asy
       is_free: true,
     });
     expect(disposed).toBe(true);
-    expect(() => cloudflareSearchBackend()).toThrow("Missing DB binding");
+    expect(() => currentSearchBackend()).toThrow("Missing DB binding");
   } finally {
     await fixture.dispose();
   }
 }, 65_000);
 
-it("serves dogfood guest admission and hydrated event search with local bindings", async () => {
+it("serves dogfood guest admission and hydrated event search with request-scoped bindings", async () => {
   const fixture = await openDogfoodCatalog(
     new Date("2030-02-01T00:00:00.000Z")
   );
-  useD1Binding(fixture.env);
-  useCloudflareBindings(fixture.env);
   try {
-    expect(await checkRateLimit("203.0.113.1")).toMatchObject({
-      success: true,
-      remaining: 49,
+    await withRequestBindings(fixture.env, async () => {
+      expect(await checkRateLimit("203.0.113.1")).toMatchObject({
+        success: true,
+        remaining: 49,
+      });
+      const filters = {
+        startsAfter: "2030-02-01T00:00:00.000Z",
+        startsBefore: "2030-02-03T00:00:00.000Z",
+      };
+      const dense = await semanticEventSearch("música", filters, 5, undefined, {
+        embedQuery: async () => [1, 0],
+      });
+      const lexical = await lexicalEventSearch("música", filters, 5);
+      expect(dense.map((row) => row.name)).toEqual(["Concierto de prueba 1"]);
+      expect(lexical.map((row) => row.name)).toEqual(["Concierto de prueba 1"]);
     });
-    const filters = {
-      startsAfter: "2030-02-01T00:00:00.000Z",
-      startsBefore: "2030-02-03T00:00:00.000Z",
-    };
-    const dense = await semanticEventSearch("música", filters, 5, undefined, {
-      embedQuery: async () => [1, 0],
-    });
-    const lexical = await lexicalEventSearch("música", filters, 5);
-    expect(dense.map((row) => row.name)).toEqual(["Concierto de prueba 1"]);
-    expect(lexical.map((row) => row.name)).toEqual(["Concierto de prueba 1"]);
   } finally {
-    useD1Binding(null);
-    useCloudflareBindings(null);
     await fixture.dispose();
   }
 }, 65_000);
+
+it("isolates concurrent requests using withRequestBindings without leaking D1 bindings", async () => {
+  const dbA = { prepare: () => {}, batch: async () => [] };
+  const dbB = { prepare: () => {}, batch: async () => [] };
+  const [seenA, seenB] = await Promise.all([
+    withRequestBindings({ DB: dbA }, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return currentRequestD1();
+    }),
+    withRequestBindings({ DB: dbB }, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return currentRequestD1();
+    }),
+  ]);
+  expect(seenA).toBe(dbA);
+  expect(seenB).toBe(dbB);
+  expect(currentRequestD1()).toBeNull();
+});

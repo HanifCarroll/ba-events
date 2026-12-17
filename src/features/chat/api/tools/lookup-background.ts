@@ -33,7 +33,8 @@ import {
   type FetchLike,
   type MatchConfidence,
 } from "#shared/lib/background/types.ts";
-import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 import { UrlStringSchema } from "#shared/lib/effect/schema.ts";
 
 import { defineTool } from "./types.ts";
@@ -137,20 +138,20 @@ export const createLookupBackgroundTool = (
   // regardless of ambient process.env secrets or D1 state.
   const getCacheDb = isBareFetchFn
     ? () => null
-    : (fetchOrOptions.getCacheDb ?? boundD1);
+    : (fetchOrOptions.getCacheDb ?? currentRequestD1);
   const getSerperKey = isBareFetchFn
     ? () => undefined
-    : (fetchOrOptions.serperApiKey ?? (() => process.env.SERPER_API_KEY));
+    : (fetchOrOptions.serperApiKey ?? (() => readAppConfig().serperApiKey));
   const getExaKey = isBareFetchFn
     ? () => undefined
-    : (fetchOrOptions.exaApiKey ?? (() => process.env.EXA_API_KEY));
+    : (fetchOrOptions.exaApiKey ?? (() => readAppConfig().exaApiKey));
   const getTmdbKey = isBareFetchFn
     ? () => undefined
-    : (fetchOrOptions.tmdbApiKey ?? (() => process.env.TMDB_API_KEY));
+    : (fetchOrOptions.tmdbApiKey ?? (() => readAppConfig().tmdbApiKey));
   const getGoogleBooksKey = isBareFetchFn
     ? () => undefined
     : (fetchOrOptions.googleBooksApiKey ??
-      (() => process.env.GOOGLE_BOOKS_API_KEY));
+      (() => readAppConfig().googleBooksApiKey));
 
   return defineTool({
     name: "lookup_background",

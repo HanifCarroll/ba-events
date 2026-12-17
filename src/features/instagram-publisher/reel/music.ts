@@ -32,9 +32,20 @@ export function readTracks(dir: string): Track[] {
   const file = join(dir, "tracks.json");
   if (!existsSync(file))
     throw new Error(`No Reel music: ${file} is missing (config reel.musicDir)`);
-  const tracks = JSON.parse(readFileSync(file, "utf8"))?.tracks;
+  const parsed = JSON.parse(readFileSync(file, "utf8")) as {
+    tracks?: Array<
+      Partial<Track> & {
+        id?: unknown;
+        file?: unknown;
+        title?: unknown;
+        artist?: unknown;
+      }
+    >;
+  };
+  const tracks = parsed?.tracks;
   if (!Array.isArray(tracks) || !tracks.length)
     throw new Error(`${file} has no tracks`);
+  const validTracks: Track[] = [];
   for (const track of tracks) {
     if (
       typeof track?.id !== "string" ||
@@ -44,13 +55,18 @@ export function readTracks(dir: string): Track[] {
     ) {
       throw new Error(`${file}: every track needs id, title, artist, and file`);
     }
+    validTracks.push({
+      ...(track as Track),
+      id: track.id,
+      file: track.file,
+      title: track.title,
+      artist: track.artist,
+      credit: track.credit ?? null,
+      bpm: track.bpm ?? null,
+      startSec: track.startSec ?? null,
+    });
   }
-  return tracks.map((track) => ({
-    ...track,
-    credit: track.credit ?? null,
-    bpm: track.bpm ?? null,
-    startSec: track.startSec ?? null,
-  }));
+  return validTracks;
 }
 
 /** The track whose last published Reel is oldest; tracks never published come first, in tracks.json order. */
@@ -149,7 +165,13 @@ export async function writeExcerpt(
     );
   const m = JSON.parse(
     pass1.err.slice(pass1.err.lastIndexOf("{"), pass1.err.lastIndexOf("}") + 1)
-  );
+  ) as {
+    input_i: string;
+    input_tp: string;
+    input_lra: string;
+    input_thresh: string;
+    target_offset: string;
+  };
   const norm = `loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
   const pass2 = await exec([
     "ffmpeg",

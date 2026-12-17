@@ -3,7 +3,6 @@
  * unchanged, and `collect` running through the CLI's HTTP client (Apify stubbed) against the handler.
  */
 import type { D1Database } from "@cloudflare/workers-types";
-import { Effect } from "effect";
 import {
   afterAll,
   afterEach,
@@ -13,7 +12,8 @@ import {
   expect,
   it,
   vi,
-} from "vitest";
+} from "@effect/vitest";
+import { Effect } from "effect";
 
 import { intakeApi, remoteCollection } from "#features/import/intake/client.ts";
 import {
@@ -327,405 +327,467 @@ describe("Worker image fallback", () => {
         "INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('synthetic_venue', 'venue', 1, 'Synthetic')"
       )
       .run();
-  const observe = async (urls: string[]) => {
-    await enableSource();
+  const observe = Effect.fnUntraced(function* (urls: string[]) {
+    yield* Effect.promise(() => enableSource());
     const store = remoteCollection(client());
-    const run = await Effect.runPromise(store.reserveCollection);
-    return (
-      await Effect.runPromise(
-        store.upsertObservation({
-          run_id: run.id,
-          post_id: "p1",
-          source_username: "synthetic_venue",
-          post_url: "https://www.instagram.com/p/sc1/",
-          caption: "",
-          published_at: null,
-          content_hash: "0".repeat(64),
-          media_urls: urls,
-        })
-      )
-    ).id;
-  };
-
-  it("takes only an observation and position and retains the image from the selected stored URL", async () => {
-    const id = await observe([
-      "https://scontent.cdninstagram.com/first.jpg",
-      storedUrl,
-    ]);
-    const fetcher = vi.fn(
-      async (_url: string, _init?: RequestInit) => new Response(flyer)
-    );
-    vi.stubGlobal("fetch", fetcher);
-    const position = { observation_id: id, position: 1 };
-    expect(
-      (
-        await call(
-          mediaPath,
-          body({
-            ...position,
-            url: "https://scontent.cdninstagram.com/not-stored.jpg",
-          })
-        )
-      ).status
-    ).toBe(400);
-    expect(
-      (await call(mediaPath, body({ observation_id: id, position: "1" })))
-        .status
-    ).toBe(400);
-    expect(
-      (await call(mediaPath, body({ observation_id: id, position: 30 }))).status
-    ).toBe(400);
-    expect(
-      (await call(mediaPath, body({ observation_id: id, position: 2 }))).status
-    ).toBe(409);
-    expect(
-      (
-        await call(
-          mediaPath,
-          body({ ...position, observation_id: crypto.randomUUID() })
-        )
-      ).status
-    ).toBe(409);
-    expect(
-      (await call(mediaPath, body(position), { ...env, DB_READ_ONLY: "1" }))
-        .status
-    ).toBe(503);
-    expect(fetcher).not.toHaveBeenCalled();
-    const response = await call(mediaPath, body(position));
-    expect(response.status).toBe(200);
-    const { object_key, sha256 } = await describeImage(flyer);
-    expect(await response.json()).toEqual({ object_key });
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-      storedUrl,
-      expect.objectContaining({ redirect: "manual" })
-    );
-    expect(
-      await db
-        .prepare(
-          "SELECT observation_id, position, content_type, sha256 FROM intake_media"
-        )
-        .first()
-    ).toEqual({
-      ...position,
-      content_type: "image/jpeg",
-      sha256,
+    const run = yield* store.reserveCollection;
+    const saved = yield* store.upsertObservation({
+      run_id: run.id,
+      post_id: "p1",
+      source_username: "synthetic_venue",
+      post_url: "https://www.instagram.com/p/sc1/",
+      caption: "",
+      published_at: null,
+      content_hash: "0".repeat(64),
+      media_urls: urls,
     });
-    expect(await client().getMedia(object_key)).toEqual(flyer);
+    return saved.id;
   });
 
-  it("never fetches an expired URL or an unsupported HTTPS host, scheme, or origin", async () => {
-    const urls = [
-      "https://127.0.0.1/flyer.jpg",
-      "https://sub.fbcdn.net.example.org/a",
-      "https://evenfbcdn.net/a",
-      "https://fbcdn.net/a",
-      "https://sub.cdninstagram.com@private.example.org/a",
-      "https://user:password@sub.cdninstagram.com/a",
-      "https://sub.cdninstagram.com:8443/a",
-      "http://sub.fbcdn.net/a",
-      "https://scontent.cdninstagram.com/a?oe=01",
-    ];
-    const id = await observe(urls);
-    const fetcher = vi.fn(async () => new Response(flyer));
-    vi.stubGlobal("fetch", fetcher);
-    for (let position = 0; position < urls.length; position++) {
-      expect(
-        (await call(mediaPath, body({ observation_id: id, position }))).status,
-        urls[position]
-      ).toBe(422);
-    }
-    expect(fetcher).not.toHaveBeenCalled();
-    expect(env.INTAKE_EVIDENCE.objects.size).toBe(0);
-  });
-
-  it("refuses redirects, non-images, and oversized streams without retaining anything", async () => {
-    const id = await observe([storedUrl]);
-    const fetcher = vi.fn(async () => new Response(flyer));
-    vi.stubGlobal("fetch", fetcher);
-    for (const upstream of [
-      new Response(null, {
-        status: 302,
-        headers: { location: "https://different.fbcdn.net/a" },
-      }),
-      new Response("<svg></svg>", {
-        headers: { "content-type": "image/jpeg" },
-      }),
-      new Response(new Uint8Array(10_485_761)),
-    ]) {
-      fetcher.mockResolvedValueOnce(upstream);
-      expect(
-        (await call(mediaPath, body({ observation_id: id, position: 0 })))
-          .status
-      ).toBe(422);
-    }
-    expect(fetcher).toHaveBeenCalledTimes(3);
-    expect(env.INTAKE_EVIDENCE.objects.size).toBe(0);
-    expect(
-      await db.prepare("SELECT count(*) AS n FROM intake_media").first("n")
-    ).toBe(0);
-  });
-
-  it("reports a CDN refusal from the fallback and retries the next position", async () => {
-    const id = await observe([
-      storedUrl,
-      "https://scontent.cdninstagram.com/next.jpg",
-    ]);
-    const workerFetch = vi
-      .fn(async () => new Response(flyer))
-      .mockResolvedValueOnce(new Response(null, { status: 403 }));
-    vi.stubGlobal("fetch", workerFetch);
-    const directFetch: typeof fetch = async () => {
-      throw Object.assign(new Error("unable to connect"), {
-        code: "ConnectionRefused",
-      });
-    };
-    const retry = await Effect.runPromise(
-      retryMissingMediaEffect(remoteCollection(client()), {
-        fetcher: (url) => fetchInstagramImage(url, directFetch),
+  it.live(
+    "takes only an observation and position and retains the image from the selected stored URL",
+    () =>
+      Effect.gen(function* () {
+        const id = yield* observe([
+          "https://scontent.cdninstagram.com/first.jpg",
+          storedUrl,
+        ]);
+        const fetcher = vi.fn(
+          async (_url: string, _init?: RequestInit) => new Response(flyer)
+        );
+        vi.stubGlobal("fetch", fetcher);
+        const position = { observation_id: id, position: 1 };
+        expect(
+          (yield* Effect.promise(() =>
+            call(
+              mediaPath,
+              body({
+                ...position,
+                url: "https://scontent.cdninstagram.com/not-stored.jpg",
+              })
+            )
+          )).status
+        ).toBe(400);
+        expect(
+          (yield* Effect.promise(() =>
+            call(mediaPath, body({ observation_id: id, position: "1" }))
+          )).status
+        ).toBe(400);
+        expect(
+          (yield* Effect.promise(() =>
+            call(mediaPath, body({ observation_id: id, position: 30 }))
+          )).status
+        ).toBe(400);
+        expect(
+          (yield* Effect.promise(() =>
+            call(mediaPath, body({ observation_id: id, position: 2 }))
+          )).status
+        ).toBe(409);
+        expect(
+          (yield* Effect.promise(() =>
+            call(
+              mediaPath,
+              body({ ...position, observation_id: crypto.randomUUID() })
+            )
+          )).status
+        ).toBe(409);
+        expect(
+          (yield* Effect.promise(() =>
+            call(mediaPath, body(position), { ...env, DB_READ_ONLY: "1" })
+          )).status
+        ).toBe(503);
+        expect(fetcher).not.toHaveBeenCalled();
+        const response = yield* Effect.promise(() =>
+          call(mediaPath, body(position))
+        );
+        expect(response.status).toBe(200);
+        const { object_key, sha256 } = yield* Effect.promise(() =>
+          describeImage(flyer)
+        );
+        expect(yield* Effect.promise(() => response.json())).toEqual({
+          object_key,
+        });
+        expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+          storedUrl,
+          expect.objectContaining({ redirect: "manual" })
+        );
+        expect(
+          yield* Effect.promise(() =>
+            db
+              .prepare(
+                "SELECT observation_id, position, content_type, sha256 FROM intake_media"
+              )
+              .first()
+          )
+        ).toEqual({
+          ...position,
+          content_type: "image/jpeg",
+          sha256,
+        });
+        expect(
+          yield* Effect.promise(() => client().getMedia(object_key))
+        ).toEqual(flyer);
       })
-    );
-    expect(retry).toMatchObject({
-      attempted: 2,
-      retained: 1,
-      failed: [
-        {
-          observation_id: id,
-          position: 0,
-          reason:
-            "unable to connect (ConnectionRefused); Worker fallback: answered 403",
-        },
-      ],
-      serverFetched: [{ observation_id: id, position: 1 }],
-    });
-    expect(retry.error).toBeUndefined();
-  });
+  );
 
-  it("reports Worker saves from first attempts and retries and does not upload those bytes from the CLI", async () => {
-    const olderId = await observe([storedUrl]);
-    const store = remoteCollection(client());
-    const run = await Effect.runPromise(store.reserveCollection);
-    await Effect.runPromise(
-      store.updateRun(run.id, {
-        state: "started",
-        apify_run_id: "synthetic-run",
-        dataset_id: "synthetic-dataset",
+  it.live(
+    "never fetches an expired URL or an unsupported HTTPS host, scheme, or origin",
+    () =>
+      Effect.gen(function* () {
+        const urls = [
+          "https://127.0.0.1/flyer.jpg",
+          "https://sub.fbcdn.net.example.org/a",
+          "https://evenfbcdn.net/a",
+          "https://fbcdn.net/a",
+          "https://sub.cdninstagram.com@private.example.org/a",
+          "https://user:password@sub.cdninstagram.com/a",
+          "https://sub.cdninstagram.com:8443/a",
+          "http://sub.fbcdn.net/a",
+          "https://scontent.cdninstagram.com/a?oe=01",
+        ];
+        const id = yield* observe(urls);
+        const fetcher = vi.fn(async () => new Response(flyer));
+        vi.stubGlobal("fetch", fetcher);
+        for (let position = 0; position < urls.length; position++) {
+          expect(
+            (yield* Effect.promise(() =>
+              call(mediaPath, body({ observation_id: id, position }))
+            )).status,
+            urls[position]
+          ).toBe(422);
+        }
+        expect(fetcher).not.toHaveBeenCalled();
+        expect(env.INTAKE_EVIDENCE.objects.size).toBe(0);
       })
-    );
-    const newerUrl = "https://scontent.cdninstagram.com/another.jpg";
-    const apify: ApifyRequest = async (_method, path) => {
-      if (path === "actor-runs/synthetic-run")
-        return {
-          data: {
-            id: "synthetic-run",
-            status: "SUCCEEDED",
-            defaultDatasetId: "synthetic-dataset",
-          },
+  );
+
+  it.live(
+    "refuses redirects, non-images, and oversized streams without retaining anything",
+    () =>
+      Effect.gen(function* () {
+        const id = yield* observe([storedUrl]);
+        const fetcher = vi.fn(async () => new Response(flyer));
+        vi.stubGlobal("fetch", fetcher);
+        for (const upstream of [
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://different.fbcdn.net/a" },
+          }),
+          new Response("<svg></svg>", {
+            headers: { "content-type": "image/jpeg" },
+          }),
+          new Response(new Uint8Array(10_485_761)),
+        ]) {
+          fetcher.mockResolvedValueOnce(upstream);
+          expect(
+            (yield* Effect.promise(() =>
+              call(mediaPath, body({ observation_id: id, position: 0 }))
+            )).status
+          ).toBe(422);
+        }
+        expect(fetcher).toHaveBeenCalledTimes(3);
+        expect(env.INTAKE_EVIDENCE.objects.size).toBe(0);
+        expect(
+          yield* Effect.promise(() =>
+            db.prepare("SELECT count(*) AS n FROM intake_media").first("n")
+          )
+        ).toBe(0);
+      })
+  );
+
+  it.live(
+    "reports a CDN refusal from the fallback and retries the next position",
+    () =>
+      Effect.gen(function* () {
+        const id = yield* observe([
+          storedUrl,
+          "https://scontent.cdninstagram.com/next.jpg",
+        ]);
+        const workerFetch = vi
+          .fn(async () => new Response(flyer))
+          .mockResolvedValueOnce(new Response(null, { status: 403 }));
+        vi.stubGlobal("fetch", workerFetch);
+        const directFetch: typeof fetch = async () => {
+          throw Object.assign(new Error("unable to connect"), {
+            code: "ConnectionRefused",
+          });
         };
-      if (path === "datasets/synthetic-dataset/items")
-        return [
+        const retry = yield* retryMissingMediaEffect(
+          remoteCollection(client()),
           {
-            username: "synthetic_venue",
-            latestPosts: [
-              {
-                id: "p2",
-                shortCode: "sc2",
-                ownerUsername: "synthetic_venue",
-                timestamp: new Date().toISOString(),
-                displayUrl: newerUrl,
+            fetcher: (url) => fetchInstagramImage(url, directFetch),
+          }
+        );
+        expect(retry).toMatchObject({
+          attempted: 2,
+          retained: 1,
+          failed: [
+            {
+              observation_id: id,
+              position: 0,
+              reason:
+                "unable to connect (ConnectionRefused); Worker fallback: answered 403",
+            },
+          ],
+          serverFetched: [{ observation_id: id, position: 1 }],
+        });
+        expect(retry.error).toBeUndefined();
+      })
+  );
+
+  it.live(
+    "reports Worker saves from first attempts and retries and does not upload those bytes from the CLI",
+    () =>
+      Effect.gen(function* () {
+        const olderId = yield* observe([storedUrl]);
+        const store = remoteCollection(client());
+        const run = yield* store.reserveCollection;
+        yield* store.updateRun(run.id, {
+          state: "started",
+          apify_run_id: "synthetic-run",
+          dataset_id: "synthetic-dataset",
+        });
+        const newerUrl = "https://scontent.cdninstagram.com/another.jpg";
+        const apify: ApifyRequest = async (_method, path) => {
+          if (path === "actor-runs/synthetic-run")
+            return {
+              data: {
+                id: "synthetic-run",
+                status: "SUCCEEDED",
+                defaultDatasetId: "synthetic-dataset",
               },
+            };
+          if (path === "datasets/synthetic-dataset/items")
+            return [
+              {
+                username: "synthetic_venue",
+                latestPosts: [
+                  {
+                    id: "p2",
+                    shortCode: "sc2",
+                    ownerUsername: "synthetic_venue",
+                    timestamp: new Date().toISOString(),
+                    displayUrl: newerUrl,
+                  },
+                ],
+              },
+            ];
+          throw new Error(`Unexpected ${path}`);
+        };
+        const workerFetch = vi.fn(async (_url: string) => new Response(flyer));
+        vi.stubGlobal("fetch", workerFetch);
+        const directFetch = vi.fn<typeof fetch>(async () => {
+          throw Object.assign(new Error("unable to connect"), {
+            code: "FailedToOpenSocket",
+          });
+        });
+        const upload = vi.spyOn(store, "retainImage");
+        const result = yield* collectInstagramEffect(store, apify, (url) =>
+          fetchInstagramImage(url, directFetch)
+        );
+        const newer = yield* store.latestObservation("p2");
+        expect(result).toMatchObject({
+          state: "succeeded",
+          media: {
+            first_attempt_failed: [],
+            retried_failed: [],
+            retry: { attempted: 1, retained: 1 },
+            server_fetched: [
+              { observation_id: newer?.id, position: 0 },
+              { observation_id: olderId, position: 0 },
             ],
           },
-        ];
-      throw new Error(`Unexpected ${path}`);
-    };
-    const workerFetch = vi.fn(async (_url: string) => new Response(flyer));
-    vi.stubGlobal("fetch", workerFetch);
-    const directFetch = vi.fn<typeof fetch>(async () => {
-      throw Object.assign(new Error("unable to connect"), {
-        code: "FailedToOpenSocket",
-      });
-    });
-    const upload = vi.spyOn(store, "retainImage");
-    const result = await Effect.runPromise(
-      collectInstagramEffect(store, apify, (url) =>
-        fetchInstagramImage(url, directFetch)
-      )
-    );
-    const newer = await Effect.runPromise(store.latestObservation("p2"));
-    expect(result).toMatchObject({
-      state: "succeeded",
-      media: {
-        first_attempt_failed: [],
-        retried_failed: [],
-        retry: { attempted: 1, retained: 1 },
-        server_fetched: [
-          { observation_id: newer?.id, position: 0 },
-          { observation_id: olderId, position: 0 },
-        ],
-      },
-    });
-    expect(workerFetch.mock.calls.map(([url]) => url)).toEqual([
-      newerUrl,
-      storedUrl,
-    ]);
-    expect(directFetch).toHaveBeenCalledTimes(2);
-    expect(upload).not.toHaveBeenCalled();
-  });
+        });
+        expect(workerFetch.mock.calls.map(([url]) => url)).toEqual([
+          newerUrl,
+          storedUrl,
+        ]);
+        expect(directFetch).toHaveBeenCalledTimes(2);
+        expect(upload).not.toHaveBeenCalled();
+      })
+  );
 });
 
 describe("collect through the CLI client", () => {
-  it("persists a zero-charge credit refusal through the API before returning the same error", async () => {
-    await db
-      .prepare(
-        "INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('synthetic_venue', 'venue', 1, 'Synthetic')"
-      )
-      .run();
-    const store = remoteCollection(client());
-    const apify: ApifyRequest = async (method, path) => {
-      if (method === "GET" && path === "users/me/limits")
-        return {
-          data: {
-            limits: { maxMonthlyUsageUsd: 19 },
-            current: { monthlyUsageUsd: 19 },
-          },
-        };
-      throw new Error(`Unexpected ${method} ${path}`);
-    };
-    await expect(
-      Effect.runPromise(collectInstagramEffect(store, apify))
-    ).rejects.toThrow("Apify monthly usage limit reached; no run started");
-    const released = await db
-      .prepare("SELECT id, state, charged_usd, completed_at FROM intake_runs")
-      .first();
-    expect(released).toMatchObject({
-      state: "failed",
-      charged_usd: 0,
-      completed_at: expect.any(String),
-    });
-    expect(await Effect.runPromise(store.reserveCollection)).toMatchObject({
-      id: released?.id,
-      state: "reserved",
-      fresh: true,
-    });
-  });
-
-  it("reserves, retains posts and evidence images in R2, saves per-source poll schedules, and resumes without a second paid run", async () => {
-    await db
-      .prepare(
-        "INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('synthetic_venue', 'venue', 1, 'Synthetic')"
-      )
-      .run();
-    const flyer = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
-    const recentTs = new Date(Date.now() - 3_600_000).toISOString();
-    let limitsReads = 0;
-    const apify: ApifyRequest = async (method, path) => {
-      if (path === "users/me/limits") {
-        if (++limitsReads === 3)
-          throw new Error("Synthetic limits outage on the resumed run");
-        return {
-          data: {
-            limits: { maxMonthlyUsageUsd: 19 },
-            current: { monthlyUsageUsd: limitsReads === 1 ? 1 : 1.4 },
-          },
-        };
-      }
-      if (method === "POST")
-        return {
-          data: {
-            id: "synthetic-run",
-            status: "READY",
-            defaultDatasetId: "synthetic-dataset",
-          },
-        };
-      if (path === "actor-runs/synthetic-run")
-        return {
-          data: {
-            id: "synthetic-run",
-            status: "SUCCEEDED",
-            defaultDatasetId: "synthetic-dataset",
-            usageTotalUsd: 0.4,
-          },
-        };
-      if (path === "datasets/synthetic-dataset/items")
-        return [
-          {
-            username: "synthetic_venue",
-            latestPosts: [
-              {
-                id: "p1",
-                shortCode: "sc1",
-                ownerUsername: "synthetic_venue",
-                caption: "Synthetic Jazz",
-                timestamp: recentTs,
-                displayUrl: "https://scontent.cdninstagram.com/v/flyer.jpg",
+  it.live(
+    "persists a zero-charge credit refusal through the API before returning the same error",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.promise(() =>
+          db
+            .prepare(
+              "INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('synthetic_venue', 'venue', 1, 'Synthetic')"
+            )
+            .run()
+        );
+        const store = remoteCollection(client());
+        const apify: ApifyRequest = async (method, path) => {
+          if (method === "GET" && path === "users/me/limits")
+            return {
+              data: {
+                limits: { maxMonthlyUsageUsd: 19 },
+                current: { monthlyUsageUsd: 19 },
               },
-            ],
+            };
+          throw new Error(`Unexpected ${method} ${path}`);
+        };
+        expect(
+          yield* Effect.map(
+            Effect.flip(collectInstagramEffect(store, apify)),
+            (error) => (error instanceof Error ? error.message : String(error))
+          )
+        ).toMatch("Apify monthly usage limit reached; no run started");
+        const released = yield* Effect.promise(() =>
+          db
+            .prepare(
+              "SELECT id, state, charged_usd, completed_at FROM intake_runs"
+            )
+            .first()
+        );
+        expect(released).toMatchObject({
+          state: "failed",
+          charged_usd: 0,
+          completed_at: expect.any(String),
+        });
+        expect(yield* store.reserveCollection).toMatchObject({
+          id: released?.id,
+          state: "reserved",
+          fresh: true,
+        });
+      })
+  );
+
+  it.live(
+    "reserves, retains posts and evidence images in R2, saves per-source poll schedules, and resumes without a second paid run",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.promise(() =>
+          db
+            .prepare(
+              "INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('synthetic_venue', 'venue', 1, 'Synthetic')"
+            )
+            .run()
+        );
+        const flyer = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
+        const recentTs = new Date(Date.now() - 3_600_000).toISOString();
+        let limitsReads = 0;
+        const apify: ApifyRequest = async (method, path) => {
+          if (path === "users/me/limits") {
+            if (++limitsReads === 3)
+              throw new Error("Synthetic limits outage on the resumed run");
+            return {
+              data: {
+                limits: { maxMonthlyUsageUsd: 19 },
+                current: { monthlyUsageUsd: limitsReads === 1 ? 1 : 1.4 },
+              },
+            };
+          }
+          if (method === "POST")
+            return {
+              data: {
+                id: "synthetic-run",
+                status: "READY",
+                defaultDatasetId: "synthetic-dataset",
+              },
+            };
+          if (path === "actor-runs/synthetic-run")
+            return {
+              data: {
+                id: "synthetic-run",
+                status: "SUCCEEDED",
+                defaultDatasetId: "synthetic-dataset",
+                usageTotalUsd: 0.4,
+              },
+            };
+          if (path === "datasets/synthetic-dataset/items")
+            return [
+              {
+                username: "synthetic_venue",
+                latestPosts: [
+                  {
+                    id: "p1",
+                    shortCode: "sc1",
+                    ownerUsername: "synthetic_venue",
+                    caption: "Synthetic Jazz",
+                    timestamp: recentTs,
+                    displayUrl: "https://scontent.cdninstagram.com/v/flyer.jpg",
+                  },
+                ],
+              },
+            ];
+          throw new Error(`Unexpected ${method} ${path}`);
+        };
+        const store = remoteCollection(client());
+        const fetcher = async () => describeImage(flyer);
+        const result = yield* collectInstagramEffect(store, apify, fetcher);
+        expect(result).toMatchObject({
+          state: "succeeded",
+          run_id: "synthetic-run",
+          posts: 1,
+          changed: 1,
+          failures: [],
+          charged_usd: 0.4,
+          run_cap_usd: 1.5,
+          month: {
+            charged_usd: 0.4,
+            reserved_or_charged_usd: 0.4,
+            unmeasured_runs: 0,
+            cap_usd: 18,
           },
-        ];
-      throw new Error(`Unexpected ${method} ${path}`);
-    };
-    const store = remoteCollection(client());
-    const fetcher = async () => describeImage(flyer);
-    const result = await Effect.runPromise(
-      collectInstagramEffect(store, apify, fetcher)
-    );
-    expect(result).toMatchObject({
-      state: "succeeded",
-      run_id: "synthetic-run",
-      posts: 1,
-      changed: 1,
-      failures: [],
-      charged_usd: 0.4,
-      run_cap_usd: 1.5,
-      month: {
-        charged_usd: 0.4,
-        reserved_or_charged_usd: 0.4,
-        unmeasured_runs: 0,
-        cap_usd: 18,
-      },
-      apify_cycle: { usage_usd: 1.4, limit_usd: 19 },
-    });
-    const media = await db
-      .prepare("SELECT object_key, content_type FROM intake_media")
-      .all<{ object_key: string }>();
-    expect(media.results).toHaveLength(1);
-    expect(env.INTAKE_EVIDENCE.objects.has(media.results[0].object_key)).toBe(
-      true
-    );
-    expect(
-      await db
-        .prepare("SELECT state, apify_run_id, charged_usd FROM intake_runs")
-        .first()
-    ).toEqual({
-      state: "succeeded",
-      apify_run_id: "synthetic-run",
-      charged_usd: 0.4,
-    });
-    const polledSource = await db
-      .prepare(
-        "SELECT poll_interval_days, last_polled_at, last_post_at, next_poll_at FROM instagram_sources WHERE username = 'synthetic_venue'"
-      )
-      .first();
-    expect(polledSource).toMatchObject({
-      poll_interval_days: 5,
-      last_polled_at: expect.any(String),
-      last_post_at: recentTs,
-      next_poll_at: expect.any(String),
-    });
-    const again = await Effect.runPromise(
-      collectInstagramEffect(store, apify, fetcher)
-    );
-    expect(again).toMatchObject({
-      state: "succeeded",
-      changed: 0,
-      unchanged: 1,
-      charged_usd: 0.4,
-      month: { charged_usd: 0.4, unmeasured_runs: 0 },
-      apify_cycle: null,
-    });
-    expect(limitsReads).toBe(3); // Before and after the paid run; after only when resumed.
-    expect(await client().getMedia(media.results[0].object_key)).toEqual(flyer);
-  });
+          apify_cycle: { usage_usd: 1.4, limit_usd: 19 },
+        });
+        const media = yield* Effect.promise(() =>
+          db
+            .prepare("SELECT object_key, content_type FROM intake_media")
+            .all<{ object_key: string }>()
+        );
+        expect(media.results).toHaveLength(1);
+        expect(
+          env.INTAKE_EVIDENCE.objects.has(media.results[0].object_key)
+        ).toBe(true);
+        expect(
+          yield* Effect.promise(() =>
+            db
+              .prepare(
+                "SELECT state, apify_run_id, charged_usd FROM intake_runs"
+              )
+              .first()
+          )
+        ).toEqual({
+          state: "succeeded",
+          apify_run_id: "synthetic-run",
+          charged_usd: 0.4,
+        });
+        const polledSource = yield* Effect.promise(() =>
+          db
+            .prepare(
+              "SELECT poll_interval_days, last_polled_at, last_post_at, next_poll_at FROM instagram_sources WHERE username = 'synthetic_venue'"
+            )
+            .first()
+        );
+        expect(polledSource).toMatchObject({
+          poll_interval_days: 5,
+          last_polled_at: expect.any(String),
+          last_post_at: recentTs,
+          next_poll_at: expect.any(String),
+        });
+        const again = yield* collectInstagramEffect(store, apify, fetcher);
+        expect(again).toMatchObject({
+          state: "succeeded",
+          changed: 0,
+          unchanged: 1,
+          charged_usd: 0.4,
+          month: { charged_usd: 0.4, unmeasured_runs: 0 },
+          apify_cycle: null,
+        });
+        expect(limitsReads).toBe(3); // Before and after the paid run; after only when resumed.
+        expect(
+          yield* Effect.promise(() =>
+            client().getMedia(media.results[0].object_key)
+          )
+        ).toEqual(flyer);
+      })
+  );
 
   it("returns an empty triage summary when DEEPSEEK_API_KEY is unset and validates triage/source-polls inputs strictly", async () => {
     const res = await call("triage", body({ limit: 10 }));
@@ -762,20 +824,22 @@ describe("collect through the CLI client", () => {
     ).toBe(400);
   });
 
-  it("retries a missing image through the API into R2", async () => {
-    await db
-      .prepare(
-        "INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('synthetic_venue', 'venue', 1, 'Synthetic')"
-      )
-      .run();
-    const store = remoteCollection(client());
-    const runId = (await Effect.runPromise(store.reserveCollection)).id;
-    const flyer = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7]);
-    const offline = async () => {
-      throw new Error("offline");
-    };
-    const first = await Effect.runPromise(
-      retainPostsEffect(
+  it.live("retries a missing image through the API into R2", () =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() =>
+        db
+          .prepare(
+            "INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('synthetic_venue', 'venue', 1, 'Synthetic')"
+          )
+          .run()
+      );
+      const store = remoteCollection(client());
+      const runId = (yield* store.reserveCollection).id;
+      const flyer = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7]);
+      const offline = async () => {
+        throw new Error("offline");
+      };
+      const first = yield* retainPostsEffect(
         store,
         runId,
         [
@@ -789,28 +853,28 @@ describe("collect through the CLI client", () => {
         ["synthetic_venue"],
         20,
         offline
-      )
-    );
-    expect(first.mediaFailed).toHaveLength(1);
-    const retry = await Effect.runPromise(
-      retryMissingMediaEffect(store, {
+      );
+      expect(first.mediaFailed).toHaveLength(1);
+      const retry = yield* retryMissingMediaEffect(store, {
         fetcher: async () => describeImage(flyer),
-      })
-    );
-    expect(retry).toEqual({
-      attempted: 1,
-      retained: 1,
-      failed: [],
-      expired: [],
-      deferred: [],
-      serverFetched: [],
-    });
-    const saved = await db
-      .prepare("SELECT object_key FROM intake_media")
-      .first<{ object_key: string }>();
-    expect(env.INTAKE_EVIDENCE.objects.has(saved!.object_key)).toBe(true);
-    expect(await Effect.runPromise(store.unreviewedMedia)).toEqual([]);
-  });
+      });
+      expect(retry).toEqual({
+        attempted: 1,
+        retained: 1,
+        failed: [],
+        expired: [],
+        deferred: [],
+        serverFetched: [],
+      });
+      const saved = yield* Effect.promise(() =>
+        db
+          .prepare("SELECT object_key FROM intake_media")
+          .first<{ object_key: string }>()
+      );
+      expect(env.INTAKE_EVIDENCE.objects.has(saved!.object_key)).toBe(true);
+      expect(yield* store.unreviewedMedia).toEqual([]);
+    })
+  );
 
   it("validates freshness/pending and freshness/verify strictly, refuses DB_READ_ONLY, and completes blocked/404 round-trips", async () => {
     const eventId = crypto.randomUUID();

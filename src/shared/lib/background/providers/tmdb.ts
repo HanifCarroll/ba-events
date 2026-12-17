@@ -1,3 +1,4 @@
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 /**
  * TMDB (The Movie Database) lookup for film screenings.
  * Resolves Spanish/Argentine release titles into the requested locale
@@ -150,7 +151,7 @@ export async function fetchTmdbFilmSnippet(
   ctx: BackgroundQueryContext,
   fetchFn: FetchLike,
   abortSignal?: AbortSignal,
-  apiKey = process.env.TMDB_API_KEY
+  apiKey = readAppConfig().tmdbApiKey
 ): Promise<ProviderSnippetMatch | null> {
   if (ctx.kind !== "work" || ctx.workType !== "film") return null;
   const token = apiKey?.trim();

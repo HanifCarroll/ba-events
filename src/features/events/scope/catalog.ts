@@ -102,7 +102,10 @@ export async function processScopeBatch(
   let decisions: ScopeDecision[];
   try {
     decisions = await judgeScopeBatch(
-      rows.map((row) => JSON.parse(row.input)),
+      rows.map(
+        (row) =>
+          JSON.parse(row.input) as Parameters<typeof judgeScopeBatch>[0][number]
+      ),
       options.request
     );
   } catch {

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-/* oxlint-disable no-redeclare, effecttsgo/experimental-api-usage */
+/* oxlint-disable no-redeclare, effecttsgo/experimental-api-usage -- Effect UI test harness uses experimental SSR testing APIs and Schema value/type pairs */
 import { Router } from "@effect/ui";
 import { ssr } from "@effect/ui/html/testing";
 import { TestHost } from "@effect/ui/testing";
+import { beforeAll, describe, expect, it } from "@effect/vitest";
 import { load } from "cheerio";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
-import { beforeAll, describe, expect, it } from "vitest";
 
 import { agendaEvent } from "../../../../tests/support/home-agenda.ts";
 import { App, preloadLazyRoutesForTest } from "../../../effect-ui/App.ts";
@@ -44,7 +44,7 @@ const events = Array.from({ length: 4 }, (_, index) =>
   )
 );
 
-async function renderAgenda(
+function renderAgenda(
   href: string,
   occurrences: HomeAgendaEvent[] | null = events,
   locale: "es" | "en" = "es"
@@ -66,102 +66,91 @@ async function renderAgenda(
     GuestChatStore.layerSample,
     PwaController.layerSample,
     TestClock.layer(),
-    Layer.succeed(
-      CatalogFeed,
-      CatalogFeed.of({
-        happeningSoon: Effect.succeed([]),
-        getHomeAgenda: () =>
-          Effect.succeed({
-            ...SAMPLE_HOME_AGENDA,
-            homeAgenda: {
-              ...SAMPLE_HOME_AGENDA.homeAgenda!,
-              view: {
-                events: paged.events.map((e) => ({
-                  id: e.id,
-                  name: e.name,
-                  starts_at: e.starts_at,
-                  ends_at: e.ends_at ?? null,
-                  doors_at: e.doors_at ?? null,
-                  time_tba: e.time_tba,
-                  is_all_day: e.is_all_day,
-                  image_url: e.image_url,
-                  image_width: e.image_width ?? null,
-                  image_height: e.image_height ?? null,
-                  venue_id: e.venue_id ?? null,
-                  venue_name: e.venue_name,
-                  venue_neighborhood: e.venue_neighborhood,
-                  price: e.price,
-                  is_free: e.is_free,
-                  location_hidden: e.location_hidden,
-                  location_tba: e.location_tba ?? false,
-                  event_kind: e.event_kind ?? null,
-                  music: e.music ?? false,
-                  payWhatYouCan: e.payWhatYouCan,
-                  ...(e.priceAdvance !== undefined
-                    ? { priceAdvance: e.priceAdvance }
-                    : {}),
-                  sourceUrl: e.sourceUrl,
-                  ...(e.slotStarts ? { slotStarts: e.slotStarts } : {}),
-                })),
-                empty: paged.empty,
-                total: paged.total,
-              },
-              day: window.day,
-              filter: filter ?? null,
+    CatalogFeed.layerTest({
+      happeningSoon: Effect.succeed([]),
+      getHomeAgenda: Effect.fn("HomeArtworkSsr.getHomeAgenda")(() =>
+        Effect.succeed({
+          ...SAMPLE_HOME_AGENDA,
+          homeAgenda: {
+            ...SAMPLE_HOME_AGENDA.homeAgenda!,
+            view: {
+              events: paged.events.map((e) => ({
+                id: e.id,
+                name: e.name,
+                starts_at: e.starts_at,
+                ends_at: e.ends_at ?? null,
+                doors_at: e.doors_at ?? null,
+                time_tba: e.time_tba,
+                is_all_day: e.is_all_day,
+                image_url: e.image_url,
+                image_width: e.image_width ?? null,
+                image_height: e.image_height ?? null,
+                venue_id: e.venue_id ?? null,
+                venue_name: e.venue_name,
+                venue_neighborhood: e.venue_neighborhood,
+                price: e.price,
+                is_free: e.is_free,
+                location_hidden: e.location_hidden,
+                location_tba: e.location_tba ?? false,
+                event_kind: e.event_kind ?? null,
+                music: e.music ?? false,
+                payWhatYouCan: e.payWhatYouCan,
+                ...(e.priceAdvance !== undefined
+                  ? { priceAdvance: e.priceAdvance }
+                  : {}),
+                sourceUrl: e.sourceUrl,
+                ...(e.slotStarts ? { slotStarts: e.slotStarts } : {}),
+              })),
+              empty: paged.empty,
+              total: paged.total,
             },
-          }),
-        getDiscoveryAgenda: () => Effect.die("unused"),
-        getBarrioIndex: () => Effect.die("unused"),
-        getVenueIndex: () => Effect.die("unused"),
-        getAboutPage: () => Effect.die("unused"),
-        getEventDetail: () => Effect.die("unused"),
-        getSession: Effect.succeed(null),
-        getLocale: Effect.succeed(locale),
-        isEventSaved: () => Effect.succeed(false),
-        setEventSaved: () => Effect.succeed(true),
-        reportEventIssue: () => Effect.void,
-        submitFeedback: () => Effect.void,
-        signOut: Effect.void,
-        updateLocalePreference: () => Effect.void,
-      })
-    )
+            day: window.day,
+            filter: filter ?? null,
+          },
+        })
+      ),
+      getSession: Effect.succeed(null),
+      getLocale: Effect.succeed(locale),
+    })
   );
-  const rendered = await Effect.runPromise(
-    Effect.scoped(
-      ssr(App, Router.props(AppRoute), { budget: "1000 millis" }).pipe(
-        Effect.provide(layer)
-      )
-    )
+  return ssr(App, Router.props(AppRoute), { budget: "1000 millis" }).pipe(
+    Effect.provide(layer),
+    Effect.map((rendered) => rendered.html)
   );
-  return rendered.html;
 }
 
 beforeAll(() => preloadLazyRoutesForTest());
 
 describe("homepage server-rendered agenda", () => {
-  it("puts responsive artwork, titles, and event links in HTML before hydration", async () => {
-    const body = await renderAgenda("/");
-    expect(body.match(/<source /g)).toHaveLength(8);
-    expect(body).toContain("(width &lt; 768px) 96px");
-    expect(body).toContain("opacity-55 blur-xl saturate-125");
-    expect(body).toContain("/api/event-artwork/");
-    expect(body).toContain(`href="/events/${events[0].id}"`);
-    expect(body).toContain('href="https://www.instagram.com/p/synthetic/"');
-    expect(body).toContain('alt="Jam sintética"');
-    expect(body).toMatch(
-      /Sala sintética · <a[^>]+href="\/agenda\/barrio\/almagro"[^>]*>Almagro<\/a>.*\$5\.000 ARS/s
-    );
-    expect(
-      body.match(/<img\b[^>]*alt="[^"]+"[^>]*loading="eager"/g)
-    ).toHaveLength(4);
-    expect(
-      body.match(/<img\b[^>]*alt="[^"]+"[^>]*fetchpriority="high"/g)
-    ).toHaveLength(1);
-    const firstImage = body.match(/<img\b[^>]*alt="Jam sintética"[^>]*>/)?.[0];
-    expect(firstImage).toContain('fetchpriority="high"');
-  });
+  it.effect(
+    "puts responsive artwork, titles, and event links in HTML before hydration",
+    () =>
+      Effect.gen(function* () {
+        const body = yield* renderAgenda("/");
+        expect(body.match(/<source /g)).toHaveLength(8);
+        expect(body).toContain("(width &lt; 768px) 96px");
+        expect(body).toContain("opacity-55 blur-xl saturate-125");
+        expect(body).toContain("/api/event-artwork/");
+        expect(body).toContain(`href="/events/${events[0].id}"`);
+        expect(body).toContain('href="https://www.instagram.com/p/synthetic/"');
+        expect(body).toContain('alt="Jam sintética"');
+        expect(body).toMatch(
+          /Sala sintética · <a[^>]+href="\/agenda\/barrio\/almagro"[^>]*>Almagro<\/a>.*\$5\.000 ARS/s
+        );
+        expect(
+          body.match(/<img\b[^>]*alt="[^"]+"[^>]*loading="eager"/g)
+        ).toHaveLength(4);
+        expect(
+          body.match(/<img\b[^>]*alt="[^"]+"[^>]*fetchpriority="high"/g)
+        ).toHaveLength(1);
+        const firstImage = body.match(
+          /<img\b[^>]*alt="Jam sintética"[^>]*>/
+        )?.[0];
+        expect(firstImage).toContain('fetchpriority="high"');
+      })
+  );
 
-  it.each([
+  it.effect.each([
     [
       "es" as const,
       "Ver post",
@@ -180,52 +169,58 @@ describe("homepage server-rendered agenda", () => {
       "Ask",
       "Ask about Jam sintética",
     ],
-  ])(
+  ] as const)(
     "renders visible, event-specific source and ask actions in %s",
-    async (locale, post, postName, external, externalName, ask, askName) => {
-      const sourceUrl = "https://lu.ma/synthetic";
-      const body = await renderAgenda(
-        "/",
-        [events[0], { ...events[1], sourceUrl }],
-        locale
-      );
-      expect(body).toContain(`aria-label="${postName}"`);
-      expect(body).toContain(post);
-      expect(body).toContain(`aria-label="${externalName}"`);
-      expect(body).toContain(external);
-      expect(body).toContain(`aria-label="${askName}"`);
-      expect(body).toContain(ask);
-    }
+    ([locale, post, postName, external, externalName, ask, askName]) =>
+      Effect.gen(function* () {
+        const sourceUrl = "https://lu.ma/synthetic";
+        const body = yield* renderAgenda(
+          "/",
+          [events[0], { ...events[1], sourceUrl }],
+          locale
+        );
+        expect(body).toContain(`aria-label="${postName}"`);
+        expect(body).toContain(post);
+        expect(body).toContain(`aria-label="${externalName}"`);
+        expect(body).toContain(external);
+        expect(body).toContain(`aria-label="${askName}"`);
+        expect(body).toContain(ask);
+      })
   );
 
-  it("renders selected and empty filter URLs, and links to other views", async () => {
-    const today = await renderAgenda("/?f=hoy");
-    expect(today).toContain('href="/?f=finde"');
-    expect(today).toContain('href="/?f=teatro"');
-    expect(today).toContain("Evento sintético 2");
-    expect(today).not.toContain("Evento sintético 3");
-    const free = await renderAgenda("/?f=gratis");
-    expect(free).not.toContain("<article");
-    const failed = await renderAgenda("/", null);
-    expect(failed).not.toContain("<article");
-  });
+  it.effect(
+    "renders selected and empty filter URLs, and links to other views",
+    () =>
+      Effect.gen(function* () {
+        const today = yield* renderAgenda("/?f=hoy");
+        expect(today).toContain('href="/?f=finde"');
+        expect(today).toContain('href="/?f=teatro"');
+        expect(today).toContain("Evento sintético 2");
+        expect(today).not.toContain("Evento sintético 3");
+        const free = yield* renderAgenda("/?f=gratis");
+        expect(free).not.toContain("<article");
+        const failed = yield* renderAgenda("/", null);
+        expect(failed).not.toContain("<article");
+      })
+  );
 
-  it.each([
+  it.effect.each([
     ["es" as const, "Teatro"],
     ["en" as const, "Theater"],
-  ])(
+  ] as const)(
     "renders a quiet localized event_kind chip paired with the date/time row in %s",
-    async (locale, expectedLabel) => {
-      const play = agendaEvent("ruth", "2026-11-19T20:00:00.000Z", {
-        name: "Ruth",
-        event_kind: "theater",
-      });
-      const body = await renderAgenda("/", [play], locale);
-      const $ = load(body);
-      const card = $('[data-section="event-card"]').first();
-      expect(card.find('[data-event-kind="theater"]').text().trim()).toBe(
-        expectedLabel
-      );
-    }
+    ([locale, expectedLabel]) =>
+      Effect.gen(function* () {
+        const play = agendaEvent("ruth", "2026-11-19T20:00:00.000Z", {
+          name: "Ruth",
+          event_kind: "theater",
+        });
+        const body = yield* renderAgenda("/", [play], locale);
+        const $ = load(body);
+        const card = $('[data-section="event-card"]').first();
+        expect(card.find('[data-event-kind="theater"]').text().trim()).toBe(
+          expectedLabel
+        );
+      })
   );
 });

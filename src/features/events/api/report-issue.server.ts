@@ -9,7 +9,7 @@ import { Schema } from "effect";
 
 import { resolveLivenessTarget } from "#features/import/core/event-liveness.ts";
 import { enqueueFreshnessCheck } from "#features/import/core/freshness-queue.ts";
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 import {
   sendFeedbackAlert,
   type FeedbackAlertConfig,
@@ -85,7 +85,7 @@ export async function submitEventIssueReport(
     };
   }
 
-  if (isReadOnly(process.env)) {
+  if (isProcessReadOnly()) {
     return {
       status: 503,
       body: { error: "Issue reports are temporarily paused for maintenance." },

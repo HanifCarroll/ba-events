@@ -53,7 +53,7 @@ export async function extractBATourismVenueName(
           .trim()
           .replace(/&nbsp;/g, " ")
           .replace(/&amp;/g, "&")
-          .replace(/&#(\d+);/g, (_, code) =>
+          .replace(/&#(\d+);/g, (_match: string, code: string) =>
             String.fromCodePoint(Number.parseInt(code, 10))
           );
 

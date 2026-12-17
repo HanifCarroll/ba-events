@@ -30,19 +30,17 @@ export class Telemetry extends Context.Service<Telemetry, TelemetryInterface>()(
   static layer: Layer.Layer<Telemetry> = Layer.succeed(
     Telemetry,
     Telemetry.of({
-      log: (level, message, meta) =>
-        Clock.currentTimeMillis.pipe(
-          Effect.flatMap((timestampMs) =>
-            Effect.sync(() => {
-              logger[level](message, {
-                ...meta,
-                timestamp: new Date(timestampMs).toISOString(),
-              });
-            })
-          )
-        ),
+      log: Effect.fn("Telemetry.log")(function* (level, message, meta) {
+        const timestampMs = yield* Clock.currentTimeMillis;
+        logger[level](message, {
+          ...meta,
+          timestamp: new Date(timestampMs).toISOString(),
+        });
+      }),
       flush: Effect.promise(() => flushLangfuse()),
-      traceContext: (ctx) => Effect.succeed(ctx),
+      traceContext: Effect.fn("Telemetry.traceContext")(
+        (ctx: ConciergeTraceContext) => Effect.succeed(ctx)
+      ),
     })
   );
 
@@ -50,12 +48,20 @@ export class Telemetry extends Context.Service<Telemetry, TelemetryInterface>()(
     Layer.succeed(
       Telemetry,
       Telemetry.of({
-        log: (level, message, meta) =>
-          Effect.sync(() => {
-            events.push({ level, message, meta });
-          }),
+        log: Effect.fn("Telemetry.log")(
+          (
+            level: TelemetryEvent["level"],
+            message: string,
+            meta?: Record<string, unknown>
+          ) =>
+            Effect.sync(() => {
+              events.push({ level, message, meta });
+            })
+        ),
         flush: Effect.void,
-        traceContext: (ctx) => Effect.succeed(ctx),
+        traceContext: Effect.fn("Telemetry.traceContext")(
+          (ctx: ConciergeTraceContext) => Effect.succeed(ctx)
+        ),
       })
     );
 }

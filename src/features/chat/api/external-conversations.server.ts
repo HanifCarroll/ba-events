@@ -5,7 +5,7 @@ import type {
 import { Data, Effect } from "effect";
 
 import { sortMessagesByTurnOrderAsc } from "#features/chat/lib/message-order.ts";
-import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import type {
   Conversation,
   Json,
@@ -65,7 +65,7 @@ export function getOrCreateExternalConversationEffect(input: {
       yield* d1Effect(
         () =>
           d1.getOrCreateExternalConversation(
-            requireD1(),
+            requireRequestD1(),
             input.channel,
             hash,
             input.title ?? "New conversation",
@@ -95,7 +95,7 @@ export function getExternalConversationEffect(input: {
     d1Effect(
       () =>
         d1.getExternalConversation(
-          requireD1(),
+          requireRequestD1(),
           input.channel,
           input.conversationId
         ),
@@ -124,7 +124,7 @@ export function loadExternalConversationMessagesEffect(input: {
     async () =>
       sortMessagesByTurnOrderAsc(
         await d1.loadExternalMessages(
-          requireD1(),
+          requireRequestD1(),
           input.channel,
           input.conversationId
         )
@@ -156,7 +156,7 @@ export function insertExternalConversationMessageEffect(input: {
   return d1Effect(
     () =>
       d1.insertMessage(
-        requireD1(),
+        requireRequestD1(),
         { channel: input.channel },
         {
           conversationId: input.conversationId,
@@ -200,7 +200,7 @@ export function updateExternalConversationMetadataEffect(input: {
     const current = yield* d1Effect(
       () =>
         d1.getExternalConversation(
-          requireD1(),
+          requireRequestD1(),
           input.channel,
           input.conversationId
         ),
@@ -233,7 +233,7 @@ export function updateExternalConversationMetadataEffect(input: {
       yield* d1Effect(
         () =>
           d1.setExternalMetadata(
-            requireD1(),
+            requireRequestD1(),
             input.channel,
             input.conversationId,
             metadata
@@ -261,7 +261,7 @@ export function clearExternalConversationMessagesEffect(input: {
     d1Effect(
       () =>
         d1.getExternalConversation(
-          requireD1(),
+          requireRequestD1(),
           input.channel,
           input.conversationId
         ),
@@ -272,7 +272,7 @@ export function clearExternalConversationMessagesEffect(input: {
         ? d1Effect(
             () =>
               d1.clearExternalMessages(
-                requireD1(),
+                requireRequestD1(),
                 input.channel,
                 input.conversationId
               ),
@@ -297,7 +297,7 @@ export function hardDeleteExternalConversationEffect(input: {
   return d1Effect(
     () =>
       d1.deleteExternalConversation(
-        requireD1(),
+        requireRequestD1(),
         input.channel,
         input.conversationId
       ),

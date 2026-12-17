@@ -1,6 +1,6 @@
 import { Data, Effect } from "effect";
 
-import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type { CanonicalChatResponse } from "#shared/lib/types.ts";
 
@@ -46,11 +46,11 @@ function onD1<A>(
   event: RequestEvent,
   fallback: string,
   work: (
-    db: NonNullable<ReturnType<typeof boundD1>>,
+    db: NonNullable<ReturnType<typeof currentRequestD1>>,
     userId: string
   ) => Promise<A>
 ) {
-  const db = boundD1();
+  const db = currentRequestD1();
   if (!db) return Effect.fail(turnFailure(fallback));
   const userId = event.locals?.user?.id;
   if (!userId) return Effect.fail(turnFailure("Not authenticated"));

@@ -1,7 +1,7 @@
+import { afterAll, describe, expect, it } from "@effect/vitest";
 import { Context, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
-import { afterAll, describe, expect, it } from "vitest";
 
 import { testHttpClientLayer } from "#shared/lib/effect/http.ts";
 
@@ -214,37 +214,38 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
     expect(await sameOriginSave.json()).toEqual({ saved: true });
   });
 
-  it("executes typed Effect RpcClient roundtrips against RpcServer over /api/rpc", async () => {
-    const app = makeTestWebApp(testActor);
-    handlers.push(app.dispose);
-    await app.ready();
+  it.live(
+    "executes typed Effect RpcClient roundtrips against RpcServer over /api/rpc",
+    () =>
+      Effect.gen(function* () {
+        const app = makeTestWebApp(testActor);
+        handlers.push(app.dispose);
+        yield* Effect.promise(() => app.ready());
 
-    const rpcClientLayer = RpcClient.layerProtocolHttp({
-      url: "https://baeventos.com/api/rpc",
-    }).pipe(
-      Layer.provide([
-        testHttpClientLayer((httpRequest, url) => {
-          const headers = new Headers(httpRequest.headers);
-          headers.set("origin", "https://baeventos.com");
-          return app.handler(
-            new Request(url.toString(), {
-              method: httpRequest.method,
-              headers,
-              ...(httpRequest.body._tag === "Uint8Array"
-                ? { body: new Uint8Array(httpRequest.body.body) }
-                : httpRequest.body._tag === "Stream"
-                  ? {}
-                  : {}),
-            })
-          );
-        }),
-        RpcSerialization.layerJson,
-      ])
-    );
+        const rpcClientLayer = RpcClient.layerProtocolHttp({
+          url: "https://baeventos.com/api/rpc",
+        }).pipe(
+          Layer.provide([
+            testHttpClientLayer((httpRequest, url) => {
+              const headers = new Headers(httpRequest.headers);
+              headers.set("origin", "https://baeventos.com");
+              return app.handler(
+                new Request(url.toString(), {
+                  method: httpRequest.method,
+                  headers,
+                  ...(httpRequest.body._tag === "Uint8Array"
+                    ? { body: new Uint8Array(httpRequest.body.body) }
+                    : httpRequest.body._tag === "Stream"
+                      ? {}
+                      : {}),
+                })
+              );
+            }),
+            RpcSerialization.layerJson,
+          ])
+        );
 
-    const result = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
+        const result = yield* Effect.gen(function* () {
           const client = yield* RpcClient.make(BaEventosRpc);
           const profile = yield* client.getProfile({});
           const created = yield* client.createConversation({
@@ -253,14 +254,13 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
           });
           const list = yield* client.listConversations({});
           return { profile, created, list };
-        }).pipe(Effect.provide(rpcClientLayer))
-      )
-    );
+        }).pipe(Effect.provide(rpcClientLayer));
 
-    expect(result.profile?.email).toBe("lucia@baeventos.com");
-    expect(result.created.id).toBe("conv-rpc-1");
-    expect(result.list[0]?.title).toBe("Jazz tonight");
-  });
+        expect(result.profile?.email).toBe("lucia@baeventos.com");
+        expect(result.created.id).toBe("conv-rpc-1");
+        expect(result.list[0]?.title).toBe("Jazz tonight");
+      })
+  );
 
   it("propagates BaEventosWorkerEnv bindings per request via Context and passes BarrioIndex schema", async () => {
     const mockDb = {
@@ -286,7 +286,7 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
     const { handler, dispose } = HttpRouter.toWebHandler(liveLayer);
     try {
       const ctx = Context.make(BaEventosWorkerEnv, {
-        DB: mockDb,
+        DB: mockDb as unknown as import("@cloudflare/workers-types").D1Database,
         DB_READ_ONLY: "1",
         PUBLIC_CF_BEACON_TOKEN: "test-beacon",
         PUBLIC_POSTHOG_KEY: "test-ph-key",
@@ -350,5 +350,65 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
     expect(stagingRedirect.headers.get("location")).toBe(
       "https://staging.baeventos.com/api/health"
     );
+  });
+
+  it("serves live generated /openapi.json, /.well-known/mcp.json, and /llms.txt", async () => {
+    const app = makeTestWebApp(null);
+    handlers.push(app.dispose);
+    await app.ready();
+
+    const openApiRes = await app.handler(
+      new Request("https://baeventos.com/openapi.json")
+    );
+    expect(openApiRes.status).toBe(200);
+    expect(openApiRes.headers.get("content-type")).toContain(
+      "application/json"
+    );
+    const spec = (await openApiRes.json()) as {
+      openapi: string;
+      info: { title: string; version: string };
+      paths: Record<string, unknown>;
+    };
+    expect(spec.openapi).toMatch(/^3\./);
+    expect(spec.info.title).toBe("BA Eventos Public API");
+    expect(spec.paths["/api/events"]).toBeDefined();
+    expect(spec.paths["/api/events/{id}"]).toBeDefined();
+    expect(spec.paths["/api/feedback"]).toBeDefined();
+
+    const mcpRes = await app.handler(
+      new Request("https://baeventos.com/.well-known/mcp.json")
+    );
+    expect(mcpRes.status).toBe(200);
+    expect(mcpRes.headers.get("content-type")).toContain("application/json");
+    const mcpDoc = (await mcpRes.json()) as {
+      name: string;
+      transport: string;
+      endpoint: string;
+      tools: Array<{ name: string }>;
+      documentation: { openApi: string; llmsTxt: string };
+    };
+    expect(mcpDoc.name).toBe("baeventos-public");
+    expect(mcpDoc.transport).toBe("streamable-http");
+    expect(mcpDoc.endpoint).toContain("/mcp");
+    expect(mcpDoc.tools.map((tool) => tool.name)).toEqual([
+      "search_events",
+      "get_event",
+      "send_feedback",
+    ]);
+    expect(mcpDoc.documentation.openApi).toBe(
+      "https://baeventos.com/openapi.json"
+    );
+    expect(mcpDoc.documentation.llmsTxt).toBe("https://baeventos.com/llms.txt");
+
+    const llmsRes = await app.handler(
+      new Request("https://baeventos.com/llms.txt")
+    );
+    expect(llmsRes.status).toBe(200);
+    expect(llmsRes.headers.get("content-type")).toContain("text/plain");
+    const llmsText = await llmsRes.text();
+    expect(llmsText).toContain("# BA Eventos");
+    expect(llmsText).toContain("https://baeventos.com/openapi.json");
+    expect(llmsText).toContain("https://baeventos.com/.well-known/mcp.json");
+    expect(llmsText).toContain("send_feedback");
   });
 });

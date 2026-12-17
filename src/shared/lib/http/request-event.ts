@@ -1,27 +1,37 @@
-export interface HttpError {
+export class HttpError extends Error {
   readonly status: number;
   readonly body: { readonly message: string };
+  constructor(status: number, body: { readonly message: string }) {
+    super(body.message);
+    this.name = "HttpError";
+    this.status = status;
+    this.body = body;
+  }
 }
 
-export interface Redirect {
+export class Redirect extends Error {
   readonly status: number;
   readonly location: string;
+  constructor(status: number, location: string) {
+    super(`Redirect ${status} -> ${location}`);
+    this.name = "Redirect";
+    this.status = status;
+    this.location = location;
+  }
 }
 
 export function error(
   status: number,
   body: string | { readonly message: string }
 ): never {
-  const err: HttpError = {
+  throw new HttpError(
     status,
-    body: typeof body === "string" ? { message: body } : body,
-  };
-  throw err;
+    typeof body === "string" ? { message: body } : body
+  );
 }
 
 export function redirect(status: number, location: string): never {
-  const redir: Redirect = { status, location };
-  throw redir;
+  throw new Redirect(status, location);
 }
 
 export function json(data: unknown, init?: ResponseInit): Response {
@@ -45,8 +55,8 @@ export interface RequestEvent<
   readonly platform?: App.Platform | undefined;
   readonly cookies: {
     readonly getAll: () => Array<{ name: string; value: string }>;
-    readonly set: (...args: any[]) => void;
-    readonly delete: (...args: any[]) => void;
+    readonly set: (...args: ReadonlyArray<unknown>) => void;
+    readonly delete: (...args: ReadonlyArray<unknown>) => void;
     readonly get: (name: string) => string | undefined;
   };
   readonly getClientAddress: () => string;

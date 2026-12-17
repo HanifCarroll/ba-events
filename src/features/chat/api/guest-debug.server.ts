@@ -11,9 +11,9 @@
  * Up to 256 KiB of transcript JSON is retained, favoring the newest turns.
  */
 
-import { Data, Effect } from "effect";
+import { Clock, Data, Effect, Option } from "effect";
 
-import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import { logger } from "#shared/lib/logger.ts";
 import type { MessageExecutionStep } from "#shared/lib/types.ts";
 
@@ -65,27 +65,17 @@ export function persistGuestChatDebugEffect(
   const conversationId = input.conversationId;
   if (!conversationId) return Effect.undefined;
 
-  const program = Effect.tryPromise({
-    try: () =>
-      runWithTimeout(() =>
-        Effect.runPromise(
-          upsertGuestChatDebugEffect({ ...input, conversationId })
-        )
-      ),
-    catch: (cause) =>
-      guestDebugFailure("Guest transcript write timed out", cause),
-  });
-  return Effect.match(program, {
-    onFailure: (error) => {
+  return Effect.gen(function* () {
+    const result = yield* Effect.timeoutOption(
+      upsertGuestChatDebugEffect({ ...input, conversationId }),
+      REQUEST_LIFECYCLE_TIMEOUT_MS
+    );
+    if (Option.isNone(result)) {
       logger.warn("[guest-debug] Guest transcript write timed out", {
         conversationId,
-        error:
-          error.cause instanceof Error
-            ? error.cause.message
-            : String(error.cause ?? error),
+        error: "Guest request lifecycle write timed out",
       });
-    },
-    onSuccess: () => undefined,
+    }
   });
 }
 
@@ -244,64 +234,66 @@ function upsertGuestChatDebugEffect(
 ): Effect.Effect<void, never> {
   if (!input.conversationId) return Effect.undefined;
 
-  const now = new Date().toISOString();
-  return Effect.match(
-    Effect.tryPromise({
-      try: async () => {
-        const db = requireD1();
-        for (
-          let attempt = 0;
-          attempt < MAX_TRANSCRIPT_WRITE_ATTEMPTS;
-          attempt++
-        ) {
-          const previous = await db
-            .prepare(
-              "SELECT messages, last_user_text FROM guest_chat_debug WHERE conversation_id = ?"
-            )
-            .bind(input.conversationId)
-            .first<{ messages: string; last_user_text: string | null }>();
-          const { messages, late } = mergeGuestDebugTranscript(
-            previous?.messages ?? null,
-            input.messages,
-            input.assistant
-          );
-          const lastUserText =
-            late && previous ? previous.last_user_text : input.lastUserText;
-          const result = await db
-            .prepare(`INSERT INTO guest_chat_debug (conversation_id, locale, ip, messages, last_user_text, created_at, updated_at)
+  return Effect.gen(function* () {
+    const now = new Date(yield* Clock.currentTimeMillis).toISOString();
+    yield* Effect.match(
+      Effect.tryPromise({
+        try: async () => {
+          const db = requireRequestD1();
+          for (
+            let attempt = 0;
+            attempt < MAX_TRANSCRIPT_WRITE_ATTEMPTS;
+            attempt++
+          ) {
+            const previous = await db
+              .prepare(
+                "SELECT messages, last_user_text FROM guest_chat_debug WHERE conversation_id = ?"
+              )
+              .bind(input.conversationId)
+              .first<{ messages: string; last_user_text: string | null }>();
+            const { messages, late } = mergeGuestDebugTranscript(
+              previous?.messages ?? null,
+              input.messages,
+              input.assistant
+            );
+            const lastUserText =
+              late && previous ? previous.last_user_text : input.lastUserText;
+            const result = await db
+              .prepare(`INSERT INTO guest_chat_debug (conversation_id, locale, ip, messages, last_user_text, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conversation_id) DO UPDATE SET locale = excluded.locale, ip = excluded.ip,
           messages = excluded.messages, last_user_text = excluded.last_user_text, updated_at = excluded.updated_at
           WHERE guest_chat_debug.messages = ?`)
-            .bind(
-              input.conversationId,
-              input.locale,
-              input.ip,
-              messages,
-              lastUserText,
-              now,
-              now,
-              previous?.messages ?? null
-            )
-            .run();
-          if (result.meta.changes > 0) return;
-        }
-        throw new Error("Guest transcript changed during all write attempts");
-      },
-      catch: (cause) =>
-        guestDebugFailure("Failed to persist guest chat debug row", cause),
-    }),
-    {
-      onFailure: (error) =>
-        logger.warn("[guest-debug] Failed to persist guest chat debug row", {
-          conversationId: input.conversationId,
-          error:
-            error.cause instanceof Error
-              ? error.cause.message
-              : String(error.cause ?? error),
-        }),
-      onSuccess: () => undefined,
-    }
-  );
+              .bind(
+                input.conversationId,
+                input.locale,
+                input.ip,
+                messages,
+                lastUserText,
+                now,
+                now,
+                previous?.messages ?? null
+              )
+              .run();
+            if (result.meta.changes > 0) return;
+          }
+          throw new Error("Guest transcript changed during all write attempts");
+        },
+        catch: (cause) =>
+          guestDebugFailure("Failed to persist guest chat debug row", cause),
+      }),
+      {
+        onFailure: (error) =>
+          logger.warn("[guest-debug] Failed to persist guest chat debug row", {
+            conversationId: input.conversationId,
+            error:
+              error.cause instanceof Error
+                ? error.cause.message
+                : String(error.cause ?? error),
+          }),
+        onSuccess: () => undefined,
+      }
+    );
+  });
 }
 
 /**
@@ -311,23 +303,6 @@ function upsertGuestChatDebugEffect(
  * write is abandoned and logged.
  */
 const REQUEST_LIFECYCLE_TIMEOUT_MS = 1500;
-
-async function runWithTimeout(run: () => Promise<unknown>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("Guest request lifecycle write timed out")),
-          REQUEST_LIFECYCLE_TIMEOUT_MS
-        );
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /**
  * Durable "started" marker, written before the model is invoked. A row left
@@ -340,30 +315,37 @@ export function recordGuestRequestStartedEffect(input: {
 }): Effect.Effect<void, never> {
   if (!input.requestId) return Effect.undefined;
 
-  const program = Effect.tryPromise({
-    try: () => {
-      const now = new Date().toISOString();
-      return runWithTimeout(() =>
-        requireD1()
+  return Effect.gen(function* () {
+    const now = new Date(yield* Clock.currentTimeMillis).toISOString();
+    const program = Effect.tryPromise({
+      try: () =>
+        requireRequestD1()
           .prepare(`INSERT INTO guest_request_lifecycle (request_id, conversation_id, status, started_at)
         VALUES (?, ?, 'started', ?)`)
           .bind(input.requestId, input.conversationId, now)
-          .run()
-      );
-    },
-    catch: (cause) =>
-      guestDebugFailure("Failed to record guest request start", cause),
-  });
-  return Effect.match(program, {
-    onFailure: (error) =>
+          .run(),
+      catch: (cause) =>
+        guestDebugFailure("Failed to record guest request start", cause),
+    });
+    const outcome = yield* Effect.timeoutOption(
+      Effect.result(program),
+      REQUEST_LIFECYCLE_TIMEOUT_MS
+    );
+    if (Option.isNone(outcome)) {
+      logger.warn("[guest-debug] Failed to record guest request start", {
+        requestId: input.requestId,
+        error: "Guest request lifecycle write timed out",
+      });
+    } else if (outcome.value._tag === "Failure") {
+      const error = outcome.value.failure;
       logger.warn("[guest-debug] Failed to record guest request start", {
         requestId: input.requestId,
         error:
           error.cause instanceof Error
             ? error.cause.message
             : String(error.cause ?? error),
-      }),
-    onSuccess: () => undefined,
+      });
+    }
   });
 }
 
@@ -388,11 +370,12 @@ export function recordGuestRequestTerminalEffect(input: {
 }): Effect.Effect<void, never> {
   if (!input.requestId) return Effect.undefined;
 
-  const program = Effect.tryPromise({
-    try: () => {
-      // Existing rows keep their started_at; terminal-only rows get the column default.
-      return runWithTimeout(() =>
-        requireD1()
+  return Effect.gen(function* () {
+    const now = new Date(yield* Clock.currentTimeMillis).toISOString();
+    const program = Effect.tryPromise({
+      try: () =>
+        // Existing rows keep their started_at; terminal-only rows get the column default.
+        requireRequestD1()
           .prepare(`INSERT INTO guest_request_lifecycle
           (request_id, conversation_id, status, ended_at, error_type, provider_request_id) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (request_id) DO UPDATE SET conversation_id = excluded.conversation_id, status = excluded.status,
@@ -401,18 +384,32 @@ export function recordGuestRequestTerminalEffect(input: {
             input.requestId,
             input.conversationId,
             input.status,
-            new Date().toISOString(),
+            now,
             input.errorType ?? null,
             input.providerRequestId ?? null
           )
-          .run()
+          .run(),
+      catch: (cause) =>
+        guestDebugFailure(
+          "Failed to record guest request terminal state",
+          cause
+        ),
+    });
+    const outcome = yield* Effect.timeoutOption(
+      Effect.result(program),
+      REQUEST_LIFECYCLE_TIMEOUT_MS
+    );
+    if (Option.isNone(outcome)) {
+      logger.warn(
+        "[guest-debug] Failed to record guest request terminal state",
+        {
+          requestId: input.requestId,
+          status: input.status,
+          error: "Guest request lifecycle write timed out",
+        }
       );
-    },
-    catch: (cause) =>
-      guestDebugFailure("Failed to record guest request terminal state", cause),
-  });
-  return Effect.match(program, {
-    onFailure: (error) =>
+    } else if (outcome.value._tag === "Failure") {
+      const error = outcome.value.failure;
       logger.warn(
         "[guest-debug] Failed to record guest request terminal state",
         {
@@ -423,8 +420,8 @@ export function recordGuestRequestTerminalEffect(input: {
               ? error.cause.message
               : String(error.cause ?? error),
         }
-      ),
-    onSuccess: () => undefined,
+      );
+    }
   });
 }
 

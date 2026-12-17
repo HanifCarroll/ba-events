@@ -13,7 +13,7 @@ import {
   getVenueById,
   searchVenuesByName,
 } from "#shared/lib/db/client.server.ts";
-import { boundD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import type { VenueProfileContext } from "#shared/lib/types.ts";
 
 import { defineTool } from "./types.ts";
@@ -112,7 +112,7 @@ export const createGetVenueDetailsTool = (
       );
 
       const slug = venue?.name ? placeSlug(venue.name) : "";
-      const db = venue && venue.id ? boundD1() : null;
+      const db = venue && venue.id ? currentRequestD1() : null;
       const storedProfile =
         db && venue?.id ? await readVenueProfile(db, venue.id) : null;
       const profile: VenueProfileContext | null =

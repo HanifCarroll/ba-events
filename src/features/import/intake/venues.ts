@@ -837,7 +837,7 @@ export function groupHeldByVenue(
 /** Reads only future candidates and their own plans, so the listing stays bounded as history grows. */
 export const heldBacklogEffect = Effect.fn("intake.held")(function* (
   store: IntakeStore,
-  now = new Date()
+  now: Date = new Date()
 ) {
   const today = baDate(now.toISOString());
   const candidates = yield* store.futureCandidates(today);

@@ -123,7 +123,7 @@ export const readEvidenceEffect = Effect.fn("intake.evidence")(function* (
 export const previewCandidateEffect = Effect.fn("intake.preview")(function* (
   store: IntakeStore,
   id: string,
-  now = new Date(),
+  now: Date = new Date(),
   readPage?: ReadPage,
   renderPage?: RenderPage
 ) {
@@ -486,30 +486,29 @@ export const previewCandidateEffect = Effect.fn("intake.preview")(function* (
 });
 
 /** The allowed sites for ordinary evidence and the stored venue website required by calendar evidence. */
-const officialPageSitesEffect = (
+const officialPageSitesEffect = Effect.fnUntraced(function* (
   store: IntakeStore,
   venueId: string | null,
   ticketUrl: string | null,
   evidence: Candidate["evidence"],
   observations: ReadonlyArray<Record<string, unknown>>,
   media: readonly Media[]
-) =>
-  Effect.gen(function* () {
-    const venue = venueId ? yield* store.venue(venueId) : null;
-    const venueWebsite = venue?.website ?? null;
-    const ticketBacked = hasPostTicketEvidence(
-      evidence,
-      observations,
-      media,
-      ticketUrl
-    );
-    const sites = officialSites({
-      website: venueWebsite,
-      ticketUrl: ticketBacked ? ticketUrl : null,
-      captions: observations.map((post) => String(post.caption ?? "")),
-    });
-    return { sites, venueWebsite, venueName: venue?.name ?? null };
+) {
+  const venue = venueId ? yield* store.venue(venueId) : null;
+  const venueWebsite = venue?.website ?? null;
+  const ticketBacked = hasPostTicketEvidence(
+    evidence,
+    observations,
+    media,
+    ticketUrl
+  );
+  const sites = officialSites({
+    website: venueWebsite,
+    ticketUrl: ticketBacked ? ticketUrl : null,
+    captions: observations.map((post) => String(post.caption ?? "")),
   });
+  return { sites, venueWebsite, venueName: venue?.name ?? null };
+});
 
 /** Reconstruct the local facts from the plan before verifying the cited pages again. */
 const planFacts = ({ payload }: IntakePlanRow) => {

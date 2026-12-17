@@ -100,6 +100,35 @@ type Metadata = {
 type StoredMetadata = Metadata | { phase: "expired"; expiresAt: number };
 type StoredEvent = { sequence: number; data: string };
 
+const ADMISSION_RETRY_MS = 1000;
+
+/**
+ * Pure Law 5 alarm scheduler: compute the single earliest active obligation
+ * across admission retry, active turn deadline, and retention expiry.
+ * Every state transition schedules through this function so a later obligation
+ * can never overwrite an earlier deadline.
+ */
+export function nextDeliveryAlarm(
+  metadata: StoredMetadata,
+  nowMs: number
+): number | null {
+  if (metadata.phase === "expired") return null;
+  const candidates: number[] = [metadata.expiresAt];
+  if (!isDeliveryTerminal(metadata)) {
+    if (metadata.deadline !== undefined) {
+      candidates.push(metadata.deadline);
+      if (metadata.workflowId && !metadata.workflowAdmitted) {
+        candidates.push(
+          Math.min(nowMs + ADMISSION_RETRY_MS, metadata.deadline)
+        );
+      }
+    } else if (metadata.workflowId && !metadata.workflowAdmitted) {
+      candidates.push(nowMs + ADMISSION_RETRY_MS);
+    }
+  }
+  return Math.min(...candidates);
+}
+
 const encoder = new TextEncoder();
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
 const MAX_SUBSCRIBERS = 4;
@@ -337,11 +366,7 @@ export class ChatDelivery {
             (await this.nowMs()) + 20_000
           );
           await this.state.storage.put({ metadata, checkpoint });
-          await this.state.storage.setAlarm(
-            metadata.workflowAdmitted
-              ? metadata.deadline
-              : Math.min((await this.nowMs()) + 1000, metadata.deadline)
-          );
+          await this.syncAlarm(metadata);
           return new Response(null, { status: 204 });
         }
       }
@@ -474,7 +499,7 @@ export class ChatDelivery {
         await this.state.storage.put({ metadata, request: envelope });
         timing.mark("durable_input_ready");
         // Reconcile admission after a crash between durable input and workflow creation.
-        await this.state.storage.setAlarm(now + 1000);
+        await this.syncAlarm(metadata, now);
         // The workflow stores only an opaque object reference; credentials stay encrypted and bounded here.
         this.state.waitUntil(this.ensureWorkflow(metadata));
         if (metadata.earlyImmediate)
@@ -543,11 +568,7 @@ export class ChatDelivery {
           current.workflowAdmitted = true;
           await this.state.storage.put({ metadata: current });
         }
-        await this.state.storage.setAlarm(
-          admitted
-            ? current.deadline!
-            : Math.min((await this.nowMs()) + 1000, current.deadline!)
-        );
+        await this.syncAlarm(current);
         return (
           admitted &&
           current.earlyGeneration === true &&
@@ -767,7 +788,10 @@ export class ChatDelivery {
                     if (batchBytes > 512 * 1024)
                       throw new Error("Final response exceeds delivery limit");
                     batch.push(data);
-                    if (JSON.parse(data).type === "finish") {
+                    const parsedChunk = JSON.parse(data) as {
+                      type?: string;
+                    };
+                    if (parsedChunk.type === "finish") {
                       await this.publishFinal(metadata, batch);
                       timing.mark("final_published");
                       completed = true;
@@ -775,9 +799,12 @@ export class ChatDelivery {
                   } else {
                     await this.append(metadata, data);
                     completed ||= terminal(metadata);
+                    const parsedChunk = JSON.parse(data) as {
+                      type?: string;
+                    };
                     if (
                       !previewPublished &&
-                      JSON.parse(data).type === CHAT_PROGRESS_CHUNK
+                      parsedChunk.type === CHAT_PROGRESS_CHUNK
                     ) {
                       previewPublished = true;
                       timing.mark("first_preview_published");
@@ -870,7 +897,7 @@ export class ChatDelivery {
       }
     this.closeSubscribers();
     await this.state.storage.delete(["request", "checkpoint"]);
-    await this.state.storage.setAlarm(metadata.expiresAt);
+    await this.syncAlarm(metadata);
   }
 
   private async append(metadata: Metadata, data: string): Promise<void> {
@@ -917,7 +944,7 @@ export class ChatDelivery {
     if (chunk.type === "finish") {
       this.closeSubscribers();
       await this.state.storage.delete(["request", "checkpoint"]);
-      await this.state.storage.setAlarm(metadata.expiresAt);
+      await this.syncAlarm(metadata);
     }
   }
 
@@ -1027,11 +1054,22 @@ export class ChatDelivery {
     );
   }
 
+  private async syncAlarm(
+    metadata: StoredMetadata,
+    nowMs?: number
+  ): Promise<void> {
+    const target = nextDeliveryAlarm(metadata, nowMs ?? (await this.nowMs()));
+    if (target !== null) {
+      await this.state.storage.setAlarm(target);
+    }
+  }
+
   private async handleAlarm(): Promise<void> {
     await this.serialize(async () => {
       const metadata = await this.state.storage.get<StoredMetadata>("metadata");
       if (!metadata || metadata.phase === "expired") return;
-      if (metadata.expiresAt <= (await this.nowMs())) {
+      const now = await this.nowMs();
+      if (metadata.expiresAt <= now) {
         this.producer?.abort();
         this.closeSubscribers();
         await this.state.storage.deleteAll();
@@ -1045,22 +1083,21 @@ export class ChatDelivery {
         if (
           metadata.workflowId &&
           !metadata.workflowAdmitted &&
-          metadata.deadline! > (await this.nowMs())
+          metadata.deadline !== undefined &&
+          metadata.deadline > now
         ) {
           this.state.waitUntil(this.ensureWorkflow(metadata));
-          await this.state.storage.setAlarm(
-            Math.min((await this.nowMs()) + 1000, metadata.deadline!)
-          );
+          await this.syncAlarm(metadata, now);
           return;
         }
-        if (metadata.deadline && metadata.deadline > (await this.nowMs())) {
-          await this.state.storage.setAlarm(metadata.deadline);
+        if (metadata.deadline !== undefined && metadata.deadline > now) {
+          await this.syncAlarm(metadata, now);
           return;
         }
         this.producer?.abort();
         await this.fail(metadata, "The response timed out. Please retry.");
       }
-      await this.state.storage.setAlarm(metadata.expiresAt);
+      await this.syncAlarm(metadata, now);
     });
   }
 }

@@ -82,8 +82,8 @@ export async function dumpLive(
       es_summary: row.description_summary_es ?? null,
       en_summary: row.description_summary_en ?? null,
     },
-    categories: JSON.parse(row.categories ?? "[]"),
-    facets: JSON.parse(row.facets ?? "{}"),
+    categories: JSON.parse(row.categories ?? "[]") as string[],
+    facets: JSON.parse(row.facets ?? "{}") as Record<string, unknown>,
     venue: {
       id: row.venue_id ?? null,
       name: row.venue_name ?? null,

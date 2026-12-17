@@ -1,13 +1,20 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "@effect/vitest";
 import { Effect, Exit } from "effect";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { createBaEventosWebHandler } from "#effect-ui/server/BaEventosServerLive.ts";
 import { EXTERNAL_CHANNEL } from "#features/chat/api/channels.ts";
 import * as chat from "#features/chat/api/chat-d1.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
-import * as savedRoute from "../../../server/routes/api/saved/+server.ts";
 import {
   betterAuthFor,
   createBetterAuth,
@@ -499,28 +506,36 @@ describe("user store keeps each user to their own rows", () => {
     );
   });
 
-  it("account deletion deletes the session user, never the id the browser names", async () => {
-    const cookie = await signInByEmail("bob@example.test");
-    const exit = await Effect.runPromiseExit(
-      deleteAccountEffect(requestEvent(cookie), { userId: ALICE })
-    );
-    expect(Exit.isFailure(exit)).toBe(true);
-    expect(
-      await db
-        .prepare("SELECT count(*) AS n FROM users WHERE id = ?")
-        .bind(ALICE)
-        .first<number>("n")
-    ).toBe(1);
-    await Effect.runPromise(
-      deleteAccountEffect(requestEvent(cookie), { userId: BOB })
-    );
-    expect(
-      await db
-        .prepare("SELECT count(*) AS n FROM users WHERE id = ?")
-        .bind(BOB)
-        .first<number>("n")
-    ).toBe(0);
-  });
+  it.live(
+    "account deletion deletes the session user, never the id the browser names",
+    () =>
+      Effect.gen(function* () {
+        const cookie = yield* Effect.promise(() =>
+          signInByEmail("bob@example.test")
+        );
+        const exit = yield* Effect.exit(
+          deleteAccountEffect(requestEvent(cookie), { userId: ALICE })
+        );
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect(
+          yield* Effect.promise(() =>
+            db
+              .prepare("SELECT count(*) AS n FROM users WHERE id = ?")
+              .bind(ALICE)
+              .first<number>("n")
+          )
+        ).toBe(1);
+        yield* deleteAccountEffect(requestEvent(cookie), { userId: BOB });
+        expect(
+          yield* Effect.promise(() =>
+            db
+              .prepare("SELECT count(*) AS n FROM users WHERE id = ?")
+              .bind(BOB)
+              .first<number>("n")
+          )
+        ).toBe(0);
+      })
+  );
 });
 
 describe("account deletion and chat history", () => {
@@ -575,136 +590,180 @@ describe("account deletion and chat history", () => {
     return { input, reply };
   }
 
-  it("erases the session user’s chat without reviving an in-flight turn or affecting other owners", async () => {
-    const active = await startTurn(ALICE, ALICE_CHAT);
-    const archived = await startTurn(ALICE, "alice-archived-chat");
-    await chat.completeTurn(db, ALICE, archived.reply);
-    await chat.softDeleteConversation(db, ALICE, archived.input.conversationId);
-    const other = await startTurn(BOB, "bob-chat");
-    const otherTurn = await chat.completeTurn(db, BOB, other.reply);
-    const otherChat = await chat.getConversation(
-      db,
-      BOB,
-      other.input.conversationId
-    );
-    const channel = EXTERNAL_CHANNEL.telegram;
-    const hash = "a".repeat(64);
-    const telegram = await chat.getOrCreateExternalConversation(
-      db,
-      channel,
-      hash,
-      "Synthetic Telegram chat",
-      {}
-    );
-    const telegramMessage = await chat.insertMessage(
-      db,
-      { channel },
-      {
-        conversationId: telegram.id,
-        role: "user",
-        content: "Synthetic Telegram question",
-        responseContractVersion: 5,
-      }
-    );
-    await db.batch([
-      db
-        .prepare(
-          "INSERT INTO product_feedback (id, user_id, message) VALUES ('fixture', ?, 'Synthetic feedback')"
-        )
-        .bind(ALICE),
-      db
-        .prepare(
-          "INSERT INTO telegram_updates (update_id, conversation_id, identity_hash, status) VALUES (1, ?, ?, 'completed')"
-        )
-        .bind(telegram.id, hash),
-    ]);
-
-    const cookie = await signInByEmail("alice@example.test");
-    const before = await counts();
-    expect(before).toEqual({
-      users: 2,
-      profiles: 2,
-      accounts: 2,
-      sessions: 1,
-      saved_events: 1,
-      conversations: 4,
-      messages: 6,
-      chat_turns: 3,
-      product_feedback: 1,
-      telegram_updates: 1,
-    });
-    const result = await Effect.runPromise(
-      deleteAccountEffect(requestEvent(cookie), { userId: ALICE })
-    );
-    expect(result).toEqual({ success: true });
-    const after = await counts();
-    expect(after).toEqual({
-      users: 1,
-      profiles: 1,
-      accounts: 1,
-      sessions: 0,
-      saved_events: 0,
-      conversations: 2,
-      messages: 3,
-      chat_turns: 1,
-      product_feedback: 1,
-      telegram_updates: 1,
-    });
-    expect(
-      await db
-        .prepare("SELECT user_id, message FROM product_feedback WHERE id = ?")
-        .bind("fixture")
-        .first()
-    ).toEqual({ user_id: null, message: "Synthetic feedback" });
-    expect(
-      await db
-        .prepare(
-          "SELECT conversation_id, status FROM telegram_updates WHERE update_id = 1"
-        )
-        .first()
-    ).toEqual({ conversation_id: telegram.id, status: "completed" });
-    expect(await chat.loadExternalMessages(db, channel, telegram.id)).toEqual([
-      telegramMessage,
-    ]);
-    expect(
-      await chat.getConversation(db, BOB, other.input.conversationId)
-    ).toEqual(otherChat);
-    expect(await chat.listTurns(db, BOB, other.input.conversationId)).toEqual([
-      otherTurn,
-    ]);
-
-    // An executor may still hold the old user ID and claim. Completion and recovery must reject at storage, too.
-    await expect(chat.completeTurn(db, ALICE, active.reply)).rejects.toThrow(
-      "Turn claim lost"
-    );
-    await expect(
-      chat.claimTurn(db, ALICE, active.input.turnId, active.reply.claimId, true)
-    ).rejects.toThrow("Turn not found");
-    await expect(chat.bootstrapTurn(db, ALICE, active.input)).rejects.toThrow();
-    const afterRecovery = await counts();
-    expect(afterRecovery).toEqual(after);
-
-    if (process.env.BA_HISTORY_ERASURE_PROOF === "1") {
-      console.log(
-        "Request: deleteAccount({ userId: <synthetic signed-in account> })"
-      );
-      console.log("Result:", JSON.stringify(result));
-      console.table(
-        Object.fromEntries(
-          tables.map((table) => [
-            table,
+  it.live(
+    "erases the session user’s chat without reviving an in-flight turn or affecting other owners",
+    () =>
+      Effect.gen(function* () {
+        const active = yield* Effect.promise(() =>
+          startTurn(ALICE, ALICE_CHAT)
+        );
+        const archived = yield* Effect.promise(() =>
+          startTurn(ALICE, "alice-archived-chat")
+        );
+        yield* Effect.promise(() =>
+          chat.completeTurn(db, ALICE, archived.reply)
+        );
+        yield* Effect.promise(() =>
+          chat.softDeleteConversation(db, ALICE, archived.input.conversationId)
+        );
+        const other = yield* Effect.promise(() => startTurn(BOB, "bob-chat"));
+        const otherTurn = yield* Effect.promise(() =>
+          chat.completeTurn(db, BOB, other.reply)
+        );
+        const otherChat = yield* Effect.promise(() =>
+          chat.getConversation(db, BOB, other.input.conversationId)
+        );
+        const channel = EXTERNAL_CHANNEL.telegram;
+        const hash = "a".repeat(64);
+        const telegram = yield* Effect.promise(() =>
+          chat.getOrCreateExternalConversation(
+            db,
+            channel,
+            hash,
+            "Synthetic Telegram chat",
+            {}
+          )
+        );
+        const telegramMessage = yield* Effect.promise(() =>
+          chat.insertMessage(
+            db,
+            { channel },
             {
-              before: before?.[table],
-              after: after?.[table],
-              afterRecovery: afterRecovery?.[table],
-            },
+              conversationId: telegram.id,
+              role: "user",
+              content: "Synthetic Telegram question",
+              responseContractVersion: 5,
+            }
+          )
+        );
+        yield* Effect.promise(() =>
+          db.batch([
+            db
+              .prepare(
+                "INSERT INTO product_feedback (id, user_id, message) VALUES ('fixture', ?, 'Synthetic feedback')"
+              )
+              .bind(ALICE),
+            db
+              .prepare(
+                "INSERT INTO telegram_updates (update_id, conversation_id, identity_hash, status) VALUES (1, ?, ?, 'completed')"
+              )
+              .bind(telegram.id, hash),
           ])
-        )
-      );
-    }
-  });
+        );
 
-  it.each([
+        const cookie = yield* Effect.promise(() =>
+          signInByEmail("alice@example.test")
+        );
+        const before = yield* Effect.promise(() => counts());
+        expect(before).toEqual({
+          users: 2,
+          profiles: 2,
+          accounts: 2,
+          sessions: 1,
+          saved_events: 1,
+          conversations: 4,
+          messages: 6,
+          chat_turns: 3,
+          product_feedback: 1,
+          telegram_updates: 1,
+        });
+        const result = yield* deleteAccountEffect(requestEvent(cookie), {
+          userId: ALICE,
+        });
+        expect(result).toEqual({ success: true });
+        const after = yield* Effect.promise(() => counts());
+        expect(after).toEqual({
+          users: 1,
+          profiles: 1,
+          accounts: 1,
+          sessions: 0,
+          saved_events: 0,
+          conversations: 2,
+          messages: 3,
+          chat_turns: 1,
+          product_feedback: 1,
+          telegram_updates: 1,
+        });
+        expect(
+          yield* Effect.promise(() =>
+            db
+              .prepare(
+                "SELECT user_id, message FROM product_feedback WHERE id = ?"
+              )
+              .bind("fixture")
+              .first()
+          )
+        ).toEqual({ user_id: null, message: "Synthetic feedback" });
+        expect(
+          yield* Effect.promise(() =>
+            db
+              .prepare(
+                "SELECT conversation_id, status FROM telegram_updates WHERE update_id = 1"
+              )
+              .first()
+          )
+        ).toEqual({ conversation_id: telegram.id, status: "completed" });
+        expect(
+          yield* Effect.promise(() =>
+            chat.loadExternalMessages(db, channel, telegram.id)
+          )
+        ).toEqual([telegramMessage]);
+        expect(
+          yield* Effect.promise(() =>
+            chat.getConversation(db, BOB, other.input.conversationId)
+          )
+        ).toEqual(otherChat);
+        expect(
+          yield* Effect.promise(() =>
+            chat.listTurns(db, BOB, other.input.conversationId)
+          )
+        ).toEqual([otherTurn]);
+
+        // An executor may still hold the old user ID and claim. Completion and recovery must reject at storage, too.
+        yield* Effect.promise(() =>
+          expect(chat.completeTurn(db, ALICE, active.reply)).rejects.toThrow(
+            "Turn claim lost"
+          )
+        );
+        yield* Effect.promise(() =>
+          expect(
+            chat.claimTurn(
+              db,
+              ALICE,
+              active.input.turnId,
+              active.reply.claimId,
+              true
+            )
+          ).rejects.toThrow("Turn not found")
+        );
+        yield* Effect.promise(() =>
+          expect(chat.bootstrapTurn(db, ALICE, active.input)).rejects.toThrow()
+        );
+        const afterRecovery = yield* Effect.promise(() => counts());
+        expect(afterRecovery).toEqual(after);
+
+        if (process.env.BA_HISTORY_ERASURE_PROOF === "1") {
+          console.log(
+            "Request: deleteAccount({ userId: <synthetic signed-in account> })"
+          );
+          console.log("Result:", JSON.stringify(result));
+          console.table(
+            Object.fromEntries(
+              tables.map((table) => [
+                table,
+                {
+                  before: before?.[table],
+                  after: after?.[table],
+                  afterRecovery: afterRecovery?.[table],
+                },
+              ])
+            )
+          );
+        }
+      })
+  );
+
+  it.live.each([
     {
       stage: "history erasure",
       error: "history erasure blocked",
@@ -718,25 +777,36 @@ describe("account deletion and chat history", () => {
 				SELECT RAISE(ABORT, 'history still present') WHERE EXISTS (SELECT 1 FROM conversations WHERE user_id = OLD.id);
 				SELECT RAISE(ABORT, 'user deletion blocked after history erasure'); END`,
     },
-  ])("rolls back when $stage fails", async ({ error, sql }) => {
-    const { input } = await startTurn(ALICE, ALICE_CHAT);
-    const cookie = await signInByEmail("alice@example.test");
-    const before = await counts();
-    await db.prepare(`CREATE TRIGGER test_block_account_removal ${sql}`).run();
-    try {
-      await expect(
-        Effect.runPromise(
-          deleteAccountEffect(requestEvent(cookie), { userId: ALICE })
+  ])("rolls back when $stage fails", ({ error, sql }) =>
+    Effect.gen(function* () {
+      const { input } = yield* Effect.promise(() =>
+        startTurn(ALICE, ALICE_CHAT)
+      );
+      const cookie = yield* Effect.promise(() =>
+        signInByEmail("alice@example.test")
+      );
+      const before = yield* Effect.promise(() => counts());
+      yield* Effect.promise(() =>
+        db.prepare(`CREATE TRIGGER test_block_account_removal ${sql}`).run()
+      );
+      const failed = yield* Effect.flip(
+        deleteAccountEffect(requestEvent(cookie), { userId: ALICE })
+      ).pipe(
+        Effect.ensuring(
+          Effect.promise(() =>
+            db.prepare("DROP TRIGGER test_block_account_removal").run()
+          )
         )
-      ).rejects.toThrow(error);
-    } finally {
-      await db.prepare("DROP TRIGGER test_block_account_removal").run();
-    }
-    expect(await counts()).toEqual(before);
-    expect(await chat.listTurns(db, ALICE, input.conversationId)).toMatchObject(
-      [{ id: input.turnId, status: "running" }]
-    );
-  });
+      );
+      expect(failed.message).toContain(error);
+      expect(yield* Effect.promise(() => counts())).toEqual(before);
+      expect(
+        yield* Effect.promise(() =>
+          chat.listTurns(db, ALICE, input.conversationId)
+        )
+      ).toMatchObject([{ id: input.turnId, status: "running" }]);
+    })
+  );
 });
 
 describe("/api/saved", () => {
@@ -745,17 +815,36 @@ describe("/api/saved", () => {
     cookie: string,
     init: { body?: unknown; path?: string } = {}
   ) => {
-    const response = await savedRoute[handler](
-      requestEvent(cookie, {
-        method: handler,
-        path: init.path ?? "/api/saved",
-        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-      }) as never
-    );
-    return {
-      status: response.status,
-      body: (await response.json()) as Record<string, unknown>,
-    };
+    const webApp = createBaEventosWebHandler({
+      env: {
+        DB: db,
+        AUTH_SECRET: SECRET,
+        EMAIL: env.EMAIL,
+      },
+    });
+    try {
+      const headers = new Headers();
+      if (cookie) headers.set("cookie", cookie);
+      if (init.body !== undefined) {
+        headers.set("content-type", "application/json");
+      }
+      const response = await webApp.handler(
+        new Request(`${ORIGIN}${init.path ?? "/api/saved"}`, {
+          method: handler,
+          headers,
+          ...(init.body === undefined
+            ? {}
+            : { body: JSON.stringify(init.body) }),
+        })
+      );
+      const text = await response.text();
+      return {
+        status: response.status,
+        body: text ? (JSON.parse(text) as Record<string, unknown>) : {},
+      };
+    } finally {
+      await webApp.dispose();
+    }
   };
 
   it("needs a session", async () => {

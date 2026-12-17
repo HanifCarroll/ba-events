@@ -548,7 +548,9 @@ export function d1Catalog(db: D1Database, vectors: Vectorize): CatalogStore {
         .bind(id)
         .first<{ metadata: string | null }>();
       if (!row) return undefined;
-      return row.metadata === null ? null : JSON.parse(row.metadata);
+      return row.metadata === null
+        ? null
+        : (JSON.parse(row.metadata) as Record<string, unknown>);
     },
 
     async updateScrapeRun(id, patch: ScrapeRunPatch) {

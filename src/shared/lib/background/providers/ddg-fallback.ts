@@ -65,7 +65,13 @@ export function buildDdgQuery(ctx: BackgroundQueryContext): string {
         return isEs
           ? `${subject}${creator} muestra exposición Buenos Aires`
           : `${subject}${creator} exhibition Buenos Aires`;
-      default:
+      case "fair":
+      case "festival":
+      case "music":
+      case "other":
+      case "talk":
+      case "workshop":
+      case undefined:
         return isEs
           ? `${subject}${creator} Argentina cultura OR música OR teatro`
           : `${subject}${creator} Buenos Aires culture OR music OR theater`;

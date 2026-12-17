@@ -1,6 +1,6 @@
 import { Data, Effect } from "effect";
 
-import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
+import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 
 import { createTelegramEnvelopeKey } from "./envelope.server.ts";
 import * as d1 from "./telegram-d1.server.ts";
@@ -36,14 +36,20 @@ export function claimTelegramUpdateEffect(
     if (
       yield* d1Effect(
         () =>
-          d1.insertClaim(requireD1(), updateId, identityHash, envelopeKey, now),
+          d1.insertClaim(
+            requireRequestD1(),
+            updateId,
+            identityHash,
+            envelopeKey,
+            now
+          ),
         "Failed to claim Telegram update"
       )
     ) {
       return { completed: false, envelopeKey, checkRateLimit: true };
     }
     const data = yield* d1Effect(
-      () => d1.readClaim(requireD1(), updateId),
+      () => d1.readClaim(requireRequestD1(), updateId),
       "Failed to read Telegram update claim"
     );
     if (!data)
@@ -55,7 +61,7 @@ export function claimTelegramUpdateEffect(
       return yield* deliveryFailure("Telegram update retry key is unavailable");
     const retryKey = data.envelope_key;
     yield* d1Effect(
-      () => d1.renewClaim(requireD1(), updateId, identityHash, now),
+      () => d1.renewClaim(requireRequestD1(), updateId, identityHash, now),
       "Failed to renew Telegram update claim"
     );
     return {
@@ -80,7 +86,7 @@ export function attachTelegramUpdateConversationEffect(
     d1Effect(
       () =>
         d1.attachConversation(
-          requireD1(),
+          requireRequestD1(),
           updateId,
           identityHash,
           conversationId,
@@ -117,7 +123,7 @@ export function getTelegramUpdateEnvelopeKeyEffect(
 ): Effect.Effect<string | null, TelegramDeliveryError> {
   return Effect.gen(function* () {
     const data = yield* d1Effect(
-      () => d1.readClaim(requireD1(), updateId),
+      () => d1.readClaim(requireRequestD1(), updateId),
       "Telegram update envelope key unavailable"
     );
     if (!data)
@@ -141,7 +147,7 @@ export function markTelegramUpdateCompletedEffect(
   return d1Effect(
     () =>
       d1.markCompleted(
-        requireD1(),
+        requireRequestD1(),
         updateId,
         conversationId,
         new Date().toISOString()
@@ -165,7 +171,11 @@ export function redactTelegramIdentityClaimsEffect(
 ): Effect.Effect<void, TelegramDeliveryError> {
   return d1Effect(
     () =>
-      d1.redactIdentity(requireD1(), identityHash, new Date().toISOString()),
+      d1.redactIdentity(
+        requireRequestD1(),
+        identityHash,
+        new Date().toISOString()
+      ),
     "Failed to redact Telegram identity claims"
   );
 }
@@ -181,7 +191,12 @@ export function markTelegramUpdateFailedEffect(
 ): Effect.Effect<void, TelegramDeliveryError> {
   return d1Effect(
     () =>
-      d1.markFailed(requireD1(), updateId, errorCode, new Date().toISOString()),
+      d1.markFailed(
+        requireRequestD1(),
+        updateId,
+        errorCode,
+        new Date().toISOString()
+      ),
     "Failed to mark Telegram update failed"
   );
 }

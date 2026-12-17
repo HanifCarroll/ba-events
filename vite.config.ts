@@ -116,8 +116,7 @@ export default defineConfig(({ command }) => ({
         ]),
   ],
   test: {
-    testTimeout: 20_000,
-    ...(process.env.CI ? { maxWorkers: 3 } : {}),
+    maxWorkers: process.env.CI ? 3 : 4,
     expect: { requireAssertions: true },
     projects: [
       {

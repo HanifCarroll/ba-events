@@ -5,9 +5,10 @@ import { parseArgs } from "node:util";
 
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import type { D1Database } from "@cloudflare/workers-types";
-import { getPlatformProxy, unstable_readConfig } from "wrangler";
+import { getPlatformProxy } from "wrangler";
 
 import { backfillEventCredits } from "../src/features/import/core/event-credit-backfill.ts";
+import { stageResources } from "../src/shared/config/cloudflare-resources.ts";
 import { DEEPSEEK_MODEL } from "../src/shared/lib/ai/constants.ts";
 import { requestEventCredits } from "../src/shared/lib/ai/extract-facets.ts";
 import { BA_TIMEZONE } from "../src/shared/lib/constants.ts";
@@ -42,17 +43,8 @@ if (!key)
     "Set EVENT_CREDITS_DEEPSEEK_API_KEY for the chosen environment. The CLI does not load the app .env."
   );
 
-const database = values.staging ? "baeventos-staging" : "baeventos-production";
-const config = unstable_readConfig({
-  config: values.staging
-    ? "wrangler.jobs.staging.jsonc"
-    : "wrangler.jobs.jsonc",
-});
-const d1 = config.d1_databases.find(
-  (binding: { binding: string; database_name?: string }) =>
-    binding.binding === "DB" && binding.database_name === database
-);
-if (!d1) throw new Error(`No DB binding configured for ${database}`);
+const resources = stageResources(values.staging ? "staging" : "production");
+const database = resources.d1.name;
 const model = createDeepSeek({ apiKey: key })(DEEPSEEK_MODEL);
 const from = `${new Date().toLocaleDateString("en-CA", { timeZone: BA_TIMEZONE })}T03:00:00.000Z`;
 const apply = values.apply === true;
@@ -67,9 +59,16 @@ try {
       configPath,
       JSON.stringify({
         name: "ba-event-credits",
-        compatibility_date: config.compatibility_date,
-        account_id: config.account_id,
-        d1_databases: [{ ...d1, remote: true }],
+        compatibility_date: resources.compatibilityDate,
+        account_id: resources.accountId,
+        d1_databases: [
+          {
+            binding: resources.d1.binding,
+            database_name: resources.d1.name,
+            database_id: resources.d1.id,
+            remote: true,
+          },
+        ],
       }),
       { mode: 0o600 }
     );

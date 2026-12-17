@@ -85,7 +85,7 @@ function sanitizeString(str: string): string {
   // Only apply this to strings that look like they contain tokens after URLs
   result = result.replace(
     /(?:token|key|secret|password|auth)[:=]\s*['"]?([a-zA-Z0-9_-]{32,})['"]?/gi,
-    (match, token) => match.replace(token, "[REDACTED]")
+    (match: string, token: string) => match.replace(token, "[REDACTED]")
   );
 
   return result;

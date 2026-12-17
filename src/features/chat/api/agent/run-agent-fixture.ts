@@ -1,6 +1,7 @@
 import { runJsonFixture } from "../../../../../tests/support/run-fixture.ts";
 
-export function runAgentFixture(script: URL, ...args: string[]) {
+// oxlint-disable-next-line typescript/no-explicit-any -- fixture tests read heterogeneous JSON payloads from isolated subprocess scripts
+export function runAgentFixture(script: URL, ...args: string[]): any {
   return runJsonFixture(
     script,
     args,

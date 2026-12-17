@@ -1,5 +1,7 @@
 import { Effect } from "effect";
 
+import { readAppConfig } from "#shared/lib/effect/config.ts";
+
 /** Sender for feedback alerts; it must be on a domain onboarded to Cloudflare Email Sending. */
 export const FEEDBACK_ALERT_FROM = {
   name: "BA Eventos",
@@ -28,8 +30,12 @@ export interface FeedbackAlertResult {
 
 export function feedbackAlertConfig(platformEnv?: {
   EMAIL?: FeedbackMailer;
+  FEEDBACK_ALERT_TO?: string;
 }): FeedbackAlertConfig {
-  return { mailer: platformEnv?.EMAIL, to: process.env.FEEDBACK_ALERT_TO };
+  return {
+    mailer: platformEnv?.EMAIL,
+    to: readAppConfig(platformEnv).feedbackAlertTo,
+  };
 }
 
 class FeedbackAlertError extends Error {

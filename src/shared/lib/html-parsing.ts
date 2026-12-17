@@ -50,9 +50,8 @@ export function findJsonLdByType(html: string, schemaType: string): unknown {
 
       // Handle @graph arrays
       if (Array.isArray(obj["@graph"])) {
-        const found = obj["@graph"].find(
-          (item: Record<string, unknown>) => item["@type"] === schemaType
-        );
+        const graph = obj["@graph"] as Record<string, unknown>[];
+        const found = graph.find((item) => item["@type"] === schemaType);
         if (found) return found;
       }
     }

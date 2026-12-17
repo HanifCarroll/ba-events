@@ -1,6 +1,8 @@
 import { addDays } from "date-fns";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { createBaEventosWebHandler } from "#effect-ui/server/BaEventosServerLive.ts";
 import {
   HOME_FEED_HEADERS,
   homeWindow,
@@ -18,16 +20,6 @@ const events = [
     payWhatYouCan: true,
   }),
 ];
-
-const cachePlatform = (cached = events) => ({
-  caches: {
-    default: {
-      match: async () =>
-        Response.json({ events: cached, storedAt: Date.now() }),
-      put: async () => {},
-    },
-  },
-});
 
 describe("homepage event discovery", () => {
   it("returns only the requested cards plus the unchanged collage, and keeps each filter independent", () => {
@@ -76,33 +68,48 @@ describe("homepage event discovery", () => {
   });
 
   it("keeps the public endpoint compact, with explicit browser and CDN freshness", async () => {
-    const { GET } =
-      await import("../server/routes/api/events/happening-soon/+server.ts");
-    const response = await GET({
-      platform: cachePlatform(),
-    } as unknown as Parameters<typeof GET>[0]);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      success: true,
-      data: [
-        {
-          id: "event-1",
-          name: "event-1",
-          starts_at: events[0].starts_at,
-          time_tba: false,
-          image_url: events[0].image_url,
-          image_width: null,
-          image_height: null,
-          venue_name: "Sala sintética",
-          venue_neighborhood: "Almagro",
-          price: null,
-          is_free: false,
-        },
-      ],
-      meta: { total: 1 },
+    const webApp = createBaEventosWebHandler({
+      backendOverrides: {
+        getHappeningSoon: Effect.succeed([
+          {
+            id: "event-1",
+            title: "event-1",
+            venueName: "Sala sintética",
+            neighborhood: "Almagro",
+            startsAt: events[0].starts_at,
+            category: "musica",
+            isFree: false,
+            artworkUrl: events[0].image_url,
+          },
+        ]),
+      },
     });
-    for (const [key, value] of Object.entries(HOME_FEED_HEADERS)) {
-      expect(response.headers.get(key)).toBe(value);
+    try {
+      const response = await webApp.handler(
+        new Request("https://baeventos.com/api/events/happening-soon")
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        success: true,
+        data: [
+          {
+            id: "event-1",
+            title: "event-1",
+            venueName: "Sala sintética",
+            neighborhood: "Almagro",
+            startsAt: events[0].starts_at,
+            category: "musica",
+            isFree: false,
+            artworkUrl: events[0].image_url,
+          },
+        ],
+        meta: { total: 1 },
+      });
+      for (const [key, value] of Object.entries(HOME_FEED_HEADERS)) {
+        expect(response.headers.get(key)).toBe(value);
+      }
+    } finally {
+      await webApp.dispose();
     }
   });
 });

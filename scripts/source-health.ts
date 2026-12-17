@@ -31,7 +31,10 @@ export async function sourceHealth(read: ReadD1, checkedAt = new Date()) {
     ...buildSourceHealthReport(
       history.map((row) => ({
         ...row,
-        metadata: JSON.parse(row.metadata ?? "null"),
+        metadata: JSON.parse(row.metadata ?? "null") as Record<
+          string,
+          unknown
+        > | null,
       })),
       checkedAt
     ),

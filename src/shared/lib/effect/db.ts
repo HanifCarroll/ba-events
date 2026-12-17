@@ -22,6 +22,7 @@ export interface DbInterface {
   readonly d1: D1Database;
   readonly client: D1Client.D1Client & SqlClient.SqlClient;
   readonly batch: <
+    // oxlint-disable-next-line typescript/no-explicit-any -- Effect Statement<A> is invariant in A; generic tuple constraint requires any
     const Statements extends ReadonlyArray<Statement.Statement<any>>,
   >(
     statements: Statements
@@ -73,25 +74,23 @@ export class Db extends Context.Service<Db, DbInterface>()("@baeventos/Db") {
                 }),
             });
           }),
-          query: <A>(
-            operation: string,
-            run: (database: D1Database) => Promise<A>
-          ) =>
-            Effect.tryPromise({
-              try: () => run(d1),
-              catch: (cause) =>
-                new DbError({
-                  operation,
-                  message:
-                    cause instanceof Error ? cause.message : String(cause),
-                  cause,
-                }),
-            }),
+          query: Effect.fn("Db.query")(
+            <A>(operation: string, run: (database: D1Database) => Promise<A>) =>
+              Effect.tryPromise({
+                try: () => run(d1),
+                catch: (cause) =>
+                  new DbError({
+                    operation,
+                    message:
+                      cause instanceof Error ? cause.message : String(cause),
+                    cause,
+                  }),
+              })
+          ),
         });
       })
     ).pipe(
-      // @cloudflare/workers-types declares D1Database as an abstract class
-      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- @cloudflare/workers-types declares D1Database as an abstract class
       Layer.provide(D1Client.layer({ db: d1 }).pipe(Layer.orDie))
     );
 

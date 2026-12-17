@@ -11,7 +11,7 @@ export function publisherSet(row: Record<string, unknown> | null | undefined) {
     Object.keys(
       JSON.parse(
         typeof row?.publisher_fields === "string" ? row.publisher_fields : "{}"
-      )
+      ) as Record<string, unknown>
     )
   );
   // Admission is one fact split across two columns. Either correction protects the whole pair from other writers.

@@ -1,0 +1,105 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+const repoRoot = path.resolve(import.meta.dirname, "..");
+
+function runOxlint(filePath: string, extraRules: Record<string, string> = {}) {
+  const workDir = path.dirname(filePath);
+  const configPath = path.join(workDir, "oxlint.fixture.json");
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      jsPlugins: [path.join(repoRoot, "scripts/oxlint-plugin-baeventos.mjs")],
+      rules: {
+        "baeventos/no-browser-server-imports": "error",
+        "baeventos/no-vendor-in-core": "error",
+        "baeventos/no-global-db-bindings": "error",
+        "baeventos/no-effect-run-in-tests": "error",
+        "baeventos/no-test-landmines": "error",
+        "baeventos/require-override-reason": "error",
+        ...extraRules,
+      },
+    })
+  );
+  try {
+    const stdout = execFileSync(
+      "bunx",
+      ["oxlint", "-c", configPath, "--deny-warnings", filePath],
+      { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
+    );
+    return { exitCode: 0, output: stdout };
+  } catch (error) {
+    const execErr = error as {
+      status?: number;
+      stdout?: string;
+      stderr?: string;
+    };
+    return {
+      exitCode: execErr.status ?? 1,
+      output: `${execErr.stdout ?? ""}\n${execErr.stderr ?? ""}`,
+    };
+  }
+}
+
+describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
+  it("catches forbidden browser->server imports, vendor imports in core, global DB helpers, Effect.run in tests, landmines, and unreasoned disables", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ba-oxlint-plugin-"));
+    try {
+      const uiFile = path.join(root, "src/effect-ui/pages/BadPage.ts");
+      mkdirSync(path.dirname(uiFile), { recursive: true });
+      writeFileSync(
+        uiFile,
+        `import { something } from "#shared/lib/db/client.server.ts";\nexport const x = something;\n`
+      );
+      const uiRes = runOxlint(uiFile);
+      expect(uiRes.exitCode).not.toBe(0);
+      expect(uiRes.output).toContain("no-browser-server-imports");
+
+      const coreFile = path.join(root, "src/features/events/lib/bad.ts");
+      mkdirSync(path.dirname(coreFile), { recursive: true });
+      writeFileSync(
+        coreFile,
+        `import { createDeepSeek } from "@ai-sdk/deepseek";\nexport const x = createDeepSeek;\n`
+      );
+      const coreRes = runOxlint(coreFile);
+      expect(coreRes.exitCode).not.toBe(0);
+      expect(coreRes.output).toContain("no-vendor-in-core");
+
+      const globalDbFile = path.join(root, "src/features/events/api/bad.ts");
+      mkdirSync(path.dirname(globalDbFile), { recursive: true });
+      writeFileSync(
+        globalDbFile,
+        `import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";\nexport const x = useCloudflareBindings;\n`
+      );
+      const globalDbRes = runOxlint(globalDbFile);
+      expect(globalDbRes.exitCode).not.toBe(0);
+      expect(globalDbRes.output).toContain("no-global-db-bindings");
+
+      const badTestFile = path.join(root, "src/features/events/bad.test.ts");
+      mkdirSync(path.dirname(badTestFile), { recursive: true });
+      writeFileSync(
+        badTestFile,
+        `// oxlint-disable-next-line no-console\nimport { Effect } from "effect";\nexport const opts = { retry: 2 };\nexport const run = () => Effect.runPromise(Effect.succeed(1));\n`
+      );
+      const badTestRes = runOxlint(badTestFile);
+      expect(badTestRes.exitCode).not.toBe(0);
+      expect(badTestRes.output).toContain("no-effect-run-in-tests");
+      expect(badTestRes.output).toContain("no-test-landmines");
+      expect(badTestRes.output).toContain("require-override-reason");
+
+      const cleanFile = path.join(root, "src/effect-ui/pages/CleanPage.ts");
+      writeFileSync(
+        cleanFile,
+        `// oxlint-disable-next-line no-console -- deliberate smoke log\nimport type { EventWithVenue } from "#shared/lib/types.ts";\nexport const ok = (e: EventWithVenue) => e.id;\n`
+      );
+      const cleanRes = runOxlint(cleanFile);
+      expect(cleanRes.exitCode).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

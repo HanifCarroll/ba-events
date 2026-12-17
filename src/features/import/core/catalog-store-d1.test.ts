@@ -1,5 +1,4 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { Effect } from "effect";
 import {
   afterAll,
   beforeAll,
@@ -8,7 +7,8 @@ import {
   expect,
   it,
   vi,
-} from "vitest";
+} from "@effect/vitest";
+import { Effect } from "effect";
 
 import { CURRENT_EMBEDDING_VERSION } from "#shared/lib/ai/embeddings.ts";
 import {
@@ -580,29 +580,40 @@ describe("venues on D1", () => {
     address_check_status: "not_flagged" as const,
   });
 
-  it("matches the same name key, else the most similar name at or above the threshold", async () => {
-    const { catalog } = store();
-    const sala = await catalog.createVenue(
-      venue("Sala\u00a0Sintética  - CABA", "Calle Norte 100")
-    );
-    await catalog.createVenue(venue("Centro Cultural Sintético", null));
-    expect(
-      await Effect.runPromise(matchVenueEffect("SALA SINTETICA", 0.6, catalog))
-    ).toMatchObject({ matchType: "exact", venue: { id: sala.id } });
-    expect(
-      await Effect.runPromise(
-        matchVenueEffect("Centro Cultural Sintético Raíz", 0.6, catalog)
-      )
-    ).toMatchObject({
-      matchType: "fuzzy",
-      confidence: expect.closeTo(0.833, 3),
-    });
-    expect(
-      await Effect.runPromise(
-        matchVenueEffect("Galpon Sintetico Club", 0.6, catalog)
-      )
-    ).toMatchObject({ matchType: "none" });
-  });
+  it.live(
+    "matches the same name key, else the most similar name at or above the threshold",
+    () =>
+      Effect.gen(function* () {
+        const { catalog } = store();
+        const sala = yield* Effect.promise(() =>
+          catalog.createVenue(
+            venue("Sala\u00a0Sintética  - CABA", "Calle Norte 100")
+          )
+        );
+        yield* Effect.promise(() =>
+          catalog.createVenue(venue("Centro Cultural Sintético", null))
+        );
+        expect(
+          yield* matchVenueEffect("SALA SINTETICA", 0.6, catalog)
+        ).toMatchObject({
+          matchType: "exact",
+          venue: { id: sala.id },
+        });
+        expect(
+          yield* matchVenueEffect(
+            "Centro Cultural Sintético Raíz",
+            0.6,
+            catalog
+          )
+        ).toMatchObject({
+          matchType: "fuzzy",
+          confidence: expect.closeTo(0.833, 3),
+        });
+        expect(
+          yield* matchVenueEffect("Galpon Sintetico Club", 0.6, catalog)
+        ).toMatchObject({ matchType: "none" });
+      })
+  );
 
   it("breaks similarity ties toward the oldest venue", async () => {
     const { catalog } = store();

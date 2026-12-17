@@ -216,14 +216,15 @@ export async function liveStories(
     fields: "id,timestamp",
     limit: "100",
   });
-  if (
-    !Array.isArray(data) ||
-    data.some(
-      (story) =>
-        typeof story?.id !== "string" ||
-        !Number.isFinite(Date.parse(story.timestamp))
-    )
-  ) {
+  const isStory = (
+    story: unknown
+  ): story is { id: string; timestamp: string } =>
+    typeof story === "object" &&
+    story !== null &&
+    typeof (story as { id?: unknown }).id === "string" &&
+    typeof (story as { timestamp?: unknown }).timestamp === "string" &&
+    Number.isFinite(Date.parse((story as { timestamp: string }).timestamp));
+  if (!Array.isArray(data) || !data.every(isStory)) {
     throw new Error("Instagram returned an invalid list of Stories.");
   }
   return data;

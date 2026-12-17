@@ -1,3 +1,4 @@
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 /**
  * Serper.dev Google Search JSON fallback for hyper-local BA artists/musicians,
  * gallery exhibitions, and missed theater/film listings where free structured
@@ -112,7 +113,12 @@ export function buildSerperQuery(ctx: BackgroundQueryContext): string {
         return isEs
           ? `${subject}${creator} música OR banda OR jazz Buenos Aires`
           : `${subject}${creator} music OR band OR jazz Buenos Aires`;
-      default:
+      case "fair":
+      case "festival":
+      case "other":
+      case "talk":
+      case "workshop":
+      case undefined:
         return `${subject}${creator} Buenos Aires`;
     }
   }
@@ -318,7 +324,7 @@ export async function fetchSerperResults(
   ctx: BackgroundQueryContext,
   fetchFn: FetchLike,
   abortSignal?: AbortSignal,
-  apiKey = process.env.SERPER_API_KEY
+  apiKey = readAppConfig().serperApiKey
 ): Promise<SerperResult> {
   const key = apiKey?.trim();
   if (!key) return { snippets: [], previewLinks: {}, confirmedDomains: [] };

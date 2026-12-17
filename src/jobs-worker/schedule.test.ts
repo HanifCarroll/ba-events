@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { JOBS_CRONS } from "#shared/config/cloudflare-resources.ts";
+
 import {
   CRON_TASKS,
   CRON_WORKFLOWS,
@@ -12,17 +14,15 @@ import {
 
 describe("jobs schedule", () => {
   it("maps exactly the configured crons, at the old Buenos Aires times", () => {
-    const config = readFileSync(
-      new URL("../../wrangler.jobs.jsonc", import.meta.url),
+    const alchemy = readFileSync(
+      new URL("../../alchemy.run.ts", import.meta.url),
       "utf8"
     );
-    const crons = JSON.parse(
-      config.match(/"crons":\s*(\[[^\]]*\])/)![1]
-    ) as string[];
-    expect(crons.sort()).toEqual(
+    expect(alchemy).toContain("JOBS_CRONS.production");
+    expect([...JOBS_CRONS.production].sort()).toEqual(
       [...Object.keys(CRON_WORKFLOWS), ...Object.keys(CRON_TASKS)].sort()
     );
-    expect(config).not.toContain('"schedules"');
+    expect(alchemy).not.toContain('"schedules"');
   });
 
   it("names one instance per firing and rejects unknown crons", () => {

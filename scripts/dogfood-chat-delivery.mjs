@@ -23,28 +23,19 @@ export async function dogfoodChatDelivery({
   const { createUIMessageStream, createUIMessageStreamResponse } = await import(
     Bun.resolveSync("ai", root)
   );
-  const { POST: startDelivery } = await import(
-    `${root}/src/server/routes/api/chat/+server.ts`
-  );
-  const { GET: attachDelivery } = await import(
-    `${root}/src/server/routes/api/chat/[turnId]/stream/+server.ts`
-  );
-  const { POST: stopDelivery } = await import(
-    `${root}/src/server/routes/api/chat/[turnId]/stop/+server.ts`
-  );
-  const { POST: executeDelivery } = await import(
-    `${root}/src/server/routes/api/chat/execute/+server.ts`
+  const { createBaEventosWebHandler } = await import(
+    `${root}/src/effect-ui/server/BaEventosServerLive.ts`
   );
   const { ChatEventDecoder, eventData, workflowRequest } = await import(
     `${root}/src/features/chat/lib/delivery-protocol.ts`
   );
   const { openDogfoodCatalog } =
     await import("../tests/support/dogfood-chat-catalog.ts");
-  const { useD1Binding } = await import(
-    `${root}/src/shared/lib/db/d1-binding.server.ts`
+  const { bindTestRequestBindings } = await import(
+    `${root}/src/shared/lib/db/request-bindings.server.ts`
   );
-  const { useCloudflareBindings } = await import(
-    `${root}/src/shared/lib/db/search-bindings.server.ts`
+  const { bindTestRequestBindings } = await import(
+    `${root}/src/shared/lib/db/request-bindings.server.ts`
   );
   const secret = crypto.randomUUID() + crypto.randomUUID();
   const {
@@ -99,6 +90,14 @@ export async function dogfoodChatDelivery({
       CHAT_DELIVERY_SECRET: secret,
     },
   });
+  const dispatchLiveChatRoute = async (request) => {
+    const app = createBaEventosWebHandler({ env: platform().env });
+    try {
+      return await app.handler(request);
+    } finally {
+      await app.dispose();
+    }
+  };
   const event = (request) => ({
     request,
     url: new URL(request.url),
@@ -123,7 +122,7 @@ export async function dogfoodChatDelivery({
       body: await request.text(),
       signal: request.signal,
     });
-    if (mode === "live") return executeDelivery(event(nativeRequest));
+    if (mode === "live") return dispatchLiveChatRoute(nativeRequest);
     if (mode === "production") return productionResponse(nativeRequest);
     const body = await nativeRequest.clone().json();
     const canonical = {
@@ -316,7 +315,7 @@ export async function dogfoodChatDelivery({
       if (url.pathname === "/favicon.ico")
         return new Response(null, { status: 204 });
       if (url.pathname === "/api/chat") {
-        const result = await startDelivery(event(request));
+        const result = await dispatchLiveChatRoute(request);
         if (!cutNext || !result.body) return result;
         cutNext = false;
         const reader = result.body.getReader();
@@ -349,13 +348,10 @@ export async function dogfoodChatDelivery({
       }
       const match = url.pathname.match(/^\/api\/chat\/([^/]+)\/(stream|stop)$/);
       if (match) {
-        const e = event(request);
-        e.params.turnId = match[1];
         if (match[2] === "stream") {
           resumes.push(url.searchParams.get("after"));
-          return attachDelivery(e);
         }
-        return stopDelivery(e);
+        return dispatchLiveChatRoute(request);
       }
       return new Response(null, { status: 404 });
     },
@@ -370,8 +366,7 @@ export async function dogfoodChatDelivery({
   const url = `http://127.0.0.1:${server.port}/`;
   try {
     catalog = await openDogfoodCatalog();
-    useD1Binding(catalog.env);
-    useCloudflareBindings(catalog.env);
+    bindTestRequestBindings(catalog.env);
     await mf.ready;
     await page.goto(url);
     assert.equal(await page.title(), "Chat delivery dogfood");
@@ -822,8 +817,7 @@ export async function dogfoodChatDelivery({
     }
     assert.deepEqual(errors, []);
   } finally {
-    useD1Binding(null);
-    useCloudflareBindings(null);
+    bindTestRequestBindings(null);
     await context.close();
     server.stop(true);
     await Promise.all([mf.dispose(), catalog?.dispose()]);

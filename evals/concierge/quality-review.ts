@@ -301,8 +301,15 @@ async function main() {
     for (const turn of result.turns) {
       const scenario = CONVERSATIONS.find((item) => item.id === result.caseId);
       if (!scenario || !turn.run) throw new Error("Review source turn missing");
-      const prediction = quality.results.find(
-        (row: any) =>
+      const prediction = (
+        quality.results as Array<{
+          caseId: string;
+          trial: number;
+          index: number;
+          scores?: Labels;
+        }>
+      ).find(
+        (row) =>
           row.caseId === result.caseId &&
           row.trial === result.trial &&
           row.index === turn.index
@@ -315,16 +322,17 @@ async function main() {
       });
     }
   if (controlsPath) {
-    const controls = JSON.parse(await readFile(controlsPath, "utf8"));
+    const controls = JSON.parse(await readFile(controlsPath, "utf8")) as {
+      metadata: { rubricHash: string; model: string };
+      results: Array<{ id: string; scores?: Labels }>;
+    };
     if (
       controls.metadata.rubricHash !== QUALITY_RUBRIC_HASH ||
       controls.metadata.model !== quality.metadata.judgeModel
     )
       throw new Error("Control rubric or judge-model mismatch");
     for (const control of QUALITY_CONTROLS) {
-      const predicted = controls.results.find(
-        (row: any) => row.id === control.id
-      );
+      const predicted = controls.results.find((row) => row.id === control.id);
       entries.push({
         identity: "control/" + control.id,
         locale: control.locale,

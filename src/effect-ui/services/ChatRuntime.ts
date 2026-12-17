@@ -1,4 +1,4 @@
-/* oxlint-disable no-redeclare */
+/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/rpc client (see docs/effect-4.md) */
 import { Command, Query } from "@effect/ui";
 import { Context, Effect, Layer, Queue, Schema, Stream } from "effect";
@@ -484,33 +484,55 @@ export class ChatBackend extends Context.Service<
   ChatBackend,
   ChatBackendService
 >()("@baeventos/ChatBackend") {
+  static readonly sampleService: ChatBackendService = ChatBackend.of({
+    listConversations: Effect.fn("ChatBackend.sample.listConversations")(() =>
+      Effect.succeed([])
+    ),
+    getConversation: Effect.fn("ChatBackend.sample.getConversation")(() =>
+      Effect.succeed(null)
+    ),
+    deleteConversation: Effect.fn("ChatBackend.sample.deleteConversation")(() =>
+      Effect.succeed(true)
+    ),
+    addMessage: Effect.fn("ChatBackend.sample.addMessage")(() => Effect.void),
+    generateTitle: Effect.fn("ChatBackend.sample.generateTitle")(
+      ({ firstMessage }: Parameters<ChatBackendService["generateTitle"]>[0]) =>
+        Effect.succeed(getFallbackConversationTitle(firstMessage))
+    ),
+    bootstrapTurn: Effect.fn("ChatBackend.sample.bootstrapTurn")(
+      () => Effect.void
+    ),
+    stopTurn: Effect.fn("ChatBackend.sample.stopTurn")(() =>
+      Effect.succeed(true)
+    ),
+    streamTurn: (input) => {
+      const events: ReadonlyArray<ChatStreamEvent> = [
+        { _tag: "PhaseChanged", phase: "thinking" },
+        {
+          _tag: "Completed",
+          canonical: makeTextFallback(
+            input.turn.turnId,
+            "No hay una sesión de IA en vivo en modo muestra."
+          ),
+          executionTrace: [],
+        },
+      ];
+      return Stream.fromIterable(events);
+    },
+  });
+
   static readonly layerSample: Layer.Layer<ChatBackend> = Layer.succeed(
     ChatBackend,
-    ChatBackend.of({
-      listConversations: () => Effect.succeed([]),
-      getConversation: () => Effect.succeed(null),
-      deleteConversation: () => Effect.succeed(true),
-      addMessage: () => Effect.void,
-      generateTitle: ({ firstMessage }) =>
-        Effect.succeed(getFallbackConversationTitle(firstMessage)),
-      bootstrapTurn: () => Effect.void,
-      stopTurn: () => Effect.succeed(true),
-      streamTurn: (input) => {
-        const events: ReadonlyArray<ChatStreamEvent> = [
-          { _tag: "PhaseChanged", phase: "thinking" },
-          {
-            _tag: "Completed",
-            canonical: makeTextFallback(
-              input.turn.turnId,
-              "No hay una sesión de IA en vivo en modo muestra."
-            ),
-            executionTrace: [],
-          },
-        ];
-        return Stream.fromIterable(events);
-      },
-    })
+    ChatBackend.sampleService
   );
+
+  static readonly layerTest = (
+    overrides: Partial<ChatBackendService> = {}
+  ): Layer.Layer<ChatBackend> =>
+    Layer.succeed(
+      ChatBackend,
+      ChatBackend.of({ ...ChatBackend.sampleService, ...overrides })
+    );
 
   static readonly layerHttp: Layer.Layer<
     ChatBackend,
@@ -523,129 +545,154 @@ export class ChatBackend extends Context.Service<
       const rpc = yield* RpcClient.make(BaEventosRpc);
 
       return ChatBackend.of({
-        listConversations: (limit) =>
-          rpc.listConversations(limit !== undefined ? { limit } : {}).pipe(
-            Effect.mapError(
-              () =>
-                new ChatBackendError({
-                  message: "Failed to load conversations",
-                })
-            )
-          ),
-
-        getConversation: (id) =>
-          rpc.getConversation({ id }).pipe(
-            Effect.mapError(
-              () =>
-                new ChatBackendError({
-                  message: "Failed to load conversation",
-                })
-            )
-          ),
-
-        deleteConversation: (id) =>
-          rpc.deleteConversation({ id }).pipe(
-            Effect.map((r) => r.deleted),
-            Effect.mapError(
-              () =>
-                new ChatBackendError({
-                  message: "Failed to delete conversation",
-                })
-            )
-          ),
-
-        addMessage: (input) =>
-          rpc
-            .addMessage({
-              conversationId: input.conversationId,
-              role: input.role,
-              content: input.content,
-              ...(input.visibleContent !== undefined
-                ? { visibleContent: input.visibleContent }
-                : {}),
-              ...(input.clientMessageId !== undefined
-                ? { clientMessageId: input.clientMessageId }
-                : {}),
-              ...(input.parentMessageId !== undefined &&
-              input.parentMessageId !== null
-                ? { parentMessageId: input.parentMessageId }
-                : {}),
-              ...(input.executionTrace !== undefined
-                ? { executionTrace: [...input.executionTrace] }
-                : {}),
-              ...(input.responseContractVersion !== undefined
-                ? { responseContractVersion: input.responseContractVersion }
-                : {}),
-              ...(input.attachedData !== undefined
-                ? {
-                    attachedData: input.attachedData as Record<string, unknown>,
-                  }
-                : {}),
-            })
-            .pipe(
-              Effect.asVoid,
+        listConversations: Effect.fn("ChatBackend.listConversations")(
+          (limit?: number) =>
+            rpc.listConversations(limit !== undefined ? { limit } : {}).pipe(
               Effect.mapError(
                 () =>
-                  new ChatBackendError({ message: "Failed to save message" })
-              )
-            ),
-
-        generateTitle: ({ conversationId, firstMessage }) =>
-          rpc.generateAndSaveTitle({ conversationId, firstMessage }).pipe(
-            Effect.map((r) => r.title),
-            Effect.mapError(
-              () =>
-                new ChatBackendError({ message: "Failed to generate title" })
-            )
-          ),
-
-        bootstrapTurn: (turn) =>
-          client
-            .execute(
-              HttpClientRequest.post("/api/chat/bootstrap").pipe(
-                HttpClientRequest.bodyJsonUnsafe({
-                  conversationId: turn.conversationId,
-                  turnId: turn.turnId,
-                  userClientMessageId: turn.userClientMessageId,
-                  assistantClientMessageId: turn.assistantClientMessageId,
-                  content: turn.content,
-                  locale: turn.locale,
-                })
+                  new ChatBackendError({
+                    message: "Failed to load conversations",
+                  })
               )
             )
-            .pipe(
+        ),
+
+        getConversation: Effect.fn("ChatBackend.getConversation")(
+          (id: string) =>
+            rpc.getConversation({ id }).pipe(
               Effect.mapError(
                 () =>
-                  new ChatBackendError({ message: "Failed to save chat turn" })
-              ),
-              Effect.flatMap((res) =>
-                res.status >= 200 && res.status < 300
-                  ? Effect.void
-                  : Effect.fail(
-                      new ChatBackendError({
-                        message: "Failed to save chat turn",
-                      })
-                    )
-              )
-            ),
-
-        stopTurn: (identity) =>
-          client
-            .execute(
-              HttpClientRequest.post(`/api/chat/${identity.turnId}/stop`).pipe(
-                HttpClientRequest.setHeaders(deliveryHeaders(identity))
+                  new ChatBackendError({
+                    message: "Failed to load conversation",
+                  })
               )
             )
-            .pipe(
-              Effect.map(
-                (res) =>
-                  res.status !== 409 && (res.status < 400 || res.status === 410)
-              ),
+        ),
+
+        deleteConversation: Effect.fn("ChatBackend.deleteConversation")(
+          (id: string) =>
+            rpc.deleteConversation({ id }).pipe(
+              Effect.map((r) => r.deleted),
               Effect.mapError(
                 () =>
-                  new ChatBackendError({ message: "Failed to stop response" })
+                  new ChatBackendError({
+                    message: "Failed to delete conversation",
+                  })
               )
-            ),
+            )
+        ),
+
+        addMessage: Effect.fn("ChatBackend.addMessage")(
+          (input: Parameters<ChatBackendService["addMessage"]>[0]) =>
+            rpc
+              .addMessage({
+                conversationId: input.conversationId,
+                role: input.role,
+                content: input.content,
+                ...(input.visibleContent !== undefined
+                  ? { visibleContent: input.visibleContent }
+                  : {}),
+                ...(input.clientMessageId !== undefined
+                  ? { clientMessageId: input.clientMessageId }
+                  : {}),
+                ...(input.parentMessageId !== undefined &&
+                input.parentMessageId !== null
+                  ? { parentMessageId: input.parentMessageId }
+                  : {}),
+                ...(input.executionTrace !== undefined
+                  ? { executionTrace: [...input.executionTrace] }
+                  : {}),
+                ...(input.responseContractVersion !== undefined
+                  ? { responseContractVersion: input.responseContractVersion }
+                  : {}),
+                ...(input.attachedData !== undefined
+                  ? {
+                      attachedData: input.attachedData as Record<
+                        string,
+                        unknown
+                      >,
+                    }
+                  : {}),
+              })
+              .pipe(
+                Effect.asVoid,
+                Effect.mapError(
+                  () =>
+                    new ChatBackendError({ message: "Failed to save message" })
+                )
+              )
+        ),
+
+        generateTitle: Effect.fn("ChatBackend.generateTitle")(
+          ({
+            conversationId,
+            firstMessage,
+          }: Parameters<ChatBackendService["generateTitle"]>[0]) =>
+            rpc.generateAndSaveTitle({ conversationId, firstMessage }).pipe(
+              Effect.map((r) => r.title),
+              Effect.mapError(
+                () =>
+                  new ChatBackendError({ message: "Failed to generate title" })
+              )
+            )
+        ),
+
+        bootstrapTurn: Effect.fn("ChatBackend.bootstrapTurn")(
+          (turn: ClientTurn) =>
+            client
+              .execute(
+                HttpClientRequest.post("/api/chat/bootstrap").pipe(
+                  HttpClientRequest.bodyJsonUnsafe({
+                    conversationId: turn.conversationId,
+                    turnId: turn.turnId,
+                    userClientMessageId: turn.userClientMessageId,
+                    assistantClientMessageId: turn.assistantClientMessageId,
+                    content: turn.content,
+                    locale: turn.locale,
+                  })
+                )
+              )
+              .pipe(
+                Effect.mapError(
+                  () =>
+                    new ChatBackendError({
+                      message: "Failed to save chat turn",
+                    })
+                ),
+                Effect.flatMap((res) =>
+                  res.status >= 200 && res.status < 300
+                    ? Effect.void
+                    : Effect.fail(
+                        new ChatBackendError({
+                          message: "Failed to save chat turn",
+                        })
+                      )
+                )
+              )
+        ),
+
+        stopTurn: Effect.fn("ChatBackend.stopTurn")(
+          (identity: DeliveryIdentity) =>
+            client
+              .execute(
+                HttpClientRequest.post(
+                  `/api/chat/${identity.turnId}/stop`
+                ).pipe(HttpClientRequest.setHeaders(deliveryHeaders(identity)))
+              )
+              .pipe(
+                Effect.map(
+                  (res) =>
+                    res.status !== 409 &&
+                    (res.status < 400 || res.status === 410)
+                ),
+                Effect.mapError(
+                  () =>
+                    new ChatBackendError({
+                      message: "Failed to stop response",
+                    })
+                )
+              )
+        ),
 
         streamTurn: (input) => streamSseDelivery(input),
       });

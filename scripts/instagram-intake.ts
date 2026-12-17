@@ -97,7 +97,7 @@ export function apifyRequest(
       );
     if (!result.ok) throw failure();
     try {
-      return JSON.parse(result.stdout);
+      return JSON.parse(result.stdout) as unknown;
     } catch {
       throw failure();
     }

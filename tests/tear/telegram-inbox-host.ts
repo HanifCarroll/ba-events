@@ -4,7 +4,7 @@ import { Context, Effect, Layer } from "effect";
 
 import { TelegramApiError } from "../../src/features/telegram/client.ts";
 import { markTelegramUpdateCompleted } from "../../src/features/telegram/delivery.server.ts";
-import { useD1Binding } from "../../src/shared/lib/db/d1-binding.server.ts";
+import { withRequestBindings } from "../../src/shared/lib/db/request-bindings.server.ts";
 import worker, {
   TelegramInbox,
   createTelegramInboxLayer,
@@ -92,40 +92,41 @@ export const telegramInboxDurableObject: EffectDurableObject<
         async (item, itemEnv) => {
           const db = (itemEnv as TearTelegramEnv).DB as D1Database | undefined;
           await ensureSchema(db);
-          useD1Binding(itemEnv);
-          const telegramBase =
-            (itemEnv as TearTelegramEnv).TELEGRAM_SERVICE_URL ??
-            tear.urls.telegram ??
-            "http://telegram.tear.test";
-          const res = await globalThis.fetch(
-            new URL("/bot/sendMessage", telegramBase).href,
-            {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({
-                updateId: item.updateId,
-                queueKey: item.payload.queueKey,
-                attempts: item.attempts,
-              }),
-            }
-          );
-          const payload = (await res.json().catch(() => ({}))) as {
-            ok?: boolean;
-            description?: string;
-            error_code?: number;
-            parameters?: { retry_after?: number };
-          };
-          if (!res.ok || payload.ok === false) {
-            throw new TelegramApiError(
-              payload.description ?? `HTTP ${res.status}`,
-              payload.error_code ?? res.status,
-              payload.parameters?.retry_after
+          return withRequestBindings(itemEnv, async () => {
+            const telegramBase =
+              (itemEnv as TearTelegramEnv).TELEGRAM_SERVICE_URL ??
+              tear.urls.telegram ??
+              "http://telegram.tear.test";
+            const res = await globalThis.fetch(
+              new URL("/bot/sendMessage", telegramBase).href,
+              {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  updateId: item.updateId,
+                  queueKey: item.payload.queueKey,
+                  attempts: item.attempts,
+                }),
+              }
             );
-          }
-          await markTelegramUpdateCompleted(
-            item.updateId,
-            item.payload.queueKey
-          );
+            const payload = (await res.json().catch(() => ({}))) as {
+              ok?: boolean;
+              description?: string;
+              error_code?: number;
+              parameters?: { retry_after?: number };
+            };
+            if (!res.ok || payload.ok === false) {
+              throw new TelegramApiError(
+                payload.description ?? `HTTP ${res.status}`,
+                payload.error_code ?? res.status,
+                payload.parameters?.retry_after
+              );
+            }
+            await markTelegramUpdateCompleted(
+              item.updateId,
+              item.payload.queueKey
+            );
+          });
         },
         (s, e) =>
           createTelegramInboxLayer(s, e).pipe(

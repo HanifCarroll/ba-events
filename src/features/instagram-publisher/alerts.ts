@@ -184,7 +184,8 @@ export function reviewFixFingerprint(
   let issue: unknown = open;
   if (open.startsWith("[")) {
     try {
-      issue = JSON.parse(open)[0];
+      const parsed = JSON.parse(open) as unknown[];
+      issue = typeof parsed[0] === "string" ? parsed[0] : open;
     } catch {
       return fingerprint;
     }
@@ -221,7 +222,8 @@ function reviewedPostState(draft: ReviewFixDraft, id: string | null) {
       return `The publisher skipped the ${post}.${threads}`;
     case "failed":
       return `The publisher could not finish the ${post}.${threads}`;
-    default:
+    case "previewed":
+    case "previewing":
       return `The publisher is waiting to publish the ${post}.${threads}`;
   }
 }
@@ -672,9 +674,10 @@ const onTickAlert = (failure: TickFailure) =>
 
 function readStreaks(file: string, s: Services): Record<string, TickFailure> {
   try {
-    const saved: Record<string, TickFailure> = JSON.parse(
-      readFileSync(file, "utf8")
-    );
+    const saved = JSON.parse(readFileSync(file, "utf8")) as Record<
+      string,
+      TickFailure
+    >;
     if (
       !saved ||
       typeof saved !== "object" ||

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { requireD1 } from "#shared/lib/db/d1-binding.server.ts";
 import { checkRateLimitD1 } from "#shared/lib/db/rate-limit-d1.server.ts";
+import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 
 // Rate limit configuration for chat/general use
 export const RATE_LIMIT_REQUESTS = 50;
@@ -47,7 +47,7 @@ async function checkScopedRateLimit(
     const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
     const { success, remaining, reset } = await Promise.race([
       checkRateLimitD1(
-        requireD1(),
+        requireRequestD1(),
         scope,
         hashIdentifier(scope, identifier),
         maxRequests,

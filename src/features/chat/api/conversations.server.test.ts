@@ -10,7 +10,7 @@ import {
   vi,
 } from "vitest";
 
-import { useD1Binding } from "#shared/lib/db/d1-binding.server.ts";
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
@@ -31,8 +31,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await dispose();
 });
-beforeEach(() => useD1Binding({ DB: db }));
-afterEach(() => useD1Binding(undefined));
+beforeEach(() => bindTestRequestBindings({ DB: db }));
+afterEach(() => bindTestRequestBindings(undefined));
 
 const event = (id?: string, signal?: AbortSignal) =>
   ({
@@ -46,7 +46,7 @@ const event = (id?: string, signal?: AbortSignal) =>
 describe("conversation request boundary", () => {
   it("validates invalid client ids before contacting D1", async () => {
     const prepare = vi.fn();
-    useD1Binding({ DB: { prepare, batch: vi.fn() } });
+    bindTestRequestBindings({ DB: { prepare, batch: vi.fn() } });
     await expect(
       createConversation(event("alice"), { id: "not-a-uuid" })
     ).rejects.toThrow("Failed to create conversation");
@@ -79,7 +79,7 @@ describe("conversation request boundary", () => {
 
   it("does not dispatch a history read for a canceled request", async () => {
     const batch = vi.fn();
-    useD1Binding({ DB: { prepare: vi.fn(), batch } });
+    bindTestRequestBindings({ DB: { prepare: vi.fn(), batch } });
     await expect(
       getConversation(event("alice", AbortSignal.abort()), { id: "c" })
     ).rejects.toBeDefined();

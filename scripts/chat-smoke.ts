@@ -149,7 +149,7 @@ async function main() {
       const payload = line.slice(5).trim();
       if (!payload) continue;
       try {
-        handleEvent(JSON.parse(payload));
+        handleEvent(JSON.parse(payload) as Record<string, unknown>);
       } catch {
         // ignore non-JSON frames (heartbeats, etc.)
       }

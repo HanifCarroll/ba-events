@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import type { D1Database } from "@cloudflare/workers-types";
 import { Schema } from "effect";
 
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 
 import { normalizeForMatch } from "./http.ts";
 import {
@@ -139,7 +139,7 @@ export async function upsertCulturalEntity(
   input: UpsertCulturalEntityInput,
   nowMs = Date.now()
 ): Promise<void> {
-  if (isReadOnly(process.env)) return;
+  if (isProcessReadOnly()) return;
   const ttlMs =
     input.matchConfidence === "unverified_title"
       ? CULTURAL_ENTITY_UNVERIFIED_TTL_MS
@@ -312,7 +312,7 @@ export async function upsertEventBackground(
   input: UpsertEventBackgroundInput,
   nowMs = Date.now()
 ): Promise<void> {
-  if (isReadOnly(process.env)) return;
+  if (isProcessReadOnly()) return;
   const nowIso = new Date(nowMs).toISOString();
   // Never persist search_text for unverified matches.
   const searchText =
@@ -368,7 +368,7 @@ export async function clearEventBackgroundInvalidation(
   db: D1Database,
   eventId: string
 ): Promise<void> {
-  if (isReadOnly(process.env)) return;
+  if (isProcessReadOnly()) return;
   await db
     .prepare(
       "UPDATE event_background SET invalidated_at = NULL WHERE event_id = ? AND invalidated_at IS NOT NULL"
@@ -457,7 +457,7 @@ export async function upsertVenueProfile(
   input: UpsertVenueProfileInput,
   nowMs = Date.now()
 ): Promise<void> {
-  if (isReadOnly(process.env)) return;
+  if (isProcessReadOnly()) return;
   const nowIso = new Date(nowMs).toISOString();
   const expiresIso = new Date(nowMs + VENUE_PROFILE_TTL_MS).toISOString();
 
