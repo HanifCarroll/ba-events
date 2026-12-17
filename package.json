@@ -68,7 +68,7 @@
     "chat:dogfood": "bun run build && bun scripts/check-chat-lifecycle-browser.mjs --live --production",
     "test:property": "vitest run src/shared/lib/*properties.test.ts && node scripts/run-fuzz.mjs search",
     "test:fuzz": "node scripts/run-fuzz.mjs jazzer",
-    "test:api": "node scripts/run-fuzz.mjs api",
+    "test:api": "bun run paraglide:compile && node scripts/run-fuzz.mjs api",
     "test:generative": "node scripts/run-fuzz.mjs search && bun run test:fuzz && bun run test:api",
     "format": "oxfmt --write src scripts evals vite.config.ts oxlint.config.ts oxfmt.config.ts traits.ts alchemy.run.ts",
     "format:check": "oxfmt --check src scripts evals vite.config.ts oxlint.config.ts oxfmt.config.ts traits.ts alchemy.run.ts",

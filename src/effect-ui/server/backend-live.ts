@@ -102,8 +102,10 @@ import {
 const EMPTY_SITEMAP_XML =
   '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>';
 
-export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
-  Layer.succeed(
+export function makeBaEventosBackendLive(
+  sessionOverride?: (request: Request) => SessionActor | null
+): Layer.Layer<BaEventosBackend> {
+  return Layer.succeed(
     BaEventosBackend,
     BaEventosBackend.of({
       readOnly: () => isReadOnly(currentStoredWorkerEnv()),
@@ -122,6 +124,9 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
 
       currentSession: Effect.fn("BaEventosBackend.currentSession")(
         function* (request) {
+          if (sessionOverride) {
+            return sessionOverride(request);
+          }
           return yield* withWorkerEnv(
             async (env) => {
               const auth = await loadWorkerBetterAuth(request, env);
@@ -848,27 +853,32 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
         function* (request, action, turnId) {
           return yield* withResolvedBindings((env) =>
             Effect.gen(function* () {
-              const auth = yield* Effect.tryPromise({
-                try: () => loadWorkerBetterAuth(request, env),
-                catch: () => null,
-              }).pipe(Effect.orElseSucceed(() => null));
               let sessionActor: SessionActor | null = null;
-              if (auth) {
-                const session = yield* Effect.tryPromise({
-                  try: () => auth.api.getSession({ headers: request.headers }),
+              if (sessionOverride) {
+                sessionActor = sessionOverride(request);
+              } else {
+                const auth = yield* Effect.tryPromise({
+                  try: () => loadWorkerBetterAuth(request, env),
                   catch: () => null,
                 }).pipe(Effect.orElseSucceed(() => null));
-                if (session?.user) {
-                  const rawLocale = (session.user as { locale?: unknown })
-                    .locale;
-                  sessionActor = {
-                    id: session.user.id,
-                    name: session.user.name,
-                    email: session.user.email,
-                    image: session.user.image ?? null,
-                    locale: rawLocale === "en" ? "en" : "es",
-                    isAdmin: false,
-                  };
+                if (auth) {
+                  const session = yield* Effect.tryPromise({
+                    try: () =>
+                      auth.api.getSession({ headers: request.headers }),
+                    catch: () => null,
+                  }).pipe(Effect.orElseSucceed(() => null));
+                  if (session?.user) {
+                    const rawLocale = (session.user as { locale?: unknown })
+                      .locale;
+                    sessionActor = {
+                      id: session.user.id,
+                      name: session.user.name,
+                      email: session.user.email,
+                      image: session.user.image ?? null,
+                      locale: rawLocale === "en" ? "en" : "es",
+                      isAdmin: false,
+                    };
+                  }
                 }
               }
               const minimalEvent = {
@@ -1044,3 +1054,7 @@ export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
       ),
     })
   );
+}
+
+export const BaEventosBackendLive: Layer.Layer<BaEventosBackend> =
+  makeBaEventosBackendLive();

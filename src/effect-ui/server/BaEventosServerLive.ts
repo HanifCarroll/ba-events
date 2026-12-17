@@ -11,7 +11,10 @@ import {
   BaEventosWorkerEnv,
   type WorkerBindingsEnv as BaseWorkerBindingsEnv,
 } from "../worker-env.ts";
-import { BaEventosBackendLive } from "./backend-live.ts";
+import {
+  BaEventosBackendLive,
+  makeBaEventosBackendLive,
+} from "./backend-live.ts";
 import {
   BaEventosBackend,
   type BaEventosBackendService,
@@ -60,24 +63,25 @@ export function createBaEventosWebHandler(
     readonly withSecurity?: boolean | undefined;
   } = {}
 ) {
-  const baseBackend = options.backendOverrides
-    ? BaEventosBackend.testLayer(options.backendOverrides)
-    : BaEventosBackendLive;
-  const backendLayer = options.sessionOverride
-    ? Layer.effect(
-        BaEventosBackend,
-        Effect.gen(function* () {
-          const live = yield* BaEventosBackend;
-          const resolveSession = options.sessionOverride!;
-          return {
-            ...live,
-            currentSession: Effect.fn("BaEventosBackend.overrideSession")(
-              (request: Request) => Effect.succeed(resolveSession(request))
-            ),
-          };
-        })
-      ).pipe(Layer.provide(baseBackend))
-    : baseBackend;
+  const backendLayer = options.backendOverrides
+    ? options.sessionOverride
+      ? Layer.effect(
+          BaEventosBackend,
+          Effect.gen(function* () {
+            const live = yield* BaEventosBackend;
+            const resolveSession = options.sessionOverride!;
+            return {
+              ...live,
+              currentSession: Effect.fn("BaEventosBackend.overrideSession")(
+                (request: Request) => Effect.succeed(resolveSession(request))
+              ),
+            };
+          })
+        ).pipe(
+          Layer.provide(BaEventosBackend.testLayer(options.backendOverrides))
+        )
+      : BaEventosBackend.testLayer(options.backendOverrides)
+    : makeBaEventosBackendLive(options.sessionOverride);
   const routesLayer = options.withSecurity
     ? Layer.mergeAll(BaEventosServerRoutes, BaEventosSecurityMiddleware)
     : BaEventosServerRoutes;
