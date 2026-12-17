@@ -243,6 +243,7 @@ export async function getPinnedEventById(
   return {
     ...fact,
     venue_id: hideLocation ? null : fact.venue_id,
+    venue_name: hideLocation ? null : fact.venue_name,
     venue_neighborhood: hideLocation ? null : fact.venue_neighborhood,
   };
 }

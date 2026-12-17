@@ -23,6 +23,7 @@ import {
   orchestrateEffect,
   type AgentRun,
 } from "./orchestrate.ts";
+import { searchContextFromCanonical } from "./search-context.ts";
 
 const base = {
   requestId: "request-1",
@@ -3602,7 +3603,11 @@ describe("scoped lookup_background and origin transit directions", () => {
     });
 
     expect(seenInstructions).toContain('eventRef="pinned_event"');
+    expect(seenInstructions).toContain('venueRef="pinned_venue"');
     expect(seenInstructions).toContain("NEVER call search_events");
+    expect(seenInstructions).toContain(
+      "that is not about a pinned event MUST call search_events"
+    );
     expect(result.canonical.kind).toBe("event_details");
     expect(result.canonical.events.map((e) => e.id)).toEqual([
       "pinned-vocal-1",
@@ -3678,8 +3683,62 @@ describe("scoped lookup_background and origin transit directions", () => {
 
     expect(result.canonical.messageKey).toBe("recommendations_mismatch");
     expect(result.canonical.events).toEqual([]);
+    expect(result.canonical.suggestions).toEqual([]);
+    expect(searchContextFromCanonical(result.canonical)).toBeNull();
     expect(result.canonical.text).toContain(
       "could not find Concierto Coral Sintético"
     );
+  });
+
+  it("redacts hidden and TBA venue fields on pinned details before reaching the model or client", async () => {
+    for (const flag of ["location_hidden", "location_tba"] as const) {
+      let modelInstructions = "";
+      const result = await orchestrate({
+        ...base,
+        locale: "en",
+        originalQuery: "Tell me about Secret Concert",
+        pin: {
+          requested: true,
+          status: "resolved",
+          eventId: "e-private-1",
+          venueId: null,
+        },
+        pinnedAction: "details",
+        readExecutors: {
+          eventDetails: async () => ({
+            success: true,
+            events: [
+              {
+                ...priorEvent("e-private-1", "Secret Concert"),
+                venue_id: "v-private-1",
+                venue_name: "Private Loft",
+                venue_neighborhood: "Chacarita",
+                venue_address: "Hidden St 123",
+                [flag]: true,
+              },
+            ],
+            formatted: "{}",
+          }),
+        },
+        runAgentFn: async (input) => {
+          modelInstructions = input.instructions;
+          return {
+            text: "This event shares its venue only after registration.",
+            steps: [],
+            responseId: null,
+          };
+        },
+      });
+
+      expect(modelInstructions).not.toContain("Private Loft");
+      expect(modelInstructions).not.toContain("Hidden St 123");
+      expect(modelInstructions).not.toContain("Chacarita");
+      expect(result.canonical.events[0]).toMatchObject({
+        venue_id: null,
+        venue_name: null,
+        venue_neighborhood: null,
+        venue_address: null,
+      });
+    }
   });
 });

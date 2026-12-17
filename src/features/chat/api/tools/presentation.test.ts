@@ -102,11 +102,22 @@ describe("concierge source presentation", () => {
     it(`omits the address and rejects event directions for ${flag}`, async () => {
       const source = { ...event, [flag]: true };
       expect(ensureChatEventPayload(source)).toMatchObject({
+        venue_id: null,
+        venue_name: null,
+        venue_neighborhood: null,
         venue_address: null,
       });
       expect(ensureChatEventPayload(source)).not.toHaveProperty("embedding");
-      expect(formatEventForClaude(source).venueAddress).toBeNull();
-      expect(formatEventDetailsForClaude(source).venueAddress).toBeNull();
+      expect(formatEventForClaude(source)).toMatchObject({
+        venue: null,
+        venueAddress: null,
+        neighborhood: null,
+      });
+      expect(formatEventDetailsForClaude(source)).toMatchObject({
+        venue: null,
+        venueAddress: null,
+        neighborhood: null,
+      });
       let venueReads = 0;
       const tool = createGetDirectionsTool({
         getEventWithVenue: async () => source,

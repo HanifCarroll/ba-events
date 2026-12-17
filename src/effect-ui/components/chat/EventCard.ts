@@ -177,9 +177,11 @@ export const EventCard = Html.component({
     const sourceLabel = getSourceLabel(event.source);
     const placeLabel = event.location_hidden
       ? t(locale, "event_location_hidden")
-      : [event.venue_name, event.venue_neighborhood]
-          .filter(Boolean)
-          .join(" · ") || t(locale, "concierge_location_tba");
+      : event.location_tba
+        ? t(locale, "concierge_location_tba")
+        : [event.venue_name, event.venue_neighborhood]
+            .filter(Boolean)
+            .join(" · ") || t(locale, "concierge_location_tba");
     const externalUrl = getExternalEventUrl(event);
     const externalActionKind = getExternalActionKind(event.source);
     const externalActionLabel = getExternalActionLabelForLocale(

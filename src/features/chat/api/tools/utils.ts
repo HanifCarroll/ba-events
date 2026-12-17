@@ -69,15 +69,15 @@ export function formatEventForClaude(event: EventWithVenue) {
   const display =
     pickDisplayDescription(event, "en") ?? pickDisplayDescription(event, "es");
 
+  const hideLocation = Boolean(event.location_hidden) || event.location_tba;
   return {
     id: event.id,
     name: event.name,
     description: summary,
     hasDetails: !!display,
-    venue: event.venue_name,
-    venueAddress:
-      event.location_hidden || event.location_tba ? null : event.venue_address,
-    neighborhood: event.venue_neighborhood,
+    venue: hideLocation ? null : event.venue_name,
+    venueAddress: hideLocation ? null : event.venue_address,
+    neighborhood: hideLocation ? null : event.venue_neighborhood,
     dateTime: eventDateTime(event),
     endsAt: event.time_tba
       ? null
@@ -112,10 +112,13 @@ export function ensureChatEventPayload(
   event: EventWithVenue
 ): ChatEventPayload {
   const { embedding: _embedding, ...payload } = event;
+  const hideLocation = Boolean(event.location_hidden) || event.location_tba;
   return {
     ...payload,
-    venue_address:
-      event.location_hidden || event.location_tba ? null : event.venue_address,
+    venue_id: hideLocation ? null : event.venue_id,
+    venue_name: hideLocation ? null : event.venue_name,
+    venue_neighborhood: hideLocation ? null : event.venue_neighborhood,
+    venue_address: hideLocation ? null : event.venue_address,
   };
 }
 
@@ -133,14 +136,14 @@ export function formatEventDetailsForClaude(event: EventWithVenue) {
   const display =
     pickDisplayDescription(event, "en") ?? pickDisplayDescription(event, "es");
 
+  const hideLocation = Boolean(event.location_hidden) || event.location_tba;
   return {
     id: event.id,
     name: event.name,
     description: display,
-    venue: event.venue_name,
-    venueAddress:
-      event.location_hidden || event.location_tba ? null : event.venue_address,
-    neighborhood: event.venue_neighborhood,
+    venue: hideLocation ? null : event.venue_name,
+    venueAddress: hideLocation ? null : event.venue_address,
+    neighborhood: hideLocation ? null : event.venue_neighborhood,
     dateTime: eventDateTime(event),
     endsAt: event.time_tba
       ? null

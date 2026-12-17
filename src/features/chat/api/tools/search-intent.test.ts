@@ -826,5 +826,11 @@ describe("default unbounded search ongoingAsOf", () => {
       WEDNESDAY_NOON
     );
     expect(explicitFuture.must.ongoingAsOf).toBeUndefined();
+
+    const explicitDateToOnly = await canonicalizeSearchIntent(
+      { query: "Concierto Coral Sintético", dateTo: "2026-08-10" },
+      WEDNESDAY_NOON
+    );
+    expect(explicitDateToOnly.must.ongoingAsOf).toBeUndefined();
   });
 });

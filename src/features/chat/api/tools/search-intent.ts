@@ -670,7 +670,7 @@ export async function canonicalizeSearchIntent(
       const startsBefore = earliest(must.startsBefore, explicit.before);
       if (startsAfter !== undefined) must.startsAfter = startsAfter;
       if (startsBefore !== undefined) must.startsBefore = startsBefore;
-      if (input.dateFrom) delete must.ongoingAsOf;
+      if (input.dateFrom || input.dateTo) delete must.ongoingAsOf;
       if (must.today && explicit.after)
         must.today.explicitStart = explicit.after;
     }
