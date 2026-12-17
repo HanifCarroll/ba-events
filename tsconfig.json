@@ -45,7 +45,6 @@
     "evals/**/*.ts",
     "scripts/**/*.ts",
     "vite.config.ts",
-    "traits.ts",
     "oxlint.config.ts",
     "oxfmt.config.ts",
     "alchemy.run.ts"

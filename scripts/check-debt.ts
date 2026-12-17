@@ -17,7 +17,6 @@ const ROOT_FILES = [
   "alchemy.run.ts",
   "oxlint.config.ts",
   "oxfmt.config.ts",
-  "traits.ts",
   "vite.config.ts",
 ];
 const IGNORE_SEGMENTS = ["src/lib/paraglide/", "node_modules/", "dist/"];
