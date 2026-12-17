@@ -1,8 +1,8 @@
-import { Schema } from "effect";
+import { Schema, SchemaTransformation } from "effect";
 
 import { toStrictJsonSchema } from "#shared/lib/effect/schema.ts";
 
-import { line } from "./catalog-fix.ts";
+import { line, lineChecks } from "./catalog-fix.ts";
 import { recordedEvidenceNotes, type RecordedCheck } from "./investigation.ts";
 import type { ReviewResources } from "./review-evidence.ts";
 import {
@@ -17,9 +17,14 @@ import {
   type ReviewInput,
 } from "./review.ts";
 
+// Schema.Trim adds a pattern that combines with a line pattern into allOf, which OpenAI rejects.
+const trimmedText = Schema.String.pipe(
+  Schema.decodeTo(Schema.String, SchemaTransformation.trim())
+);
+const resolutionLine = (max: number) => trimmedText.check(...lineChecks(max));
 const citation = Schema.Struct({
-  url: line(2048),
-  quote: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
+  url: resolutionLine(2048),
+  quote: trimmedText.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
 });
 const researchExcerpt = Schema.Struct({
   url: line(2048),
@@ -27,15 +32,15 @@ const researchExcerpt = Schema.Struct({
 });
 const address = Schema.Struct({
   ...citation.fields,
-  street: line(120),
+  street: resolutionLine(120),
   number: Schema.String.check(Schema.isPattern(/^[1-9]\d{0,4}$/u)),
   role: Schema.Literal("performance_venue"),
 });
 const decision = Schema.Struct({
   id: Schema.String,
   verdict: Schema.Literals(["ok", "wrong"]),
-  field: line(40),
-  reason: line(300),
+  field: resolutionLine(40),
+  reason: resolutionLine(300),
   citations: Schema.mutable(Schema.Array(citation)).check(
     Schema.isMinLength(1),
     Schema.isMaxLength(3)
@@ -48,7 +53,10 @@ const selection = Schema.Struct({
   addresses: Schema.mutable(Schema.Array(address)),
   conflictingAddresses: Schema.Boolean,
 });
-const reviewFix = Schema.Struct({ shown: line(180), correction: line(180) });
+const reviewFix = Schema.Struct({
+  shown: resolutionLine(180),
+  correction: resolutionLine(180),
+});
 const resultSchema = Schema.Struct({
   resolved: Schema.mutable(
     Schema.Array(
