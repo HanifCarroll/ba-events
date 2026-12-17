@@ -160,7 +160,13 @@ ${LOOK_CSS}
 .text{position:absolute;left:${BAND.left}px;width:${BAND.width}px}
 .kicker{color:${LIME};font-size:44px;font-weight:700;line-height:1.1;letter-spacing:.06em;text-transform:uppercase}
 .title{line-height:1.06;overflow-wrap:anywhere;margin-top:8px}
-.venue-name{font-weight:600;line-height:1.15;margin-top:18px}
+.venue-name{font-weight:600;line-height:1.15;margin-top:18px;overflow-wrap:anywhere}
+/* Keep the panel below the flyer seam when both the title and venue take two lines. */
+.panel:has(.title[data-fit-lines="2"]):has(.venue-name[data-fit-lines="2"]){
+  padding-top:10px;
+  & .title{line-height:1;margin-top:4px}
+  & .venue-name{line-height:1.1;margin-top:6px}
+}
 .meta{display:flex;align-items:center;gap:24px;margin-top:6px;min-height:62px}
 .barrio{color:${SOFT};font-size:42px;line-height:1.2;min-width:0}
 .pill{font-size:40px;padding:9px 24px}
@@ -267,7 +273,7 @@ export function reelProject(
         <div id="${id}-panel" class="panel" data-hold>
           <div id="${id}-kicker" class="kicker" data-role="kicker">${esc(cardKicker("reel", event))}</div>
           <div id="${id}-title" class="display title" data-role="title" data-fit="68,50,2">${esc(event.title)}</div>
-          <div id="${id}-venue" class="venue-name one" data-role="venue" data-fit-width="50,40">${esc(event.venue)}</div>
+          <div id="${id}-venue" class="venue-name" data-role="venue" data-fit="50,40,1,2">${esc(event.venue)}</div>
           <div id="${id}-meta" class="meta"><span id="${id}-barrio" class="barrio one" data-role="barrio">${esc(event.barrio)}</span>${pill}</div>
         </div>
       </div>
