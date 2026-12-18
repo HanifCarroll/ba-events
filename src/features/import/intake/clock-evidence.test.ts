@@ -32,6 +32,10 @@ describe("intake clock tokens", () => {
     "Entradas 20: 21 hs",
     "Precio $20: 21 hs",
     "21 hs:",
+    "Función 1:\n21 hs",
+    "Función 2: 21 hs",
+    "Nueva función 2: 21 hs",
+    "Sábado 18:\n21 hs",
   ])(
     "keeps the original explicit hour rather than joining a colon pair in %s",
     (caption) => {
@@ -42,6 +46,26 @@ describe("intake clock tokens", () => {
     }
   );
 
+  it("reads only the stated clocks after numbered headings on one line", () => {
+    const caption = "Función 1: 18 hs Función 2: 21 hs";
+    expect([...clockTokens(caption, true)].map((token) => token.time)).toEqual([
+      "18:00",
+      "21:00",
+    ]);
+    expect(citesClock("1: 18 hs", "01:18", caption, 1, true)).toBe(false);
+  });
+
+  it.each(["a las 21", "desde las 21"])(
+    "reads the bare clock in %s before a colon introducing commentary",
+    (quote) => {
+      const caption = `${quote}: 3 bandas`;
+      expect(
+        [...clockTokens(caption, true)].map((token) => token.time)
+      ).toEqual(["21:00"]);
+      expect(citesClock(quote, "21:00", caption, 1, true)).toBe(true);
+    }
+  );
+
   it("keeps a complete compact clock after a line break", () => {
     const caption = "18:\n21:00";
     expect([...clockTokens(caption, true)].map((token) => token.time)).toEqual([
@@ -49,14 +73,11 @@ describe("intake clock tokens", () => {
     ]);
   });
 
-  it.each([
-    ["Nueva función", "18 :30 hs", "18:30"],
-    ["Horario:", "18:\t10 hrs", "18:10"],
-    ["Función", "18\u202f:30 h", "18:30"],
-  ])(
-    "uses a labeled caption clock with one-sided spacing: %s %s",
-    (label, clock, time) => {
-      const caption = `${label} ${clock}`;
+  it.each(["18 :30 hs", "18\u202f:30 h"])(
+    "uses a caption clock after the extra-performance label: %s",
+    (clock) => {
+      const time = "18:30";
+      const caption = `Nueva función ${clock}`;
       expect(
         [...clockTokens(caption, true)].map((token) => token.time)
       ).toEqual([time]);
@@ -72,6 +93,19 @@ describe("intake clock tokens", () => {
   it.each([
     "Viernes 20: 30 artistas",
     "18 :30 hs",
+    "Horario: 18:\t30 hrs",
+    "Nueva función 18: 30 hs",
+    "Nueva función 1 :18 hs",
+    "Nueva función 18 : 30 hs",
+    "Nueva función 18 :30",
+    "Nueva función 18 :3 hs",
+    "Nueva función 18 :15 hs: 05 hs",
+    "Nueva función\n18 :30 hs",
+    "Nueva función 18\n:15 hs",
+    "Puertas 20 :15 hs",
+    "Puertas 20 :15:00 hs",
+    "Sábado 18\n: 05 hs",
+    "Sábado 18\n: 05:30 hs",
     "Función 18: 30",
     "Función 18 : 30 hs",
     "Función 18 :30 : 05 hs",
@@ -107,8 +141,15 @@ describe("intake clock tokens", () => {
     expect(citesClock(source, time, source, 1, true)).toBe(false);
   });
 
-  it("keeps start and end distinct when a range opens with a labeled spaced colon", () => {
-    const caption = "Función 18 :30 hs a 20:30 hs";
+  it("does not borrow minutes from a malformed clock beside a valid start", () => {
+    const caption = "Puertas 20 :15 hs | Show 21 hs";
+    expect([...clockTokens(caption, true)].map((token) => token.time)).toEqual([
+      "21:00",
+    ]);
+  });
+
+  it("keeps start and end distinct when a range opens with a spaced colon", () => {
+    const caption = "Nueva función 18 :30 hs a 20:30 hs";
     expect(citesClock(caption, "18:30", caption, 1, true)).toBe(true);
     expect(citesClock(caption, "20:30", caption, 1, true)).toBe(false);
   });

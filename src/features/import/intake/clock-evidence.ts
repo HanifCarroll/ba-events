@@ -80,17 +80,16 @@ const clockPattern = (colon: string) =>
     "giu"
   );
 const clock = clockPattern(":");
-// Only a timing label at the start of a caption clause can disambiguate a spaced colon.
-const timingLabel = String.raw`(?:^|[\r\n\u2028\u2029|;])${horizontal}*(?:(?:nueva${horizontal}+)?funci[oó]n|hora(?:rio)?|inicio|show|a${horizontal}+las?)${horizontal}*:?${horizontal}+`;
+// Only the extra-performance label and an hour unit disambiguate the observed space before the colon.
 const hourUnitText = String.raw`(?:horas|hrs|hs?)\b`;
-const labeledColon = String.raw`(?<=${timingLabel}(?:[01]?\d|2[0-3]))(?:${horizontal}+:|:${horizontal}+)(?=[0-5]\d${horizontal}*${hourUnitText}(?![\p{L}\p{M}\p{N}_]|\s*:\s*\d))`;
-const captionClock = clockPattern(`:|${labeledColon}`);
-// Don't read the minute fragment of an incomplete labeled or bare clock as a new hour.
+const extraPerformanceColon = String.raw`(?<=(?:^|[\r\n\u2028\u2029|;])${horizontal}*nueva${horizontal}+funci[oó]n${horizontal}+(?:[01]\d|2[0-3]))${horizontal}+:(?=[0-5]\d${horizontal}*${hourUnitText}(?![\p{L}\p{M}\p{N}_]|\s*:\s*\d))`;
+const captionClock = clockPattern(`:|${extraPerformanceColon}`);
+// A gap before a numeric colon signals broken clock syntax; a gap only after it may just separate a heading or comment.
 const detachedMinutes = new RegExp(
-  String.raw`(?:${timingLabel}|(?:^|[\r\n\u2028\u2029])${horizontal}*)\d{1,2}(?:\s+:\s*|:\s+)(?:\d{1,2}(?:${horizontal}*${hourUnitText})?\s*:\s*)*$`,
+  String.raw`(?<![\p{L}\p{M}\p{N}_])\d+\s+:\s*(?:\d{1,2}(?:${horizontal}*${hourUnitText})?\s*:\s*)*$`,
   "iu"
 );
-const danglingColon = /^\s*:\s*(?:\d|$)/u;
+const danglingSpacedColon = /^\s+:\s*(?:\d|$)/u;
 const numberAfterHour = new RegExp(
   String.raw`^(?:${horizontal}*/${horizontal}*|${horizontal}+)\d`,
   "u"
@@ -173,8 +172,7 @@ function clockLexemes(source: string, caption: boolean) {
     const hourUnit = period === "h";
     const brokenColon =
       caption &&
-      !separator &&
-      ((!suffix && danglingColon.test(after)) ||
+      ((!separator && !suffix && danglingSpacedColon.test(after)) ||
         (/:\s*$/u.test(before) &&
           detachedMinutes.test(source.slice(0, start))));
     // A trailing price can qualify a bare number, not a clock with its own time marker.
