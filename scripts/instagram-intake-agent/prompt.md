@@ -64,40 +64,28 @@ Something that stops you is one of two kinds. Follow the runbook's "Blockers" se
    - Otherwise (a non-watched 1–2 event ambiguous venue), revise the candidate(s) to add `"Low-yield ambiguous venue (skipped): <short reason>"` to `issues` (so future `venues` runs skip them), leave them unpublished, note them as skipped in the phase note, and write **no `FIX:` line**.
    When `venue` errors or rejects a venue you verified, or a venue's verified barrio or address is wrong and the CLI can't change it (`venue` with the same name, street and number and the right `neighborhood`, or with `venue_id`, corrects a barrio/unnumbered address the geocoder confirms; say so in the note when its answer has `corrected`), keep its events held and write a `FIX:` line (see "Blockers"); never report that as a decision.
 2. On Mondays only (by `$INTAKE_DAY`), propose at most five qualified new sources as disabled entries, without expanding paid collection.
-3. Append a note: the venues you added (for any created with `distinct_from`, state both addresses and label each as either a `close call` — same street address, building, gallery, mall, park, or campus; a room, stage, or adjacent space tied to an existing venue; or an existing venue with no street address — or a `clear address mismatch`), the events you published from the backlog (record image outcomes as in review), what stays held and why (marking any case only Hanif can settle), any `FIX:` lines, and any sources you proposed.
+3. Append a note: the venues you added, the events you published from the backlog (record image outcomes as in review), what stays held and why (marking any case only Hanif can settle), any `FIX:` lines, and any sources you proposed. For each venue created with `distinct_from`, record both addresses (mark any that are incomplete or unknown), why the venues are separate, and the sources that support that decision.
 
 ## Phase: report
 
 Do no image work and change nothing in the catalog. Read today's notes from the last `run.sh: run started` line on; a phase with no note may have failed or timed out, and `run.sh` notes failures there too. Run `held`, `pending`, and other read-only operations as needed.
 
-1. Append one entry to the end of `$INTAKE_MEMORY`: a `## Intake on <ISO time>` heading and at most eight bullets covering the run's charge, what was published, corrected, and held, the remaining backlog, and anything the next run must know (including fixes queued for Hermes). Don't rewrite or delete earlier entries.
+1. Append one entry to the end of `$INTAKE_MEMORY`: a `## Intake on <ISO time>` heading and at most eight bullets covering the run's charge, what was published, corrected, and held, the remaining backlog, and anything the next run must know (including fixes queued for Hermes). Summarize resolved venue decisions and their evidence here; keep the full details in the run notes. Don't rewrite or delete earlier entries.
 2. Write the fix list to `$INTAKE_FIXES` (replace the file): every `FIX:` line in today's notes, plus any other fix for Hermes the notes describe, including account problems that need follow-up, with duplicates merged. Plain text, one short item per line with no bullet characters, written for Hermes: it may include commands, IDs, error strings, and source URLs, and says how many events each blocks. When there is nothing to fix, leave the file empty. `run.sh` sends this list to Hermes, which fixes it.
 3. Write the report to `$INTAKE_REPORT` (replace the file). It is posted to Slack exactly as written. Hanif reads these on his phone and wants alerts only: no daily summary, no counts of what was published, and no "all good" posts. The details belong in the notes and memory.
    - Write exactly `NOTHING TO REPORT` unless at least one of these triggers holds:
      - Decision only Hanif can make.
-     - Close-call venue created with `distinct_from` today (shared address, building, or site; a room or adjacent space tied to an existing venue; or an existing venue with no street address).
      - Collection reservation forecast returns a refusal before a budget resets.
-   - **Silence clear address mismatches:** When every `distinct_from` match for a new venue is at a clearly different verified street address (different street, different numbered building, or separate branch), do not trigger a report and do not add a summary line such as "N other venues had clearly different addresses" even when another trigger fires. Keep those in the notes and memory only.
+   - Do not include resolved venue checks in Slack even when another trigger fires. Keep the decisions and evidence in the notes and memory only, whether the venues share an address or have different or incomplete addresses. Do not list, count, or ask Hanif to double-check these cases.
    - Use the [runbook's reservation forecast](../../docs/instagram-intake.md#reservation-forecast). Report the budget, its current spend rounded to two decimal places against its cap, and the first date daily collection would pause. Do not infer a refusal from a percentage of spend.
-   - Failed phases already have a separate Hermes alert. Dead, uncovered, and errored accounts that need follow-up go in `$INTAKE_FIXES`. Zero yield, ordinary counts, pending or deferred posts, artwork gaps, failed phases, clear address mismatches, and fixes for Hermes stay out of the report, even when an allowed trigger applies.
+   - Failed phases already have a separate Hermes alert. Dead, uncovered, and errored accounts that need follow-up go in `$INTAKE_FIXES`. Zero yield, ordinary counts, pending or deferred posts, artwork gaps, failed phases, and fixes for Hermes stay out of the report, even when an allowed trigger applies.
    - Write in plain English for a phone notification preview:
-     - **Line 1** names **BA Eventos**, says what happened, and states an explicit verdict (`Needs you: ...` or `No action needed unless ...`). No jargon (`distinct_from`, `catalog`, `refusal forecast`), no raw links, and no math symbols like `≠`.
-     - **Match the emoji to severity:** use `⚠️` for a `Needs you:` decision or a budget pause warning, and `ℹ️` when only close-call venues are reported.
+     - **Line 1** starts with `⚠️`, names **BA Eventos**, says what happened, and states an explicit verdict (`Needs you: ...` or `No action needed unless ...`). No jargon (`catalog`, `refusal forecast`), no raw links, and no math symbols like `≠`.
      - **Use blank lines** between the headline, bullets or numbered items, and the closing action line so Slack stays scannable (at most 5 bullets total).
-     - **Tell Hanif how to respond:** for scope decisions, say how many events are held and that replying yes or no updates tomorrow's 09:00 run; for close-call venues, use `• *New Venue* kept separate from *Existing Venue* — short plain reason.` and end with `If any pair is actually the same place, reply here and tag @hermes to merge them.` (or singular `If these are actually the same place, reply here and tag @hermes to merge them.`); for a budget warning, state the current spend vs. cap, when collection will pause, when the budget resets, and `Reply here if you want to raise the cap.`
-     - **When multiple triggers fire together**, lead Line 1 with the highest-priority trigger (`Needs you:` > budget warning > close-call venues), then put each secondary trigger under its own bold subheading separated by a blank line so unrelated items never run together.
+     - **Tell Hanif how to respond:** for scope decisions, say how many events are held and that replying yes or no updates tomorrow's 09:00 run; for a budget warning, state the current spend vs. cap, when collection will pause, when the budget resets, and `Reply here if you want to raise the cap.`
+     - **When both triggers fire**, lead with the decision and put the budget warning under its own bold subheading after a blank line.
 
    Examples:
-
-   Close-call venues only:
-   ```
-   ℹ️ *BA Eventos added 2 new venues near existing ones.* No action needed unless one is a duplicate.
-
-   • *Coronado* kept separate from *MALBA* — ground-floor restaurant at the same address, not the museum galleries.
-   • *Lorena del Pilar Art* kept separate from *Tiempo Galería* — separate gallery (local 31) inside Galerías Larreta.
-
-   If any pair is actually the same place, reply here and tag @hermes to merge them.
-   ```
 
    Scope decision:
    ```
