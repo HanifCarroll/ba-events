@@ -16,6 +16,10 @@
 import { Effect, Schema } from "effect";
 
 import type { EventSearchPrefer } from "#features/chat/api/tools/search-intent.ts";
+import {
+  isPublicLocation,
+  type LocationVisibilityFlags,
+} from "#shared/domain/public-location.ts";
 import { readAppConfig } from "#shared/lib/effect/config.ts";
 import {
   effectFetchOrDefault,
@@ -41,7 +45,7 @@ export interface RerankQueryInput {
   avoid: string[]; // raw avoid terms (soft context; genres already hard-excluded upstream)
 }
 
-export interface RerankDocumentEvent {
+export interface RerankDocumentEvent extends LocationVisibilityFlags {
   id: string;
   name: string;
   venue_name: string | null;
@@ -149,8 +153,11 @@ export function buildRerankDocument(e: RerankDocumentEvent): string {
   const summary = pickSummary(e);
   if (summary) lines.push(`Summary: ${summary}`);
 
-  if (e.venue_name) lines.push(`Venue: ${e.venue_name}`);
-  if (e.venue_neighborhood) lines.push(`Neighborhood: ${e.venue_neighborhood}`);
+  if (isPublicLocation(e)) {
+    if (e.venue_name) lines.push(`Venue: ${e.venue_name}`);
+    if (e.venue_neighborhood)
+      lines.push(`Neighborhood: ${e.venue_neighborhood}`);
+  }
 
   if (e.categories?.length)
     lines.push(`Categories: ${e.categories.join(", ")}`);

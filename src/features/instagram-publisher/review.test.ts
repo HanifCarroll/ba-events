@@ -623,3 +623,74 @@ it("reads the OpenAI key only from a mode-600 file", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("does not treat Crespo as matching Villa Crespo during barrio adjudication", async () => {
+  const quote = "Thames 747, Villa Crespo";
+  const address = {
+    street: "Thames",
+    number: 747,
+    url: "https://salon.example/show",
+    quote,
+  };
+  const card = {
+    id: "evt-villa",
+    title: "Ciclo Indie",
+    venue: "Salón Test",
+    barrio: "Crespo",
+    date: "2026-11-20",
+    time: "21:00",
+    price: null,
+  };
+  const question = {
+    id: "q-barrio",
+    eventId: "evt-villa",
+    field: "barrio" as const,
+    question: "Confirm barrio for Ciclo Indie",
+  };
+  const resolution = await adjudicateReviewQuestions(
+    {
+      format: "finde",
+      label: "Este finde",
+      cards: [card],
+      caption: "",
+      sources: [
+        {
+          eventId: "evt-villa",
+          title: "Ciclo Indie",
+          venue: "Salón Test",
+          barrio: "Crespo",
+          date: "2026-11-20",
+          time: "21:00",
+          price: null,
+          sources: [{ url: address.url, text: quote }],
+        },
+      ],
+    },
+    [question],
+    async () => ({
+      selections: [
+        {
+          id: "q-barrio",
+          question: question.question,
+          field: "barrio",
+          topic: "barrio",
+          quotes: [{ url: address.url, quote }],
+          address,
+        },
+      ],
+    }),
+    async () => ({
+      url: "https://ws.usig.buenosaires.gob.ar/datos_utiles?calle=THAMES&altura=747",
+      address: "THAMES 747",
+      barrio: "Villa Crespo",
+      status: "checked",
+    })
+  );
+  expect(resolution.resolved).toMatchObject([
+    {
+      id: "q-barrio",
+      verdict: "wrong",
+      field: "barrio",
+    },
+  ]);
+});

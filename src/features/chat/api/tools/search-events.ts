@@ -443,13 +443,17 @@ The result includes coverage metadata: the window you searched, total matches, a
           if (filters.neighborhoods?.length) {
             nowEvents = nowEvents.filter(
               (e) =>
+                isPublicLocation(e) &&
                 !!e.venue_neighborhood &&
                 filters.neighborhoods!.includes(e.venue_neighborhood)
             );
           }
           if (filters.venueIds?.length) {
             nowEvents = nowEvents.filter(
-              (e) => !!e.venue_id && filters.venueIds!.includes(e.venue_id)
+              (e) =>
+                isPublicLocation(e) &&
+                !!e.venue_id &&
+                filters.venueIds!.includes(e.venue_id)
             );
           }
           if (filters.isFree !== undefined) {

@@ -7,8 +7,8 @@
  */
 
 export interface LocationVisibilityFlags {
-  readonly location_hidden?: boolean | null | undefined;
-  readonly location_tba?: boolean | null | undefined;
+  readonly location_hidden?: boolean | number | null | undefined;
+  readonly location_tba?: boolean | number | null | undefined;
 }
 
 export function isPublicLocation(event: LocationVisibilityFlags): boolean {

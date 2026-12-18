@@ -6,6 +6,7 @@
 
 import { Schema } from "effect";
 
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import {
   getEventWithVenue,
   getVenueById,
@@ -145,7 +146,7 @@ Provide either an eventId or venueId. If both are provided, eventId takes priori
             };
           }
 
-          if (event.location_hidden || event.location_tba) {
+          if (!isPublicLocation(event)) {
             return {
               success: false,
               formatted: JSON.stringify({

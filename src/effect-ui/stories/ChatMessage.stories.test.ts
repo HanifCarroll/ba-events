@@ -209,4 +209,21 @@ describe("Stories: Chat/ChatMessage", () => {
         expect(true).toBe(true);
       })
   );
+
+  it.effect(
+    "formats message timestamps in Buenos Aires time regardless of host timezone",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* ssr(ChatMessageHost, {
+          message: makeStoryChatMessage({
+            role: "user",
+            content: "Hola",
+            timestamp: new Date("2026-01-15T20:30:00.000Z"),
+          }),
+          locale: "es",
+          isLast: true,
+        }).pipe(Effect.provide(makeStoryLayer()));
+        expect(scene.html).toContain("17:30");
+      })
+  );
 });

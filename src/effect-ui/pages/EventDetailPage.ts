@@ -942,16 +942,12 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                     time_tba: Boolean(event.time_tba),
                                     is_all_day: Boolean(event.is_all_day),
                                     doors_at: event.doors_at ?? null,
-                                    venue_name:
-                                      event.location_hidden ||
-                                      event.location_tba
-                                        ? null
-                                        : (event.venue_name ?? null),
-                                    venue_neighborhood:
-                                      event.location_hidden ||
-                                      event.location_tba
-                                        ? null
-                                        : (event.venue_neighborhood ?? null),
+                                    venue_name: publicLoc
+                                      ? (event.venue_name ?? null)
+                                      : null,
+                                    venue_neighborhood: publicLoc
+                                      ? (event.venue_neighborhood ?? null)
+                                      : null,
                                     price: event.price ?? null,
                                     is_free: Boolean(event.is_free),
                                     priceAdvance: Boolean(event.priceAdvance),

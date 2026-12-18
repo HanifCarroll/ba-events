@@ -691,8 +691,7 @@ export function selectRelatedEventCards(
   if (!candidates.length) return null;
 
   const publicBarrio =
-    !event.location_hidden &&
-    !event.location_tba &&
+    isPublicLocation(event) &&
     event.venue_neighborhood &&
     barrioPaths.has(event.venue_neighborhood)
       ? event.venue_neighborhood

@@ -11,6 +11,7 @@ import {
   buildEventDetailData,
   buildStandaloneEventDetailData,
 } from "#features/events/lib/event-detail-data.ts";
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { readEventBackground } from "#shared/lib/background/store.server.ts";
 import type { StoredEventBackground } from "#shared/lib/background/types.ts";
 import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
@@ -48,7 +49,7 @@ function presentEventBackground(
     description_en?: string | null;
   }
 ): PublicEventBackground | null {
-  if (event.location_hidden || event.location_tba) return null;
+  if (!isPublicLocation(event)) return null;
   return deduplicateEventBackground(
     toPublicEventBackground(row, event.event_kind),
     {

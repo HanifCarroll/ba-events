@@ -101,6 +101,23 @@ describe("buildRerankDocument", () => {
     expect(doc).not.toContain("Neighborhood:");
   });
 
+  it("omits Venue and Neighborhood lines for hidden or TBA locations", () => {
+    for (const flags of [
+      { location_hidden: true, location_tba: false },
+      { location_hidden: false, location_tba: true },
+    ]) {
+      const doc = buildRerankDocument({
+        ...mkEvent("private"),
+        venue_name: "Casa Privada",
+        venue_neighborhood: "Palermo",
+        ...flags,
+      });
+      expect(doc).not.toContain("Venue:");
+      expect(doc).not.toContain("Neighborhood:");
+      expect(doc).not.toContain("Casa Privada");
+    }
+  });
+
   it("falls back to a truncated description when there is no summary", () => {
     const doc = buildRerankDocument(
       mkEvent("a", { description_es: "x".repeat(500) })

@@ -737,7 +737,9 @@ function publicOutput(
         : undefined;
     registerRef(eventRef, {
       eventId: event.id,
-      ...(event.venue_id ? { venueId: event.venue_id } : {}),
+      ...(event.venue_id && isPublicLocation(event)
+        ? { venueId: event.venue_id }
+        : {}),
     });
     if (venueRef && event.venue_id)
       registerRef(venueRef, { eventId: event.id, venueId: event.venue_id });
@@ -1147,12 +1149,7 @@ function buildTools(
                 ) as Promise<RawToolOutput>)
             )({ eventId: ownerId }, readContext);
             const event = owner.events?.find((event) => event.id === ownerId);
-            if (
-              !owner.success ||
-              !event ||
-              event.location_hidden ||
-              event.location_tba
-            )
+            if (!owner.success || !event || !isPublicLocation(event))
               return failed("location_unavailable");
           }
           return (
@@ -1199,6 +1196,7 @@ function buildTools(
             let venueName: string | null = null;
             let eventName: string | null = null;
             let venueEligible = input.kind !== "venue" || !eventId;
+            let eventLocationPublic = false;
             let derivedWorkType = input.workType;
             let derivedCreator = input.creator ?? null;
             if (
@@ -1216,22 +1214,18 @@ function buildTools(
                 )({ eventId }, readContext);
                 const event = owner.events?.find((item) => item.id === eventId);
                 if (input.kind === "venue") {
-                  if (
-                    !owner.success ||
-                    !event ||
-                    event.location_hidden ||
-                    event.location_tba
-                  )
+                  if (!owner.success || !event || !isPublicLocation(event))
                     return failed("location_unavailable");
                   venueEligible = true;
                 }
                 if (owner.success && event) {
                   eventName = event.name;
                   derivedWorkType ??= event.event_kind ?? undefined;
-                  if (event.location_hidden || event.location_tba) {
+                  if (!isPublicLocation(event)) {
                     venueId = null;
                     ticketUrl = null;
                   } else {
+                    eventLocationPublic = true;
                     venueName = event.venue_name ?? null;
                     ticketUrl = event.ticket_url ?? null;
                   }
@@ -1309,7 +1303,11 @@ function buildTools(
                     },
                   };
                 }
-              } else if (input.kind !== "venue" && eventId) {
+              } else if (
+                input.kind !== "venue" &&
+                eventId &&
+                eventLocationPublic
+              ) {
                 const storedBg = await readEventBackground(d1, eventId);
                 const normSubject = normalizeForMatch(input.subject);
                 const normCanonical = normalizeForMatch(
