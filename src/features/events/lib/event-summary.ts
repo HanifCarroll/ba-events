@@ -153,7 +153,12 @@ export function buildEventJsonLd(
 
   // BA Tourism copies its info page into ticket_url even when it isn't an admission link.
   const ticketUrl = event.source !== "ba-tourism" && event.ticket_url?.trim();
-  const price = contribution ? undefined : isFree ? 0 : event.price;
+  const price = Admission.$match(admission, {
+    Free: () => 0,
+    PayWhatYouCan: () => undefined,
+    Paid: ({ price: amount }) => amount,
+    Unknown: () => undefined,
+  });
   const isUpcoming =
     event.status === "scheduled" || event.status === "postponed";
   const organizerName = event.organizer_name?.trim();
