@@ -1,3 +1,27 @@
+import {
+  ENGLISH_BARRIO_SLUGS,
+  type EnglishBarrioSlug,
+} from "#shared/domain/links.ts";
+
+const ENGLISH_BARRIO_LABELS: Record<EnglishBarrioSlug, string> = {
+  palermo: "Palermo",
+  recoleta: "Recoleta",
+  "san-telmo": "San Telmo",
+  "villa-crespo": "Villa Crespo",
+  "la-boca": "La Boca",
+  "puerto-madero": "Puerto Madero",
+};
+
+const englishBarrioLinks = ENGLISH_BARRIO_SLUGS.map((slug) => ({
+  label: ENGLISH_BARRIO_LABELS[slug],
+  href: `/en/${slug}`,
+}));
+
+const englishBarrioTranslations: ReadonlyArray<readonly [string, string]> =
+  ENGLISH_BARRIO_SLUGS.map(
+    (slug) => [`/agenda/barrio/${slug}`, `/en/${slug}`] as const
+  );
+
 export const dateLinks = [
   { label: "Hoy", href: "/agenda/hoy" },
   { label: "Este finde", href: "/agenda/fin-de-semana" },
@@ -24,12 +48,7 @@ export const englishTopicLinks = [
   { label: "Theater", href: "/en/theater" },
   { label: "Art exhibitions", href: "/en/art-exhibitions" },
   { label: "Venues", href: "/en/venues" },
-  { label: "Palermo", href: "/en/palermo" },
-  { label: "Recoleta", href: "/en/recoleta" },
-  { label: "San Telmo", href: "/en/san-telmo" },
-  { label: "Villa Crespo", href: "/en/villa-crespo" },
-  { label: "La Boca", href: "/en/la-boca" },
-  { label: "Puerto Madero", href: "/en/puerto-madero" },
+  ...englishBarrioLinks,
 ];
 
 export const footerGroups = [
@@ -83,12 +102,7 @@ export const footerGroups = [
       { label: "Markets & fairs", href: "/en/markets" },
       { label: "Independent theater", href: "/en/theater" },
       { label: "Art exhibitions", href: "/en/art-exhibitions" },
-      { label: "Palermo", href: "/en/palermo" },
-      { label: "Recoleta", href: "/en/recoleta" },
-      { label: "San Telmo", href: "/en/san-telmo" },
-      { label: "Villa Crespo", href: "/en/villa-crespo" },
-      { label: "La Boca", href: "/en/la-boca" },
-      { label: "Puerto Madero", href: "/en/puerto-madero" },
+      ...englishBarrioLinks,
       {
         label: "Independent theater guide",
         href: "/en/guides/independent-theater-buenos-aires",
@@ -132,12 +146,7 @@ const translations = [
   ["/agenda/ferias", "/en/markets"],
   ["/agenda/teatro", "/en/theater"],
   ["/agenda/muestras", "/en/art-exhibitions"],
-  ["/agenda/barrio/palermo", "/en/palermo"],
-  ["/agenda/barrio/recoleta", "/en/recoleta"],
-  ["/agenda/barrio/san-telmo", "/en/san-telmo"],
-  ["/agenda/barrio/villa-crespo", "/en/villa-crespo"],
-  ["/agenda/barrio/la-boca", "/en/la-boca"],
-  ["/agenda/barrio/puerto-madero", "/en/puerto-madero"],
+  ...englishBarrioTranslations,
   [
     "/guia/teatro-independiente-buenos-aires",
     "/en/guides/independent-theater-buenos-aires",

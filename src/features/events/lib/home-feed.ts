@@ -1,8 +1,6 @@
-import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-
 import { isFreeAdmission as isFreeAdmissionDomain } from "#shared/domain/admission.ts";
+import { baCalendarDay, baDayStartIso } from "#shared/domain/ba-time.ts";
 import { UNKNOWN_END_DURATION_MS } from "#shared/domain/event-status.ts";
-import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 import type { ChatEventPayload } from "#shared/lib/types.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
@@ -65,8 +63,7 @@ export function parseHomeFilter(value: string | null): HomeFilter | null {
   return HOME_FILTERS.find((filter) => filter === value) ?? null;
 }
 
-export const homeDay = (time: Date | string) =>
-  formatInTimeZone(time, BA_TIMEZONE, "yyyy-MM-dd");
+export const homeDay = (time: Date | string) => baCalendarDay(time);
 
 /** A current listing that began on an earlier date belongs under Today, without changing its stored start. */
 export function agendaDisplayDay(
@@ -84,10 +81,7 @@ export function homeWindow(now: Date) {
   const midnight = (offset: number) => {
     const shifted = new Date(date);
     shifted.setUTCDate(date.getUTCDate() + offset);
-    return fromZonedTime(
-      `${shifted.toISOString().slice(0, 10)}T00:00:00`,
-      BA_TIMEZONE
-    ).toISOString();
+    return baDayStartIso(shifted.toISOString().slice(0, 10));
   };
   return {
     day,

@@ -4,6 +4,7 @@ import {
   resolveAdmission,
   type AdmissionInput,
 } from "#shared/domain/admission.ts";
+import { baCalendarDay } from "#shared/domain/ba-time.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 
@@ -72,11 +73,6 @@ export function formatTimeForLocale(
     minute: "2-digit",
     timeZone: BA_TIMEZONE,
   });
-}
-
-function baCalendarDay(date: Date | string): string {
-  const d = typeof date === "string" ? new Date(date) : date;
-  return d.toLocaleDateString("en-CA", { timeZone: BA_TIMEZONE });
 }
 
 function isMultiDaySpan(

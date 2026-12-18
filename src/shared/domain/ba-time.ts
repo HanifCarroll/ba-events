@@ -23,15 +23,22 @@ const BA_CLOCK_FORMAT = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** Calendar date (`YYYY-MM-DD`) in `America/Argentina/Buenos_Aires`. */
-export function baCalendarDay(instant: Date | string = new Date()): string {
+export function baCalendarDay(instant: Date | string): string {
   const date = typeof instant === "string" ? new Date(instant) : instant;
-  return BA_DATE_FORMAT.format(date);
+  const parts = BA_DATE_FORMAT.formatToParts(date);
+  const year = parts.find((p) => p.type === "year")?.value ?? "";
+  const month = parts.find((p) => p.type === "month")?.value ?? "";
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  return `${year}-${month}-${day}`;
 }
 
 /** 24-hour wall-clock time (`HH:MM`) in `America/Argentina/Buenos_Aires`. */
 export function baClockTime(instant: Date | string): string {
   const date = typeof instant === "string" ? new Date(instant) : instant;
-  return BA_CLOCK_FORMAT.format(date);
+  const parts = BA_CLOCK_FORMAT.formatToParts(date);
+  const hour = parts.find((p) => p.type === "hour")?.value ?? "";
+  const minute = parts.find((p) => p.type === "minute")?.value ?? "";
+  return `${hour}:${minute}`;
 }
 
 /** Local midnight ISO string (`YYYY-MM-DDT00:00:00-03:00`) for a BA calendar day. */
@@ -57,5 +64,7 @@ export function baDayEndIso(day: string): string {
 /** Parse a Buenos Aires calendar day (`YYYY-MM-DD`) and 24-hour clock (`HH:MM`) to UTC ISO. */
 export function baWallTimeToUtcIso(day: string, hhmm: string): string | null {
   const parsed = new Date(`${day}T${hhmm}:00${BA_UTC_OFFSET}`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  if (Number.isNaN(parsed.getTime())) return null;
+  const iso = parsed.toISOString();
+  return baCalendarDay(iso) === day ? iso : null;
 }

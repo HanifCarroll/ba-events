@@ -28,8 +28,9 @@ export function buildGoogleMapsDirectionsUrl(
   origin?: string
 ): string {
   const encodedDestination = encodeURIComponent(destination);
-  if (origin && origin.trim().length > 0) {
-    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodedDestination}&travelmode=transit`;
+  const trimmedOrigin = origin?.trim();
+  if (trimmedOrigin) {
+    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(trimmedOrigin)}&destination=${encodedDestination}&travelmode=transit`;
   }
   return `https://www.google.com/maps/dir/?api=1&destination=${encodedDestination}`;
 }

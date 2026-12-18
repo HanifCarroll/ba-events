@@ -2,6 +2,7 @@ import {
   normalizeBarrioExact,
   normalizeStreetForUsig,
 } from "#shared/domain/ba-geo.ts";
+import { SITE_ORIGIN } from "#shared/domain/links.ts";
 
 import type { FixReceipt } from "./catalog-fix.ts";
 import { cardDay } from "./copy.ts";
@@ -401,10 +402,7 @@ export function reviewLinkLines(
     } else links.push(link);
   };
   if (id)
-    add(
-      `https://baeventos.com/events/${encodeURIComponent(id)}`,
-      "BA Eventos event"
-    );
+    add(`${SITE_ORIGIN}/events/${encodeURIComponent(id)}`, "BA Eventos event");
   for (const source of sources) {
     add(
       source.url,
@@ -466,7 +464,7 @@ function shortSource(id: string, sources: ReviewCitation[]) {
   const publicSources = sources.filter((source) => publicReviewUrl(source.url));
   const { url, quote } = publicSources.find((source) => source.quote.trim()) ??
     publicSources[0] ?? {
-      url: `https://baeventos.com/events/${encodeURIComponent(id)}`,
+      url: `${SITE_ORIGIN}/events/${encodeURIComponent(id)}`,
       quote: "",
     };
   const chars = Array.from(

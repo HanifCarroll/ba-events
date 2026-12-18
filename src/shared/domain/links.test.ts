@@ -25,7 +25,7 @@ describe("shared canonical links", () => {
     expect(
       buildGoogleMapsDirectionsUrl(
         "Niceto Club, Palermo, Buenos Aires",
-        "Obelisco, Buenos Aires"
+        "  Obelisco, Buenos Aires  "
       )
     ).toBe(
       "https://www.google.com/maps/dir/?api=1&origin=Obelisco%2C%20Buenos%20Aires&destination=Niceto%20Club%2C%20Palermo%2C%20Buenos%20Aires&travelmode=transit"

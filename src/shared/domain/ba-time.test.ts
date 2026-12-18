@@ -23,6 +23,8 @@ describe("shared Buenos Aires time helpers", () => {
     expect(baWallTimeToUtcIso("2026-12-18", "20:30")).toBe(
       "2026-12-18T23:30:00.000Z"
     );
+    expect(baWallTimeToUtcIso("2026-11-31", "20:00")).toBeNull();
+    expect(baWallTimeToUtcIso("2026-02-30", "20:00")).toBeNull();
     expect(baWallTimeToUtcIso("invalid", "99:99")).toBeNull();
   });
 });
