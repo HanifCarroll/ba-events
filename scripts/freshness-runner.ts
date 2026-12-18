@@ -6,26 +6,19 @@
  * extracts visible text and HTTP status, and submits the snapshot to `/intake/freshness/verify`.
  */
 
+import { Schema } from "effect";
 import { chromium, type BrowserContext } from "playwright";
 
+import {
+  IntakeFreshnessPendingResponseSchema,
+  IntakeFreshnessVerifyResponseSchema,
+} from "../src/shared/contracts/intake.ts";
 import { parseSafePublicHttpsUrl } from "../src/shared/lib/background/http.ts";
 import { buildReadVisibleTextIife } from "../src/shared/lib/browser/visible-text-script.ts";
 
 const MAX_VISIBLE_TEXT_CHARS = 16_000;
 const NAV_TIMEOUT_MS = 12_000;
 const SETTLE_MS = 1_500;
-
-interface PendingCheck {
-  eventId: string;
-  name: string;
-  startsAt: string;
-  venueName: string | null;
-  priority: string;
-  reason: string;
-  checkUrl: string;
-  checkKind: string;
-  priorContentHash: string | null;
-}
 
 function parseArgs(argv: string[]): { limit: number; dryRun: boolean } {
   let limit = 15;
@@ -44,12 +37,13 @@ function parseArgs(argv: string[]): { limit: number; dryRun: boolean } {
   return { limit, dryRun };
 }
 
-async function postIntakeJson<T>(
+async function postIntakeJson<S extends Schema.Top & Schema.Decoder<unknown>>(
   baseUrl: string,
   token: string,
   path: string,
-  body: unknown
-): Promise<T> {
+  body: unknown,
+  responseSchema: S
+): Promise<S["Type"]> {
   const url = `${baseUrl.replace(/\/$/, "")}/intake/${path}`;
   const response = await fetch(url, {
     method: "POST",
@@ -65,7 +59,7 @@ async function postIntakeJson<T>(
       `Intake API ${path} failed (${response.status}): ${text.slice(0, 300)}`
     );
   }
-  return JSON.parse(text) as T;
+  return Schema.decodeUnknownSync(responseSchema)(JSON.parse(text));
 }
 
 const READ_VISIBLE_SCRIPT = buildReadVisibleTextIife(MAX_VISIBLE_TEXT_CHARS);
@@ -128,13 +122,14 @@ async function main(): Promise<void> {
     throw new Error("INTAKE_API_URL and INTAKE_API_TOKEN must be set");
   }
 
-  const pending = await postIntakeJson<PendingCheck[]>(
+  const pending = await postIntakeJson(
     apiUrl,
     apiToken,
     "freshness/pending",
     {
       limit,
-    }
+    },
+    IntakeFreshnessPendingResponseSchema
   );
 
   const summary = {
@@ -170,17 +165,20 @@ async function main(): Promise<void> {
           continue;
         }
 
-        const result = await postIntakeJson<{
-          outcome: string;
-          skippedByDiffGate: boolean;
-        }>(apiUrl, apiToken, "freshness/verify", {
-          event_id: item.eventId,
-          checked_url: item.checkUrl,
-          final_url: snapshot.finalUrl,
-          http_status: snapshot.httpStatus,
-          page_title: snapshot.pageTitle,
-          visible_text: snapshot.visibleText,
-        });
+        const result = await postIntakeJson(
+          apiUrl,
+          apiToken,
+          "freshness/verify",
+          {
+            event_id: item.eventId,
+            checked_url: item.checkUrl,
+            final_url: snapshot.finalUrl,
+            http_status: snapshot.httpStatus,
+            page_title: snapshot.pageTitle,
+            visible_text: snapshot.visibleText,
+          },
+          IntakeFreshnessVerifyResponseSchema
+        );
         summary.verified++;
         if (result.skippedByDiffGate) summary.skippedByDiffGate++;
         if (result.outcome === "canceled") summary.canceled++;

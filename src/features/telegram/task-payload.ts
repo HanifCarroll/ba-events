@@ -65,7 +65,7 @@ const plaintextSchema = plaintextBaseSchema.pipe(
   )
 );
 
-const taskSchema = Schema.Struct({
+export const TelegramTaskPayloadSchema = Schema.Struct({
   updateId: telegramId,
   queueKey: UuidV1To5Schema,
   sealedEnvelope: Schema.String.pipe(
@@ -78,15 +78,25 @@ type SafeParseResult<T> =
   | { success: true; data: T }
   | { success: false; error: Error };
 
-function decode<S extends { readonly Type: unknown }>(
-  schema: S,
+function decodePlaintext(
   input: unknown
-): SafeParseResult<S["Type"]> {
-  const parsed = Schema.decodeUnknownResult(schema as never, {
+): SafeParseResult<Schema.Schema.Type<typeof plaintextSchema>> {
+  const parsed = Schema.decodeUnknownResult(plaintextSchema, {
     onExcessProperty: "error",
   })(input);
   return parsed._tag === "Success"
-    ? { success: true, data: parsed.success as S["Type"] }
+    ? { success: true, data: parsed.success }
+    : { success: false, error: new Error("Invalid Telegram payload") };
+}
+
+function decodeTask(
+  input: unknown
+): SafeParseResult<Schema.Schema.Type<typeof TelegramTaskPayloadSchema>> {
+  const parsed = Schema.decodeUnknownResult(TelegramTaskPayloadSchema, {
+    onExcessProperty: "error",
+  })(input);
+  return parsed._tag === "Success"
+    ? { success: true, data: parsed.success }
     : { success: false, error: new Error("Invalid Telegram payload") };
 }
 
@@ -98,43 +108,50 @@ export const telegramPlaintextPayloadSchema = Object.assign(plaintextSchema, {
   safeParse(
     input: unknown
   ): SafeParseResult<Schema.Schema.Type<typeof plaintextSchema>> {
-    return decode(plaintextSchema, input);
+    return decodePlaintext(input);
   },
   parse(input: unknown): Schema.Schema.Type<typeof plaintextSchema> {
-    const result = decode(plaintextSchema, input);
+    const result = decodePlaintext(input);
     if (!result.success) throw result.error;
     return result.data;
   },
 });
 
-export const telegramTaskPayloadSchema = Object.assign(taskSchema, {
-  safeParse(
-    input: unknown
-  ): SafeParseResult<Schema.Schema.Type<typeof taskSchema>> {
-    return decode(taskSchema, input);
-  },
-  parse(input: unknown): Schema.Schema.Type<typeof taskSchema> {
-    const result = decode(taskSchema, input);
-    if (!result.success) throw result.error;
-    return result.data;
-  },
-});
+export const telegramTaskPayloadSchema = Object.assign(
+  TelegramTaskPayloadSchema,
+  {
+    safeParse(
+      input: unknown
+    ): SafeParseResult<Schema.Schema.Type<typeof TelegramTaskPayloadSchema>> {
+      return decodeTask(input);
+    },
+    parse(
+      input: unknown
+    ): Schema.Schema.Type<typeof TelegramTaskPayloadSchema> {
+      const result = decodeTask(input);
+      if (!result.success) throw result.error;
+      return result.data;
+    },
+  }
+);
 
 export type TelegramPlaintextPayload = Schema.Schema.Type<
   typeof plaintextSchema
 >;
-export type TelegramTaskPayload = Schema.Schema.Type<typeof taskSchema>;
+export type TelegramTaskPayload = Schema.Schema.Type<
+  typeof TelegramTaskPayloadSchema
+>;
 
 export function parseTelegramPlaintextPayload(
   input: unknown
 ): TelegramPlaintextPayload | null {
-  const result = decode(plaintextSchema, input);
+  const result = decodePlaintext(input);
   return result.success ? result.data : null;
 }
 
 export function parseTelegramTaskPayload(
   input: unknown
 ): TelegramTaskPayload | null {
-  const result = decode(taskSchema, input);
+  const result = decodeTask(input);
   return result.success ? result.data : null;
 }

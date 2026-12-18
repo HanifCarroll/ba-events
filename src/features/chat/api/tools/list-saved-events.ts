@@ -40,18 +40,6 @@ export const listSavedEventsTool = defineTool({
 
   inputSchema: listSavedEventsInputSchema,
 
-  anthropicSchema: {
-    type: "object",
-    properties: {
-      filter: {
-        type: "string",
-        enum: ["all", "upcoming", "past"],
-        description:
-          'Filter saved events: "upcoming" for future events, "past" for past events, "all" for everything',
-      },
-    },
-  },
-
   requiresAuth: true,
 
   execute: async (input, context) => {

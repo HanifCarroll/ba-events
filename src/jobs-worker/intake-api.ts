@@ -24,7 +24,6 @@ import {
 } from "#features/import/core/effect-utils.ts";
 import {
   claimPendingTier1Checks,
-  MAX_TIER1_CLAIM_LIMIT,
   verifyTier1Snapshot,
 } from "#features/import/core/freshness-verifier.ts";
 import {
@@ -54,7 +53,6 @@ import {
 import type { IntakeStore } from "#features/import/intake/store.ts";
 import {
   DEFAULT_TRIAGE_LIMIT,
-  MAX_TRIAGE_LIMIT,
   triagePendingEffect,
 } from "#features/import/intake/triage.ts";
 import {
@@ -62,6 +60,19 @@ import {
   heldBacklogEffect,
   resolveIntakeVenueEffect,
 } from "#features/import/intake/venues.ts";
+import {
+  IntakeByIdSchema,
+  IntakeEmptyBodySchema,
+  IntakeFreshnessPendingBodySchema,
+  IntakeFreshnessVerifyBodySchema,
+  IntakeIsoSchema,
+  IntakeMediaPositionSchema,
+  IntakeObservationBodySchema,
+  IntakeRunPatchBodySchema,
+  IntakeSourceImportBodySchema,
+  IntakeSourcePollsBodySchema,
+  IntakeTriageBodySchema,
+} from "#shared/contracts/intake.ts";
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 import { UuidSchema } from "#shared/lib/effect/schema.ts";
@@ -137,142 +148,19 @@ const strict = <S extends Schema.Top>(schema: S, input: unknown): S["Type"] => {
 };
 
 const Uuid = UuidSchema;
-const Iso = Schema.String.pipe(
-  Schema.check(
-    Schema.isPattern(
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
-    )
-  )
-);
-// Run the range checks first to keep the API's lower/upper-bound messages for overflowed JSON numbers.
-const Usd = Schema.NullOr(
-  Schema.Number.check(
-    Schema.isGreaterThanOrEqualTo(0),
-    Schema.isLessThanOrEqualTo(100),
-    Schema.isFinite()
-  )
-);
+const Iso = IntakeIsoSchema;
 const Text = (max: number) =>
   Schema.String.pipe(Schema.check(Schema.isMaxLength(max)));
-// An empty Struct ignores excess keys even with onExcessProperty: 'error'; a record of Never refuses any key.
-const Empty = Schema.Record(Schema.String, Schema.Never);
-const ById = Schema.Struct({ id: Uuid });
-const MediaPosition = Schema.Struct({
-  observation_id: Uuid,
-  position: Schema.Int.pipe(
-    Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThan(30))
-  ),
-});
-const RunPatch = Schema.Struct({
-  id: Uuid,
-  patch: Schema.Union([
-    Schema.Struct({
-      state: Schema.Literal("started"),
-      apify_run_id: Text(100),
-      dataset_id: Text(100),
-    }),
-    Schema.Struct({ state: Schema.Literal("failed"), charged_usd: Usd }),
-    Schema.Struct({
-      state: Schema.Literal("succeeded"),
-      charged_usd: Usd,
-      completed_at: Iso,
-    }),
-  ]),
-});
-const Observation = Schema.Struct({
-  run_id: Uuid,
-  post_id: Text(100).pipe(Schema.check(Schema.isMinLength(1))),
-  source_username: Schema.String.pipe(
-    Schema.check(Schema.isPattern(/^[a-z0-9_.]{1,30}$/))
-  ),
-  post_url: Schema.String.pipe(
-    Schema.check(
-      Schema.isPattern(
-        /^https:\/\/www\.instagram\.com\/p\/[A-Za-z0-9_-]{1,64}\/$/
-      )
-    )
-  ),
-  caption: Text(20000),
-  published_at: Schema.NullOr(Iso),
-  content_hash: Schema.String.pipe(
-    Schema.check(Schema.isPattern(/^[0-9a-f]{64}$/))
-  ),
-  media_urls: Schema.Array(Text(4096)).pipe(
-    Schema.check(Schema.isMaxLength(30))
-  ),
-});
-const SourcePollUpdateSchema = Schema.Struct({
-  username: Schema.String.pipe(
-    Schema.check(Schema.isPattern(/^[a-z0-9_.]{1,30}$/))
-  ),
-  poll_interval_days: Schema.Int.pipe(
-    Schema.check(
-      Schema.isGreaterThanOrEqualTo(1),
-      Schema.isLessThanOrEqualTo(14)
-    )
-  ),
-  last_polled_at: Iso,
-  last_post_at: Schema.NullOr(Iso),
-  next_poll_at: Iso,
-  consecutive_empty_polls: Schema.Int.pipe(
-    Schema.check(Schema.isGreaterThanOrEqualTo(0))
-  ),
-});
-const SourcePollsBody = Schema.Struct({
-  updates: Schema.Array(SourcePollUpdateSchema).pipe(
-    Schema.check(Schema.isMaxLength(1000))
-  ),
-});
-const TriageBody = Schema.Struct({
-  limit: Schema.optional(
-    Schema.Int.pipe(
-      Schema.check(
-        Schema.isGreaterThanOrEqualTo(1),
-        Schema.isLessThanOrEqualTo(MAX_TRIAGE_LIMIT)
-      )
-    )
-  ),
-  after: Schema.optional(Schema.Struct({ observed_at: Iso, id: Uuid })),
-});
-const FreshnessPendingBody = Schema.Struct({
-  limit: Schema.optional(
-    Schema.Int.pipe(
-      Schema.check(
-        Schema.isGreaterThanOrEqualTo(1),
-        Schema.isLessThanOrEqualTo(MAX_TIER1_CLAIM_LIMIT)
-      )
-    )
-  ),
-});
-const FreshnessVerifyBody = Schema.Struct({
-  event_id: Uuid,
-  checked_url: Text(2048).pipe(Schema.check(Schema.isMinLength(8))),
-  final_url: Schema.optional(Schema.NullOr(Text(2048))),
-  http_status: Schema.NullOr(
-    Schema.Int.pipe(
-      Schema.check(
-        Schema.isGreaterThanOrEqualTo(0),
-        Schema.isLessThanOrEqualTo(599)
-      )
-    )
-  ),
-  page_title: Schema.optional(Schema.NullOr(Text(500))),
-  visible_text: Text(65_536),
-  force_verify: Schema.optional(Schema.Boolean),
-});
-const SourceImport = Schema.Struct({
-  sources: Schema.Array(
-    Schema.Struct({
-      username: Schema.String.pipe(
-        Schema.check(Schema.isPattern(/^[a-z0-9_.]{1,30}$/))
-      ),
-      authority: Schema.Literals(["organizer", "venue", "curator"]),
-      qualification: Schema.String.pipe(
-        Schema.check(Schema.isMinLength(1), Schema.isMaxLength(2000))
-      ),
-    })
-  ).pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
-});
+const Empty = IntakeEmptyBodySchema;
+const ById = IntakeByIdSchema;
+const MediaPosition = IntakeMediaPositionSchema;
+const RunPatch = IntakeRunPatchBodySchema;
+const Observation = IntakeObservationBodySchema;
+const SourcePollsBody = IntakeSourcePollsBodySchema;
+const TriageBody = IntakeTriageBodySchema;
+const FreshnessPendingBody = IntakeFreshnessPendingBodySchema;
+const FreshnessVerifyBody = IntakeFreshnessVerifyBodySchema;
+const SourceImport = IntakeSourceImportBodySchema;
 
 type Handler = (
   store: IntakeStore,

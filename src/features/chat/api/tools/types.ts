@@ -58,6 +58,8 @@ export interface ToolResult {
   formatted: string;
   /** Error message if success is false */
   error?: string | undefined;
+  /** Optional structured note for non-LLM callers (e.g. MCP unknown-venue notice) */
+  note?: string | undefined;
   /** Additional metadata for analytics */
   metadata?: Record<string, unknown> | undefined;
   /** Private planner bookkeeping; omitted from model-facing tool results. */
@@ -69,24 +71,6 @@ export interface ToolResult {
 // ============================================================================
 // TOOL DEFINITION
 // ============================================================================
-
-/**
- * JSON Schema type for Anthropic API.
- * This matches Anthropic's expected input_schema format.
- */
-export interface AnthropicInputSchema {
-  type: "object";
-  properties: Record<
-    string,
-    {
-      type: string;
-      description?: string;
-      enum?: string[];
-      items?: { type: string };
-    }
-  >;
-  required?: string[];
-}
 
 /**
  * Complete tool definition with schema, description, and execute function.
@@ -103,8 +87,6 @@ export interface ToolDefinition<
   description: string;
   /** Effect Schema for runtime input validation */
   inputSchema: TInput;
-  /** JSON Schema for Anthropic API */
-  anthropicSchema: AnthropicInputSchema;
   /** Whether this tool requires user authentication */
   requiresAuth: boolean;
   /** Execute the tool with validated input */
@@ -124,7 +106,6 @@ export interface ToolDefinition<
  *   name: 'my_tool',
  *   description: 'Does something useful',
  *   inputSchema: Schema.Struct({ query: Schema.String }),
- *   anthropicSchema: { type: 'object', properties: { query: { type: 'string' } } },
  *   requiresAuth: false,
  *   execute: async (input, context) => {
  *     return { success: true, formatted: JSON.stringify({ result: 'done' }) }

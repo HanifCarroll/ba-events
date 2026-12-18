@@ -4,6 +4,7 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from "cloudflare:workers";
+import { Schema } from "effect";
 
 import {
   workflowRequest,
@@ -22,18 +23,32 @@ const commitPolicy = {
   retries: { limit: 3, delay: "1 second", backoff: "constant" as const },
   timeout: "20 seconds",
 };
-async function call(
+const WorkflowCallResponseSchema = Schema.Struct({
+  phase: Schema.String,
+  fence: Schema.Finite,
+});
+
+const WorkflowInspectResponseSchema = Schema.Struct({
+  phase: Schema.String,
+  fence: Schema.Finite,
+  checkpointed: Schema.Boolean,
+  sequence: Schema.Finite,
+  deadline: Schema.optional(Schema.Finite),
+});
+
+async function call<A>(
   env: ChatDeliveryEnv,
   name: string,
   action: string,
+  schema: Schema.Decoder<A>,
   stage?: ExecutionStage
-) {
+): Promise<A> {
   const stub = env.CHAT_DELIVERY.get(env.CHAT_DELIVERY.idFromName(name));
   const response = await stub.fetch(
     await workflowRequest(env.CHAT_DELIVERY_SECRET, name, action, stage)
   );
   if (!response.ok) throw new Error("Chat workflow delivery unavailable");
-  return (await response.json()) as { phase: string; fence: number };
+  return Schema.decodeUnknownSync(schema)(await response.json());
 }
 /** Generation and authoritative publication are separately checkpointed, idempotent stages. */
 export class ChatResponseWorkflow extends WorkflowEntrypoint<
@@ -51,18 +66,19 @@ export class ChatResponseWorkflow extends WorkflowEntrypoint<
       const generated = await step.do(
         "generate validated response",
         generationPolicy,
-        () => call(this.env, name, "run", "generate")
+        () =>
+          call(this.env, name, "run", WorkflowCallResponseSchema, "generate")
       );
       if (generated.phase !== "running" && generated.phase !== "persisting")
         return generated;
       return await step.do(
         "commit and publish validated response",
         commitPolicy,
-        () => call(this.env, name, "run", "commit")
+        () => call(this.env, name, "run", WorkflowCallResponseSchema, "commit")
       );
     } catch {
       return await step.do("close exhausted recovery", commitPolicy, () =>
-        call(this.env, name, "workflow-fail")
+        call(this.env, name, "workflow-fail", WorkflowCallResponseSchema)
       );
     }
   }
@@ -70,9 +86,9 @@ export class ChatResponseWorkflow extends WorkflowEntrypoint<
 /** Operator access is binding-only. Live dogfood can reset its own object without a public chaos endpoint. */
 export class ChatRecoveryAdmin extends WorkerEntrypoint<ChatDeliveryEnv> {
   async inspect(name: string) {
-    return call(this.env, name, "inspect");
+    return call(this.env, name, "inspect", WorkflowInspectResponseSchema);
   }
   async interrupt(name: string) {
-    return call(this.env, name, "interrupt");
+    return call(this.env, name, "interrupt", WorkflowCallResponseSchema);
   }
 }

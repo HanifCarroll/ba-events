@@ -176,11 +176,10 @@ export function createMcpServer(deps: McpDeps = {}) {
         userContext: { userId: null, isAuthenticated: false },
         ...(abortSignal !== undefined ? { abortSignal } : {}),
       });
-      const formatted = JSON.parse(result.formatted) as { note?: unknown };
       return {
         success: result.success,
         events: result.events,
-        note: typeof formatted.note === "string" ? formatted.note : undefined,
+        note: result.note,
         error: result.error,
       };
     });

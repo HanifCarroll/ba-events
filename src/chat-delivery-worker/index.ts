@@ -134,8 +134,15 @@ const MAX_LOG_BYTES = 2 * 1024 * 1024;
 const MAX_SUBSCRIBERS = 4;
 const chunkSchema = Schema.Struct({
   type: Schema.String,
+  data: Schema.optional(Schema.Unknown),
   finishReason: Schema.optional(Schema.String),
 });
+const chunkJsonSchema = Schema.fromJsonString(chunkSchema);
+function parseChunk(data: string): typeof chunkSchema.Type {
+  const parsed = Schema.decodeResult(chunkJsonSchema)(data);
+  if (parsed._tag !== "Success") throw new Error("Invalid chat event");
+  return parsed.success;
+}
 const terminal = isDeliveryTerminal;
 const encode = (event: StoredEvent) =>
   encodeChatEvent(event.data, event.sequence);
@@ -357,7 +364,13 @@ export class ChatDelivery {
           const body = await request.text();
           if (encoder.encode(body).byteLength > 512 * 1024)
             return new Response(null, { status: 413 });
-          const checkpoint = parseCheckpoint(JSON.parse(body));
+          let rawCheckpoint: unknown;
+          try {
+            rawCheckpoint = JSON.parse(body);
+          } catch {
+            return new Response(null, { status: 400 });
+          }
+          const checkpoint = parseCheckpoint(rawCheckpoint);
           if (!checkpoint) return new Response(null, { status: 400 });
           transitionDelivery(metadata, "CHECKPOINT");
           // A short publication budget remains inside the original two-minute turn claim.
@@ -788,9 +801,7 @@ export class ChatDelivery {
                     if (batchBytes > 512 * 1024)
                       throw new Error("Final response exceeds delivery limit");
                     batch.push(data);
-                    const parsedChunk = JSON.parse(data) as {
-                      type?: string;
-                    };
+                    const parsedChunk = parseChunk(data);
                     if (parsedChunk.type === "finish") {
                       await this.publishFinal(metadata, batch);
                       timing.mark("final_published");
@@ -799,9 +810,7 @@ export class ChatDelivery {
                   } else {
                     await this.append(metadata, data);
                     completed ||= terminal(metadata);
-                    const parsedChunk = JSON.parse(data) as {
-                      type?: string;
-                    };
+                    const parsedChunk = parseChunk(data);
                     if (
                       !previewPublished &&
                       parsedChunk.type === CHAT_PROGRESS_CHUNK
@@ -840,14 +849,7 @@ export class ChatDelivery {
   ): Promise<void> {
     const checkpoint =
       await this.state.storage.get<RecoveryCheckpoint>("checkpoint");
-    const chunks = batch.map(
-      (data) =>
-        JSON.parse(data) as {
-          type: string;
-          data?: unknown;
-          finishReason?: string;
-        }
-    );
+    const chunks = batch.map(parseChunk);
     const canonicals = chunks.filter(
       (chunk) => chunk.type === CHAT_RESPONSE_CHUNK
     );
@@ -901,9 +903,7 @@ export class ChatDelivery {
   }
 
   private async append(metadata: Metadata, data: string): Promise<void> {
-    const parsed = Schema.decodeUnknownResult(chunkSchema)(JSON.parse(data));
-    if (parsed._tag !== "Success") throw new Error("Invalid chat event");
-    const chunk = parsed.success;
+    const chunk = parseChunk(data);
     if (
       chunk.type === CHAT_RESPONSE_CHUNK &&
       !canTransitionDelivery(metadata, "CANONICAL")

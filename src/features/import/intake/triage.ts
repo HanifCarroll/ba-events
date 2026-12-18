@@ -9,6 +9,7 @@
 import { generateObject } from "ai";
 import { Effect, Schema } from "effect";
 
+import { MAX_INTAKE_TRIAGE_LIMIT } from "#shared/contracts/intake.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
 import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import {
@@ -62,7 +63,7 @@ const TriageSchema = toStandardToolSchema(
 
 export const MIN_CAPTION_LENGTH = 80;
 export const DEFAULT_TRIAGE_LIMIT = 50;
-export const MAX_TRIAGE_LIMIT = 100;
+export const MAX_TRIAGE_LIMIT = MAX_INTAKE_TRIAGE_LIMIT;
 export const TRIAGE_CONCURRENCY = 6;
 
 const CORRECTION_CUE =

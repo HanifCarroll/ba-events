@@ -161,39 +161,6 @@ export const createLookupBackgroundTool = (
 
     inputSchema: lookupBackgroundInputSchema,
 
-    anthropicSchema: {
-      type: "object",
-      properties: {
-        subject: {
-          type: "string",
-          description:
-            "The work title, artist, band, performer, or venue name to look up background information for.",
-        },
-        kind: {
-          type: "string",
-          enum: ["work", "artist", "venue"],
-          description:
-            "Whether the subject is a work (film/play/exhibition/book), an artist/performer, or a venue.",
-        },
-        workType: {
-          type: "string",
-          enum: [...WORK_TYPE_VALUES],
-          description: 'Optional event_kind when kind is "work".',
-        },
-        creator: {
-          type: "string",
-          description:
-            "Optional director, playwright, author, or performer explicitly named in the listing.",
-        },
-        locale: {
-          type: "string",
-          enum: ["en", "es"],
-          description: "Preferred language for the lookup.",
-        },
-      },
-      required: ["subject", "kind"],
-    },
-
     requiresAuth: false,
 
     execute: async (input, context) => {
