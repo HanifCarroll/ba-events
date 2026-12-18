@@ -13,7 +13,7 @@ export function getSiteUrl(): string {
 }
 
 export function resolveSiteUrl(path: string): string {
-  if (/^[a-zA-Z][a-zA-Z\\d+.-]*:/.test(path)) {
+  if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(path)) {
     return path;
   }
 
@@ -26,5 +26,5 @@ export function resolveSiteUrl(path: string): string {
 }
 
 export function getEventUrl(id: string): string {
-  return `${getSiteUrl()}/events/${id}`;
+  return `${getSiteUrl()}/events/${encodeURIComponent(id)}`;
 }

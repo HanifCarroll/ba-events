@@ -12,6 +12,10 @@ import {
   pickDescriptionSummary,
   pickDisplayDescription,
 } from "#features/events/lib/description-presentation.ts";
+import {
+  isPublicLocation,
+  redactEventLocation,
+} from "#shared/domain/public-location.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type {
   ChatEventPayload,
@@ -69,7 +73,7 @@ export function formatEventForClaude(event: EventWithVenue) {
   const display =
     pickDisplayDescription(event, "en") ?? pickDisplayDescription(event, "es");
 
-  const hideLocation = Boolean(event.location_hidden) || event.location_tba;
+  const hideLocation = !isPublicLocation(event);
   return {
     id: event.id,
     name: event.name,
@@ -112,14 +116,10 @@ export function ensureChatEventPayload(
   event: EventWithVenue
 ): ChatEventPayload {
   const { embedding: _embedding, ...payload } = event;
-  const hideLocation = Boolean(event.location_hidden) || event.location_tba;
+  const redacted = redactEventLocation(payload);
   return {
-    ...payload,
-    venue_id: hideLocation ? null : event.venue_id,
-    venue_name: hideLocation ? null : event.venue_name,
-    venue_neighborhood: hideLocation ? null : event.venue_neighborhood,
-    venue_address: hideLocation ? null : event.venue_address,
-    ...(hideLocation ? { venue_instagram_handle: null } : {}),
+    ...redacted,
+    ...(!isPublicLocation(event) ? { venue_instagram_handle: null } : {}),
   };
 }
 
@@ -137,7 +137,7 @@ export function formatEventDetailsForClaude(event: EventWithVenue) {
   const display =
     pickDisplayDescription(event, "en") ?? pickDisplayDescription(event, "es");
 
-  const hideLocation = Boolean(event.location_hidden) || event.location_tba;
+  const hideLocation = !isPublicLocation(event);
   return {
     id: event.id,
     name: event.name,
@@ -204,22 +204,25 @@ export function formatVenueForClaude(
  */
 export function formatSavedEventsForClaude(events: EventWithVenue[]) {
   const now = new Date();
-  return events.map((e) => ({
-    id: e.id,
-    name: e.name,
-    description:
-      pickDescriptionSummary(e, "en") ?? pickDescriptionSummary(e, "es"),
-    venue: e.venue_name,
-    neighborhood: e.venue_neighborhood,
-    dateTime: eventDateTime(e),
-    timeTba: e.time_tba,
-    price:
-      e.is_free || e.price === 0
-        ? "Free"
-        : e.price != null
-          ? `$${e.price} ARS`
-          : "TBA",
-    categories: e.categories,
-    isPast: new Date(e.starts_at) < now,
-  }));
+  return events.map((e) => {
+    const hideLocation = !isPublicLocation(e);
+    return {
+      id: e.id,
+      name: e.name,
+      description:
+        pickDescriptionSummary(e, "en") ?? pickDescriptionSummary(e, "es"),
+      venue: hideLocation ? null : e.venue_name,
+      neighborhood: hideLocation ? null : e.venue_neighborhood,
+      dateTime: eventDateTime(e),
+      timeTba: e.time_tba,
+      price:
+        e.is_free || e.price === 0
+          ? "Free"
+          : e.price != null
+            ? `$${e.price} ARS`
+            : "TBA",
+      categories: e.categories,
+      isPast: new Date(e.starts_at) < now,
+    };
+  });
 }

@@ -11,6 +11,10 @@ import type {
 import { Data, Effect, Schema } from "effect";
 
 import {
+  isPublicLocation,
+  redactEventLocation,
+} from "#shared/domain/public-location.ts";
+import {
   traceConcierge,
   type ConciergeTraceContext,
 } from "#shared/lib/ai/langfuse.server.ts";
@@ -710,14 +714,11 @@ function publicEvent(
     location_hidden: event.location_hidden,
     location_tba: event.location_tba,
     description_unavailable: event.description_unavailable,
-    venue_name:
-      event.location_hidden || event.location_tba ? null : event.venue_name,
-    venue_neighborhood:
-      event.location_hidden || event.location_tba
-        ? null
-        : event.venue_neighborhood,
-    venue_address:
-      event.location_hidden || event.location_tba ? null : event.venue_address,
+    venue_name: isPublicLocation(event) ? event.venue_name : null,
+    venue_neighborhood: isPublicLocation(event)
+      ? event.venue_neighborhood
+      : null,
+    venue_address: isPublicLocation(event) ? event.venue_address : null,
     saved: event.saved,
     eventRef: ref,
     ...(venueRef ? { venueRef } : {}),
@@ -731,12 +732,14 @@ function publicOutput(
   const events = raw.events?.map((event, index) => {
     const eventRef = `${callId}:event_${index}`;
     const venueRef =
-      event.venue_id && !event.location_hidden && !event.location_tba
+      event.venue_id && isPublicLocation(event)
         ? `${callId}:venue_${index}`
         : undefined;
     registerRef(eventRef, {
       eventId: event.id,
-      ...(event.venue_id ? { venueId: event.venue_id } : {}),
+      ...(event.venue_id && isPublicLocation(event)
+        ? { venueId: event.venue_id }
+        : {}),
     });
     if (venueRef && event.venue_id)
       registerRef(venueRef, { eventId: event.id, venueId: event.venue_id });
@@ -1146,12 +1149,7 @@ function buildTools(
                 ) as Promise<RawToolOutput>)
             )({ eventId: ownerId }, readContext);
             const event = owner.events?.find((event) => event.id === ownerId);
-            if (
-              !owner.success ||
-              !event ||
-              event.location_hidden ||
-              event.location_tba
-            )
+            if (!owner.success || !event || !isPublicLocation(event))
               return failed("location_unavailable");
           }
           return (
@@ -1198,6 +1196,7 @@ function buildTools(
             let venueName: string | null = null;
             let eventName: string | null = null;
             let venueEligible = input.kind !== "venue" || !eventId;
+            let eventLocationPublic = false;
             let derivedWorkType = input.workType;
             let derivedCreator = input.creator ?? null;
             if (
@@ -1215,22 +1214,18 @@ function buildTools(
                 )({ eventId }, readContext);
                 const event = owner.events?.find((item) => item.id === eventId);
                 if (input.kind === "venue") {
-                  if (
-                    !owner.success ||
-                    !event ||
-                    event.location_hidden ||
-                    event.location_tba
-                  )
+                  if (!owner.success || !event || !isPublicLocation(event))
                     return failed("location_unavailable");
                   venueEligible = true;
                 }
                 if (owner.success && event) {
                   eventName = event.name;
                   derivedWorkType ??= event.event_kind ?? undefined;
-                  if (event.location_hidden || event.location_tba) {
+                  if (!isPublicLocation(event)) {
                     venueId = null;
                     ticketUrl = null;
                   } else {
+                    eventLocationPublic = true;
                     venueName = event.venue_name ?? null;
                     ticketUrl = event.ticket_url ?? null;
                   }
@@ -1308,7 +1303,11 @@ function buildTools(
                     },
                   };
                 }
-              } else if (input.kind !== "venue" && eventId) {
+              } else if (
+                input.kind !== "venue" &&
+                eventId &&
+                eventLocationPublic
+              ) {
                 const storedBg = await readEventBackground(d1, eventId);
                 const normSubject = normalizeForMatch(input.subject);
                 const normCanonical = normalizeForMatch(
@@ -1838,14 +1837,10 @@ function stamp(
   forceSaved = false
 ): CanonicalChatEventPayload[] {
   return events.map((event) => {
-    const hideLocation = Boolean(event.location_hidden) || event.location_tba;
+    const redacted = redactEventLocation(event);
     return {
-      ...event,
-      venue_id: hideLocation ? null : event.venue_id,
-      venue_name: hideLocation ? null : event.venue_name,
-      venue_neighborhood: hideLocation ? null : event.venue_neighborhood,
-      venue_address: hideLocation ? null : event.venue_address,
-      ...(hideLocation ? { venue_instagram_handle: null } : {}),
+      ...redacted,
+      ...(!isPublicLocation(event) ? { venue_instagram_handle: null } : {}),
       saved: forceSaved ? true : (saved.get(event.id) ?? event.saved ?? null),
     };
   });

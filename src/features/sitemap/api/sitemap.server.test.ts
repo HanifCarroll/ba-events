@@ -166,7 +166,7 @@ describe("GET /sitemap.xml", () => {
       "https://baeventos.com",
       "https://baeventos.com/mcp",
       "https://baeventos.com/events/starts-now",
-      "https://baeventos.com/events/future&amp;live",
+      "https://baeventos.com/events/future%26live",
       "https://baeventos.com/agenda/hoy",
       "https://baeventos.com/agenda/fin-de-semana",
       "https://baeventos.com/agenda/esta-semana",

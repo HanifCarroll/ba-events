@@ -1,5 +1,6 @@
 import type { HomeWindow } from "#features/events/lib/home-feed.ts";
 
+import { isPublicLocation } from "../../domain/public-location.ts";
 import { generateEmbedding } from "../ai/embeddings.ts";
 import { rrfFuse } from "../search/rrf.ts";
 import type {
@@ -193,7 +194,7 @@ export async function getEventFactsByIds(
       }>(row, FACT_COLUMNS)
     )
     .map(({ location_hidden, location_tba, ...fact }) => {
-      const hideLocation = Boolean(location_hidden) || location_tba;
+      const hideLocation = !isPublicLocation({ location_hidden, location_tba });
       return {
         ...fact,
         venue_id: hideLocation ? null : fact.venue_id,
@@ -243,7 +244,7 @@ export async function getPinnedEventById(
     location_hidden: boolean | null;
     location_tba: boolean;
   }>(row, PINNED_FACT_COLUMNS);
-  const hideLocation = Boolean(location_hidden) || location_tba;
+  const hideLocation = !isPublicLocation({ location_hidden, location_tba });
   return {
     ...fact,
     venue_id: hideLocation ? null : fact.venue_id,

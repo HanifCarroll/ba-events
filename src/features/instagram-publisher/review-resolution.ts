@@ -139,8 +139,7 @@ const normalizeBarrio = (name: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .trim()
-    .replace(/\s+/gu, " ")
-    .replace(/^villa /u, "");
+    .replace(/\s+/gu, " ");
 
 /** USIG can prove the barrio only for a verified address of the performance venue, not merely a numbered street. */
 export async function adjudicateReviewQuestions(

@@ -1450,4 +1450,60 @@ describe("happening-now free-status authority", () => {
       });
     }
   );
+
+  it("honors context.excludeEventIds and excludes hidden/TBA venues from location filters on timeFilter=now", async () => {
+    vi.resetAllMocks();
+    const excludedId = NOW_FIXTURES[0]!.id;
+    const hiddenPalermo = {
+      ...NOW_FIXTURES[0]!,
+      id: "hidden-palermo-now",
+      name: "Evento Privado Palermo",
+      location_hidden: true,
+      venue_id: "venue-hidden-1",
+      venue_name: "Casa Privada",
+      venue_neighborhood: "Palermo" as const,
+    };
+    const publicPalermo = {
+      ...NOW_FIXTURES[1]!,
+      id: "public-palermo-now",
+      name: "Evento Público Palermo",
+      location_hidden: false,
+      location_tba: false,
+      venue_id: "venue-public-1",
+      venue_name: "Club Abierto",
+      venue_neighborhood: "Palermo" as const,
+    };
+    mockedGetEventsHappeningNow.mockResolvedValue([
+      ...NOW_FIXTURES,
+      hiddenPalermo,
+      publicPalermo,
+    ]);
+    mockedGetFurthestEventDate.mockResolvedValue("2026-12-31T00:00:00Z");
+    mockedRerankEvents.mockImplementation(
+      async (candidates: Array<{ id: string }>) => ({
+        ordered: candidates,
+        meta: { status: "disabled" },
+      })
+    );
+
+    const excludedResult = await searchEventsTool.execute(
+      { timeFilter: "now", objective: "search", limit: 10 },
+      { ...context, excludeEventIds: new Set([excludedId]) }
+    );
+    expect(excludedResult.success).toBe(true);
+    expect(excludedResult.events?.map((e) => e.id)).not.toContain(excludedId);
+
+    const barrioResult = await searchEventsTool.execute(
+      {
+        timeFilter: "now",
+        neighborhoods: ["Palermo"],
+        objective: "search",
+        limit: 10,
+      },
+      context
+    );
+    const barrioIds = barrioResult.events?.map((e) => e.id) ?? [];
+    expect(barrioIds).toContain(publicPalermo.id);
+    expect(barrioIds).not.toContain(hiddenPalermo.id);
+  });
 });

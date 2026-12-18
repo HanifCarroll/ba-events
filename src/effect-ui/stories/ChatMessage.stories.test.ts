@@ -4,8 +4,10 @@ import { Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 import { Effect, Schema } from "effect";
+
+import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 
 import {
   renderChatMessage,
@@ -207,6 +209,32 @@ describe("Stories: Chat/ChatMessage", () => {
           .expect(Locator.attr("data-selected-prompt", "Opciones más baratas"))
           .toExist();
         expect(true).toBe(true);
+      })
+  );
+
+  it.effect(
+    "formats message timestamps in Buenos Aires time regardless of host timezone",
+    () =>
+      Effect.gen(function* () {
+        const spy = vi.spyOn(Date.prototype, "toLocaleTimeString");
+        try {
+          const scene = yield* ssr(ChatMessageHost, {
+            message: makeStoryChatMessage({
+              role: "user",
+              content: "Hola",
+              timestamp: new Date("2026-01-15T20:30:00.000Z"),
+            }),
+            locale: "es",
+            isLast: true,
+          }).pipe(Effect.provide(makeStoryLayer()));
+          expect(scene.html).toContain("17:30");
+          expect(spy).toHaveBeenCalledWith(
+            "es",
+            expect.objectContaining({ timeZone: BA_TIMEZONE })
+          );
+        } finally {
+          spy.mockRestore();
+        }
       })
   );
 });

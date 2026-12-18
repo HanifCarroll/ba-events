@@ -16,6 +16,7 @@ import {
   getExternalLinkType,
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { EVENT_KIND_TOPIC_HREF, isEventKind } from "#shared/lib/event-kind.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
@@ -282,9 +283,10 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           ?.map(({ name }) => name)
           .join(", ");
         const externalEventUrl = getExternalEventUrl(event);
+        const publicLoc = isPublicLocation(event);
         const address = event.venue_address || event.venue_name;
         const mapUrl =
-          !event.location_hidden && address
+          publicLoc && address
             ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Buenos Aires, Argentina`)}`
             : null;
         const shareUrl = getEventUrl(event.id);
@@ -301,10 +303,9 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           event.venue_name,
           event.venue_address
         );
-        const venueInstagramHandle =
-          !event.location_hidden && !event.location_tba
-            ? normalizeInstagramHandle(event.venue_instagram_handle)
-            : null;
+        const venueInstagramHandle = publicLoc
+          ? normalizeInstagramHandle(event.venue_instagram_handle)
+          : null;
         const venueInstagramUrl = venueInstagramHandle
           ? `https://www.instagram.com/${venueInstagramHandle}/`
           : null;
@@ -323,7 +324,10 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           event.is_free || event.price !== null || event.payWhatYouCan
         );
         const hasVenueInfo = Boolean(
-          event.location_hidden || event.venue_name || event.venue_neighborhood
+          event.location_hidden ||
+          event.location_tba ||
+          event.venue_name ||
+          event.venue_neighborhood
         );
         const hasFacts = Boolean(
           hasVenueInfo ||
@@ -452,17 +456,18 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                 .children(
                   relatedAgenda.cards.map((item) => {
                     const itemBarrio =
-                      !item.location_hidden &&
-                      !item.location_tba &&
+                      isPublicLocation(item) &&
                       item.venue_neighborhood &&
                       barrioPaths.get(item.venue_neighborhood)
                         ? item.venue_neighborhood
                         : null;
                     const itemVenue = item.location_hidden
                       ? t(locale, "event_location_hidden")
-                      : [item.venue_name, itemBarrio]
-                          .filter(Boolean)
-                          .join(" · ") || t(locale, "concierge_location_tba");
+                      : item.location_tba
+                        ? t(locale, "concierge_location_tba")
+                        : [item.venue_name, itemBarrio]
+                            .filter(Boolean)
+                            .join(" · ") || t(locale, "concierge_location_tba");
                     const itemPrice = item.payWhatYouCan
                       ? t(locale, "home_price_pay_what_you_can")
                       : formatPriceForLocale(
@@ -736,105 +741,114 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                             .children(
                                               t(locale, "event_location_hidden")
                                             )
-                                        : [
-                                            h.span
-                                              .class(
-                                                "block font-medium text-[#f6f6f7]"
-                                              )
+                                        : event.location_tba
+                                          ? h.span
+                                              .class("text-[#d5d5db]")
                                               .children(
-                                                event.venue_name ||
-                                                  event.venue_neighborhood ||
-                                                  ""
-                                              ),
-                                            (distinctVenueAddress ||
-                                              mapUrl ||
-                                              venueInstagramUrl) &&
+                                                t(
+                                                  locale,
+                                                  "concierge_location_tba"
+                                                )
+                                              )
+                                          : [
                                               h.span
                                                 .class(
-                                                  "mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-[#ccccd4]"
+                                                  "block font-medium text-[#f6f6f7]"
                                                 )
                                                 .children(
-                                                  distinctVenueAddress &&
-                                                    h.span.children(
-                                                      distinctVenueAddress
-                                                    ),
-                                                  distinctVenueAddress &&
-                                                    mapUrl &&
-                                                    h.span
-                                                      .attr(
-                                                        "aria-hidden",
-                                                        "true"
-                                                      )
-                                                      .class("text-[#6b6b75]")
-                                                      .children("·"),
-                                                  mapUrl &&
-                                                    h.button
-                                                      .attrs({
-                                                        type: "button",
-                                                        "aria-label": t(
-                                                          locale,
-                                                          "event_open_maps"
-                                                        ),
-                                                      })
-                                                      .class(
-                                                        "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-[#d0ff36] underline-offset-4 hover:underline"
-                                                      )
-                                                      .on(
-                                                        "click",
-                                                        EventDetailMessage.ClickedMaps(
-                                                          { url: mapUrl }
-                                                        )
-                                                      )
-                                                      .children(
-                                                        h.span.children(
-                                                          t(
-                                                            locale,
-                                                            "event_maps"
-                                                          )
-                                                        ),
-                                                        IconArrowUpRight(
-                                                          h,
-                                                          "size-3.5 shrink-0"
-                                                        )
+                                                  event.venue_name ||
+                                                    event.venue_neighborhood ||
+                                                    ""
+                                                ),
+                                              (distinctVenueAddress ||
+                                                mapUrl ||
+                                                venueInstagramUrl) &&
+                                                h.span
+                                                  .class(
+                                                    "mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-[#ccccd4]"
+                                                  )
+                                                  .children(
+                                                    distinctVenueAddress &&
+                                                      h.span.children(
+                                                        distinctVenueAddress
                                                       ),
-                                                  venueInstagramUrl &&
-                                                    venueInstagramHandle && [
-                                                      (distinctVenueAddress ||
-                                                        mapUrl) &&
-                                                        h.span
-                                                          .attr(
-                                                            "aria-hidden",
-                                                            "true"
-                                                          )
-                                                          .class(
-                                                            "text-[#6b6b75]"
-                                                          )
-                                                          .children("·"),
-                                                      h.a
+                                                    distinctVenueAddress &&
+                                                      mapUrl &&
+                                                      h.span
+                                                        .attr(
+                                                          "aria-hidden",
+                                                          "true"
+                                                        )
+                                                        .class("text-[#6b6b75]")
+                                                        .children("·"),
+                                                    mapUrl &&
+                                                      h.button
                                                         .attrs({
-                                                          href: venueInstagramUrl,
-                                                          target: "_blank",
-                                                          rel: "noopener noreferrer",
-                                                          "aria-label":
-                                                            locale === "es"
-                                                              ? `Instagram de ${event.venue_name || "el lugar"}: @${venueInstagramHandle}`
-                                                              : `${event.venue_name || "Venue"} on Instagram: @${venueInstagramHandle}`,
+                                                          type: "button",
+                                                          "aria-label": t(
+                                                            locale,
+                                                            "event_open_maps"
+                                                          ),
                                                         })
                                                         .class(
                                                           "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-[#d0ff36] underline-offset-4 hover:underline"
                                                         )
+                                                        .on(
+                                                          "click",
+                                                          EventDetailMessage.ClickedMaps(
+                                                            { url: mapUrl }
+                                                          )
+                                                        )
                                                         .children(
                                                           h.span.children(
-                                                            `@${venueInstagramHandle}`
+                                                            t(
+                                                              locale,
+                                                              "event_maps"
+                                                            )
                                                           ),
                                                           IconArrowUpRight(
                                                             h,
                                                             "size-3.5 shrink-0"
                                                           )
                                                         ),
-                                                    ]
-                                                ),
-                                          ]
+                                                    venueInstagramUrl &&
+                                                      venueInstagramHandle && [
+                                                        (distinctVenueAddress ||
+                                                          mapUrl) &&
+                                                          h.span
+                                                            .attr(
+                                                              "aria-hidden",
+                                                              "true"
+                                                            )
+                                                            .class(
+                                                              "text-[#6b6b75]"
+                                                            )
+                                                            .children("·"),
+                                                        h.a
+                                                          .attrs({
+                                                            href: venueInstagramUrl,
+                                                            target: "_blank",
+                                                            rel: "noopener noreferrer",
+                                                            "aria-label":
+                                                              locale === "es"
+                                                                ? `Instagram de ${event.venue_name || "el lugar"}: @${venueInstagramHandle}`
+                                                                : `${event.venue_name || "Venue"} on Instagram: @${venueInstagramHandle}`,
+                                                          })
+                                                          .class(
+                                                            "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-[#d0ff36] underline-offset-4 hover:underline"
+                                                          )
+                                                          .children(
+                                                            h.span.children(
+                                                              `@${venueInstagramHandle}`
+                                                            ),
+                                                            IconArrowUpRight(
+                                                              h,
+                                                              "size-3.5 shrink-0"
+                                                            )
+                                                          ),
+                                                      ]
+                                                  ),
+                                            ]
                                     )
                                 ),
                               hasKnownPrice &&
@@ -928,16 +942,12 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                     time_tba: Boolean(event.time_tba),
                                     is_all_day: Boolean(event.is_all_day),
                                     doors_at: event.doors_at ?? null,
-                                    venue_name:
-                                      event.location_hidden ||
-                                      event.location_tba
-                                        ? null
-                                        : (event.venue_name ?? null),
-                                    venue_neighborhood:
-                                      event.location_hidden ||
-                                      event.location_tba
-                                        ? null
-                                        : (event.venue_neighborhood ?? null),
+                                    venue_name: publicLoc
+                                      ? (event.venue_name ?? null)
+                                      : null,
+                                    venue_neighborhood: publicLoc
+                                      ? (event.venue_neighborhood ?? null)
+                                      : null,
                                     price: event.price ?? null,
                                     is_free: Boolean(event.is_free),
                                     priceAdvance: Boolean(event.priceAdvance),

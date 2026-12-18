@@ -623,3 +623,58 @@ it("reads the OpenAI key only from a mode-600 file", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("does not treat Crespo as matching Villa Crespo during barrio adjudication", async () => {
+  const quote = "Thames 747, Villa Crespo";
+  const address = {
+    street: "Thames",
+    number: "747",
+    role: "performance_venue" as const,
+    url: "https://salon.example/show",
+    quote,
+  };
+  const question = {
+    id,
+    field: "barrio" as const,
+    question: "Confirm barrio for 18 mundos",
+    evidence: {
+      address: quote,
+      officialPages: [{ url: address.url, excerpt: quote, fields: ["venue"] }],
+      observations: [],
+    },
+  };
+  const resolution = await adjudicateReviewQuestions(
+    {
+      ...input,
+      events: [{ ...input.events[0]!, barrio: "Crespo" }],
+    },
+    [question],
+    async () => ({
+      model: "test-model",
+      resolved: [],
+      selections: [
+        {
+          id,
+          question: question.question,
+          field: "barrio",
+          topic: "barrio",
+          quotes: [{ url: address.url, quote }],
+          address,
+        },
+      ],
+    }),
+    async () => ({
+      url: "https://ws.usig.buenosaires.gob.ar/datos_utiles?calle=THAMES&altura=747",
+      address: "THAMES 747",
+      barrio: "Villa Crespo",
+      status: "checked",
+    })
+  );
+  expect(resolution.resolved).toMatchObject([
+    {
+      id,
+      verdict: "wrong",
+      field: "barrio",
+    },
+  ]);
+});

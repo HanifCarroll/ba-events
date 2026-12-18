@@ -220,6 +220,7 @@ export type PublicEventRecord = Pick<
   | "ticket_url"
   | "status"
   | "location_hidden"
+  | "location_tba"
   | "venue_name"
   | "venue_neighborhood"
   | "venue_address"

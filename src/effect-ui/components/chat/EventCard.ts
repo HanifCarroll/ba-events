@@ -11,6 +11,7 @@ import {
   getExternalLinkType,
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import { getEventUrl } from "#shared/lib/utils/url.ts";
 
@@ -124,10 +125,11 @@ export const EventCard = Html.component({
       const event = $.props.event as RichEventCardItem;
       const locale: AppLocale = $.props.locale;
       const shareUrl = getEventUrl(event.id);
-      const shareText = event.venue_name
+      const shareVenue = isPublicLocation(event) ? event.venue_name : null;
+      const shareText = shareVenue
         ? t(locale, "event_share_text_venue", {
             name: event.name,
-            venue: event.venue_name,
+            venue: shareVenue,
           })
         : t(locale, "event_share_text_no_venue", { name: event.name });
       return $.run(

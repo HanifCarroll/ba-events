@@ -1,6 +1,7 @@
 import { Data, Schema } from "effect";
 
 import { SEARCH_TIME_FILTERS } from "#features/chat/api/tools/search-query-rules.ts";
+import { projectPublicVenue } from "#shared/domain/public-location.ts";
 import {
   toStandardToolSchema,
   UrlStringSchema,
@@ -268,11 +269,7 @@ function publicDescription(event: PublicEventRecord): string | null {
 
 /** Whitelist mapper shared across public catalog responses. */
 export function toPublicEvent(event: PublicEventRecord): PublicEvent {
-  const venue = {
-    name: event.venue_name,
-    neighborhood: event.venue_neighborhood,
-    ...(event.location_hidden ? {} : { address: event.venue_address }),
-  };
+  const venue = projectPublicVenue(event);
   return {
     id: event.id,
     url: `${PUBLIC_APP_URL}/events/${encodeURIComponent(event.id)}`,
