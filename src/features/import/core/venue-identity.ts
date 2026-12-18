@@ -37,6 +37,10 @@ export function venueNameKey(name: string): string {
 const fold = (value: string) =>
   value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+// USIG resolves the written-out street name to HUMBERTO 1°.
+const canonicalStreet = (street: string) =>
+  street === "humberto primo" ? "humberto 1º" : street;
+
 /**
  * Street name plus house number, so the catalog's messy formats compare equal: "Av. Corrientes N° 1530 - C.A.B.A.",
  * "Avenida Corrientes 1530, C1043AAB" and "Corrientes 1530" all give "corrientes 1530". The house number must follow
@@ -48,6 +52,8 @@ export function addressKey(address: string | null | undefined): string | null {
     fold(value) // "N°" folds to "n°", so markers are matched after folding
       .replace(/\b(cp\s*)?[a-z]\d{4}[a-z]{0,3}\b|\bcp\s*\d{4}\b/g, " ") // postal codes: C1043AAB, C1043, CP 1043
       .replace(/\b(numero|nro|num|n)\s*[.°º]*\s*(?=\d)/g, " ") // number markers: N° 1530, nro. 1530
+      .replace(/\b(\d+)\.?[°º](?![\p{L}\p{N}])/gu, "$1º")
+      .replace(/\b(\d+)\.?ª(?![\p{L}\p{N}])/gu, "$1ª")
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .replace(
         /\b(ciudad autonoma de buenos aires|cdad autonoma de buenos aires|ciudad de buenos aires|capital federal|c a b a|caba|buenos aires|argentina)\b/g,
@@ -55,16 +61,35 @@ export function addressKey(address: string | null | undefined): string | null {
       )
       .replace(/\s+/g, " ")
       .trim();
-  const plain = normalize(address);
   const street = (value: string) =>
     value.replace(/^(avenida|avda|av|calle|pasaje|pje)\s+/, "");
-  const parts = street(plain).match(/^(.*?\p{L}.*?)\s(\d{1,5})\b/u);
-  if (parts) return `${parts[1]} ${parts[2]}`;
+  const streetAndHeight = /^(.*?\p{L}.*?) (\d{1,5})(?= |$)/u;
+  const parts = street(normalize(address)).match(streetAndHeight);
+  if (parts) {
+    const [matched, name, height] = parts;
+    const ordinal = /\d[ºª](?= |$)/u.test(name);
+    // shortcut: handle trailing ordinals and leading ordinal dates; add other forms only with address evidence.
+    if (
+      ordinal &&
+      !/^(?:\p{L}[\p{L} ]* \d+[ºª]|\d+[ºª] de \p{L}+)$/u.test(name)
+    )
+      return null;
+    if (ordinal || /^humberto primo\b/.test(name)) {
+      // A height for a numbered street must be in the street clause, not in a unit or locality suffix.
+      const clause = street(normalize(address.split(/[,;/–—-]/u, 1)[0]));
+      if (
+        (ordinal || name === "humberto primo" || clause === "humberto primo") &&
+        clause.match(streetAndHeight)?.[0] !== matched
+      )
+        return null;
+    }
+    return `${canonicalStreet(name)} ${height}`;
+  }
   // Number first, as some ticket sites write it: "1660 Avenida Corrientes". "25 de Mayo" is a street name, not this.
   const first = normalize(address.split(",")[0]).match(
     /^(\d{1,5})\s(?!de\b)(\p{L}[\p{L} ]*)$/u
   );
-  return first ? `${street(first[2])} ${first[1]}` : null;
+  return first ? `${canonicalStreet(street(first[2]))} ${first[1]}` : null;
 }
 
 export interface VenueCopy {
