@@ -6,7 +6,10 @@ import { readLatestCompletedVenueProfile } from "#shared/lib/background/store.se
 import { getDiscoveryVenues } from "#shared/lib/db/client.server.ts";
 import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import { error } from "#shared/lib/http/request-event.ts";
-import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
+import {
+  normalizeInstagramHandle,
+  venueInstagramUrl,
+} from "#shared/lib/utils/instagram.ts";
 import { getSiteUrl } from "#shared/lib/utils/url.ts";
 
 import { count, listDate, readDate, venueCount } from "../lib/agenda-pages.ts";
@@ -216,7 +219,9 @@ export async function loadVenuePage(
           {
             label: "Instagram",
             value: `@${handle}`,
-            href: `https://www.instagram.com/${handle}/`,
+            href:
+              venueInstagramUrl(handle) ??
+              `https://www.instagram.com/${handle}/`,
           },
         ]
       : []),

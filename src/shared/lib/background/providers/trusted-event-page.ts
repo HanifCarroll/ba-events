@@ -5,6 +5,11 @@
  */
 
 import {
+  TICKET_EVENT_DOMAINS,
+  matchesDomainOrSubdomain,
+} from "#shared/domain/source-domains.ts";
+
+import {
   USER_AGENT,
   cleanText,
   extractJsonLdEventMetadata,
@@ -35,37 +40,14 @@ export const RICH_CULTURAL_DOMAINS = [
   "teatropicadero.com.ar",
 ] as const;
 
-export const TICKET_EVENT_DOMAINS = [
-  "passline.com",
-  "venti.com.ar",
-  "alpogo.com",
-  "eventbrite.com.ar",
-  "eventbrite.com",
-  "entradasba.buenosaires.gob.ar",
-  "tickethoy.com",
-  "plateanet.com",
-  "fanz.com.ar",
-  "ticketek.com.ar",
-  "allaccess.com.ar",
-  "tuentrada.com",
-  "entradauno.com",
-  "centralticket.net",
-  "etickets.com.ar",
-] as const;
-
-function matchesDomainList(domain: string, list: readonly string[]): boolean {
-  const clean = domain.replace(/^www\./i, "").toLowerCase();
-  return list.some(
-    (allowed) => clean === allowed || clean.endsWith(`.${allowed}`)
-  );
-}
+export { TICKET_EVENT_DOMAINS };
 
 export function isRichCulturalDomain(domain: string): boolean {
-  return matchesDomainList(domain, RICH_CULTURAL_DOMAINS);
+  return matchesDomainOrSubdomain(domain, RICH_CULTURAL_DOMAINS);
 }
 
 export function isTicketEventDomain(domain: string): boolean {
-  return matchesDomainList(domain, TICKET_EVENT_DOMAINS);
+  return matchesDomainOrSubdomain(domain, TICKET_EVENT_DOMAINS);
 }
 
 export function isAllowedEventPageDomain(domain: string): boolean {

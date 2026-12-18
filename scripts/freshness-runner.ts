@@ -9,6 +9,7 @@
 import { chromium, type BrowserContext } from "playwright";
 
 import { parseSafePublicHttpsUrl } from "../src/shared/lib/background/http.ts";
+import { buildReadVisibleTextIife } from "../src/shared/lib/browser/visible-text-script.ts";
 
 const MAX_VISIBLE_TEXT_CHARS = 16_000;
 const NAV_TIMEOUT_MS = 12_000;
@@ -67,29 +68,7 @@ async function postIntakeJson<T>(
   return JSON.parse(text) as T;
 }
 
-const READ_VISIBLE_SCRIPT = `(() => {
-  const shown = el => el?.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) ?? true;
-  const body = document.body;
-  if (!body || !shown(body) || body.closest('[hidden], [aria-hidden="true"]')) return '';
-  const hidden = [];
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, el => {
-    const style = getComputedStyle(el);
-    if (style.display === 'none') return NodeFilter.FILTER_REJECT;
-    if (!el.matches('[hidden], [aria-hidden="true"]') && Number(style.opacity) !== 0) return NodeFilter.FILTER_ACCEPT;
-    hidden.push([el, el.getAttribute('style')]);
-    return NodeFilter.FILTER_REJECT;
-  });
-  while (walker.nextNode()) {}
-  for (const [el] of hidden) el.style.setProperty('display', 'none', 'important');
-  try {
-    return (body.innerText || '').slice(0, ${MAX_VISIBLE_TEXT_CHARS});
-  } finally {
-    for (const [el, style] of hidden) {
-      if (style === null) el.removeAttribute('style');
-      else el.setAttribute('style', style);
-    }
-  }
-})()`;
+const READ_VISIBLE_SCRIPT = buildReadVisibleTextIife(MAX_VISIBLE_TEXT_CHARS);
 
 async function capturePageSnapshot(
   context: BrowserContext,

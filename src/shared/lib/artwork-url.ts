@@ -3,14 +3,12 @@ import {
   isStoredArtworkKey,
   type ArtworkRef,
 } from "./artwork-ref.ts";
+import { isUuid } from "./effect/schema.ts";
 
 export const ARTWORK_PUBLIC_ORIGIN = "https://baeventos.com";
 
 export function isArtworkEventId(id: string): boolean {
-  return (
-    id.length === 36 &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  );
+  return id.length === 36 && isUuid(id);
 }
 
 export function eventArtworkPath(eventId: string, variant: string): string {

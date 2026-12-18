@@ -4,6 +4,7 @@ import { isExternalArtworkOriginAllowed } from "#shared/lib/artwork-origins.ts";
 import { decodeArtworkRef, type ArtworkRef } from "#shared/lib/artwork-ref.ts";
 import { isArtworkEventId } from "#shared/lib/artwork-url.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
+import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
 
 import {
   baLocal,
@@ -148,7 +149,7 @@ export function qualifies(
 
 export function toPostEvent(event: CatalogEvent): PostEvent {
   const venue = event.venue!.replace(/[\s—–-]+$/u, "");
-  const venueHandle = event.venueHandle?.trim().replace(/^@/, "") || null;
+  const venueHandle = normalizeInstagramHandle(event.venueHandle);
   const handle = venueHandle || event.sourceAccount || null;
   return {
     id: event.id,

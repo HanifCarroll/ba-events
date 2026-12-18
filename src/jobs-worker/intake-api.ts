@@ -18,6 +18,7 @@ import type {
 } from "@cloudflare/workers-types";
 import { Effect, Schema } from "effect";
 
+import { UuidSchema } from "#shared/lib/effect/schema.ts";
 import {
   importTry,
   ImportOperationError,
@@ -135,13 +136,7 @@ const strict = <S extends Schema.Top>(schema: S, input: unknown): S["Type"] => {
   }
 };
 
-const Uuid = Schema.String.pipe(
-  Schema.check(
-    Schema.isPattern(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-    )
-  )
-);
+const Uuid = UuidSchema;
 const Iso = Schema.String.pipe(
   Schema.check(
     Schema.isPattern(

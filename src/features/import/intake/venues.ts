@@ -1,6 +1,7 @@
 /** Operator venue resolution for the Instagram intake: dedupe, check the city and neighborhood, create, keep evidence. */
 import { Effect, Schema } from "effect";
 
+import { UuidSchema } from "#shared/lib/effect/schema.ts";
 import { createVenueSchema } from "#shared/lib/schemas.ts";
 import type { Neighborhood } from "#shared/lib/types.ts";
 
@@ -42,13 +43,7 @@ const text = (min: number, max: number) =>
   Schema.String.pipe(
     Schema.check(Schema.isMinLength(min), Schema.isMaxLength(max))
   );
-const uuid = Schema.String.pipe(
-  Schema.check(
-    Schema.isPattern(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-    )
-  )
-);
+const uuid = UuidSchema;
 export const VenueRequestSchema = Schema.Struct({
   venue_id: Schema.optional(uuid),
   name: text(3, 150),

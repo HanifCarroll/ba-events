@@ -1,12 +1,14 @@
 import { Schema } from "effect";
 
+import { UUID_RE } from "#shared/lib/effect/schema.ts";
+
 const campaign = Schema.fromJsonString(
   Schema.Struct({
     expiresAt: Schema.Finite,
     attemptIds: Schema.Array(Schema.String),
   })
 );
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = UUID_RE;
 
 /** Server configuration selects a finite, expiring comparison cohort. Invalid
  * configuration fails closed; request bodies and headers cannot enable it.

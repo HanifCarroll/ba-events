@@ -1,12 +1,11 @@
 import { Schema } from "effect";
 
+import { isUuidV1To5 } from "#shared/lib/effect/schema.ts";
+
 import type { ChatTurn } from "./turns.server.ts";
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 const uuidV1ToV5 = Schema.String.pipe(
-  Schema.refine((value): value is string => UUID_RE.test(value), {
+  Schema.refine((value): value is string => isUuidV1To5(value), {
     message: "Expected an RFC variant UUID with version 1-5",
   })
 );

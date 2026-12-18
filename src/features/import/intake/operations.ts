@@ -1,19 +1,15 @@
 /** Validates and runs operator commands for the jobs Worker intake API. */
 import { Effect, Schema } from "effect";
 
+import { UuidSchema } from "#shared/lib/effect/schema.ts";
+
 import { ImportOperationError } from "../core/effect-utils.ts";
 import { SourceSchema } from "./schema.ts";
 import type { IntakeStore } from "./store.ts";
 
 const invalid = (message: string) =>
   new ImportOperationError({ operation: "intake.input", message });
-const uuid = Schema.String.pipe(
-  Schema.check(
-    Schema.isPattern(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-    )
-  )
-);
+const uuid = UuidSchema;
 const strict = <A>(
   schema: Schema.Decoder<A>,
   input: unknown,
