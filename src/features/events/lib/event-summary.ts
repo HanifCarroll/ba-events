@@ -156,7 +156,7 @@ export function buildEventJsonLd(
   const price = Admission.$match(admission, {
     Free: () => 0,
     PayWhatYouCan: () => undefined,
-    Paid: ({ price: amount }) => amount,
+    Paid: ({ amount }) => amount,
     Unknown: () => undefined,
   });
   const isUpcoming =
