@@ -3,7 +3,7 @@ export const intakePriceNote = (
   event: "e" | "events"
 ) => `(SELECT json_extract(r.payload, '$.price_note') FROM event_source_evidence x
   JOIN intake_candidate_revisions r ON r.candidate_id = x.candidate_id AND r.revision = x.revision
-  WHERE x.event_id = ${event}.id AND json_extract(r.payload, '$.intent') IN ('create', 'update', 'link')
+  WHERE x.event_id = ${event}.id AND json_type(r.payload, '$.intent') = 'text'
     AND (json_extract(r.payload, '$.price_kind') <> 'unknown' OR json_extract(r.payload, '$.price_note') IS NOT NULL)
   ORDER BY r.created_at DESC, r.candidate_id, r.revision DESC LIMIT 1)`;
 

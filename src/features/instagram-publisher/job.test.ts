@@ -8070,7 +8070,7 @@ describe("Threads fixture dry runs", () => {
         ).toISOString(),
         isFree: format === "gratis" || i === 0,
         price: i === 1 ? 12000 : null,
-        payWhatYouWant: i === 2,
+        payWhatYouWant: format !== "gratis" && i === 2,
       }));
       w.config.threads.enabled = format !== "hoy";
       const out = join(w.dir, "dry-run");
