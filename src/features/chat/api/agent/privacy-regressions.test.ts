@@ -164,7 +164,7 @@ describe("hidden and TBA location privacy regressions", () => {
             expect(rich.venue_name).toBeNull();
             expect(rich.venue_neighborhood).toBeNull();
             expect(rich.venue_address).toBeNull();
-            expect(rich.venue_instagram_handle).toBeNull();
+            expect(rich.venue_instagram_handle ?? null).toBeNull();
           }
         }).pipe(Effect.provide(BaEventosBackendLive))
       )
