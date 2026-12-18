@@ -89,7 +89,6 @@ beforeAll(async () => {
       ],
       searchText: "Casa Privada Secreta",
       sourceFingerprint: "fp-1",
-      enrichmentVersion: 1,
     });
   }
 }, 60_000);
