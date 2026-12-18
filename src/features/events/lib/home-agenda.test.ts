@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatDoorsTime,
-  formatEventCardTime,
-} from "#shared/lib/utils/formatting.ts";
+  formatDoorsTimeForLocale,
+  formatEventTimeRangeForLocale,
+} from "#effect-ui/i18n.ts";
 
 import { agendaEvent } from "../../../../tests/support/home-agenda.ts";
 import {
@@ -101,20 +101,20 @@ describe("homepage agenda views", () => {
       selectHomeView(agenda, null, Date.parse(monday.tomorrow)).events
     ).toContain(unknown);
     expect(
-      formatDoorsTime("2026-11-24T02:59:00.000Z", monday.start, "es")
+      formatDoorsTimeForLocale("2026-11-24T02:59:00.000Z", monday.start, "es")
     ).toBe("Puerta 23:59");
     expect(
-      formatDoorsTime("2026-11-24T02:59:00.000Z", monday.start, "en")
+      formatDoorsTimeForLocale("2026-11-24T02:59:00.000Z", monday.start, "en")
     ).toBe("Doors 11:59 PM");
     expect(
-      formatDoorsTime(
+      formatDoorsTimeForLocale(
         "2026-11-21T03:30:00.000Z",
         "2026-11-20T03:00:00.000Z",
         "es"
       )
     ).toMatch(/^Puerta 00:30 · sáb/i);
     expect(
-      formatDoorsTime(
+      formatDoorsTimeForLocale(
         "2026-11-21T02:30:00.000Z",
         "2026-11-21T04:00:00.000Z",
         "en"
@@ -147,19 +147,45 @@ describe("homepage agenda views", () => {
       time_tba: true,
     };
     expect(
-      formatEventCardTime(
-        { ...event, doors_at: "2026-11-24T00:00:00.000Z" },
-        "es"
+      formatEventTimeRangeForLocale(
+        event.starts_at,
+        null,
+        false,
+        event.time_tba,
+        "es",
+        "2026-11-24T00:00:00.000Z"
       )
-    ).toBe("Puerta 21:00");
-    expect(formatEventCardTime(event, "es")).toBe("Puerta 23:59");
-    expect(formatEventCardTime(event, "en")).toBe("Doors 11:59 PM");
+    ).toContain("Puerta 21:00");
     expect(
-      formatEventCardTime(
-        { ...event, starts_at: "2026-11-24T03:30:00.000Z", time_tba: false },
-        "en"
+      formatEventTimeRangeForLocale(
+        event.starts_at,
+        null,
+        false,
+        event.time_tba,
+        "es",
+        event.doors_at
       )
-    ).toMatch(/^12:30 AM · Doors 11:59 PM · Mon/i);
+    ).toContain("Puerta 23:59");
+    expect(
+      formatEventTimeRangeForLocale(
+        event.starts_at,
+        null,
+        false,
+        event.time_tba,
+        "en",
+        event.doors_at
+      )
+    ).toContain("Doors 11:59 PM");
+    expect(
+      formatEventTimeRangeForLocale(
+        "2026-11-24T03:30:00.000Z",
+        null,
+        false,
+        false,
+        "en",
+        event.doors_at
+      )
+    ).toMatch(/12:30 AM · Doors 11:59 PM · Mon/i);
   });
 
   it("shows a Thursday-to-Saturday exhibition in Finde on Wednesday", () => {

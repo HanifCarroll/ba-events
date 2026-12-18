@@ -82,6 +82,27 @@ export function venuesBySlug(
   return slugs;
 }
 
+/** Resolve one venue's canonical `/lugares/<slug>` key against colliding catalog rows. */
+export function resolveVenueSlug(
+  targetId: string,
+  targetName: string,
+  candidates: ReadonlyArray<Pick<DiscoveryVenue, "id" | "name" | "created_at">>
+): string {
+  const entries = venuesBySlug(
+    candidates.map((v) => ({
+      ...v,
+      address: null,
+      neighborhood: null,
+      website: null,
+      instagram_handle: null,
+    }))
+  );
+  for (const [slug, venue] of entries) {
+    if (venue.id === targetId) return slug;
+  }
+  return placeSlug(targetName) || "lugar";
+}
+
 type ListedLocation = Pick<
   HomeAgendaEvent,
   "location_hidden" | "location_tba" | "venue_neighborhood"

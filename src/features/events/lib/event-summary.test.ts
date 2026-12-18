@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  formatCategoryLabelForLocale,
+  formatEventKindForLocale,
+} from "#effect-ui/i18n.ts";
 import { EMPTY_FACETS } from "#shared/lib/search-facets.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 
-import {
-  buildEventJsonLd,
-  buildEventSummary,
-  formatCategoryLabel,
-  formatEventKind,
-} from "./event-summary.ts";
+import { buildEventJsonLd, buildEventSummary } from "./event-summary.ts";
 
 function makeEvent(overrides: Partial<EventWithVenue> = {}): EventWithVenue {
   return {
@@ -51,25 +50,25 @@ function makeEvent(overrides: Partial<EventWithVenue> = {}): EventWithVenue {
   };
 }
 
-describe("formatCategoryLabel", () => {
+describe("formatCategoryLabelForLocale", () => {
   it("localizes known categories and title-cases unknown slugs", () => {
-    expect(formatCategoryLabel("music", "en")).toBe("Music");
-    expect(formatCategoryLabel("music", "es")).toBe("Música");
-    expect(formatCategoryLabel("arts", "es")).toBe("Arte y cultura");
-    expect(formatCategoryLabel("arts", "en")).toBe("Arts");
-    expect(formatCategoryLabel("live-music", "en")).toBe("Live Music");
-    expect(formatCategoryLabel("ba_tourism", "en")).toBe("Ba Tourism");
+    expect(formatCategoryLabelForLocale("music", "en")).toBe("Music");
+    expect(formatCategoryLabelForLocale("music", "es")).toBe("Música");
+    expect(formatCategoryLabelForLocale("arts", "es")).toBe("Arte y cultura");
+    expect(formatCategoryLabelForLocale("arts", "en")).toBe("Arts");
+    expect(formatCategoryLabelForLocale("live-music", "en")).toBe("Live Music");
+    expect(formatCategoryLabelForLocale("ba_tourism", "en")).toBe("Ba Tourism");
   });
 });
 
-describe("formatEventKind", () => {
+describe("formatEventKindForLocale", () => {
   it("returns localized labels for structured event kinds", () => {
-    expect(formatEventKind("theater", "es")).toBe("Teatro");
-    expect(formatEventKind("theater", "en")).toBe("Theater");
-    expect(formatEventKind("workshop", "es")).toBe("Taller");
-    expect(formatEventKind("workshop", "en")).toBe("Workshop");
-    expect(formatEventKind("music", "es")).toBe("Música");
-    expect(formatEventKind("exhibition", "es")).toBe("Muestra");
+    expect(formatEventKindForLocale("theater", "es")).toBe("Teatro");
+    expect(formatEventKindForLocale("theater", "en")).toBe("Theater");
+    expect(formatEventKindForLocale("workshop", "es")).toBe("Taller");
+    expect(formatEventKindForLocale("workshop", "en")).toBe("Workshop");
+    expect(formatEventKindForLocale("music", "es")).toBe("Música");
+    expect(formatEventKindForLocale("exhibition", "es")).toBe("Muestra");
   });
 });
 

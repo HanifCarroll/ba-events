@@ -7,7 +7,10 @@
 
 import { Schema } from "effect";
 
-import { placeSlug } from "#features/discovery/lib/place-pages.ts";
+import {
+  placeSlug,
+  resolveVenueSlug,
+} from "#features/discovery/lib/place-pages.ts";
 import { readVenueProfile } from "#shared/lib/background/store.server.ts";
 import {
   getVenueById,
@@ -97,8 +100,19 @@ export const createGetVenueDetailsTool = (
         `[DEBUG] get_venue_details returned: ${venue?.name ?? "not found"}`
       );
 
-      const slug = venue?.name ? placeSlug(venue.name) : "";
       const db = venue && venue.id ? currentRequestD1() : null;
+      let slug = venue?.name ? placeSlug(venue.name) || "lugar" : "";
+      if (db && venue?.id && venue.name) {
+        const candidates = await db
+          .prepare("SELECT id, name, created_at FROM venues")
+          .all<{ id: string; name: string; created_at: string }>()
+          .then((res) => res.results)
+          .catch(() => null);
+        context.abortSignal?.throwIfAborted();
+        slug = candidates
+          ? resolveVenueSlug(venue.id, venue.name, candidates)
+          : "";
+      }
       const storedProfile =
         db && venue?.id ? await readVenueProfile(db, venue.id) : null;
       const profile: VenueProfileContext | null =

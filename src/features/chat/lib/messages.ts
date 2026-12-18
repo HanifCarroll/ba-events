@@ -1,4 +1,3 @@
-import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type {
   ChatMessage,
   EventWithVenue,
@@ -203,35 +202,4 @@ export function generateResponse(
   }
 
   return response;
-}
-
-// Format date/time for display
-export function formatEventTime(
-  startsAt: string,
-  endsAt: string | null
-): string {
-  const start = new Date(startsAt);
-  const options: Intl.DateTimeFormatOptions = {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    // Pin to BA time: server (UTC) and client render identical strings (SSR hydration)
-    timeZone: BA_TIMEZONE,
-  };
-
-  let result = start.toLocaleDateString("en-US", options);
-
-  if (endsAt) {
-    const end = new Date(endsAt);
-    const endTime = end.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: BA_TIMEZONE,
-    });
-    result += ` - ${endTime}`;
-  }
-
-  return result;
 }

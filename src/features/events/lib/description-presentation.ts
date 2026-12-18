@@ -1,3 +1,4 @@
+import { decodeHtmlEntities } from "#shared/lib/html-parsing.ts";
 import type { Locale } from "#shared/lib/types.ts";
 
 const NOISY_PREFIX_PATTERNS = [
@@ -12,17 +13,6 @@ const BOILERPLATE_LINE_PATTERNS = [
   /^(?:contact|contacto|reservas?|reservation|tickets?|entradas?)[:\s]/i,
   /^(?:whatsapp|instagram|facebook|tiktok|email|mail)[:\s]/i,
 ];
-
-function decodeHtmlEntities(value: string): string {
-  return value
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&#x27;/gi, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
-}
 
 function stripHtmlPreservingBreaks(value: string): string {
   return value
