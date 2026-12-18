@@ -1,6 +1,7 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
 import { Clock, Effect, Layer, type Schema } from "effect";
 
+import { redactEventLocation } from "#shared/domain/public-location.ts";
 import { checkApiRateLimit } from "#features/auth/api/rate-limit.server.ts";
 import { d1UserStore } from "#features/auth/api/user-store.server.ts";
 import { normalizeChatTurn } from "#features/chat/api/agent/shared-turn.server.ts";
@@ -344,16 +345,19 @@ export function makeBaEventosBackendLive(
             }),
           () => []
         ).pipe(Effect.orElseSucceed(() => []));
-        return rows.slice(0, limit).map((row) => ({
-          id: row.id,
-          title: row.name,
-          venueName: row.venue_name ?? null,
-          neighborhood: row.venue_neighborhood ?? null,
-          startsAt: row.starts_at,
-          category: row.event_kind ?? null,
-          isFree: Boolean(row.is_free),
-          artworkUrl: row.image_url ?? null,
-        }));
+        return rows.slice(0, limit).map((rawRow) => {
+          const row = redactEventLocation(rawRow);
+          return {
+            id: row.id,
+            title: row.name,
+            venueName: row.venue_name ?? null,
+            neighborhood: row.venue_neighborhood ?? null,
+            startsAt: row.starts_at,
+            category: row.event_kind ?? null,
+            isFree: Boolean(row.is_free),
+            artworkUrl: row.image_url ?? null,
+          };
+        });
       }),
 
       getEventById: Effect.fn("BaEventosBackend.getEventById")(function* (id) {
@@ -429,8 +433,11 @@ export function makeBaEventosBackendLive(
               try: () => store.savedEvents(userId),
               catch: () => [],
             }).pipe(Effect.orElseSucceed(() => []));
+            const redactedEvents = events.map((event) =>
+              redactEventLocation(event)
+            );
             return {
-              events: events.map((event) => ({
+              events: redactedEvents.map((event) => ({
                 id: event.id,
                 title: event.name,
                 venueName: event.venue_name ?? null,
@@ -441,7 +448,7 @@ export function makeBaEventosBackendLive(
                 artworkUrl: event.image_url ?? null,
               })),
               richEvents: toPureJson(
-                events
+                redactedEvents
               ) as unknown as ReadonlyArray<Schema.JsonObject>,
             };
           })

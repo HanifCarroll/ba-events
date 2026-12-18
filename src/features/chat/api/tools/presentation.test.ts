@@ -123,6 +123,10 @@ describe("concierge source presentation", () => {
         venueAddress: null,
         neighborhood: null,
       });
+      expect(formatSavedEventsForClaude([source])[0]).toMatchObject({
+        venue: null,
+        neighborhood: null,
+      });
       let venueReads = 0;
       const tool = createGetDirectionsTool({
         getEventWithVenue: async () => source,

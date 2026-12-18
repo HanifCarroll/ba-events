@@ -57,11 +57,14 @@ export function parseMeetupDate(dateStr: string): string {
   }
 
   // Parse human-readable format: "Mon, Jan 5, 2026 · 7:00 PM ART"
+  const sourceTimeZone = /\bBRT\b/.test(dateStr)
+    ? "America/Sao_Paulo"
+    : BA_TIMEZONE;
   const cleanedStr = dateStr
     .replace(/·/g, " ")
     .replace(/•/g, " ")
     .replace(/Every \w+ /i, "") // Remove "Every Wed "
-    .replace(/ART|BRT/g, "")
+    .replace(/\b(?:ART|BRT)\b/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -78,8 +81,7 @@ export function parseMeetupDate(dateStr: string): string {
     try {
       const parsed = parse(cleanedStr, fmt, new Date());
       if (isValid(parsed)) {
-        // Convert from Argentina time to UTC
-        const utcDate = fromZonedTime(parsed, BA_TIMEZONE);
+        const utcDate = fromZonedTime(parsed, sourceTimeZone);
         return utcDate.toISOString();
       }
     } catch {

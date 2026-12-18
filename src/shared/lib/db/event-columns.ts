@@ -263,7 +263,7 @@ export const EVENT_COLUMN_POLICY = {
   location_tba: {
     advancesRevision: true,
     protection: "facts",
-    public: "search",
+    public: "card",
     catalog: "read-write",
   },
   description_unavailable: {

@@ -6,6 +6,7 @@ import { Schema } from "effect";
 import { barrioPaths } from "#features/discovery/lib/place-pages.ts";
 import { HOME_ARTWORK_SIZES } from "#features/events/lib/artwork-delivery.ts";
 import { homeDay } from "#features/events/lib/home-feed.ts";
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 import { isEventKind } from "#shared/lib/event-kind.ts";
 
@@ -150,14 +151,16 @@ export const HomeAgendaCard = Html.component({
           locale
         );
     const barrioLink =
-      !event.location_hidden && !event.location_tba && event.venue_neighborhood
+      isPublicLocation(event) && event.venue_neighborhood
         ? barrioPaths.get(event.venue_neighborhood)
         : undefined;
     const venue = event.location_hidden
       ? t(locale, "event_location_hidden")
-      : [event.venue_name, event.venue_neighborhood]
-          .filter(Boolean)
-          .join(" · ") || t(locale, "concierge_location_tba");
+      : event.location_tba
+        ? t(locale, "concierge_location_tba")
+        : [event.venue_name, event.venue_neighborhood]
+            .filter(Boolean)
+            .join(" · ") || t(locale, "concierge_location_tba");
 
     const renderGlossaryText = (
       text: string,

@@ -1,3 +1,4 @@
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { barrioPaths } from "#features/discovery/lib/place-pages.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import { getEventUrl, resolveSiteUrl } from "#shared/lib/utils/url.ts";
@@ -8,7 +9,7 @@ import { occurrenceEnd } from "./home-feed.ts";
 export function redactPrivateVenueFields(
   event: EventWithVenue
 ): EventWithVenue {
-  const publicLocation = !event.location_hidden && !event.location_tba;
+  const publicLocation = isPublicLocation(event);
   const barrioHref =
     publicLocation && event.venue_neighborhood
       ? barrioPaths.get(event.venue_neighborhood)
@@ -56,9 +57,7 @@ export function buildStandaloneEventDetailData(
 ) {
   const publicEvent = redactPrivateVenueFields(event);
   const barrioHref =
-    !event.location_hidden &&
-    !event.location_tba &&
-    publicEvent.venue_neighborhood
+    isPublicLocation(event) && publicEvent.venue_neighborhood
       ? barrioPaths.get(publicEvent.venue_neighborhood)
       : undefined;
   return {

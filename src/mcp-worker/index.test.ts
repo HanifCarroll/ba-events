@@ -378,10 +378,19 @@ describe("public MCP boundary", () => {
     expect(JSON.stringify(body)).toMatch(/not found/i);
   });
 
-  it("redacts hidden locations and rejects non-displayable details", async () => {
+  it("redacts hidden and TBA locations and rejects non-displayable details", async () => {
     expect(toPublicEvent({ ...event, location_hidden: true }).venue).toEqual({
+      name: null,
+      neighborhood: null,
+    });
+    expect(toPublicEvent({ ...event, location_tba: true }).venue).toEqual({
+      name: null,
+      neighborhood: null,
+    });
+    expect(toPublicEvent(event).venue).toEqual({
       name: "Club",
       neighborhood: "Palermo",
+      address: "Secret 123",
     });
 
     const handler = createWorkerHandler({

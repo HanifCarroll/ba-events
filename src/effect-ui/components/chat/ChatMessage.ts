@@ -2,6 +2,7 @@ import type { View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 
 import type { ResponseFeedbackContext } from "#features/chat/lib/response-feedback.ts";
+import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type {
   ClarificationQuestion,
   DirectionsData,
@@ -91,6 +92,7 @@ export function renderChatMessage<M>(
   const formattedTime = message.timestamp.toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: BA_TIMEZONE,
   });
 
   return h.div

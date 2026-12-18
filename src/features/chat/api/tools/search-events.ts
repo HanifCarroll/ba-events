@@ -9,6 +9,7 @@
 
 import { Schema } from "effect";
 
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import {
   readConfirmedEventBackgrounds,
   toEventBackgroundContext,
@@ -472,6 +473,10 @@ The result includes coverage metadata: the window you searched, total matches, a
               );
             });
           }
+          if (filters.excludeEventIds?.length) {
+            const excludedIds = new Set(filters.excludeEventIds);
+            nowEvents = nowEvents.filter((e) => !excludedIds.has(e.id));
+          }
           if (context.excludeShownEvents)
             nowEvents = nowEvents.filter(
               (e) => !context.shownEventIds?.has(e.id)
@@ -640,6 +645,7 @@ The result includes coverage metadata: the window you searched, total matches, a
             )
           : null;
       const payloads = ensureChatEventPayloads(results).map((payload) => {
+        if (!isPublicLocation(payload)) return payload;
         const bg = bgMap?.get(payload.id);
         const background = bg ? toEventBackgroundContext(bg) : null;
         return background ? { ...payload, background } : payload;

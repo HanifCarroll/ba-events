@@ -2,6 +2,7 @@ import { Data, Effect } from "effect";
 
 import { getSessionUserEffect } from "#features/auth/api/session.server.ts";
 import { d1UserStore } from "#features/auth/api/user-store.server.ts";
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import {
   readConfirmedEventBackgrounds,
   toEventBackgroundContext,
@@ -221,12 +222,12 @@ export function getEventDetailsForUserEffect(
         : fiberSignal;
       const event = await getEventWithVenue(eventId, signal);
       if (!event) return null;
-      const db = currentRequestD1();
+      const payload = ensureChatEventPayload(event);
+      const db = isPublicLocation(event) ? currentRequestD1() : null;
       const bgMap = db
         ? await readConfirmedEventBackgrounds(db, [event.id])
         : null;
       const bg = bgMap?.get(event.id);
-      const payload = ensureChatEventPayload(event);
       const background = bg ? toEventBackgroundContext(bg) : null;
       if (background) {
         payload.background = background;

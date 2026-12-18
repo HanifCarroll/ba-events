@@ -257,7 +257,7 @@ export function catalogSql(window: RunWindow): string {
   EXISTS (SELECT 1 FROM event_source_evidence x JOIN intake_candidates c ON c.id = x.candidate_id
     WHERE x.event_id = e.id AND json_extract(c.payload, '$.intent') <> 'link' AND json_extract(c.payload, '$.time') IS NULL) AS intake_time_unknown
 FROM events e JOIN venues v ON v.id = e.venue_id
-WHERE e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= '${start}' AND e.starts_at < '${end}' AND coalesce(e.location_hidden, 0) = 0
+WHERE e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= '${start}' AND e.starts_at < '${end}' AND coalesce(e.location_hidden, 0) = 0 AND coalesce(e.location_tba, 0) = 0
   AND EXISTS (SELECT 1 FROM event_source_evidence x WHERE x.event_id = e.id)
 ORDER BY e.starts_at`;
 }

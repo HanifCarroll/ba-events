@@ -16,6 +16,7 @@ import {
   getExternalLinkType,
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { EVENT_KIND_TOPIC_HREF, isEventKind } from "#shared/lib/event-kind.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
@@ -282,9 +283,10 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           ?.map(({ name }) => name)
           .join(", ");
         const externalEventUrl = getExternalEventUrl(event);
+        const publicLoc = isPublicLocation(event);
         const address = event.venue_address || event.venue_name;
         const mapUrl =
-          !event.location_hidden && address
+          publicLoc && address
             ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Buenos Aires, Argentina`)}`
             : null;
         const shareUrl = getEventUrl(event.id);
@@ -301,10 +303,9 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           event.venue_name,
           event.venue_address
         );
-        const venueInstagramHandle =
-          !event.location_hidden && !event.location_tba
-            ? normalizeInstagramHandle(event.venue_instagram_handle)
-            : null;
+        const venueInstagramHandle = publicLoc
+          ? normalizeInstagramHandle(event.venue_instagram_handle)
+          : null;
         const venueInstagramUrl = venueInstagramHandle
           ? `https://www.instagram.com/${venueInstagramHandle}/`
           : null;
@@ -323,7 +324,10 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           event.is_free || event.price !== null || event.payWhatYouCan
         );
         const hasVenueInfo = Boolean(
-          event.location_hidden || event.venue_name || event.venue_neighborhood
+          event.location_hidden ||
+          event.location_tba ||
+          event.venue_name ||
+          event.venue_neighborhood
         );
         const hasFacts = Boolean(
           hasVenueInfo ||
@@ -452,17 +456,18 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                 .children(
                   relatedAgenda.cards.map((item) => {
                     const itemBarrio =
-                      !item.location_hidden &&
-                      !item.location_tba &&
+                      isPublicLocation(item) &&
                       item.venue_neighborhood &&
                       barrioPaths.get(item.venue_neighborhood)
                         ? item.venue_neighborhood
                         : null;
                     const itemVenue = item.location_hidden
                       ? t(locale, "event_location_hidden")
-                      : [item.venue_name, itemBarrio]
-                          .filter(Boolean)
-                          .join(" · ") || t(locale, "concierge_location_tba");
+                      : item.location_tba
+                        ? t(locale, "concierge_location_tba")
+                        : [item.venue_name, itemBarrio]
+                            .filter(Boolean)
+                            .join(" · ") || t(locale, "concierge_location_tba");
                     const itemPrice = item.payWhatYouCan
                       ? t(locale, "home_price_pay_what_you_can")
                       : formatPriceForLocale(
@@ -736,7 +741,16 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                             .children(
                                               t(locale, "event_location_hidden")
                                             )
-                                        : [
+                                        : event.location_tba
+                                          ? h.span
+                                              .class("text-[#d5d5db]")
+                                              .children(
+                                                t(
+                                                  locale,
+                                                  "concierge_location_tba"
+                                                )
+                                              )
+                                          : [
                                             h.span
                                               .class(
                                                 "block font-medium text-[#f6f6f7]"

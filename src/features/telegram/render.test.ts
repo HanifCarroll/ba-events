@@ -342,4 +342,27 @@ describe("Telegram canonical renderer", () => {
     expect(en).not.toContain("heart");
     expect(es).toContain("no están vinculados con Telegram");
   });
+
+  it("hides venue and barrio for both location_hidden and location_tba events", () => {
+    for (const flags of [
+      { location_hidden: true, location_tba: false },
+      { location_hidden: false, location_tba: true },
+    ]) {
+      const rendered = renderTelegramMessage(
+        response({
+          events: [
+            event(0, {
+              ...flags,
+              venue_name: "Casa Privada",
+              venue_neighborhood: "Palermo",
+            }),
+          ],
+        }),
+        "en"
+      ).text;
+      expect(rendered).toContain("Location TBA");
+      expect(rendered).not.toContain("Casa Privada");
+      expect(rendered).not.toContain("Palermo");
+    }
+  });
 });

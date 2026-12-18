@@ -9,6 +9,7 @@ import {
   type HomeAgendaCardEvent,
   type HomeAgendaEvent,
 } from "#features/events/lib/home-feed.ts";
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { AgendaListing } from "#shared/lib/db/event-reads-d1.server.ts";
 import {
@@ -89,8 +90,7 @@ type ListedLocation = Pick<
   "location_hidden" | "location_tba" | "venue_neighborhood"
 >;
 
-const publicLocation = (event: ListedLocation) =>
-  !event.location_hidden && !event.location_tba;
+const publicLocation = (event: ListedLocation) => isPublicLocation(event);
 
 export function currentPlaceEvents(snapshot: DiscoverySnapshot) {
   return snapshot.events.filter(

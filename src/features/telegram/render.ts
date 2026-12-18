@@ -1,3 +1,4 @@
+import { isPublicLocation } from "#shared/domain/public-location.ts";
 import {
   extractRecommendationFraming,
   warmRecommendationFallback,
@@ -136,7 +137,7 @@ function eventText(
   index: number,
   locale: "en" | "es"
 ): string {
-  const place = event.location_hidden
+  const place = !isPublicLocation(event)
     ? COPY[locale].locationTba
     : plain(
         event.venue_neighborhood ||

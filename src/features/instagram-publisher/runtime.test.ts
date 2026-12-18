@@ -654,4 +654,10 @@ describe("Reel rendering", () => {
     },
     60_000
   );
+
+  it("excludes both location_hidden and location_tba events from catalogSql", () => {
+    const sql = catalogSql(runWindow("hoy", "2026-11-20"));
+    expect(sql).toContain("coalesce(e.location_hidden, 0) = 0");
+    expect(sql).toContain("coalesce(e.location_tba, 0) = 0");
+  });
 });

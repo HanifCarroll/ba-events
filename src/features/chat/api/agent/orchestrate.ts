@@ -11,6 +11,10 @@ import type {
 import { Data, Effect, Schema } from "effect";
 
 import {
+  isPublicLocation,
+  redactEventLocation,
+} from "#shared/domain/public-location.ts";
+import {
   traceConcierge,
   type ConciergeTraceContext,
 } from "#shared/lib/ai/langfuse.server.ts";
@@ -710,14 +714,11 @@ function publicEvent(
     location_hidden: event.location_hidden,
     location_tba: event.location_tba,
     description_unavailable: event.description_unavailable,
-    venue_name:
-      event.location_hidden || event.location_tba ? null : event.venue_name,
-    venue_neighborhood:
-      event.location_hidden || event.location_tba
-        ? null
-        : event.venue_neighborhood,
-    venue_address:
-      event.location_hidden || event.location_tba ? null : event.venue_address,
+    venue_name: isPublicLocation(event) ? event.venue_name : null,
+    venue_neighborhood: isPublicLocation(event)
+      ? event.venue_neighborhood
+      : null,
+    venue_address: isPublicLocation(event) ? event.venue_address : null,
     saved: event.saved,
     eventRef: ref,
     ...(venueRef ? { venueRef } : {}),
@@ -731,7 +732,7 @@ function publicOutput(
   const events = raw.events?.map((event, index) => {
     const eventRef = `${callId}:event_${index}`;
     const venueRef =
-      event.venue_id && !event.location_hidden && !event.location_tba
+      event.venue_id && isPublicLocation(event)
         ? `${callId}:venue_${index}`
         : undefined;
     registerRef(eventRef, {
@@ -1838,14 +1839,10 @@ function stamp(
   forceSaved = false
 ): CanonicalChatEventPayload[] {
   return events.map((event) => {
-    const hideLocation = Boolean(event.location_hidden) || event.location_tba;
+    const redacted = redactEventLocation(event);
     return {
-      ...event,
-      venue_id: hideLocation ? null : event.venue_id,
-      venue_name: hideLocation ? null : event.venue_name,
-      venue_neighborhood: hideLocation ? null : event.venue_neighborhood,
-      venue_address: hideLocation ? null : event.venue_address,
-      ...(hideLocation ? { venue_instagram_handle: null } : {}),
+      ...redacted,
+      ...(!isPublicLocation(event) ? { venue_instagram_handle: null } : {}),
       saved: forceSaved ? true : (saved.get(event.id) ?? event.saved ?? null),
     };
   });
