@@ -90,6 +90,7 @@ import { requestChatTiming } from "#features/chat/lib/timing.ts";
 import * as m from "#paraglide/messages.js";
 import { getPinnedEventById } from "#shared/lib/db/client.server.ts";
 import { withRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
+import { isUuid } from "#shared/lib/effect/schema.ts";
 import {
   makeRequestLayer,
   platformEnvFromEvent,
@@ -111,9 +112,6 @@ import {
   getChatDeliveryCheckpointEffect,
   saveChatDeliveryCheckpointEffect,
 } from "./delivery.server.ts";
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function getClientIP(event: RequestEvent): string {
   const forwardedClient = event.request.headers.get(DELIVERY_CLIENT_IP_HEADER);
@@ -282,7 +280,7 @@ export const POST = (
         } | null = null;
 
         if (userContext.isAuthenticated && turnId) {
-          if (!UUID_RE.test(turnId))
+          if (!isUuid(turnId))
             return createErrorStream("Invalid chat turn");
           const claimedResult = yield* Effect.result(
             claimChatTurnEffect(event, turnId, requestId, retryTurn)
@@ -337,7 +335,7 @@ export const POST = (
           let pin: PinResolution = { requested: false };
           let pinFacts: PinFacts | null = null;
           if (happeningSoonEventId != null) {
-            if (!UUID_RE.test(happeningSoonEventId)) {
+            if (!isUuid(happeningSoonEventId)) {
               pin = {
                 requested: true,
                 status: "invalid",

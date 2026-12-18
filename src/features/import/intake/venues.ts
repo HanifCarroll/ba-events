@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect";
 import { UuidSchema } from "#shared/lib/effect/schema.ts";
 import { createVenueSchema } from "#shared/lib/schemas.ts";
 import type { Neighborhood } from "#shared/lib/types.ts";
+import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
 
 import { ImportOperationError } from "../core/effect-utils.ts";
 import {
@@ -53,7 +54,11 @@ export const VenueRequestSchema = Schema.Struct({
   instagram_handle: Schema.optional(
     Schema.NullOr(
       Schema.String.pipe(
-        Schema.check(Schema.isPattern(/^@?[A-Za-z0-9_.]{1,30}$/))
+        Schema.check(Schema.isPattern(/^@?[A-Za-z0-9_.]{1,30}$/)),
+        Schema.refine(
+          (value): value is string => normalizeInstagramHandle(value) !== null,
+          { message: "Expected a valid Instagram username" }
+        )
       )
     )
   ),
@@ -191,7 +196,19 @@ export const resolveIntakeVenueEffect = Effect.fn("intake.venue")(function* (
   const stated = request.neighborhood ? barrio(request.neighborhood) : null;
   const normalizedWebsite = request.website?.trim() || null;
   const normalizedHandle =
-    request.instagram_handle?.trim().replace(/^@/, "") || null;
+    request.instagram_handle !== undefined && request.instagram_handle !== null
+      ? normalizeInstagramHandle(request.instagram_handle)
+      : null;
+  if (
+    request.instagram_handle !== undefined &&
+    request.instagram_handle !== null &&
+    !normalizedHandle
+  ) {
+    return {
+      outcome: "rejected",
+      reasons: ["Instagram handle is not a valid profile username"],
+    } satisfies VenueOutcome;
+  }
   // Strict reads: a database outage must fail here rather than look like "no match" and create a duplicate.
   const venues = yield* store.allVenues;
 

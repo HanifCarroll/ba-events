@@ -209,19 +209,18 @@ export async function loadVenuePage(
   const barrio = venue.neighborhood ?? undefined;
   const site = publicWeb(venue.website);
   const handle = normalizeInstagramHandle(venue.instagram_handle);
+  const instagramHref = venueInstagramUrl(handle);
   const info: DiscoveryInfo[] = [
     ...(address ? [{ label: "Dirección", value: address }] : []),
     ...(barrio
       ? [{ label: "Barrio", value: barrio, href: barrioPaths.get(barrio) }]
       : []),
-    ...(handle
+    ...(handle && instagramHref
       ? [
           {
             label: "Instagram",
             value: `@${handle}`,
-            href:
-              venueInstagramUrl(handle) ??
-              `https://www.instagram.com/${handle}/`,
+            href: instagramHref,
           },
         ]
       : []),

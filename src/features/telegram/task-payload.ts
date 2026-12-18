@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { UuidV1To5Schema } from "#shared/lib/effect/schema.ts";
+
 const telegramId = Schema.String.pipe(
   Schema.check(
     Schema.isPattern(/^\d{1,20}$/, { message: "Expected a Telegram id" })
@@ -65,14 +67,7 @@ const plaintextSchema = plaintextBaseSchema.pipe(
 
 const taskSchema = Schema.Struct({
   updateId: telegramId,
-  queueKey: Schema.String.pipe(
-    Schema.check(
-      Schema.isPattern(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-        { message: "Expected a UUID" }
-      )
-    )
-  ),
+  queueKey: UuidV1To5Schema,
   sealedEnvelope: Schema.String.pipe(
     Schema.check(Schema.isMinLength(1)),
     Schema.check(Schema.isMaxLength(8192))

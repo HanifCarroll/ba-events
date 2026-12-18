@@ -26,8 +26,7 @@ export function VenueDetailsCard<M>(
       ? venue.venuePath
       : null;
   const websiteHref = safeHref(venue.website);
-  const instagramHref =
-    venueInstagramUrl(venue.instagram) ?? safeHref(venue.instagram);
+  const instagramHref = venueInstagramUrl(venue.instagram);
 
   return h.div
     .attr("data-section", "venue-details-card")

@@ -8,7 +8,10 @@ import { createHash } from "node:crypto";
 
 import type { D1Database, Vectorize } from "@cloudflare/workers-types";
 
-import { TICKET_EVENT_DOMAINS } from "#shared/domain/source-domains.ts";
+import {
+  TICKET_EVENT_DOMAINS,
+  matchesDomainOrSubdomain,
+} from "#shared/domain/source-domains.ts";
 import {
   buildSearchDocument,
   CURRENT_EMBEDDING_VERSION,
@@ -47,8 +50,6 @@ import type {
 } from "./types.ts";
 
 export const FAILED_RETRY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-
-const EVENT_ONLY_DOMAINS = new Set<string>(TICKET_EVENT_DOMAINS);
 
 export interface EventBackgroundCandidate {
   id: string;
@@ -168,7 +169,7 @@ function canCacheCanonicalEntity(input: {
   sources: readonly BackgroundSourceRef[];
 }): boolean {
   const hasReusableSource = input.sources.some(
-    (s) => !EVENT_ONLY_DOMAINS.has(s.domain)
+    (s) => !matchesDomainOrSubdomain(s.domain, TICKET_EVENT_DOMAINS)
   );
   if (!hasReusableSource) return false;
   if (input.kind === "artist") return true;
