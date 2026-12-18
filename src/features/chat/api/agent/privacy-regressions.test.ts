@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import { BaEventosBackendLive } from "#effect-ui/server/backend-live.ts";
 import { BaEventosBackend } from "#effect-ui/server/backend-types.ts";
 import { upsertEventBackground } from "#shared/lib/background/store.server.ts";
+import { countEventsWithFilters } from "#shared/lib/db/client.server.ts";
 import { withRequestBindingsEffect } from "#shared/lib/db/request-bindings.server.ts";
 
 import { freshD1 } from "../../../../../tests/support/d1.ts";
@@ -123,6 +124,7 @@ describe("hidden and TBA location privacy regressions", () => {
               { categories: ["music"], objective: "search", limit: 5 },
               {
                 locale: "en",
+                searchAnchor: "2027-05-01T12:00:00.000Z",
                 userContext: { userId: null, isAuthenticated: false },
               }
             )
@@ -136,6 +138,42 @@ describe("hidden and TBA location privacy regressions", () => {
             expect(item.venue_address).toBeNull();
             expect(item.background).toBeUndefined();
           }
+
+          // Filtered searches and counts must not disclose hidden/TBA listings via stored venue/barrio
+          const byNeighborhood = yield* Effect.promise(() =>
+            searchEventsTool.execute(
+              { neighborhoods: ["Palermo"], objective: "search", limit: 5 },
+              {
+                locale: "en",
+                searchAnchor: "2027-05-01T12:00:00.000Z",
+                userContext: { userId: null, isAuthenticated: false },
+              }
+            )
+          );
+          expect(byNeighborhood.success).toBe(true);
+          expect(byNeighborhood.events ?? []).toHaveLength(0);
+
+          const byVenue = yield* Effect.promise(() =>
+            searchEventsTool.execute(
+              { venueIds: [VENUE_ID], objective: "search", limit: 5 },
+              {
+                locale: "en",
+                searchAnchor: "2027-05-01T12:00:00.000Z",
+                userContext: { userId: null, isAuthenticated: false },
+              }
+            )
+          );
+          expect(byVenue.success).toBe(true);
+          expect(byVenue.events ?? []).toHaveLength(0);
+
+          const neighborhoodCount = yield* Effect.promise(() =>
+            countEventsWithFilters({ neighborhoods: ["Palermo"] })
+          );
+          const venueCount = yield* Effect.promise(() =>
+            countEventsWithFilters({ venueIds: [VENUE_ID] })
+          );
+          expect(neighborhoodCount).toBe(0);
+          expect(venueCount).toBe(0);
         })
       )
   );
@@ -153,6 +191,11 @@ describe("hidden and TBA location privacy regressions", () => {
             expect(item.venueName).toBeNull();
             expect(item.neighborhood).toBeNull();
           }
+          const listedPalermo = yield* backend.listEvents({
+            neighborhood: "Palermo",
+            limit: 10,
+          });
+          expect(listedPalermo).toHaveLength(0);
           const saved = yield* backend.listSaved({ userId: USER_ID });
           expect(saved.events ?? []).toHaveLength(2);
           for (const item of saved.events ?? []) {

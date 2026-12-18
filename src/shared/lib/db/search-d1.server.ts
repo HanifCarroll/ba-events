@@ -135,9 +135,16 @@ function filterSql(
     add("e.id NOT IN (SELECT value FROM json_each(?))", excludedIds);
   const neighborhoods = list(filters.neighborhoods);
   if (neighborhoods)
-    add("v.neighborhood IN (SELECT value FROM json_each(?))", neighborhoods);
+    add(
+      "coalesce(e.location_hidden, 0) = 0 AND coalesce(e.location_tba, 0) = 0 AND v.neighborhood IN (SELECT value FROM json_each(?))",
+      neighborhoods
+    );
   const venueIds = list(filters.venueIds);
-  if (venueIds) add("e.venue_id IN (SELECT value FROM json_each(?))", venueIds);
+  if (venueIds)
+    add(
+      "coalesce(e.location_hidden, 0) = 0 AND coalesce(e.location_tba, 0) = 0 AND e.venue_id IN (SELECT value FROM json_each(?))",
+      venueIds
+    );
   const categories = list(filters.categories);
   if (categories)
     add(
