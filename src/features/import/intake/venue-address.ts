@@ -1,15 +1,18 @@
 import { Effect, Schema } from "effect";
 
+import {
+  foldDiacritics,
+  hasMarkedOrdinal,
+  normalizeBarrioExact,
+} from "#shared/domain/ba-geo.ts";
 import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
 import { NEIGHBORHOODS } from "#shared/lib/types.ts";
 
 import { addressKey as catalogAddressKey } from "../core/venue-identity.ts";
 
-export const fold = (value: string) =>
-  value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export const fold = foldDiacritics;
 // Exact barrio names only: the importers' partial matching would turn "Villa" into Villa Crespo.
-export const barrio = (given: string) =>
-  NEIGHBORHOODS.find((item) => fold(item) === fold(given.trim())) ?? null;
+export const barrio = normalizeBarrioExact;
 
 const AVENUE_SUFFIX = /\s+av\.(?=\s+\d)/i;
 
@@ -173,7 +176,7 @@ export function usigMatchesStreet(
   const flipped = nombreCalle.replace(/^([^,]+), ([^,]+?)( AV\.)?$/, "$2 $1$3");
   if (addressKey(`${flipped} ${height}`) === requestedKey) return true;
   // Numbered street names need an exact match, not a title or initials approximation.
-  if (/\d[ºª] /u.test(requestedKey)) return false;
+  if (hasMarkedOrdinal(requestedKey)) return false;
 
   const usigAvenue = /\bav\.?$/i.test(nombreCalle.trim());
   const reqAvenue = requestedKey.startsWith("avenida ");

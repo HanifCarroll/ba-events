@@ -1,4 +1,7 @@
-import { NEIGHBORHOODS } from "#shared/lib/types.ts";
+import {
+  normalizeBarrioExact,
+  normalizeStreetForUsig,
+} from "#shared/domain/ba-geo.ts";
 
 import type { FixReceipt } from "./catalog-fix.ts";
 import { cardDay } from "./copy.ts";
@@ -251,17 +254,7 @@ export function inlineReviewSources(
   );
 }
 
-const fold = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toUpperCase()
-    .replace(/\s+/gu, " ");
-export const streetForUsig = (street: string) =>
-  fold(street)
-    .replace(/^CALLE /u, "")
-    .replace(/^(?:AV\.?|AVDA\.?|AVENIDA) (.+)$/u, "$1 AV.")
-    .replace(/ AV$/u, " AV.");
+export const streetForUsig = normalizeStreetForUsig;
 
 export interface ReviewBarrioLookup {
   url: string;
@@ -300,8 +293,7 @@ export async function lookupReviewBarrio(
     ) {
       lookup.status = "checked";
       const barrio = result.barrio?.trim();
-      if (barrio && NEIGHBORHOODS.some((name) => fold(name) === fold(barrio)))
-        lookup.barrio = barrio;
+      if (barrio && normalizeBarrioExact(barrio)) lookup.barrio = barrio;
     }
   } catch {
     /* Show the link even if the official service is unavailable. */
