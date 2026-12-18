@@ -636,6 +636,7 @@ it("does not treat Crespo as matching Villa Crespo during barrio adjudication", 
     id,
     field: "barrio" as const,
     question: "Confirm barrio for 18 mundos",
+    evidence: quote,
   };
   const resolution = await adjudicateReviewQuestions(
     {

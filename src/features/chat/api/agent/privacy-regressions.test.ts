@@ -72,7 +72,7 @@ beforeAll(async () => {
       eventId,
       status: "completed",
       matchConfidence: "confirmed",
-      entityKey: `entity-${eventId}`,
+      entityKeys: [`entity-${eventId}`],
       contextEs: "Show grabado en Casa Privada Secreta (Thames 9999).",
       contextEn: "Recorded at Casa Privada Secreta (Thames 9999).",
       structuredFacts: {
@@ -183,18 +183,11 @@ describe("hidden and TBA location privacy regressions", () => {
             priorDisplayedEvents: [],
             locale: "en",
             userContext: { userId: null, isAuthenticated: false },
-            pinnedEvent: {
-              id: HIDDEN_EVENT_ID,
-              name: "Concierto Secreto",
-              venue_id: null,
-              venue_name: null,
-              venue_neighborhood: null,
-              categories: ["music"],
-              description_summary_en: null,
-              description_summary_es: null,
-              description_en: null,
-              description_es: null,
-              status: "scheduled",
+            pin: {
+              requested: true,
+              status: "resolved",
+              eventId: HIDDEN_EVENT_ID,
+              venueId: null,
             },
             readExecutors: {
               eventDetails: async (value, ctx) =>
