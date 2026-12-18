@@ -16,6 +16,7 @@ import {
   normalizeEvidenceText,
   SPANISH_WEEKDAYS as WEEKDAYS,
 } from "./clock-evidence.ts";
+import { readKonexPicker, type KonexPerformance } from "./konex-picker.ts";
 import { normalizeTitle } from "./planning.ts";
 import { isOfficialPage, validPublicUrl, type Evidence } from "./schema.ts";
 export { TICKET_SELLERS } from "#shared/lib/ticket-sellers.ts";
@@ -301,6 +302,7 @@ type PageRead = {
   linkedFanzHosts?: string[] | undefined;
   identityNeedsRender?: boolean | undefined;
   selected?: SelectedPerformance | null | undefined;
+  konex?: KonexPerformance | undefined;
   cinema?: CinemaDay | null | undefined;
   calendar?: { host: string; entries: Performance[] } | undefined;
 };
@@ -847,6 +849,9 @@ export async function readOfficialPage(
         : undefined;
     const hasStyles = !!$?.('style, link[rel~="stylesheet"], link[as="style"]')
       .length;
+    const final = new URL(current);
+    const requested = new URL(url);
+    const konex = $ ? readKonexPicker($, final, requested) : undefined;
     if ($) prepareVisibleDom($);
     const headings = $ ? staticHeadings($) : [];
     const visible = $ ? $.root().text() : text;
@@ -869,31 +874,25 @@ export async function readOfficialPage(
       throw new RenderableReadError(UNREADABLE);
     }
     const cards = $?.(FANZ_SINGLE_DATE);
-    const final = new URL(current);
-    const selected = selectedFanzPerformance(
-      final,
-      new URL(url),
-      fanz,
-      fanzJson,
-      {
-        visible,
-        singleDate: cards?.length === 1 ? cards.text() : "",
-        rendered: false,
-      }
-    );
+    const selected = selectedFanzPerformance(final, requested, fanz, fanzJson, {
+      visible,
+      singleDate: cards?.length === 1 ? cards.text() : "",
+      rendered: false,
+    });
     const entries =
       $ && selected === undefined ? calendarPerformances($, final) : undefined;
     const calendar =
       entries === undefined
         ? undefined
         : { host: calendarHost(final.hostname), entries };
-    const cinema = selectedCinemaDay($, final, new URL(url));
+    const cinema = selectedCinemaDay($, final, requested);
     return {
       url: current,
       visible,
       ogTitle,
       linkedFanzHosts,
       cinema,
+      konex: $?.("div#picker").length === 1 ? konex : undefined,
       ...identity(current, title, headings, site, hasStyles),
       ...(selected !== undefined ? { selected } : {}),
       ...(calendar ? { calendar } : {}),
@@ -1188,10 +1187,8 @@ function occurrenceDateReason(
   return null;
 }
 
-const citesTiming = (fields: readonly string[]) =>
-  fields.includes("date") ||
-  fields.includes("time") ||
-  fields.includes("doors_time");
+const isTimingField = (field: string) =>
+  field === "date" || field === "time" || field === "doors_time";
 
 /** Check complete clock tokens and occurrence context even if a quote starts or ends mid-line. */
 function matchedTimingReason(
@@ -1275,6 +1272,7 @@ function pageReason(
     selected,
     cinema,
     calendar,
+    konex,
     identityNeedsRender,
   }: PageRead,
   quoted: RegExp,
@@ -1302,7 +1300,7 @@ function pageReason(
       ? null
       : `Official page calendar performance starts at ${match.time}; set the candidate's start time to match`;
   }
-  const timingEvidence = citesTiming(fields);
+  const timingEvidence = fields.some(isTimingField);
   const citesDate = fields.includes("date"),
     citesStart = fields.includes("time"),
     citesDoors = fields.includes("doors_time");
@@ -1336,7 +1334,31 @@ function pageReason(
     if (!selectedName || normalizeTitle(selected.title) !== selectedName)
       return `Official page selected performance is not for "${facts.name}"${pageTitleHint(selected.title)}`;
   }
-  if (!quoted.test(normalizePageText(visible))) return MISSING_EXCERPT;
+  const pickerLine = konex && normalizePageText(konex.text);
+  const usesPickerLine = konex && pickerLine === excerpt;
+  if (usesPickerLine) {
+    if (fields.some((field) => !isTimingField(field)))
+      return "A Konex picker line can only support date, start time, and doors time";
+    if (identityNeedsRender)
+      return "Official page cannot confirm the show name for the Konex picker line";
+    if (nameText(konex.title) !== nameText(facts.name))
+      return `Official page Konex picker is not for "${facts.name}"`;
+    if (konex.date !== facts.date)
+      return `Official page Konex picker does not state the performance date ${facts.date}`;
+    if (facts.time && konex.time !== facts.time)
+      return `Official page Konex picker does not state the time ${facts.time}`;
+    if (
+      citesDoors &&
+      (!facts.doorsTime ||
+        konex.doorsTime !== facts.doorsTime ||
+        (facts.doorsDate && facts.doorsDate !== facts.date))
+    )
+      return "Official page Konex picker does not state the candidate's doors date and time";
+  } else if (!quoted.test(normalizePageText(visible))) {
+    return pickerLine && quoted.test(pickerLine)
+      ? "Official page Konex evidence must quote the complete picker line"
+      : MISSING_EXCERPT;
+  }
   if (timingEvidence) {
     const separateDoorsDate =
       citesDoors && facts.doorsDate && facts.doorsDate !== facts.date
@@ -1345,7 +1367,7 @@ function pageReason(
     if (separateDoorsDate && (citesDate || citesStart))
       return "Official page doors on a different date need a separate citation";
     const date = separateDoorsDate ?? facts.date;
-    let timingText = visible,
+    let timingText = usesPickerLine ? konex.text : visible,
       timingExcerpt = excerpt,
       timingQuote = quoted;
     if (cinema !== undefined && (citesDate || citesStart)) {
@@ -1377,7 +1399,9 @@ function pageReason(
     const wrongDate = occurrenceDateReason(
       calendar,
       date,
-      (citesDate && !selectedLine) || !!separateDoorsDate
+      (citesDate && !selectedLine) ||
+        usesPickerLine === true ||
+        !!separateDoorsDate
     );
     if (wrongDate) return `Official page excerpt ${wrongDate}`;
     if (citesStart && facts.time && !times.includes(facts.time))

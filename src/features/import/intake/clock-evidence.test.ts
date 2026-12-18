@@ -17,6 +17,42 @@ describe("paired Spanish clock citations", () => {
 });
 
 describe("intake clock tokens", () => {
+  it.each(["18 :30 hs", "18: 30", "18\t:\u00a030 hrs", "18\u202f:30 h"])(
+    "reads an explicit caption clock with horizontal spacing: %s",
+    (clock) => {
+      expect(citesClock(clock, "18:30", clock, 1, true)).toBe(true);
+      expect(citesClock(clock, "18:00", clock, 1, true)).toBe(false);
+    }
+  );
+
+  it.each([
+    ["Precio: $18 :30 hs", "18:30"],
+    ["18 :30 ARS", "18:30"],
+    ["Dura 18 :30 hs", "18:30"],
+    ["18 :30 hs antes", "18:30"],
+    ["a las 18 :", "18:00"],
+    ["a las 18 :3 hs", "18:00"],
+    ["Viernes 20 : 21 hs", "20:21"],
+    ["20/11 : 21 hs", "11:21"],
+    ["18 :3 hs", "03:00"],
+    ["118 :30 hs", "18:30"],
+    ["18 :30 :02", "18:30"],
+    ["18 :300 hs", "18:30"],
+    ["18 :30hsextra", "18:30"],
+    ["a las 18\n:30 hs", "18:00"],
+    ["18 :\n30 hs", "18:30"],
+    ["18\n: 05 hs", "05:00"],
+    ["18\u2028:30 hs", "18:30"],
+  ])("does not quote %s as %s", (source, time) => {
+    expect(citesClock(source, time, source, 1, true)).toBe(false);
+  });
+
+  it("keeps start and end distinct in a range with spaced colons", () => {
+    const caption = "Función de 18 :30 a 20: 30 hs";
+    expect(citesClock(caption, "18:30", caption, 1, true)).toBe(true);
+    expect(citesClock(caption, "20:30", caption, 1, true)).toBe(false);
+  });
+
   it.each(["17,30hs", "17,30 hs", "17,30h", "17,30 hrs"])(
     "reads a unit-marked comma clock: %s",
     (quote) => {
