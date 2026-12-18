@@ -1447,6 +1447,50 @@ describe("intake venue resolution", () => {
         inserts,
       };
     };
+    it.live.each(["HUMBERTO 1° 3500, CABA", "Humberto Primo 3500, CABA"])(
+      "confirms %s through USIG without flagging a venue at another height",
+      (address) =>
+        Effect.gen(function* () {
+          const urls = providers(inCaba, [usig("HUMBERTO 1°", 3500)], "Boedo");
+          const { db } = fakeDb([
+            {
+              id: "v1",
+              name: "Teatro Ficticio",
+              address: "Humberto 1º 480",
+              neighborhood: "San Cristóbal",
+            },
+          ]);
+          expect(
+            yield* resolveIntakeVenueEffect(
+              db,
+              request({ address, neighborhood: null })
+            )
+          ).toMatchObject({
+            outcome: "created",
+            venue: { address, neighborhood: "Boedo" },
+          });
+          expect(
+            urls()
+              .find((url) => url.pathname === "/datos_utiles")
+              ?.searchParams.get("altura")
+          ).toBe("3500");
+        })
+    );
+
+    it.live.each([usig("HUMBERTO 1°", 480), usig("HUMBERTO 1°", 3500, "otra")])(
+      "rejects a numbered street when USIG returns a different height or city (%j)",
+      (candidate) =>
+        Effect.gen(function* () {
+          const urls = providers(inCaba, [candidate], "Boedo");
+          const { result, inserts } = resolve("Humberto Primo 3500, CABA");
+          expect(yield* result).toMatchObject({ outcome: "rejected" });
+          expect(inserts).toHaveLength(0);
+          expect(urls().map((url) => url.pathname)).not.toContain(
+            "/datos_utiles"
+          );
+        })
+    );
+
     const brandsen = {
       ...province,
       road: "Avenida Roque Sáenz Peña",

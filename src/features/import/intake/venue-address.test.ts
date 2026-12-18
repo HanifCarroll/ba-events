@@ -41,6 +41,14 @@ describe("usigMatchesStreet", () => {
     ).toBe(true);
   });
 
+  it.each([
+    ["HUMBERTO 2°", "Humberto Primo 3500"],
+    ["HUMBERTO 1° AV.", "Humberto Primo 3500"],
+    ["FICTICIA, J. 1º", "Juan Ficticia 1º 3500"],
+  ])("does not approximate the numbered street %s to %s", (street, address) => {
+    expect(usigMatchesStreet(street, addressKey(address)!)).toBe(false);
+  });
+
   it("rejects avenue mismatches, missing or extra core tokens, and unrelated streets", () => {
     expect(usigMatchesStreet("MAIPU", addressKey("Av. Maipú 1200")!)).toBe(
       false

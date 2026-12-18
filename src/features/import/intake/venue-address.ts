@@ -172,6 +172,8 @@ export function usigMatchesStreet(
   if (!height) return false;
   const flipped = nombreCalle.replace(/^([^,]+), ([^,]+?)( AV\.)?$/, "$2 $1$3");
   if (addressKey(`${flipped} ${height}`) === requestedKey) return true;
+  // Numbered street names need an exact match, not a title or initials approximation.
+  if (/\d[ºª] /u.test(requestedKey)) return false;
 
   const usigAvenue = /\bav\.?$/i.test(nombreCalle.trim());
   const reqAvenue = requestedKey.startsWith("avenida ");

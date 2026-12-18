@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { matchVenueEffect } from "../scrapers/venue-matcher.ts";
 import type { CatalogStore } from "./catalog-store.ts";
 import {
+  addressKey,
   keeperOrder,
   pickVenue,
   venueNameKey,
@@ -43,6 +44,33 @@ describe("venueNameKey", () => {
     expect(venueNameKey("Sala A")).not.toBe(venueNameKey("Sala B"));
     expect(venueNameKey("---")).toBe("");
   });
+});
+
+describe("addressKey", () => {
+  it.each([
+    ["HUMBERTO 1° 3500, CABA", "humberto 1º 3500"],
+    ["Humberto 1º 480 piso 2, CABA", "humberto 1º 480"],
+    ["Humberto 1.º N° 3500, depto. 12", "humberto 1º 3500"],
+    ["Humberto Primo 3500", "humberto 1º 3500"],
+    ["Humberto 2º 3500", "humberto 2º 3500"],
+    ["Pasaje 1.º de Mayo 321", "1º de mayo 321"],
+    ["Calle Ficticia 2.ª 321", "ficticia 2ª 321"],
+    ["Humberto 1°", null],
+    ["Humberto 1º piso 2", null],
+    ["Humberto 1º, depto. 12", null],
+    ["Humberto 1º, 2026", null],
+    ["Humberto 1º-2026", null],
+    ["Humberto 1º referencia 1234", null],
+    ["Humberto Primo, piso 2", null],
+    ["Pasaje 1.º de Mayo, CP 1234", null],
+    ["Pasaje 1.º de Mayo piso 2", null],
+    ["Humberto Primo Norte 3600", "humberto primo norte 3600"],
+  ])(
+    "parses %s without using an ordinal or suffix as the height",
+    (address, key) => {
+      expect(addressKey(address)).toBe(key);
+    }
+  );
 });
 
 const copy = (id: string, extra: Partial<VenueCopy> = {}): VenueCopy => ({
