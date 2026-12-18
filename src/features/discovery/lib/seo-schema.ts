@@ -1,3 +1,5 @@
+import { venueInstagramUrl } from "#shared/lib/utils/instagram.ts";
+
 const MARKDOWN_LINK_RE = /\[([^\]]+)\]\([^)]+\)/g;
 
 export function stripMarkdownLinks(text: string): string {
@@ -144,10 +146,9 @@ export function buildVenuePlaceJsonLd(
   venue: VenueSchemaInput
 ): Record<string, unknown> {
   const url = `${origin}${venue.path}`;
+  const instagramHref = venueInstagramUrl(venue.instagramHandle);
   const sameAs = [
-    ...(venue.instagramHandle
-      ? [`https://www.instagram.com/${venue.instagramHandle}/`]
-      : []),
+    ...(instagramHref ? [instagramHref] : []),
     ...(venue.website ? [venue.website] : []),
   ];
   return {

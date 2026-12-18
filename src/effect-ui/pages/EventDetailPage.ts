@@ -20,7 +20,10 @@ import { hasKnownAdmission } from "#shared/domain/admission.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { EVENT_KIND_TOPIC_HREF, isEventKind } from "#shared/lib/event-kind.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
-import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
+import {
+  normalizeInstagramHandle,
+  venueInstagramUrl as buildVenueInstagramUrl,
+} from "#shared/lib/utils/instagram.ts";
 import { getEventUrl, resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import { SessionUserSchema } from "../api/BaEventosApi.ts";
@@ -307,7 +310,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           ? normalizeInstagramHandle(event.venue_instagram_handle)
           : null;
         const venueInstagramUrl = venueInstagramHandle
-          ? `https://www.instagram.com/${venueInstagramHandle}/`
+          ? buildVenueInstagramUrl(venueInstagramHandle)
           : null;
         const priceDisplay = formatAdmissionForLocale(event, locale);
         const hasKnownPrice = hasKnownAdmission(event);

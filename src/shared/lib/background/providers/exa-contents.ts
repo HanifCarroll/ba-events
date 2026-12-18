@@ -1,3 +1,8 @@
+import {
+  SOCIAL_AND_LINK_SHELL_DOMAINS,
+  TICKET_EVENT_DOMAINS,
+  matchesDomainOrSubdomain,
+} from "#shared/domain/source-domains.ts";
 import { readAppConfig } from "#shared/lib/effect/config.ts";
 /**
  * Exa Contents API provider used as a low-cost targeted snippet-expansion step
@@ -24,51 +29,9 @@ const EXA_MAX_CHARACTERS = 1800;
 const EXA_EXCERPT_CHARS = 650;
 
 const EXCLUDED_EXA_DOMAINS = [
-  // Social & link-in-bio shells (rarely index clean article copy and often hit login walls)
-  "instagram.com",
-  "facebook.com",
-  "tiktok.com",
-  "x.com",
-  "twitter.com",
-  "threads.net",
-  "threads.com",
-  "linkedin.com",
-  "linktr.ee",
-  // Video / streaming shells (prefer metadata links rather than page scrapes)
-  "youtube.com",
-  "youtu.be",
-  "open.spotify.com",
-  "spotify.com",
-  "music.apple.com",
-  // Google redirectors
-  "google.com",
-  "google.com.ar",
-  // Ticketing-only sellers
-  "passline.com",
-  "venti.com.ar",
-  "alpogo.com",
-  "eventbrite.com",
-  "eventbrite.com.ar",
-  "entradasba.buenosaires.gob.ar",
-  "tickethoy.com",
-  "plateanet.com",
-  "fanz.com.ar",
-  "ticketek.com.ar",
-  "allaccess.com.ar",
-  "tuentrada.com",
-  "entradauno.com",
-  "centralticket.net",
-  "etickets.com.ar",
+  ...SOCIAL_AND_LINK_SHELL_DOMAINS,
+  ...TICKET_EVENT_DOMAINS,
 ] as const;
-
-function matchesDomainOrSubdomain(
-  domain: string,
-  domains: readonly string[]
-): boolean {
-  return domains.some(
-    (excluded) => domain === excluded || domain.endsWith(`.${excluded}`)
-  );
-}
 
 export function isEligibleForExaContents(
   rawUrl: string | null | undefined

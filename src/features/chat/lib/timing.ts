@@ -1,3 +1,4 @@
+import { UUID_RE } from "#shared/lib/effect/schema.ts";
 import { logger } from "#shared/lib/logger.ts";
 
 import {
@@ -73,7 +74,7 @@ export interface ChatTimingSample {
   durationMs: number;
   sinceAdmissionMs?: number | null;
 }
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = UUID_RE;
 const NO_TIMING: ChatTiming = { mark: () => {} };
 
 /** Server logs only. Durations share a local monotonic clock; wall timestamps

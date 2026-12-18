@@ -1,3 +1,5 @@
+import { buildVisibleTextHelperSource } from "#shared/lib/browser/visible-text-script.ts";
+
 import type { OpenBrowser, OwnedBrowser } from "../acquisition/run.ts";
 import {
   FANZ_SINGLE_DATE,
@@ -12,30 +14,7 @@ const RENDER_MS = 10_000;
 const READ_LIMIT = 2_097_153; // One extra character lets the reader distinguish a too-large result from a complete one.
 
 // Chromium's innerText includes transparent text and aria-hidden slides. Exclude their entire subtrees for this read.
-const visibleBody = `
-  const shown = el => el?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
-  const body = document.body;
-  const readVisible = read => {
-    if (!shown(body) || body.closest('[hidden], [aria-hidden="true"]')) return read('');
-    const hidden = [];
-    const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, el => {
-      const style = getComputedStyle(el);
-      if (style.display === 'none') return NodeFilter.FILTER_REJECT;
-      if (!el.matches('[hidden], [aria-hidden="true"]') && Number(style.opacity) !== 0) return NodeFilter.FILTER_ACCEPT;
-      hidden.push([el, el.getAttribute('style')]);
-      return NodeFilter.FILTER_REJECT;
-    });
-    while (walker.nextNode()) {}
-    for (const [el] of hidden) el.style.setProperty('display', 'none', 'important');
-    try { return read(body.innerText.slice(0, ${READ_LIMIT})); }
-    finally {
-      for (const [el, style] of hidden) {
-        if (style === null) el.removeAttribute('style');
-        else el.setAttribute('style', style);
-      }
-    }
-  };
-`;
+const visibleBody = buildVisibleTextHelperSource(READ_LIMIT);
 
 /** A fresh context starts without credentials; site cookies stay inside this render. */
 export function officialPageRenderer(open: OpenBrowser): RenderPage {

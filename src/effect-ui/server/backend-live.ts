@@ -64,6 +64,7 @@ import {
 } from "#shared/lib/db/client.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 import { readAppConfig } from "#shared/lib/effect/config.ts";
+import { isUuid } from "#shared/lib/effect/schema.ts";
 import {
   feedbackAlertConfig,
   sendFeedbackAlert,
@@ -975,8 +976,6 @@ export function makeBaEventosBackendLive(
               }
 
               if (action === "start") {
-                const uuidRe =
-                  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
                 const text = yield* Effect.tryPromise({
                   try: () => request.text(),
                   catch: () => "",
@@ -1000,9 +999,7 @@ export function makeBaEventosBackendLive(
                     parsedBody.conversationId,
                     parsedBody.userClientMessageId,
                     parsedBody.assistantClientMessageId,
-                  ].every(
-                    (value) => typeof value === "string" && uuidRe.test(value)
-                  )
+                  ].every((value) => typeof value === "string" && isUuid(value))
                 ) {
                   return new Response(null, { status: 400 });
                 }

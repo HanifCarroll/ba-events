@@ -2,6 +2,7 @@ import type { View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 
 import type { VenueDetailsData } from "#shared/lib/types.ts";
+import { venueInstagramUrl } from "#shared/lib/utils/instagram.ts";
 
 import { t, type AppLocale } from "../../i18n.ts";
 import { IconAtSign, IconCalendar, IconGlobe, IconMapPin } from "../Icons.ts";
@@ -25,11 +26,7 @@ export function VenueDetailsCard<M>(
       ? venue.venuePath
       : null;
   const websiteHref = safeHref(venue.website);
-  const instagramHref =
-    safeHref(venue.instagram) ??
-    (venue.instagram
-      ? `https://instagram.com/${venue.instagram.replace(/^@/, "").trim()}`
-      : null);
+  const instagramHref = venueInstagramUrl(venue.instagram);
 
   return h.div
     .attr("data-section", "venue-details-card")

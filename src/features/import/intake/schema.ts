@@ -1,18 +1,13 @@
 import { Schema, SchemaIssue } from "effect";
 
+import { UuidSchema } from "#shared/lib/effect/schema.ts";
 import { CATEGORIES } from "#shared/lib/types.ts";
 
 const text = (max: number) =>
   Schema.String.pipe(Schema.check(Schema.isMaxLength(max)));
 const nonempty = (max: number) =>
   text(max).pipe(Schema.check(Schema.isMinLength(1)));
-const uuid = Schema.String.pipe(
-  Schema.check(
-    Schema.isPattern(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-    )
-  )
-);
+const uuid = UuidSchema;
 const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const localDate = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/))
