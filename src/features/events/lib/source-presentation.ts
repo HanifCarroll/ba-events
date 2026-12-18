@@ -1,5 +1,3 @@
-import * as m from "#paraglide/messages.js";
-
 interface ExternalEventLike {
   ticket_url: string | null;
   link: string | null;
@@ -54,32 +52,4 @@ export function getExternalActionKind(
  */
 export function getExternalLinkType(kind: ExternalActionKind): string {
   return kind === "tickets" ? "ticket" : kind;
-}
-
-/**
- * Localized CTA label for an external action. Includes the source name when
- * known ("Register on Luma") so the button describes exactly what it does.
- */
-export function getExternalActionLabel(
-  kind: ExternalActionKind,
-  sourceLabel: string | null
-): string {
-  switch (kind) {
-    case "tickets":
-      return sourceLabel
-        ? m.event_get_tickets_on({ source: sourceLabel })
-        : m.event_get_tickets();
-    case "rsvp":
-      return sourceLabel
-        ? m.event_rsvp_on({ source: sourceLabel })
-        : m.event_rsvp();
-    case "register":
-      return sourceLabel
-        ? m.event_register_on({ source: sourceLabel })
-        : m.event_register();
-    case "source":
-      return sourceLabel
-        ? m.event_view_on({ source: sourceLabel })
-        : m.event_open_event();
-  }
 }
