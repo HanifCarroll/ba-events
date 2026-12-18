@@ -7,8 +7,6 @@ import {
   expect,
   it,
 } from "@effect/vitest";
-import { Effect } from "effect";
-
 import { d1Catalog } from "#features/import/core/catalog-store-d1.ts";
 import { CURRENT_EMBEDDING_VERSION } from "#shared/lib/ai/embeddings.ts";
 
@@ -120,7 +118,7 @@ describe("Vectorize scope and ends_at metadata reconciliation", () => {
     const catalog = d1Catalog(db, index);
 
     // Changing only ends_at updates Vectorize metadata immediately and preserves values.
-    await Effect.runPromise(catalog.updateEvent(id, { ends_at: updatedEnd }));
+    await catalog.updateEvent(id, { ends_at: updatedEnd });
     expect(vectors.get(id)).toEqual({
       id,
       values: [0.4, 0.5, 0.6],
@@ -139,7 +137,7 @@ describe("Vectorize scope and ends_at metadata reconciliation", () => {
     ).toBeNull();
 
     // Clearing ends_at to null sets Vectorize ends_at metadata to 0 and preserves values.
-    await Effect.runPromise(catalog.updateEvent(id, { ends_at: null }));
+    await catalog.updateEvent(id, { ends_at: null });
     expect(vectors.get(id)).toEqual({
       id,
       values: [0.4, 0.5, 0.6],
@@ -159,9 +157,7 @@ describe("Vectorize scope and ends_at metadata reconciliation", () => {
 
     // If Vectorize fails on an ends_at-only write, vector_sync stays queued for reconcile.
     failUpserts(1);
-    const failed = await Effect.runPromise(
-      catalog.updateEvent(id, { ends_at: updatedEnd })
-    );
+    const failed = await catalog.updateEvent(id, { ends_at: updatedEnd });
     expect(failed.vectorFailure).toBeDefined();
     expect(
       await db
