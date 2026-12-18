@@ -9,6 +9,10 @@
 
 import type { D1Database, Vectorize } from "@cloudflare/workers-types";
 
+import type {
+  INTAKE_LIVENESS_CHECK_KINDS,
+  INTAKE_LIVENESS_OUTCOMES,
+} from "#shared/contracts/intake.ts";
 import {
   isSchemaOrgSoldOut,
   normalizeSchemaOrgEventStatus,
@@ -70,19 +74,9 @@ export const UNCHECKABLE_DOMAINS = new Set([
   "goo.gl",
 ]);
 
-export type LivenessCheckKind =
-  | "luma_api"
-  | "meetup_page"
-  | "ticket_or_event_page";
+export type LivenessCheckKind = (typeof INTAKE_LIVENESS_CHECK_KINDS)[number];
 
-export type LivenessOutcome =
-  | "ok"
-  | "canceled"
-  | "postponed"
-  | "sold_out"
-  | "not_found"
-  | "blocked"
-  | "error";
+export type LivenessOutcome = (typeof INTAKE_LIVENESS_OUTCOMES)[number];
 
 export interface ImminentLivenessCandidate {
   id: string;

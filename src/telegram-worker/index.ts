@@ -87,7 +87,30 @@ export type Env = {
   DB_READ_ONLY?: string;
 };
 
-export const InboxItemSchema = Schema.Struct({
+export const TELEGRAM_UPDATE_ID_RE = /^\d{1,20}$/;
+
+function extractCorruptUpdateId(rawItem: unknown): string | null {
+  if (!rawItem || typeof rawItem !== "object") return null;
+  const rec = rawItem as Record<string, unknown>;
+  const topId =
+    typeof rec.updateId === "string" && TELEGRAM_UPDATE_ID_RE.test(rec.updateId)
+      ? rec.updateId
+      : null;
+  const payload =
+    rec.payload && typeof rec.payload === "object"
+      ? (rec.payload as Record<string, unknown>)
+      : null;
+  const payloadId =
+    payload &&
+    typeof payload.updateId === "string" &&
+    TELEGRAM_UPDATE_ID_RE.test(payload.updateId)
+      ? payload.updateId
+      : null;
+  if (topId && payloadId) return topId === payloadId ? topId : null;
+  return topId ?? payloadId;
+}
+
+const InboxItemSchema = Schema.Struct({
   updateId: Schema.String,
   payload: TelegramTaskPayloadSchema,
   attempts: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
@@ -336,8 +359,30 @@ export class TelegramInbox {
               Schema.decodeUnknownResult(InboxItemSchema)(rawItem);
             if (decodedItem._tag !== "Success") {
               yield* storageTry("deleteCorruptItem", () => storage.delete(key));
+              const corruptUpdateId = extractCorruptUpdateId(rawItem);
+              if (corruptUpdateId) {
+                yield* storageTry("deleteCorruptSeen", () =>
+                  storage.delete(`${SEEN_PREFIX}${corruptUpdateId}`)
+                );
+              }
               const now = yield* Clock.currentTimeMillis;
-              yield* scheduleAlarmIfDue(storage, now);
+              yield* storageTry("finalizeCorruptAlarm", () =>
+                serializeTail(async () => {
+                  const remaining = await storage.list({
+                    prefix: ITEM_PREFIX,
+                    limit: 1,
+                  });
+                  if (remaining.size > 0) {
+                    const existing = storage.getAlarm
+                      ? await storage.getAlarm()
+                      : null;
+                    if (existing === null || existing <= now) {
+                      await storage.setAlarm(now);
+                    }
+                  }
+                  clearActiveAlarm(run);
+                })
+              );
               return;
             }
             const item = decodedItem.success;

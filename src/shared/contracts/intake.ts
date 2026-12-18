@@ -2,8 +2,24 @@ import { Schema } from "effect";
 
 import { UuidSchema } from "#shared/lib/effect/schema.ts";
 
-export const MAX_INTAKE_TRIAGE_LIMIT = 50;
+export const MAX_INTAKE_TRIAGE_LIMIT = 100;
 export const MAX_INTAKE_TIER1_CLAIM_LIMIT = 30;
+
+export const INTAKE_LIVENESS_CHECK_KINDS = [
+  "luma_api",
+  "meetup_page",
+  "ticket_or_event_page",
+] as const;
+
+export const INTAKE_LIVENESS_OUTCOMES = [
+  "ok",
+  "canceled",
+  "postponed",
+  "sold_out",
+  "not_found",
+  "blocked",
+  "error",
+] as const;
 
 export const IntakeIsoSchema = Schema.String.pipe(
   Schema.check(
@@ -170,7 +186,7 @@ export const IntakeFreshnessPendingItemSchema = Schema.Struct({
   priority: Schema.String,
   reason: Schema.String,
   checkUrl: Schema.String,
-  checkKind: Schema.String,
+  checkKind: Schema.Literals(INTAKE_LIVENESS_CHECK_KINDS),
   priorContentHash: Schema.NullOr(Schema.String),
 });
 export type IntakeFreshnessPendingItem =
@@ -181,7 +197,7 @@ export const IntakeFreshnessPendingResponseSchema = Schema.Array(
 );
 
 export const IntakeFreshnessVerifyResponseSchema = Schema.Struct({
-  outcome: Schema.String,
+  outcome: Schema.Literals(INTAKE_LIVENESS_OUTCOMES),
   skippedByDiffGate: Schema.Boolean,
 });
 export type IntakeFreshnessVerifyResponse =

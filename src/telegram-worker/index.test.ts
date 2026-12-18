@@ -263,6 +263,43 @@ describe("Telegram inbox worker", () => {
     await inbox.alarm();
     expect(processed).toEqual(["20", "21", "22"]);
   });
+
+  it("clears both the corrupt queue entry and its matching seen marker so the next item and a redelivery succeed", async () => {
+    const fakeStorage = storage();
+    const processed: string[] = [];
+    const inbox = new TelegramInbox(
+      { storage: fakeStorage },
+      {} as never,
+      async (item) => {
+        processed.push(item.updateId);
+      }
+    );
+    await fakeStorage.put({
+      sequence: 1,
+      "item:0000000000000000": {
+        updateId: "50",
+        payload: { updateId: "50", broken: true },
+        attempts: -1,
+      },
+      "seen:50": true,
+    });
+    await enqueue(inbox, "51");
+
+    fakeStorage.values.delete("alarm");
+    await inbox.alarm();
+    expect(fakeStorage.values.has("item:0000000000000000")).toBe(false);
+    expect(fakeStorage.values.has("seen:50")).toBe(false);
+    expect(typeof fakeStorage.values.get("alarm")).toBe("number");
+
+    fakeStorage.values.delete("alarm");
+    await inbox.alarm();
+    expect(processed).toEqual(["51"]);
+
+    await enqueue(inbox, "50");
+    fakeStorage.values.delete("alarm");
+    await inbox.alarm();
+    expect(processed).toEqual(["51", "50"]);
+  });
 });
 
 function viProcessor(error?: Error) {
