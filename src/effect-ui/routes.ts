@@ -17,6 +17,9 @@ export const HomeFilterSchema = Schema.Literals([
   "teatro",
 ]);
 
+export const wrongDateBookstoreNightPath =
+  "/events/1f1b127f-30c9-4ab1-9ccb-3fda6fc640b3";
+
 export const AppRoute = Route.union(
   {
     Home: Route.make("/", {
@@ -142,6 +145,15 @@ export const AppRoute = Route.union(
     _tag: "Login",
     params: {},
     search: {},
+  })),
+  Route.redirect(wrongDateBookstoreNightPath, (_, { lang, from, c }) => ({
+    _tag: "EventDetail",
+    params: { id: "4f7056b9-0795-401c-b42e-f0338e9afc8c" },
+    search: {
+      lang: lang === "en" || lang === "es" ? lang : undefined,
+      from: typeof from === "string" ? from : undefined,
+      c: typeof c === "string" ? c : undefined,
+    },
   }))
 );
 export type AppRoute = typeof AppRoute.Type;
