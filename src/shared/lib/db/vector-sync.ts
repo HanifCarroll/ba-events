@@ -128,7 +128,11 @@ const readVector = (db: D1Database, id: string, expected: ExpectedDocument) =>
     .bind(...documentMatchParams(expected), id)
     .first<StoredVector & { document_matches: number }>();
 
-const ROW_UNCHANGED_PREDICATE =
+// Scope changes always enqueue vector_metadata_sync via trigger, so an in-flight scope change
+// must not block clearing vector_sync (which would trigger an unnecessary re-embed).
+const DOCUMENT_QUEUE_UNCHANGED =
+  "EXISTS (SELECT 1 FROM events WHERE id = ? AND search_document IS ? AND embedding_version IS ? AND status IS ? AND starts_at IS ? AND ends_at IS ?)";
+const METADATA_QUEUE_UNCHANGED =
   "EXISTS (SELECT 1 FROM events WHERE id = ? AND search_document IS ? AND embedding_version IS ? AND status IS ? AND starts_at IS ? AND ends_at IS ? AND scope IS ?)";
 
 function clearQueueStmt(
@@ -136,9 +140,25 @@ function clearQueueStmt(
   queue: "vector_sync" | "vector_metadata_sync",
   row: StoredVector
 ) {
+  if (queue === "vector_metadata_sync") {
+    return db
+      .prepare(
+        `DELETE FROM vector_metadata_sync WHERE event_id = ? AND ${METADATA_QUEUE_UNCHANGED}`
+      )
+      .bind(
+        row.id,
+        row.id,
+        row.search_document,
+        row.embedding_version,
+        row.status,
+        row.starts_at,
+        row.ends_at,
+        row.scope
+      );
+  }
   return db
     .prepare(
-      `DELETE FROM ${queue} WHERE event_id = ? AND ${ROW_UNCHANGED_PREDICATE}`
+      `DELETE FROM vector_sync WHERE event_id = ? AND ${DOCUMENT_QUEUE_UNCHANGED}`
     )
     .bind(
       row.id,
@@ -147,8 +167,7 @@ function clearQueueStmt(
       row.embedding_version,
       row.status,
       row.starts_at,
-      row.ends_at,
-      row.scope
+      row.ends_at
     );
 }
 
