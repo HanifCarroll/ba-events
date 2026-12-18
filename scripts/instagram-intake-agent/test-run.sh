@@ -69,9 +69,23 @@ PY
       fi
       echo "[review] took $taken" >>"$INTAKE_NOTES"
     fi ;;
+  venues)
+    case "$scenario" in
+      resolved-venues*)
+        printf '%s\n' \
+          'Resolved venue: Sala A and Sala B share Calle Ficticia 10; the official floor plan shows separate rooms.' \
+          'Resolved venue: Sala C and Sala D have different street addresses according to their official sites.' >>"$INTAKE_NOTES" ;;
+    esac ;;
   report)
     echo "## Intake on test" >>"$INTAKE_MEMORY"
     case "$scenario" in
+      resolved-venues*)
+        grep '^Resolved venue:' "$INTAKE_NOTES" >>"$INTAKE_MEMORY"
+        if [ "$scenario" = resolved-venues-decision ]; then
+          echo 'Needs you: should intake list paid tango classes?' >"$INTAKE_REPORT"
+        else
+          echo 'NOTHING TO REPORT' >"$INTAKE_REPORT"
+        fi ;;
       empty) : >"$INTAKE_REPORT" ;;
       sentinel|sentinel-review-fails) echo "NOTHING TO REPORT" >"$INTAKE_REPORT" ;;
       fix-only) printf 'FIX: an account needs follow-up\n' >"$INTAKE_FIXES"; echo "NOTHING TO REPORT" >"$INTAKE_REPORT" ;;
@@ -165,19 +179,17 @@ resolved() { grep -q 'alert resolve pro/ba-events-intake <<<' "$t/ssh-calls"; }
 fixes_raised() { grep -q "alert raise pro/ba-events-intake/fixes --title 'BA Eventos intake fixes'" "$t/ssh-calls"; }
 fixes_resolved_quietly() { grep -q 'alert resolve pro/ba-events-intake/fixes --quiet' "$t/ssh-calls"; }
 
-echo "# the prompt allows only the three operator-report triggers"
-triggers=$(awk '
-  /^## Phase: report$/ {in_report=1; next}
-  in_report && /^## / {exit}
-  in_report && /unless at least one of these triggers holds/ {in_triggers=1; next}
+echo "# the report prompt allows only decision and budget triggers"
+report_prompt=$(awk '/^## Phase: report$/ {report=1; next} report && /^## / {exit} report' "$here/prompt.md")
+triggers=$(printf '%s\n' "$report_prompt" | awk '
+  /unless at least one of these triggers holds/ {in_triggers=1; next}
   in_triggers && /^     - / {print; next}
   in_triggers {exit}
-' "$here/prompt.md")
-check "closed trigger list: decision, close-call distinct venue, refused reservation" test "$triggers" = '     - Decision only Hanif can make.
-     - Close-call venue created with `distinct_from` today (shared address, building, or site; a room or adjacent space tied to an existing venue; or an existing venue with no street address).
+')
+check "closed trigger list: decision and refused reservation only" test "$triggers" = '     - Decision only Hanif can make.
      - Collection reservation forecast returns a refusal before a budget resets.'
-check "prompt explicitly silences clear address mismatches" grep -q 'Silence clear address mismatches' "$here/prompt.md"
-check "prompt bans cryptic math symbol in report output" grep -q 'no math symbols like' "$here/prompt.md"
+check "report prompt excludes resolved venue checks even in mixed reports" grep -Fq 'Do not include resolved venue checks in Slack even when another trigger fires' <<<"$report_prompt"
+check "prompt bans cryptic math symbol in report output" grep -q 'no math symbols like' <<<"$report_prompt"
 
 echo "# reservation forecast checks balances, not a percent of the cap"
 forecast() { python3 "$here/reservation-forecast.py"; }
@@ -264,12 +276,20 @@ check "nothing posted" eval '! posted'
 check "exit 1" [ "$rc" -eq 1 ]
 rm -rf "$t"
 
-echo "# the sentinel posts nothing"
-setup 10 sentinel; go
-check "nothing posted" eval '! posted'
-check "alert resolved" resolved
-check "exit 0" [ "$rc" -eq 0 ]
-rm -rf "$t"
+echo "# delivery with stubbed report output: resolved venues alone or alongside a decision"
+for scenario in resolved-venues resolved-venues-decision; do
+  setup 0 "$scenario"; go
+  if [ "$scenario" = resolved-venues ]; then
+    check "resolved venues only: nothing posted" eval '! posted'
+  else
+    check "mixed run posts only the decision" grep -Eq 'slack_api.py.*"text": "Needs you: should intake list paid tango classes\?", "unfurl_links": false\}$' "$t/ssh-calls"
+  fi
+  check "$scenario: both resolved venue checks stay in notes" test "$(grep -c '^Resolved venue:' "$t"/state/runs/*.notes.md)" -eq 2
+  check "$scenario: memory retains the same evidence" diff -u <(grep '^Resolved venue:' "$t"/state/runs/*.notes.md) <(grep '^Resolved venue:' "$t/state/memory.md")
+  check "$scenario: alert resolved" resolved
+  check "$scenario: exit 0" test "$rc" -eq 0
+  rm -rf "$t"
+done
 
 echo "# a failed step with the sentinel does not claim a report was posted"
 setup 10 sentinel-review-fails; go
