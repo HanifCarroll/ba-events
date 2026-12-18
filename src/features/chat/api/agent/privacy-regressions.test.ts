@@ -47,9 +47,9 @@ beforeAll(async () => {
         `INSERT INTO events (
            id, name, starts_at, venue_id, status, scope, location_hidden, location_tba,
            categories, is_free, source, created_at, updated_at
-         ) VALUES (?, ?, '2027-06-01T23:00:00.000Z', ?, 'scheduled', 'in', 1, 0, '["music"]', 0, 'instagram', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
+         ) VALUES (?, ?, '2027-06-01T23:00:00.000Z', NULL, 'scheduled', 'in', 1, 0, '["music"]', 0, 'instagram', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
       )
-      .bind(HIDDEN_EVENT_ID, "Concierto Secreto", VENUE_ID),
+      .bind(HIDDEN_EVENT_ID, "Concierto Secreto"),
     db
       .prepare(
         `INSERT INTO events (
