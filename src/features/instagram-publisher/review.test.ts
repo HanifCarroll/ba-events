@@ -632,45 +632,21 @@ it("does not treat Crespo as matching Villa Crespo during barrio adjudication", 
     url: "https://salon.example/show",
     quote,
   };
-  const card = {
-    id: "evt-villa",
-    title: "Ciclo Indie",
-    venue: "Salón Test",
-    barrio: "Crespo",
-    date: "2026-11-20",
-    time: "21:00",
-    price: null,
-  };
   const question = {
-    id: "q-barrio",
-    eventId: "evt-villa",
+    id,
     field: "barrio" as const,
-    question: "Confirm barrio for Ciclo Indie",
+    question: "Confirm barrio for 18 mundos",
   };
   const resolution = await adjudicateReviewQuestions(
     {
-      format: "finde",
-      label: "Este finde",
-      cards: [card],
-      caption: "",
-      sources: [
-        {
-          eventId: "evt-villa",
-          title: "Ciclo Indie",
-          venue: "Salón Test",
-          barrio: "Crespo",
-          date: "2026-11-20",
-          time: "21:00",
-          price: null,
-          sources: [{ url: address.url, text: quote }],
-        },
-      ],
+      ...input,
+      events: [{ ...input.events[0]!, barrio: "Crespo" }],
     },
     [question],
     async () => ({
       selections: [
         {
-          id: "q-barrio",
+          id,
           question: question.question,
           field: "barrio",
           topic: "barrio",
@@ -688,7 +664,7 @@ it("does not treat Crespo as matching Villa Crespo during barrio adjudication", 
   );
   expect(resolution.resolved).toMatchObject([
     {
-      id: "q-barrio",
+      id,
       verdict: "wrong",
       field: "barrio",
     },

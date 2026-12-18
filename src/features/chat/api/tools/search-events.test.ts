@@ -1486,7 +1486,7 @@ describe("happening-now free-status authority", () => {
 
     const excludedResult = await searchEventsTool.execute(
       { timeFilter: "now", objective: "search", limit: 10 },
-      { ...context, excludeEventIds: [excludedId] }
+      { ...context, excludeEventIds: new Set([excludedId]) }
     );
     expect(excludedResult.success).toBe(true);
     expect(excludedResult.events?.map((e) => e.id)).not.toContain(excludedId);

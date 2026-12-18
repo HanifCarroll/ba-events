@@ -75,7 +75,11 @@ beforeAll(async () => {
       entityKey: `entity-${eventId}`,
       contextEs: "Show grabado en Casa Privada Secreta (Thames 9999).",
       contextEn: "Recorded at Casa Privada Secreta (Thames 9999).",
-      structuredFacts: { canonicalTitle: "Concierto Secreto" },
+      structuredFacts: {
+        canonicalTitle: "Concierto Secreto",
+        genres: [],
+        vibeTags: [],
+      },
       sources: [
         {
           title: "Casa Privada Secreta",
@@ -104,7 +108,8 @@ describe("hidden and TBA location privacy regressions", () => {
           for (const eventId of [HIDDEN_EVENT_ID, TBA_EVENT_ID]) {
             const result = yield* getEventDetailsForUserEffect(eventId);
             expect(result.success).toBe(true);
-            if (result.success) {
+            expect(result.event).toBeDefined();
+            if (result.success && result.event) {
               expect(result.event.venue_id).toBeNull();
               expect(result.event.venue_name).toBeNull();
               expect(result.event.venue_neighborhood).toBeNull();
@@ -119,7 +124,6 @@ describe("hidden and TBA location privacy regressions", () => {
               {
                 locale: "en",
                 userContext: { userId: null, isAuthenticated: false },
-                currentTime: new Date("2027-05-30T15:00:00.000Z"),
               }
             )
           );
@@ -150,8 +154,8 @@ describe("hidden and TBA location privacy regressions", () => {
             expect(item.neighborhood).toBeNull();
           }
           const saved = yield* backend.listSaved({ userId: USER_ID });
-          expect(saved.events).toHaveLength(2);
-          for (const item of saved.events) {
+          expect(saved.events ?? []).toHaveLength(2);
+          for (const item of saved.events ?? []) {
             expect(item.venueName).toBeNull();
             expect(item.neighborhood).toBeNull();
           }
@@ -176,9 +180,7 @@ describe("hidden and TBA location privacy regressions", () => {
           const result = yield* orchestrateEffect({
             requestId: "req-bg-privacy",
             originalQuery: "Tell me about Concierto Secreto",
-            messages: [
-              { role: "user", content: "Tell me about Concierto Secreto" },
-            ],
+            priorDisplayedEvents: [],
             locale: "en",
             userContext: { userId: null, isAuthenticated: false },
             pinnedEvent: {
