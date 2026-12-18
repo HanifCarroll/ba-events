@@ -11,7 +11,7 @@ import { renderCloudflareBeaconTag } from "#shared/lib/cf-web-analytics.ts";
 
 import { App } from "./App.ts";
 import type { AppLocale } from "./i18n.ts";
-import { AppRoute } from "./routes.ts";
+import { AppRoute, wrongDateBookstoreNightPath } from "./routes.ts";
 import {
   BaEventosBackend,
   BaEventosBackendLive,
@@ -117,9 +117,15 @@ const PagesLayer = HttpRouter.use(
 
         const { invalid, notFound, redirected, route } = resolved.value;
         if (redirected || invalid.length > 0) {
-          const target = AppRoute.print(route);
-          return HttpServerResponse.redirect(target, {
-            status: invalid.length > 0 ? 302 : 301,
+          const wrongDateRedirect =
+            AppRoute.guards.EventDetail(route) &&
+            decodeURIComponent(url.pathname.replace(/\/+$/, "")) ===
+              wrongDateBookstoreNightPath;
+          return HttpServerResponse.redirect(AppRoute.print(route), {
+            status: wrongDateRedirect || invalid.length > 0 ? 302 : 301,
+            ...(wrongDateRedirect
+              ? { headers: { "cache-control": "no-store" } }
+              : {}),
           });
         }
 
