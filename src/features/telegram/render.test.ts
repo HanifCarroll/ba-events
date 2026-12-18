@@ -351,11 +351,12 @@ describe("Telegram canonical renderer", () => {
       const rendered = renderTelegramMessage(
         response({
           events: [
-            event(0, {
+            {
+              ...event(0),
               ...flags,
               venue_name: "Casa Privada",
               venue_neighborhood: "Palermo",
-            }),
+            },
           ],
         }),
         "en"
