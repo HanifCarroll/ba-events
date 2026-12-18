@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { bindTestRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 
+import { freshD1 } from "../../../../../tests/support/d1.ts";
 import { createGetDirectionsTool } from "./get-directions.ts";
 import { createGetVenueDetailsTool } from "./get-venue-details.ts";
 import {
@@ -213,4 +215,96 @@ describe("concierge source presentation", () => {
       },
     });
   });
+
+  it("disambiguates colliding normalized venue names against D1 and omits venuePath on lookup errors", async () => {
+    const { db, dispose } = await freshD1();
+    const olderId = "11111111-1111-4111-8111-111111111111";
+    const newerId = "22222222-2222-4222-8222-222222222222";
+    try {
+      await db.batch([
+        db
+          .prepare(
+            "INSERT INTO venues (id, name, created_at) VALUES (?, 'La Tangente', '2026-01-01T00:00:00.000Z')"
+          )
+          .bind(olderId),
+        db
+          .prepare(
+            "INSERT INTO venues (id, name, created_at) VALUES (?, 'La Tángente!', '2026-02-01T00:00:00.000Z')"
+          )
+          .bind(newerId),
+      ]);
+      bindTestRequestBindings({ DB: db });
+      const byId = new Map([
+        [
+          olderId,
+          {
+            id: olderId,
+            name: "La Tangente",
+            neighborhood: "Palermo" as const,
+            address: "Honduras 5317",
+            website: null,
+            instagram_handle: null,
+            parent_id: null,
+            enrichment_status: "completed" as const,
+            enrichment_error: null,
+            enriched_at: null,
+            address_check_status: "confirmed_venue" as const,
+            created_at: "2026-01-01T00:00:00.000Z",
+            updated_at: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+        [
+          newerId,
+          {
+            id: newerId,
+            name: "La Tángente!",
+            neighborhood: "Almagro" as const,
+            address: "Otra 123",
+            website: null,
+            instagram_handle: null,
+            parent_id: null,
+            enrichment_status: "completed" as const,
+            enrichment_error: null,
+            enriched_at: null,
+            address_check_status: "confirmed_venue" as const,
+            created_at: "2026-02-01T00:00:00.000Z",
+            updated_at: "2026-02-01T00:00:00.000Z",
+          },
+        ],
+      ]);
+      const venueTool = createGetVenueDetailsTool({
+        getVenueById: async (id) => {
+          const found = byId.get(id);
+          if (!found) throw new Error(`Missing venue ${id}`);
+          return found;
+        },
+        searchVenuesByName: async () => [],
+      });
+      const olderRes = await venueTool.execute({ venueId: olderId }, context);
+      const newerRes = await venueTool.execute({ venueId: newerId }, context);
+      expect(olderRes).toMatchObject({
+        venue: { venuePath: "/lugares/la-tangente" },
+      });
+      expect(newerRes).toMatchObject({
+        venue: { venuePath: `/lugares/la-tangente--${newerId}` },
+      });
+
+      bindTestRequestBindings({
+        DB: {
+          prepare: () => ({
+            all: () => Promise.reject(new Error("D1 down")),
+            bind: () => ({ first: () => Promise.resolve(null) }),
+          }),
+          batch: () => Promise.resolve([]),
+        } as unknown as typeof db,
+      });
+      const failedRes = await venueTool.execute({ venueId: newerId }, context);
+      expect(failedRes).toMatchObject({
+        venue: { venuePath: null },
+      });
+    } finally {
+      bindTestRequestBindings(undefined);
+      await dispose();
+    }
+  }, 60_000);
 });

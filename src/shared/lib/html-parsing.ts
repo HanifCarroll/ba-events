@@ -176,13 +176,15 @@ export function decodeHtmlEntities(text: string): string {
     (full, hex?: string, dec?: string, name?: string) => {
       if (hex !== undefined) {
         const n = Number.parseInt(hex, 16);
-        return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
+        return Number.isFinite(n) &&
+          (n === 9 || n === 10 || n === 13 || (n >= 32 && n <= 0x10ffff))
           ? String.fromCodePoint(n)
           : full;
       }
       if (dec !== undefined) {
         const n = Number(dec);
-        return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
+        return Number.isFinite(n) &&
+          (n === 9 || n === 10 || n === 13 || (n >= 32 && n <= 0x10ffff))
           ? String.fromCodePoint(n)
           : full;
       }

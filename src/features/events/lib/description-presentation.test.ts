@@ -21,6 +21,9 @@ describe("description presentation helpers", () => {
     expect(output).toBe(
       "First paragraph with detail.\n\nSecond paragraph line one. Line two."
     );
+    expect(
+      buildDisplayDescription("First paragraph.&#10;&#10;Second paragraph.")
+    ).toBe("First paragraph.\n\nSecond paragraph.");
   });
 
   it("removes known noisy semantic description prefixes", () => {

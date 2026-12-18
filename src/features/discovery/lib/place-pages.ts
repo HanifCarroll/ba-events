@@ -100,7 +100,7 @@ export function resolveVenueSlug(
   for (const [slug, venue] of entries) {
     if (venue.id === targetId) return slug;
   }
-  return placeSlug(targetName);
+  return placeSlug(targetName) || "lugar";
 }
 
 type ListedLocation = Pick<

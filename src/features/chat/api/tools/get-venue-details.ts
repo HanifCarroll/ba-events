@@ -101,19 +101,17 @@ export const createGetVenueDetailsTool = (
       );
 
       const db = venue && venue.id ? currentRequestD1() : null;
-      let slug = venue?.name ? placeSlug(venue.name) : "";
+      let slug = venue?.name ? placeSlug(venue.name) || "lugar" : "";
       if (db && venue?.id && venue.name) {
-        const siblings = await db
-          .prepare(
-            "SELECT id, name, created_at FROM venues WHERE id = ? OR lower(name) = lower(?)"
-          )
-          .bind(venue.id, venue.name)
+        const candidates = await db
+          .prepare("SELECT id, name, created_at FROM venues")
           .all<{ id: string; name: string; created_at: string }>()
           .then((res) => res.results)
-          .catch(() => []);
-        if (siblings.length > 0) {
-          slug = resolveVenueSlug(venue.id, venue.name, siblings);
-        }
+          .catch(() => null);
+        context.abortSignal?.throwIfAborted();
+        slug = candidates
+          ? resolveVenueSlug(venue.id, venue.name, candidates)
+          : "";
       }
       const storedProfile =
         db && venue?.id ? await readVenueProfile(db, venue.id) : null;
