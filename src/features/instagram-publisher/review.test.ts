@@ -649,6 +649,8 @@ it("does not treat Crespo as matching Villa Crespo during barrio adjudication", 
     },
     [question],
     async () => ({
+      model: "test-model",
+      resolved: [],
       selections: [
         {
           id,

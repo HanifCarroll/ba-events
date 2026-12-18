@@ -72,6 +72,7 @@ beforeAll(async () => {
       eventId,
       status: "completed",
       matchConfidence: "confirmed",
+      matchSignals: [],
       entityKeys: [`entity-${eventId}`],
       contextEs: "Show grabado en Casa Privada Secreta (Thames 9999).",
       contextEn: "Recorded at Casa Privada Secreta (Thames 9999).",
