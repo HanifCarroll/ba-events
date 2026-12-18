@@ -555,6 +555,12 @@ describe("recommendation follow-ups", () => {
         link: "https://source.example.test/event",
         ticket_url: "https://tickets.example.test/event",
       },
+      {
+        ...priorEvent("pwyc", "Show a la gorra"),
+        price: 0,
+        is_free: true,
+        payWhatYouCan: true,
+      },
     ];
     let supplied: Array<Record<string, unknown>> = [];
     const result = await orchestrate({
@@ -609,6 +615,11 @@ describe("recommendation follow-ups", () => {
       description_en: events[1].description_en,
       link: events[1].link,
       ticket_url: events[1].ticket_url,
+    });
+    expect(supplied[2]).toMatchObject({
+      price: null,
+      is_free: false,
+      payWhatYouCan: true,
     });
     expect(result.canonical.events[0]).toMatchObject({
       price: null,

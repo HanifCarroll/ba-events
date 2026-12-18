@@ -16,6 +16,7 @@ import {
   getExternalLinkType,
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
+import { hasKnownAdmission } from "#shared/domain/admission.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { EVENT_KIND_TOPIC_HREF, isEventKind } from "#shared/lib/event-kind.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
@@ -40,13 +41,12 @@ import { renderMarkdownView } from "../components/MarkdownContent.ts";
 import { ReportEventIssue } from "../components/ReportEventIssue.ts";
 import { SaveEventButton } from "../components/SaveEventButton.ts";
 import {
+  formatAdmissionForLocale,
   formatCategoryLabelForLocale,
   formatDoorsTimeForLocale,
   formatEventDateSpanForLocale,
   formatEventKindForLocale,
   formatEventTimeRangeForLocale,
-  formatPaidPriceForLocale,
-  formatPriceForLocale,
   formatShortDateForLocale,
   formatTimeForLocale,
   getExternalActionLabelForLocale,
@@ -309,20 +309,8 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const venueInstagramUrl = venueInstagramHandle
           ? `https://www.instagram.com/${venueInstagramHandle}/`
           : null;
-        const priceDisplay = event.is_free
-          ? t(locale, "event_free")
-          : event.price !== null
-            ? formatPaidPriceForLocale(
-                event.price,
-                Boolean(event.priceAdvance),
-                locale
-              )
-            : event.payWhatYouCan
-              ? t(locale, "home_price_pay_what_you_can")
-              : t(locale, "event_price_tba");
-        const hasKnownPrice = Boolean(
-          event.is_free || event.price !== null || event.payWhatYouCan
-        );
+        const priceDisplay = formatAdmissionForLocale(event, locale);
+        const hasKnownPrice = hasKnownAdmission(event);
         const hasVenueInfo = Boolean(
           event.location_hidden ||
           event.location_tba ||
@@ -468,14 +456,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                         : [item.venue_name, itemBarrio]
                             .filter(Boolean)
                             .join(" · ") || t(locale, "concierge_location_tba");
-                    const itemPrice = item.payWhatYouCan
-                      ? t(locale, "home_price_pay_what_you_can")
-                      : formatPriceForLocale(
-                          item.price,
-                          item.is_free,
-                          Boolean(item.priceAdvance),
-                          locale
-                        );
+                    const itemPrice = formatAdmissionForLocale(item, locale);
                     const itemKind =
                       item.event_kind && isEventKind(item.event_kind)
                         ? item.event_kind

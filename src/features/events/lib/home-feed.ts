@@ -1,5 +1,6 @@
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 
+import { isFreeAdmission as isFreeAdmissionDomain } from "#shared/domain/admission.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 import type { ChatEventPayload } from "#shared/lib/types.ts";
@@ -205,7 +206,7 @@ export function groupOccurrences(
 }
 
 export const isFreeAdmission = (event: HomeAgendaEvent) =>
-  !event.payWhatYouCan && (event.is_free || event.price === 0);
+  isFreeAdmissionDomain(event);
 
 export function selectHomeEvents<T extends HomeAgendaEvent>(
   agenda: { window: HomeWindow; events: T[]; asOf: number },

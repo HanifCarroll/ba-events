@@ -1,4 +1,5 @@
 /** Spanish dates, times, prices, and titles for the Instagram formats (copy.md "Shared pieces"). Buenos Aires is UTC−3 all year. */
+import { formatAdmissionForPublisher } from "#shared/domain/admission.ts";
 
 const BA_OFFSET_MS = 3 * 60 * 60 * 1000;
 
@@ -157,13 +158,12 @@ export function priceLabel({
   payWhatYouWant,
   priceAdvance,
 }: PriceInput): string | null {
-  if (isFree) return "Gratis";
-  if (price !== null && price > 0)
-    return `${priceAdvance ? "Anticipada " : ""}$${Math.round(price)
-      .toString()
-      .replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
-  if (payWhatYouWant) return "A la gorra";
-  return null;
+  return formatAdmissionForPublisher({
+    is_free: isFree,
+    price,
+    payWhatYouCan: payWhatYouWant,
+    priceAdvance,
+  });
 }
 
 /** Small words that stay lowercase in a title-cased title, unless they come first. */

@@ -47,8 +47,8 @@ import {
   IconX,
 } from "../components/Icons.ts";
 import {
+  formatAdmissionForLocale,
   formatEventTimeRangeForLocale,
-  formatPriceForLocale,
   t,
   type AppLocale,
 } from "../i18n.ts";
@@ -1031,15 +1031,11 @@ export const ChatPageNoDeps = Html.component({
         locale,
         pinnedEvent.doors_at
       );
-      const priceStr = pinnedEvent.payWhatYouCan
-        ? t(locale, "home_price_pay_what_you_can")
-        : pinnedEvent.price !== undefined || pinnedEvent.is_free !== undefined
-          ? formatPriceForLocale(
-              pinnedEvent.price ?? null,
-              Boolean(pinnedEvent.is_free),
-              Boolean(pinnedEvent.priceAdvance),
-              locale
-            )
+      const priceStr =
+        pinnedEvent.payWhatYouCan ||
+        pinnedEvent.price !== undefined ||
+        pinnedEvent.is_free !== undefined
+          ? formatAdmissionForLocale(pinnedEvent, locale)
           : null;
       return [
         dateTimeStr,
