@@ -258,12 +258,13 @@ const cosine = (a: ArrayLike<number>, b: ArrayLike<number>) => {
 };
 
 /**
- * Vectorize version of `match_events_with_venues_filtered`: the nearest scheduled events to `embedding`. Vectorize
- * filters on status and the date window (each vector's metadata is `{ status, starts_at }`, with starts_at in epoch
- * milliseconds) and returns the 100 nearest. For today, D1 also selects earlier events still running; the Vectorize
- * index does not have end times. D1 applies the remaining filters, uses the returned Vectorize match scores directly
- * (avoiding a second roundtrip), and only calls `getByIds` to compute exact cosine for surviving `earlier` candidates
- * or matches missing a query score.
+ * Vectorize version of `match_events_with_venues_filtered`: the nearest scheduled events to `embedding`. Each vector
+ * stores `{ status, starts_at, ends_at, scope }` (`starts_at` and `ends_at` in epoch ms, `0` when `ends_at` is unset,
+ * `scope: "unknown"` when unjudged). During Phase 1 rollout, Vectorize still filters only on `status` and the
+ * `starts_at` date window so legacy two-field vectors remain matchable until nightly reconciliation backfills them.
+ * For today, D1 also selects earlier events still running; D1 applies `scope = 'in'` and the remaining filters, uses
+ * the returned Vectorize match scores directly (avoiding a second roundtrip), and only calls `getByIds` to compute
+ * exact cosine for surviving `earlier` candidates or matches missing a query score.
  */
 export async function semanticEventSearchD1(
   db: D1Database,

@@ -285,6 +285,7 @@ export async function writeEvent(
         embedding: keepDocument || rebuilt.length ? undefined : embedding,
         status: applied.includes("status") ? patch.status : undefined,
         starts_at: applied.includes("starts_at") ? patch.starts_at : undefined,
+        ends_at: applied.includes("ends_at") ? patch.ends_at : undefined,
       },
       documentChanged: applied.some((key) =>
         derived.some((column) => column === key)
@@ -636,10 +637,15 @@ export async function replayIntakeVector(
       ...patch,
       status: refused.has("status")
         ? (previous?.status as string)
-        : patch.status,
+        : (patch.status ?? (previous?.status as string)),
       starts_at: refused.has("starts_at")
         ? (previous?.starts_at as string)
-        : patch.starts_at,
+        : (patch.starts_at ?? (previous?.starts_at as string)),
+      ends_at:
+        refused.has("ends_at") || patch.ends_at === undefined
+          ? ((previous?.ends_at as string | null) ?? null)
+          : patch.ends_at,
+      scope: (previous?.scope as string | null) ?? null,
     },
   }).settle(vectors);
 }

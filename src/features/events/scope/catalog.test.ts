@@ -44,6 +44,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.batch(
     [
+      "vector_metadata_sync",
       "event_source_evidence",
       "intake_candidates",
       "intake_observations",
@@ -54,6 +55,16 @@ beforeEach(async () => {
     ].map((table) => db.prepare(`DELETE FROM ${table}`))
   );
 });
+
+const queuedMetadataIds = async () =>
+  (
+    await db
+      .prepare("SELECT event_id FROM vector_metadata_sync ORDER BY event_id")
+      .all<{ event_id: string }>()
+  ).results.map((row) => row.event_id);
+
+const clearMetadataQueue = () =>
+  db.prepare("DELETE FROM vector_metadata_sync").run();
 
 const stored = (id: string) =>
   db
@@ -145,6 +156,7 @@ describe("D1 scope judgments", () => {
       scope_judged_at: null,
       event_kind: null,
     });
+    expect(await queuedMetadataIds()).toEqual([]);
   });
 
   it("retains null after a failed model call or malformed judgment and retries on the next run", async () => {
@@ -183,11 +195,14 @@ describe("D1 scope judgments", () => {
       scope_version: SCOPE_VERSION,
       event_kind: "music",
     });
+    expect(await queuedMetadataIds()).toEqual(["event"]);
+    await clearMetadataQueue();
     const judgedAt = String(judged?.scope_judged_at);
     expect(new Date(judgedAt).toISOString()).toBe(judgedAt);
     expect(await judgeScheduledScope(db, now, reject)).toMatchObject({
       selected: 0,
     });
+    expect(await queuedMetadataIds()).toEqual([]);
     expect(reject).toHaveBeenCalledTimes(3);
     expect(await stored("event")).toEqual(judged);
   });
@@ -199,6 +214,7 @@ describe("D1 scope judgments", () => {
         "UPDATE events SET scope = 'in', event_kind = 'music', scope_version = 'old-rule' WHERE id = 'event'"
       )
       .run();
+    await clearMetadataQueue();
     expect(
       await judgeScheduledScope(db, now, async () => {
         throw new Error("provider down");
@@ -209,6 +225,7 @@ describe("D1 scope judgments", () => {
       scope_version: null,
       event_kind: null,
     });
+    expect(await queuedMetadataIds()).toEqual(["event"]);
   });
 
   it("uses captions and venue data, rejects a racing edit, and invalidates a judgment on a later venue edit", async () => {
@@ -220,8 +237,12 @@ describe("D1 scope judgments", () => {
     await insertEvent("event", "v");
     await seedEvidence();
     await judgeScheduledScope(db, now, fakeModel);
+    expect(await queuedMetadataIds()).toEqual(["event"]);
+    await clearMetadataQueue();
     await insertEvidence("event");
     expect(await stored("event")).toMatchObject({ scope: null });
+    expect(await queuedMetadataIds()).toEqual(["event"]);
+    await clearMetadataQueue();
     const result = await judgeScheduledScope(db, now, async (inputs) => {
       expect(inputs).toEqual([
         expect.objectContaining({
@@ -245,8 +266,11 @@ describe("D1 scope judgments", () => {
     });
     expect(result).toMatchObject({ selected: 1, applied: 0, skipped: 1 });
     expect(await stored("event")).toMatchObject({ scope: null });
+    expect(await queuedMetadataIds()).toEqual([]);
     await judgeScheduledScope(db, now, fakeModel);
     expect(await stored("event")).toMatchObject({ scope: "in" });
+    expect(await queuedMetadataIds()).toEqual(["event"]);
+    await clearMetadataQueue();
     await db
       .prepare("UPDATE venues SET neighborhood = 'Boedo' WHERE id = 'v'")
       .run();
@@ -256,6 +280,15 @@ describe("D1 scope judgments", () => {
       scope_judged_at: null,
       event_kind: null,
     });
+    expect(await queuedMetadataIds()).toEqual(["event"]);
+    await clearMetadataQueue();
+    await judgeScheduledScope(db, now, fakeModel);
+    await clearMetadataQueue();
+    await db
+      .prepare("UPDATE events SET name = 'Otro concierto' WHERE id = 'event'")
+      .run();
+    expect(await stored("event")).toMatchObject({ scope: null });
+    expect(await queuedMetadataIds()).toEqual(["event"]);
   });
 
   it("keeps judgments for venue renames with the same matching key and clears real renames without changing event revisions", async () => {

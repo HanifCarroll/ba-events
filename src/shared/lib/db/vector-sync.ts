@@ -240,18 +240,6 @@ export function planVectorWrite(
   };
 }
 
-/** Queue metadata-only Vectorize refresh (e.g. after scope judgment writes) without re-embedding. */
-export async function queueVectorMetadataSync(
-  db: D1Database,
-  ids: readonly string[]
-): Promise<void> {
-  if (ids.length === 0) return;
-  const stmt = db.prepare(
-    "INSERT INTO vector_metadata_sync (event_id) VALUES (?) ON CONFLICT (event_id) DO NOTHING"
-  );
-  await db.batch(ids.map((id) => stmt.bind(id)));
-}
-
 /** Check the pending row and the caller's receipt predicate in the same read. */
 export const hasPendingVector = (
   db: D1Database,
@@ -545,7 +533,10 @@ export async function reconcileCatalog(
     WHERE status NOT IN ('canceled', 'past') OR updated_at >= ? OR ${metadataQueued} ORDER BY id`)
     .bind(new Date(now.getTime() - 48 * HOUR).toISOString())
     .all<StoredVector & { metadata_queued: number }>();
-  const toCheck = live.filter((row) => !reembedded.has(row.id));
+  // Include re-embedded rows if vector_metadata_sync is queued (e.g., an overlapping scope write arrived after step 1/2).
+  const toCheck = live.filter(
+    (row) => row.metadata_queued || !reembedded.has(row.id)
+  );
   result.checked = toCheck.length;
   const { updated, missing } = await syncMetadata(vectors, toCheck);
   result.metadataUpdated = updated;
@@ -553,7 +544,7 @@ export async function reconcileCatalog(
   await clearSettledRows(
     db,
     "vector_metadata_sync",
-    live.filter((row) => row.metadata_queued)
+    toCheck.filter((row) => row.metadata_queued)
   );
   const byId = new Map(toCheck.map((row) => [row.id, row]));
   for (const id of missing) {
