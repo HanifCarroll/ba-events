@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -12,35 +11,23 @@ import { fileURLToPath } from "node:url";
 
 import { expect, it, vi } from "vitest";
 
+import { runJsonFixture } from "../../../tests/support/run-fixture.ts";
 import { recordDelegatedVeto } from "./delegation.ts";
 import { endTime, type InvestigationRequest } from "./investigation.ts";
 import { startInvestigator } from "./investigator-run.ts";
 import { publicResearchUrl } from "./investigator-web.ts";
 
-function invokeTool(action: string, data: string, env: NodeJS.ProcessEnv = {}) {
-  const tool = new URL(
-    "../../../scripts/publisher-investigator/tools.mjs",
-    import.meta.url
-  );
-  return JSON.parse(
-    execFileSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `
-    import register from ${JSON.stringify(tool.href)}
-    register({ async registerTool(tool) {
-      const [action, data] = process.argv.slice(1)
-      console.log(JSON.stringify((await tool.execute('test', { action, data })).content))
-    } })
-  `,
-        "--",
-        action,
-        data,
-      ],
-      { encoding: "utf8", timeout: 4_000, env }
-    )
+function invokeTool(
+  action: string,
+  data: string,
+  env: Record<string, string> = {}
+) {
+  return runJsonFixture(
+    new URL("./investigator-tool.fixture.mjs", import.meta.url),
+    [action, data],
+    env,
+    4_000,
+    "node"
   );
 }
 
@@ -175,18 +162,17 @@ function withInvestigationFixture(
   }
 }
 
+const excludedFinding = {
+  verdict: "exclude",
+  reason: "Synthetic event is out of scope.",
+};
+
 it("returns a safe finish validation message and accepts a corrected finding", () => {
   withInvestigationFixture(({ dir, eventId, invoke }) => {
     const result = join(dir, `${eventId}.result.json`);
-    const finding = {
-      verdict: "exclude",
-      reason: "Synthetic event is out of scope.",
-    };
+    const finding = { ...excludedFinding, hermes_field: "venue" };
     expect(
-      invoke("finish", [
-        eventId,
-        { ...finding, hermes: "a".repeat(301), hermes_field: "venue" },
-      ])
+      invoke("finish", [eventId, { ...finding, hermes: "a".repeat(301) }])
     ).toEqual([
       {
         type: "text",
@@ -194,44 +180,46 @@ it("returns a safe finish validation message and accepts a corrected finding", (
       },
     ]);
     expect(existsSync(result)).toBe(false);
-    for (const repair of [
-      finding,
-      {
-        verdict: "ask",
-        question: "When does it start?",
-        field: "time",
-        checked: "Sources disagree.",
-      },
-    ]) {
-      expect(
-        invoke("finish", [
-          eventId,
-          { ...repair, hermes: "Check the venue listing." },
-        ])
-      ).toEqual([
-        {
-          type: "text",
-          text: "hermes_field: Name the field Hermes needs to correct.",
-        },
-      ]);
-      expect(existsSync(result)).toBe(false);
-    }
     expect(
       invoke("finish", [
         eventId,
-        {
-          ...finding,
-          hermes: "Check the venue listing.",
-          hermes_field: "venue",
-        },
+        { ...finding, hermes: "Check the venue listing." },
       ])
     ).toEqual([{ type: "text", text: '"Finding saved."' }]);
     expect(existsSync(result)).toBe(true);
+  });
+});
 
-    const missing = join(dir, "missing.jpg");
+it.each([
+  excludedFinding,
+  {
+    verdict: "ask",
+    question: "When does it start?",
+    field: "time",
+    checked: "Sources disagree.",
+  },
+])("requires a correction field for a $verdict finding", (finding) => {
+  withInvestigationFixture(({ dir, eventId, invoke }) => {
+    expect(
+      invoke("finish", [
+        eventId,
+        { ...finding, hermes: "Check the venue listing." },
+      ])
+    ).toEqual([
+      {
+        type: "text",
+        text: "hermes_field: Name the field Hermes needs to correct.",
+      },
+    ]);
+    expect(existsSync(join(dir, `${eventId}.result.json`))).toBe(false);
+  });
+});
+
+it("does not expose the path of a missing cover image", () => {
+  withInvestigationFixture(({ dir, invoke }) => {
     writeFileSync(
       join(dir, "evidence.json"),
-      JSON.stringify({ frames: [missing] })
+      JSON.stringify({ frames: [join(dir, "missing.jpg")] })
     );
     expect(invoke("image", "cover")).toEqual([
       { type: "text", text: "The operation could not complete." },
