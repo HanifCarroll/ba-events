@@ -1,3 +1,5 @@
+import { SITE_ORIGIN } from "#shared/domain/links.ts";
+
 const browser = typeof document !== "undefined";
 
 export function normalizeBaseUrl(url: string): string {
@@ -9,7 +11,7 @@ export function getSiteUrl(): string {
     return window.location.origin;
   }
 
-  return "https://baeventos.com";
+  return SITE_ORIGIN;
 }
 
 export function resolveSiteUrl(path: string): string {

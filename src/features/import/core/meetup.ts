@@ -10,6 +10,7 @@ import { addDays, format } from "date-fns";
 import { Effect } from "effect";
 
 import { buildDescriptionPresentationFields } from "#features/events/lib/description-presentation.server.ts";
+import { baDayEndIso, baDayStartIso } from "#shared/domain/ba-time.ts";
 import {
   embedEventWithDocument,
   CURRENT_EMBEDDING_VERSION,
@@ -559,8 +560,8 @@ export function processMeetupImportEffect(
         store.reconcileMissingEvents!({
           source: "meetup",
           seenExternalIds: seenIds,
-          windowStartIso: new Date(`${startDate}T00:00:00-03:00`).toISOString(),
-          windowEndIso: new Date(`${endDate}T23:59:59.999-03:00`).toISOString(),
+          windowStartIso: baDayStartIso(startDate),
+          windowEndIso: baDayEndIso(endDate),
           minHealthyCount: 5,
         }).catch((error: unknown) => {
           logger.warn("[meetup] Missing-catalog reconciliation failed", {

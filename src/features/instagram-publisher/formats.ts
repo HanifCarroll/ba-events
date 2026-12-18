@@ -1,4 +1,6 @@
 /** The approved formats: which days they cover, how many events they show, and when they draft and publish. */
+import { baCalendarDay } from "#shared/domain/ba-time.ts";
+
 import { addDays, baInstant, weekdayOf } from "./format.ts";
 
 // Keep in sync with ops/systemd/ba-events-instagram.timer.
@@ -150,9 +152,7 @@ export function parseDraftId(id: string): { format: FormatKey; from: string } {
 
 /** Runs whose draft time has come and whose cutoff hasn't passed. */
 export function activeRuns(format: FormatKey, now: Date): string[] {
-  const today = new Date(now.getTime() - 3 * 3_600_000)
-    .toISOString()
-    .slice(0, 10);
+  const today = baCalendarDay(now);
   const runs: string[] = [];
   for (let offset = -8; offset <= 8; offset++) {
     const from = addDays(today, offset);

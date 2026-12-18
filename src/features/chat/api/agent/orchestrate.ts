@@ -11,6 +11,7 @@ import type {
 import { Data, Effect, Schema } from "effect";
 
 import { Admission, resolveAdmission } from "#shared/domain/admission.ts";
+import { baCalendarDay, baClockTime } from "#shared/domain/ba-time.ts";
 import {
   isPublicLocation,
   redactEventLocation,
@@ -635,23 +636,10 @@ function localDateTime(value: string | null, dateOnly = false): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone: BA_TIMEZONE,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(date)
-      .map(({ type, value: part }) => [type, part])
-  );
-  const localDate = `${parts.year}-${parts.month}-${parts.day}`;
+  const localDate = baCalendarDay(date);
   return dateOnly
     ? localDate
-    : `${localDate} ${parts.hour}:${parts.minute} (${BA_TIMEZONE})`;
+    : `${localDate} ${baClockTime(date)} (${BA_TIMEZONE})`;
 }
 
 function publicEvent(

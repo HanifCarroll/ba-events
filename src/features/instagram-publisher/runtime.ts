@@ -30,6 +30,7 @@ import {
 import { Schema } from "effect";
 
 import { isPayWhatYouCan } from "#shared/domain/admission.ts";
+import { baDayStartIso } from "#shared/domain/ba-time.ts";
 import {
   sqlPublicLocation,
   sqlScheduledInScope,
@@ -250,8 +251,8 @@ export function withLock<T>(
 export function catalogSql(window: RunWindow): string {
   for (const date of [window.from, window.to])
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`);
-  const start = `${window.from}T03:00:00.000Z`;
-  const end = `${addDays(window.to, 1)}T03:00:00.000Z`;
+  const start = baDayStartIso(window.from);
+  const end = baDayStartIso(addDays(window.to, 1));
   return `SELECT e.id, e.name, e.starts_at, e.ends_at, e.price, e.is_free, e.status, e.time_tba, e.is_all_day, e.categories, e.event_kind, e.image_url,
   e.description_summary_es AS summary, v.name AS venue, v.neighborhood AS barrio, v.instagram_handle AS venue_handle,
   (SELECT o.source_username FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id

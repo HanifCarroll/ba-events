@@ -11,6 +11,7 @@ import {
   topicLinks,
 } from "#features/discovery/lib/discovery-links.ts";
 import { discoveryLocale } from "#features/discovery/lib/discovery-locale.ts";
+import { ENGLISH_BARRIO_PATH_SET } from "#shared/domain/links.ts";
 
 import { SessionUserSchema } from "../api/BaEventosApi.ts";
 import { t, type AppLocale } from "../i18n.ts";
@@ -70,13 +71,7 @@ const isAgendaActive = (pathname: string, href: string): boolean => {
   }
   if (href === "/en/neighborhoods") {
     return (
-      pathname === "/en/neighborhoods" ||
-      pathname === "/en/palermo" ||
-      pathname === "/en/recoleta" ||
-      pathname === "/en/san-telmo" ||
-      pathname === "/en/villa-crespo" ||
-      pathname === "/en/la-boca" ||
-      pathname === "/en/puerto-madero"
+      pathname === "/en/neighborhoods" || ENGLISH_BARRIO_PATH_SET.has(pathname)
     );
   }
   return pathname === href || pathname.startsWith(`${href}/`);

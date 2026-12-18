@@ -9,6 +9,7 @@ import {
   guidePages,
 } from "#features/discovery/lib/guide-pages.ts";
 import { buildGuidePageJsonLd } from "#features/discovery/lib/seo-schema.ts";
+import { baDayStartLocalIso } from "#shared/domain/ba-time.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import {
@@ -84,11 +85,11 @@ export const GuidePage = GuidePageDef.make({
       HtmlHead.meta({ property: "og:image", content: ogImage }),
       HtmlHead.meta({
         property: "article:published_time",
-        content: `${guide.publishedAt}T00:00:00-03:00`,
+        content: baDayStartLocalIso(guide.publishedAt),
       }),
       HtmlHead.meta({
         property: "article:modified_time",
-        content: `${guide.updatedAt}T00:00:00-03:00`,
+        content: baDayStartLocalIso(guide.updatedAt),
       }),
       HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
       HtmlHead.meta({ name: "twitter:title", content: guide.title }),

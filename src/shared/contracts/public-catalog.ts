@@ -1,5 +1,6 @@
 import { Data, Schema } from "effect";
 
+import { SITE_ORIGIN } from "#shared/domain/links.ts";
 import {
   projectPublicVenue,
   redactEventLocation,
@@ -19,7 +20,7 @@ import {
 
 import { SEARCH_TIME_FILTERS } from "./search-filters.ts";
 
-export const PUBLIC_APP_URL = "https://baeventos.com";
+export const PUBLIC_APP_URL = SITE_ORIGIN;
 export const PUBLIC_MCP_URL =
   "https://baeventos-mcp.paseaban-decorosa0m.workers.dev/mcp";
 export const PUBLIC_MCP_SERVER_NAME = "baeventos-public";

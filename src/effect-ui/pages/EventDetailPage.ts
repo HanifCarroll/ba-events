@@ -17,6 +17,7 @@ import {
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
 import { hasKnownAdmission } from "#shared/domain/admission.ts";
+import { buildGoogleMapsSearchUrl } from "#shared/domain/links.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { EVENT_KIND_TOPIC_HREF, isEventKind } from "#shared/lib/event-kind.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
@@ -290,7 +291,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const address = event.venue_address || event.venue_name;
         const mapUrl =
           publicLoc && address
-            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Buenos Aires, Argentina`)}`
+            ? buildGoogleMapsSearchUrl(`${address}, Buenos Aires, Argentina`)
             : null;
         const shareUrl = getEventUrl(event.id);
         const displayDescription = pickDisplayDescription(event, locale);

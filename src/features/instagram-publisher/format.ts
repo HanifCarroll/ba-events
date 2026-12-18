@@ -1,7 +1,6 @@
 /** Spanish dates, times, prices, and titles for the Instagram formats (copy.md "Shared pieces"). Buenos Aires is UTC−3 all year. */
 import { formatAdmissionForPublisher } from "#shared/domain/admission.ts";
-
-const BA_OFFSET_MS = 3 * 60 * 60 * 1000;
+import { BA_OFFSET_MS } from "#shared/domain/ba-time.ts";
 
 export const WEEKDAYS_ES = [
   "Domingo",

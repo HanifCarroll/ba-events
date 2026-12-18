@@ -9,8 +9,8 @@ import type { Browser, Page } from "@cloudflare/playwright";
  * supplies the browser opener.
  */
 import { parseISO, eachDayOfInterval } from "date-fns";
-import { fromZonedTime } from "date-fns-tz";
 
+import { baDayEndIso, baDayStartIso } from "#shared/domain/ba-time.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import { logger } from "#shared/lib/logger.ts";
 import { sanitizeError } from "#shared/lib/security.ts";
@@ -602,8 +602,8 @@ export function filterByDateRange(
   startDate: string,
   endDate: string
 ): MeetupEvent[] {
-  const start = fromZonedTime(`${startDate}T00:00:00`, BA_TIMEZONE);
-  const end = fromZonedTime(`${endDate}T23:59:59.999`, BA_TIMEZONE);
+  const start = new Date(baDayStartIso(startDate));
+  const end = new Date(baDayEndIso(endDate));
 
   return events.filter((event) => {
     const eventDate = new Date(event.dateTime);

@@ -1,3 +1,5 @@
+import { baDayStartLocalIso } from "#shared/domain/ba-time.ts";
+import { ENGLISH_BARRIO_PATH_SET } from "#shared/domain/links.ts";
 import { venueInstagramUrl } from "#shared/lib/utils/instagram.ts";
 
 const MARKDOWN_LINK_RE = /\[([^\]]+)\]\([^)]+\)/g;
@@ -167,15 +169,6 @@ export function buildVenuePlaceJsonLd(
   };
 }
 
-const ENGLISH_BARRIO_PATHS = new Set([
-  "/en/palermo",
-  "/en/recoleta",
-  "/en/san-telmo",
-  "/en/villa-crespo",
-  "/en/la-boca",
-  "/en/puerto-madero",
-]);
-
 export function buildDiscoveryBreadcrumbs(input: {
   readonly path: string;
   readonly lang: "es" | "en";
@@ -197,7 +190,7 @@ export function buildDiscoveryBreadcrumbs(input: {
       { name: input.venueName ?? input.heading, path: input.path },
     ];
   }
-  if (input.lang === "en" && ENGLISH_BARRIO_PATHS.has(input.path)) {
+  if (input.lang === "en" && ENGLISH_BARRIO_PATH_SET.has(input.path)) {
     return [
       home,
       { name: "Neighborhoods", path: "/en/neighborhoods" },
@@ -422,8 +415,8 @@ export function buildGuidePageJsonLd(input: {
       url,
       mainEntityOfPage: { "@id": `${url}#webpage` },
       inLanguage,
-      datePublished: `${input.publishedAt}T00:00:00-03:00`,
-      dateModified: `${input.updatedAt}T00:00:00-03:00`,
+      datePublished: baDayStartLocalIso(input.publishedAt),
+      dateModified: baDayStartLocalIso(input.updatedAt),
       image: input.image,
       author: { "@id": `${input.origin}/#organization` },
       publisher: { "@id": `${input.origin}/#organization` },

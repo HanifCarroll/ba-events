@@ -1,3 +1,5 @@
+import { SITE_ORIGIN } from "#shared/domain/links.ts";
+
 type SocialPlacement = "threads" | "cover" | "event" | "closing";
 
 /** Tag a public publisher link without replacing the destination's own query parameters. */
@@ -6,7 +8,7 @@ export function socialLink(
   draftId: string,
   placement: SocialPlacement
 ): string {
-  const url = new URL(path, "https://baeventos.com");
+  const url = new URL(path, SITE_ORIGIN);
   const threads = placement === "threads";
   url.searchParams.set("utm_source", threads ? "threads" : "instagram");
   url.searchParams.set("utm_medium", threads ? "social" : "story");

@@ -1,7 +1,9 @@
+import { SITE_ORIGIN } from "#shared/domain/links.ts";
+
 import type { TelegramReplyMarkup } from "./client.ts";
 import type { TelegramCommand } from "./update.ts";
 
-export const PRIVACY_URL = "https://baeventos.com/privacy";
+export const PRIVACY_URL = `${SITE_ORIGIN}/privacy`;
 
 export const COPY = {
   en: {

@@ -14,6 +14,7 @@ import {
   adaptStoredMessageToCanonical,
   canonicalFromDataResponse,
 } from "#features/chat/lib/canonical.ts";
+import { baCalendarDay } from "#shared/domain/ba-time.ts";
 import type { CanonicalChatResponse, Message } from "#shared/lib/types.ts";
 
 import type { SearchEventsInput } from "../tools/search-events.ts";
@@ -182,12 +183,5 @@ export function lastSearchContextFromMessages(
 
 /** Server-owned current calendar date in America/Argentina/Buenos_Aires. */
 export function currentDateInBuenosAires(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const values = new Map(parts.map((part) => [part.type, part.value]));
-  return `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
+  return baCalendarDay(now);
 }

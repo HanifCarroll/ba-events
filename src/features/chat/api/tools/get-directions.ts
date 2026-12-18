@@ -6,6 +6,7 @@
 
 import { Schema } from "effect";
 
+import { buildGoogleMapsDirectionsUrl } from "#shared/domain/links.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import {
   getEventWithVenue,
@@ -52,18 +53,15 @@ export function generateMapsUrl(
   venueName: string,
   origin?: string
 ): string {
-  // Use the destination parameter with the address
-  // Include venue name for better search results
   const destination = `${venueName}, ${address}, Buenos Aires, Argentina`;
-  const encodedDestination = encodeURIComponent(destination);
   const cleanOrigin = origin?.trim();
   if (cleanOrigin) {
     const originQuery = /buenos aires|argentina/i.test(cleanOrigin)
       ? cleanOrigin
       : `${cleanOrigin}, Buenos Aires, Argentina`;
-    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodedDestination}&travelmode=transit`;
+    return buildGoogleMapsDirectionsUrl(destination, originQuery);
   }
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodedDestination}`;
+  return buildGoogleMapsDirectionsUrl(destination);
 }
 
 // ============================================================================
