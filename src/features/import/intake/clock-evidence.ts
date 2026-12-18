@@ -80,10 +80,17 @@ const clockPattern = (colon: string) =>
     "giu"
   );
 const clock = clockPattern(":");
-// Only retained text preserves line breaks; official-page whitespace has already been folded.
-const captionClock = clockPattern(`${horizontal}*:${horizontal}*`);
-const numericColonBefore = /\d\s*:\s*$/u;
-const numericColonAfter = /^\s*:\s*(?:\d|$)/u;
+// Only a timing label at the start of a caption clause can disambiguate a spaced colon.
+const timingLabel = String.raw`(?:^|[\r\n\u2028\u2029|;])${horizontal}*(?:(?:nueva${horizontal}+)?funci[oó]n|hora(?:rio)?|inicio|show|a${horizontal}+las?)${horizontal}*:?${horizontal}+`;
+const hourUnitText = String.raw`(?:horas|hrs|hs?)\b`;
+const labeledColon = String.raw`(?<=${timingLabel}(?:[01]?\d|2[0-3]))(?:${horizontal}+:|:${horizontal}+)(?=[0-5]\d${horizontal}*${hourUnitText}(?![\p{L}\p{M}\p{N}_]|\s*:\s*\d))`;
+const captionClock = clockPattern(`:|${labeledColon}`);
+// Don't read the minute fragment of an incomplete labeled or bare clock as a new hour.
+const detachedMinutes = new RegExp(
+  String.raw`(?:${timingLabel}|(?:^|[\r\n\u2028\u2029])${horizontal}*)\d{1,2}(?:\s+:\s*|:\s+)(?:\d{1,2}(?:${horizontal}*${hourUnitText})?\s*:\s*)*$`,
+  "iu"
+);
+const danglingColon = /^\s*:\s*(?:\d|$)/u;
 const numberAfterHour = new RegExp(
   String.raw`^(?:${horizontal}*/${horizontal}*|${horizontal}+)\d`,
   "u"
@@ -164,37 +171,34 @@ function clockLexemes(source: string, caption: boolean) {
     const period = suffix?.[0].toLowerCase();
     const meridiem = period === "a" || period === "p";
     const hourUnit = period === "h";
-    // A broken numeric colon must not turn into a separate hour or a clipped clock.
     const brokenColon =
       caption &&
-      (spacedColon || !minute) &&
-      (numericColonBefore.test(before) || numericColonAfter.test(after));
-    const hasDayPrefix =
-      dayPrefix.test(prefix) && !completedDatePrefix.test(prefix);
-    const slashPrefix = /\d *\/$/.test(prefix);
-    // Without an hour unit, a bare or spaced number may be part of a price.
+      !separator &&
+      ((!suffix && danglingColon.test(after)) ||
+        (/:\s*$/u.test(before) &&
+          detachedMinutes.test(source.slice(0, start))));
+    // A trailing price can qualify a bare number, not a clock with its own time marker.
     const nonClock =
       brokenColon ||
       nonClockPrefix.test(prefix) ||
       durationSuffix.test(tail) ||
-      (spacedColon &&
-        (slashPrefix ||
-          (hasDayPrefix && Number(minute) <= 24) ||
-          /\b(?:en|con|las ultimas)$/u.test(prefix) ||
-          relativeDurationSuffix.test(tail))) ||
+      (spacedColon && relativeDurationSuffix.test(tail)) ||
       (compactCaptionHrs &&
         (relativeDurationPrefix.test(prefix) ||
           relativeDurationSuffix.test(tail))) ||
       (!separator && !suffix && ageCutoff.test(prefix)) ||
       (!hourUnit &&
         !meridiem &&
-        (separator !== ":" || spacedColon) &&
+        separator !== ":" &&
         currencySuffix.test(tail));
     const dateFragmentOrRating = /(?:\+|\d *[.–—-])$/.test(prefix);
+    const slashPrefix = /\d *\/$/.test(prefix);
     const listOnly =
       /\d\/$/.test(before) ||
       /^\/\d/.test(after) ||
       (!!listHrs && !/^\s/u.test(listHrs));
+    const hasDayPrefix =
+      dayPrefix.test(prefix) && !completedDatePrefix.test(prefix);
     // A bare field value ("Puertas:21") needs a delimiter, not a particular label.
     const bareAfterColon =
       !!delimiter &&

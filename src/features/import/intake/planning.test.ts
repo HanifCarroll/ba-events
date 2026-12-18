@@ -412,12 +412,12 @@ describe("Instagram candidate publication rules", () => {
     expect(verify("Precio: $20 30 hs", "20:30")).toEqual(missing);
   });
   it("verifies a horizontally spaced colon clock without changing the retained quote", () => {
-    const caption = "Función de prueba 18 :30 hs";
-    const verify = (excerpt: string) =>
+    const caption = "Nueva función 18 :30 hs";
+    const verify = (excerpt: string, time = "18:30") =>
       validateEvidence(
         {
           ...candidate(),
-          time: "18:30",
+          time,
           evidence: [{ ...candidate().evidence[0], excerpt }],
         },
         [{ ...post, caption }],
@@ -425,6 +425,9 @@ describe("Instagram candidate publication rules", () => {
         now
       );
     expect(verify(caption)).toEqual([]);
+    expect(verify(caption, "21:00")).toContain(
+      "Start time must appear in the cited excerpt"
+    );
     expect(verify("18:30 hs")).toContain(
       "Caption evidence must be an exact excerpt"
     );
