@@ -2,9 +2,9 @@ import type { D1Database, VectorizeIndex } from "@cloudflare/workers-types";
 /** Catalog and search queries on D1 (FTS5) and Vectorize. */
 import { Schema } from "effect";
 
+import { baCalendarDay, baDayStartIso } from "../../domain/ba-time.ts";
 import { UNKNOWN_END_DURATION_MS } from "../../domain/event-status.ts";
 import { catalogArtworkUrl } from "../artwork-url.ts";
-import { BA_TIMEZONE } from "../constants.ts";
 import { EVENT_KINDS } from "../event-kind.ts";
 import { tsRankCd, websearchToFts5 } from "../search/websearch-fts5.ts";
 import type { ChatEventPayload, EventFilters, Venue } from "../types.ts";
@@ -405,10 +405,8 @@ export async function getEventsHappeningNowD1(
   now = new Date()
 ): Promise<ChatEventPayload[]> {
   const at = now.toISOString();
-  const day = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: BA_TIMEZONE,
-  }).format(now);
-  const midnight = iso(`${day}T00:00:00-03:00`);
+  const day = baCalendarDay(now);
+  const midnight = baDayStartIso(day);
   const recent = new Date(
     now.getTime() - UNKNOWN_END_DURATION_MS
   ).toISOString();

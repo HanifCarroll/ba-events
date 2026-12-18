@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 
 import { buildDescriptionPresentationFields } from "#features/events/lib/description-presentation.server.ts";
+import { baDayStartLocalIso } from "#shared/domain/ba-time.ts";
 import {
   CURRENT_EMBEDDING_VERSION,
   embedEventWithDocument,
@@ -181,7 +182,7 @@ export const previewCandidateEffect = Effect.fn("intake.preview")(function* (
       ...(candidate.target_event_id ? [candidate.target_event_id] : []),
     ]),
   ];
-  const day = new Date(`${candidate.date}T00:00:00-03:00`);
+  const day = new Date(baDayStartLocalIso(candidate.date));
   const catalog = Number.isNaN(day.getTime())
     ? []
     : yield* store.eventsBetween(
@@ -209,7 +210,7 @@ export const previewCandidateEffect = Effect.fn("intake.preview")(function* (
     candidate,
     target,
     yield* candidateTimestamp.pipe(
-      Effect.orElseSucceed(() => `${candidate.date}T00:00:00-03:00`)
+      Effect.orElseSucceed(() => baDayStartLocalIso(candidate.date))
     )
   );
   const schedule = intakePublisherPolicy(
@@ -319,7 +320,7 @@ export const previewCandidateEffect = Effect.fn("intake.preview")(function* (
     name: candidate.name,
     ...proposedStart,
     ...(decision.action === "held"
-      ? { starts_at: `${candidate.date}T00:00:00-03:00` }
+      ? { starts_at: baDayStartLocalIso(candidate.date) }
       : {}),
     venue_id: candidate.venue_id,
     description_es:

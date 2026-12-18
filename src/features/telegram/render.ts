@@ -1,4 +1,6 @@
 import { formatAdmissionForTelegram } from "#shared/domain/admission.ts";
+import { BA_TIMEZONE as TIME_ZONE } from "#shared/domain/ba-time.ts";
+import { SITE_ORIGIN } from "#shared/domain/links.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import {
   extractRecommendationFraming,
@@ -12,8 +14,6 @@ import type {
 
 import type { TelegramInlineKeyboardMarkup } from "./client.ts";
 
-const SITE_ORIGIN = "https://baeventos.com";
-const TIME_ZONE = "America/Argentina/Buenos_Aires";
 const MAX_MESSAGE = 4096;
 
 export interface TelegramRenderedMessage {

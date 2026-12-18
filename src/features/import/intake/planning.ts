@@ -1,3 +1,8 @@
+import {
+  baCalendarDay,
+  baClockTime,
+  baWallTimeToUtcIso,
+} from "#shared/domain/ba-time.ts";
 import { publisherSet } from "#shared/lib/db/publisher-field-authority.ts";
 import {
   citesCreditName,
@@ -222,23 +227,13 @@ export const searchInputsChanged = (
   JSON.stringify(before.categories ?? []) !==
     JSON.stringify(after.categories ?? []);
 
-export const baDate = (iso: string) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-  }).format(new Date(iso));
-export const baTime = (iso: string) =>
-  new Intl.DateTimeFormat("en-GB", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(iso));
+export const baDate = (iso: string) => baCalendarDay(iso);
+export const baTime = (iso: string) => baClockTime(iso);
 
 function localTimestamp(date: string, time: string): string {
-  const parsed = new Date(`${date}T${time}:00-03:00`);
-  if (Number.isNaN(parsed.getTime()) || baDate(parsed.toISOString()) !== date)
-    throw new Error("Invalid calendar date");
-  return parsed.toISOString();
+  const iso = baWallTimeToUtcIso(date, time);
+  if (!iso || baDate(iso) !== date) throw new Error("Invalid calendar date");
+  return iso;
 }
 
 /** The timezone is explicit even when the catalog uses a time-TBA placeholder. */

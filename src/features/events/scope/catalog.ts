@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
-import { BA_TIMEZONE } from "#shared/lib/constants.ts";
+import { baCalendarDay, baDayStartIso } from "#shared/domain/ba-time.ts";
 import { eventColumnsWith } from "#shared/lib/db/event-columns.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 
@@ -24,7 +24,7 @@ export interface ScopeRow {
 }
 
 export function scopeDayStart(now: Date) {
-  return `${now.toLocaleDateString("en-CA", { timeZone: BA_TIMEZONE })}T03:00:00.000Z`;
+  return baDayStartIso(baCalendarDay(now));
 }
 
 /** Cron prioritizes recently cleared judgments, then recent imports/edits. Backfill uses a stable start/id cursor. */

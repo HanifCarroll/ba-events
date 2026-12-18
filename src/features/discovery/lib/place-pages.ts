@@ -9,6 +9,10 @@ import {
   type HomeAgendaCardEvent,
   type HomeAgendaEvent,
 } from "#features/events/lib/home-feed.ts";
+import {
+  ENGLISH_BARRIO_SLUGS,
+  type EnglishBarrioSlug,
+} from "#shared/domain/links.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { AgendaListing } from "#shared/lib/db/event-reads-d1.server.ts";
@@ -45,15 +49,8 @@ export const barriosBySlug: ReadonlyMap<string, Neighborhood> = new Map(
 export const barrioPaths: ReadonlyMap<string, string> = new Map(
   NEIGHBORHOODS.map((name) => [name, `/agenda/barrio/${placeSlug(name)}`])
 );
-export const englishBarrioSlugs = [
-  "palermo",
-  "recoleta",
-  "san-telmo",
-  "villa-crespo",
-  "la-boca",
-  "puerto-madero",
-] as const;
-export type EnglishBarrioSlug = (typeof englishBarrioSlugs)[number];
+export const englishBarrioSlugs = ENGLISH_BARRIO_SLUGS;
+export type { EnglishBarrioSlug };
 export const englishBarrioPaths: ReadonlyMap<string, string> = new Map(
   englishBarrioSlugs.flatMap((slug) => {
     const barrio = barriosBySlug.get(slug);
