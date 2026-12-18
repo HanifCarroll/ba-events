@@ -3,7 +3,13 @@
  * `INTAKE_API_URL` and `INTAKE_API_TOKEN` are set. `remoteCollection` is the collection store over that API, so `collect`
  * keeps its Apify calls (the Mac's CLI login) and primary image downloads on the Mac.
  */
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+
+import {
+  IntakeIdResponseSchema,
+  IntakeLatestObservationResponseSchema,
+  IntakeStoredMediaResponseSchema,
+} from "#shared/contracts/intake.ts";
 
 import { importTry, ImportOperationError } from "../core/effect-utils.ts";
 import type {
@@ -74,14 +80,16 @@ export function intakeApi(
         observation_id: observationId,
         position: String(position),
       }).toString();
-      return (await answer(
-        await fetcher(target, {
-          method: "PUT",
-          headers: { ...auth, "content-type": "application/octet-stream" },
-          body: bytes as Uint8Array<ArrayBuffer>,
-          signal: AbortSignal.timeout(120_000),
-        })
-      )) as { object_key: string };
+      return Schema.decodeUnknownSync(IntakeStoredMediaResponseSchema)(
+        await answer(
+          await fetcher(target, {
+            method: "PUT",
+            headers: { ...auth, "content-type": "application/octet-stream" },
+            body: bytes as Uint8Array<ArrayBuffer>,
+            signal: AbortSignal.timeout(120_000),
+          })
+        )
+      );
     },
     getMedia: async (objectKey) => {
       const response = await fetcher(url(`media/${objectKey}`), {
@@ -125,10 +133,9 @@ export function remoteCollection(api: IntakeApi): CollectionStore {
           ).month
       ),
     latestObservation: (postId) =>
-      op("intake.latest", () =>
-        api.call<{ id: string; content_hash: string } | null>(
-          "collection/latest",
-          { post_id: postId }
+      op("intake.latest", async () =>
+        Schema.decodeUnknownSync(IntakeLatestObservationResponseSchema)(
+          await api.call("collection/latest", { post_id: postId })
         )
       ),
     touchObservation: (id) =>
@@ -136,13 +143,17 @@ export function remoteCollection(api: IntakeApi): CollectionStore {
         Effect.asVoid
       ),
     upsertObservation: (row) =>
-      op("intake.observe", () =>
-        api.call<{ id: string }>("collection/observe", row)
+      op("intake.observe", async () =>
+        Schema.decodeUnknownSync(IntakeIdResponseSchema)(
+          await api.call("collection/observe", row)
+        )
       ),
     mediaPositions: (id) =>
-      op("intake.saved-media", () =>
-        api.call<number[]>("collection/positions", { id })
-      ),
+      op("intake.saved-media", async () => [
+        ...Schema.decodeUnknownSync(Schema.Array(Schema.Int))(
+          await api.call("collection/positions", { id })
+        ),
+      ]),
     retainImage: (observationId, position, image) =>
       op("intake.store-image", () =>
         api.putMedia(observationId, position, image.bytes)

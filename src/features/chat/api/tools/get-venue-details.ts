@@ -59,20 +59,6 @@ export const createGetVenueDetailsTool = (
 
     inputSchema: getVenueDetailsInputSchema,
 
-    anthropicSchema: {
-      type: "object",
-      properties: {
-        venueId: {
-          type: "string",
-          description: "The venue ID (if known from a previous event search)",
-        },
-        venueName: {
-          type: "string",
-          description: "The name of the venue to search for",
-        },
-      },
-    },
-
     requiresAuth: false,
 
     execute: async (input, context) => {

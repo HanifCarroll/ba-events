@@ -35,17 +35,6 @@ export const createGetEventDetailsTool = (read = getEventDetailsForUser) =>
 
     inputSchema: getEventDetailsInputSchema,
 
-    anthropicSchema: {
-      type: "object",
-      properties: {
-        eventId: {
-          type: "string",
-          description: "The event ID to get details for",
-        },
-      },
-      required: ["eventId"],
-    },
-
     requiresAuth: false,
 
     execute: async (input, context) => {

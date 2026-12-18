@@ -1,4 +1,4 @@
-import { Clock, Data, Effect, Layer } from "effect";
+import { Clock, Data, Effect, Layer, Schema } from "effect";
 
 import {
   createTelegramClient,
@@ -8,7 +8,7 @@ import { runTelegramHealthCheckEffect } from "#features/telegram/health.ts";
 import { purgeTelegramRetentionEffect } from "#features/telegram/retention.ts";
 import {
   parseTelegramTaskPayload,
-  type TelegramTaskPayload,
+  TelegramTaskPayloadSchema,
 } from "#features/telegram/task-payload.ts";
 import {
   defaultTelegramTurnDependencies,
@@ -87,13 +87,14 @@ export type Env = {
   DB_READ_ONLY?: string;
 };
 
-export type InboxItem = {
-  updateId: string;
-  payload: TelegramTaskPayload;
-  attempts: number;
+export const InboxItemSchema = Schema.Struct({
+  updateId: Schema.String,
+  payload: TelegramTaskPayloadSchema,
+  attempts: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Absent on legacy rows. Once durable, cleanup must not re-execute the turn. */
-  phase?: "pending" | "acknowledging";
-};
+  phase: Schema.optionalKey(Schema.Literals(["pending", "acknowledging"])),
+});
+export type InboxItem = typeof InboxItemSchema.Type;
 
 type InboxProcessor = (item: InboxItem, env: Env) => Promise<void>;
 
@@ -327,10 +328,19 @@ export class TelegramInbox {
             const iterator =
               items instanceof Map ? items.entries() : items.entries();
             const entry = iterator.next().value as
-              | [string, InboxItem]
+              | [string, unknown]
               | undefined;
             if (!entry) return;
-            const [key, item] = entry;
+            const [key, rawItem] = entry;
+            const decodedItem =
+              Schema.decodeUnknownResult(InboxItemSchema)(rawItem);
+            if (decodedItem._tag !== "Success") {
+              yield* storageTry("deleteCorruptItem", () => storage.delete(key));
+              const now = yield* Clock.currentTimeMillis;
+              yield* scheduleAlarmIfDue(storage, now);
+              return;
+            }
+            const item = decodedItem.success;
             const seenKey = `${SEEN_PREFIX}${item.updateId}`;
             const lifecycle = createInboxLifecycle(item);
             if (lifecycle.getSnapshot().matches("processing")) {

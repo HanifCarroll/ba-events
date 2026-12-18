@@ -181,87 +181,6 @@ The result includes coverage metadata: the window you searched, total matches, a
 
   inputSchema: searchEventsInputSchema,
 
-  anthropicSchema: {
-    type: "object",
-    properties: {
-      query: {
-        type: "string",
-        description: `Natural language search query for semantic matching. Use for descriptive/vibe text, and for named days / weekday-only asks ("Saturday", "Monday or Tuesday", "during the week", "on weekdays") which the tool resolves to Buenos Aires date windows. Put other resolvable specifics in their own fields: "free"/"gratis" → isFree, named neighborhoods → neighborhoods, a named venue → venueName, explicit calendar dates → dateFrom/dateTo, exclusions ("except techno") → avoid.`,
-      },
-      categories: {
-        type: "array",
-        items: { type: "string" },
-        description: `Event categories to filter by. Options: ${CATEGORIES.join(", ")}`,
-      },
-      neighborhoods: {
-        type: "array",
-        items: { type: "string" },
-        description:
-          'Buenos Aires neighborhoods to filter by (canonical names, or aliases like "Palermo Soho"). Multiple allowed.',
-      },
-      includeNearby: {
-        type: "boolean",
-        description:
-          'Set true ONLY when the user asks for events "near", "around", "nearby", "cerca de", or "por la zona de" a neighborhood. Expands the requested neighborhood(s) to include official bordering Buenos Aires barrios.',
-      },
-      venueName: {
-        type: "string",
-        description:
-          'A named venue / venue alias to search for (e.g. "Niceto"). Resolves to venue ids via venue lookup.',
-      },
-      venueIds: {
-        type: "array",
-        items: { type: "string" },
-        description: "Explicit venue database ids to filter by.",
-      },
-      dateFrom: {
-        type: "string",
-        description:
-          "Earliest start date/datetime (ISO) to include events from. Use for explicit calendar dates and ranges the user names.",
-      },
-      dateTo: {
-        type: "string",
-        description:
-          "Latest start date/datetime (ISO) to include events up to. Use for explicit calendar dates and ranges the user names.",
-      },
-      isFree: {
-        type: "boolean",
-        description:
-          "Set true for free events, false to exclude free events; omit for either",
-      },
-      maxPrice: {
-        type: "number",
-        description: "Maximum price in ARS",
-      },
-      minAge: {
-        type: "number",
-        description:
-          "The attendee's age (0-99). Filters out events with a higher minimum-age restriction.",
-      },
-      timeFilter: {
-        type: "string",
-        enum: [...SEARCH_TIME_FILTERS],
-        description: TIME_FILTER_DESCRIPTION,
-      },
-      avoid: {
-        type: "array",
-        items: { type: "string" },
-        description: `Free-text exclusions — things the user explicitly does NOT want (e.g. ["techno"]).`,
-      },
-      objective: {
-        type: "string",
-        enum: ["search", "surprise"],
-        description:
-          'Set to "surprise" for a decisive single pick when the user says "surprise me" / "pick for me".',
-      },
-      limit: {
-        type: "number",
-        description:
-          'Maximum number of events to return and display (1-5). Use this to match the user\'s request - e.g., if they ask for "top 3 events", set limit to 3.',
-      },
-    },
-  },
-
   requiresAuth: false,
 
   execute: async (input, context) => {
@@ -342,16 +261,18 @@ The result includes coverage metadata: the window you searched, total matches, a
         (!intent.must.venueIds || intent.must.venueIds.length === 0)
       ) {
         const maxEventDate = await getFurthestEventDate(context.abortSignal);
+        const note = `unknown venue: ${input.venueName}`;
         const formatted = JSON.stringify({
           count: 0,
           events: [],
-          note: `unknown venue: ${input.venueName}`,
+          note,
         });
         return {
           success: true,
           searchRetryBoundary: retryBoundary,
           searchAnchor,
           events: [],
+          note,
           formatted,
           metadata: {
             resultCount: 0,

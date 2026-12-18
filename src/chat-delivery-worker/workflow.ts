@@ -4,6 +4,7 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from "cloudflare:workers";
+import { Schema } from "effect";
 
 import {
   workflowRequest,
@@ -22,6 +23,11 @@ const commitPolicy = {
   retries: { limit: 3, delay: "1 second", backoff: "constant" as const },
   timeout: "20 seconds",
 };
+const WorkflowCallResponseSchema = Schema.Struct({
+  phase: Schema.String,
+  fence: Schema.Finite,
+});
+
 async function call(
   env: ChatDeliveryEnv,
   name: string,
@@ -33,7 +39,9 @@ async function call(
     await workflowRequest(env.CHAT_DELIVERY_SECRET, name, action, stage)
   );
   if (!response.ok) throw new Error("Chat workflow delivery unavailable");
-  return (await response.json()) as { phase: string; fence: number };
+  return Schema.decodeUnknownSync(WorkflowCallResponseSchema)(
+    await response.json()
+  );
 }
 /** Generation and authoritative publication are separately checkpointed, idempotent stages. */
 export class ChatResponseWorkflow extends WorkflowEntrypoint<

@@ -82,26 +82,6 @@ Provide either an eventId or venueId. If both are provided, eventId takes priori
 
     inputSchema: getDirectionsInputSchema,
 
-    anthropicSchema: {
-      type: "object",
-      properties: {
-        eventId: {
-          type: "string",
-          description: "The ID of the event to get directions to",
-        },
-        venueId: {
-          type: "string",
-          description:
-            "The ID of the venue to get directions to (use if no event ID)",
-        },
-        origin: {
-          type: "string",
-          description:
-            "Optional starting point (neighborhood, landmark, station, or address in Buenos Aires) when the user says where they are coming from. Generates a public transit route.",
-        },
-      },
-    },
-
     requiresAuth: false,
 
     execute: async (input, context) => {

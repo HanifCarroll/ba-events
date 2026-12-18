@@ -88,11 +88,22 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+const DailyScrapePayloadSchema = Schema.Struct({
+  scheduledTime: Schema.optional(Schema.String),
+});
+
 /** 09:00 UTC (06:00 Buenos Aires): import every source, then drain the new events' enrichment. */
 export class DailyScrapeWorkflow extends WorkflowEntrypoint<JobsEnv, unknown> {
   async run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
-    const params = event.payload as { scheduledTime?: string } | undefined;
-    const scheduledTime = params?.scheduledTime ?? null;
+    const rawPayload: unknown =
+      event.payload === undefined ? {} : event.payload;
+    const decoded = Schema.decodeUnknownResult(DailyScrapePayloadSchema)(
+      rawPayload
+    );
+    const scheduledTime =
+      decoded._tag === "Success"
+        ? (decoded.success.scheduledTime ?? null)
+        : null;
     const run = await step.do("open scrape run", policy("10 minutes"), () =>
       openScrapeRun(catalogStoreFor(this.env), event.instanceId, scheduledTime)
     );
