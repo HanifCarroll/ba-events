@@ -138,8 +138,9 @@ export async function processScopeBatch(
   const judgedAt = new Date().toISOString();
   const write = db.prepare(`UPDATE events SET ${applyJudgment}
     WHERE id = ? AND status = 'scheduled' AND (scope IS NULL OR scope_version IS NOT ?)
-      AND EXISTS (SELECT 1 FROM event_scope_inputs s WHERE s.id = events.id AND s.input = ?)`);
-  const results = await db.batch(
+      AND EXISTS (SELECT 1 FROM event_scope_inputs s WHERE s.id = events.id AND s.input = ?)
+    RETURNING id`);
+  const results = await db.batch<{ id: string }>(
     rows.map((row, index) => {
       const { scope, kind, reason } = decisions[index]!;
       const judgment = {
@@ -157,10 +158,11 @@ export async function processScopeBatch(
       );
     })
   );
+  // D1's meta.changes includes rows written by triggers (e.g. vector_metadata_sync); RETURNING counts only updated events.
   return {
     report,
     failed: 0,
-    applied: results.reduce((total, result) => total + result.meta.changes, 0),
+    applied: results.reduce((total, result) => total + result.results.length, 0),
   };
 }
 

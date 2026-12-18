@@ -8,6 +8,7 @@ import {
   it,
   vi,
 } from "@effect/vitest";
+
 import { d1Catalog } from "#features/import/core/catalog-store-d1.ts";
 import { CURRENT_EMBEDDING_VERSION } from "#shared/lib/ai/embeddings.ts";
 
