@@ -11,7 +11,7 @@ import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
  * 3. Fixed paid admission (`price > 0`, optional advance flag).
  * 4. Unknown admission (unstated price is unknown, never free).
  */
-export type Admission = Data.TaggedEnum<{
+export type EventAdmission = Data.TaggedEnum<{
   readonly Free: {};
   readonly PayWhatYouCan: {};
   readonly Paid: {
@@ -21,7 +21,7 @@ export type Admission = Data.TaggedEnum<{
   readonly Unknown: {};
 }>;
 
-export const Admission = Data.taggedEnum<Admission>();
+export const Admission = Data.taggedEnum<EventAdmission>();
 
 const A_LA_GORRA = /\ba la gorra\b/;
 const PAY_WHAT_YOU_CAN =
@@ -56,7 +56,7 @@ export interface AdmissionInput {
   readonly priceNote?: string | null | undefined;
 }
 
-export function resolveAdmission(input: AdmissionInput): Admission {
+export function resolveAdmission(input: AdmissionInput): EventAdmission {
   const pwyc =
     typeof input.payWhatYouCan === "boolean"
       ? input.payWhatYouCan
