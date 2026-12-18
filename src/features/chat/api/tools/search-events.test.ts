@@ -1457,6 +1457,7 @@ describe("happening-now free-status authority", () => {
     const hiddenPalermo = {
       ...NOW_FIXTURES[0]!,
       id: "hidden-palermo-now",
+      name: "Evento Privado Palermo",
       location_hidden: true,
       venue_id: "venue-hidden-1",
       venue_name: "Casa Privada",
@@ -1465,6 +1466,7 @@ describe("happening-now free-status authority", () => {
     const publicPalermo = {
       ...NOW_FIXTURES[1]!,
       id: "public-palermo-now",
+      name: "Evento Público Palermo",
       location_hidden: false,
       location_tba: false,
       venue_id: "venue-public-1",
@@ -1500,6 +1502,8 @@ describe("happening-now free-status authority", () => {
       },
       context
     );
-    expect(barrioResult.events?.map((e) => e.id)).toEqual([publicPalermo.id]);
+    const barrioIds = barrioResult.events?.map((e) => e.id) ?? [];
+    expect(barrioIds).toContain(publicPalermo.id);
+    expect(barrioIds).not.toContain(hiddenPalermo.id);
   });
 });

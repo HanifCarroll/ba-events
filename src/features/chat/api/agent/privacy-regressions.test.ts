@@ -27,13 +27,13 @@ beforeAll(async () => {
     db
       .prepare(
         `INSERT INTO users (id, email, name, email_verified, created_at, updated_at)
-         VALUES (?, ?, ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`
+         VALUES (?, ?, ?, 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
       )
       .bind(USER_ID, "privacy@example.test", "Privacy Test"),
     db
       .prepare(
         `INSERT INTO venues (id, name, neighborhood, address, instagram_handle, created_at)
-         VALUES (?, ?, ?, ?, ?, '2026-01-01T00:00:00Z')`
+         VALUES (?, ?, ?, ?, ?, '2026-01-01T00:00:00.000Z')`
       )
       .bind(
         VENUE_ID,
@@ -47,7 +47,7 @@ beforeAll(async () => {
         `INSERT INTO events (
            id, name, starts_at, venue_id, status, scope, location_hidden, location_tba,
            categories, is_free, source, created_at, updated_at
-         ) VALUES (?, ?, '2027-06-01T23:00:00.000Z', ?, 'scheduled', 'in', 1, 0, '["music"]', 0, 'instagram', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`
+         ) VALUES (?, ?, '2027-06-01T23:00:00.000Z', ?, 'scheduled', 'in', 1, 0, '["music"]', 0, 'instagram', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
       )
       .bind(HIDDEN_EVENT_ID, "Concierto Secreto", VENUE_ID),
     db
@@ -55,14 +55,14 @@ beforeAll(async () => {
         `INSERT INTO events (
            id, name, starts_at, venue_id, status, scope, location_hidden, location_tba,
            categories, is_free, source, created_at, updated_at
-         ) VALUES (?, ?, '2027-06-02T23:00:00.000Z', ?, 'scheduled', 'in', 0, 1, '["music"]', 0, 'instagram', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`
+         ) VALUES (?, ?, '2027-06-02T23:00:00.000Z', ?, 'scheduled', 'in', 0, 1, '["music"]', 0, 'instagram', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
       )
       .bind(TBA_EVENT_ID, "Concierto Sin Lugar", VENUE_ID),
     db
       .prepare(
         `INSERT INTO saved_events (id, user_id, event_id, created_at)
-         VALUES ('save-1', ?, ?, '2026-01-02T00:00:00Z'),
-                ('save-2', ?, ?, '2026-01-03T00:00:00Z')`
+         VALUES ('save-1', ?, ?, '2026-01-02T00:00:00.000Z'),
+                ('save-2', ?, ?, '2026-01-03T00:00:00.000Z')`
       )
       .bind(USER_ID, HIDDEN_EVENT_ID, USER_ID, TBA_EVENT_ID),
   ]);
