@@ -1,4 +1,7 @@
-import { UNKNOWN_END_DURATION_MS } from "#shared/domain/event-status.ts";
+import {
+  DISPLAYABLE_EVENT_STATUSES,
+  UNKNOWN_END_DURATION_MS,
+} from "#shared/domain/event-status.ts";
 
 /**
  * Canonical D1 SQL visibility predicates for `events` queries.
@@ -12,8 +15,12 @@ type EventAlias = "e" | "events" | "";
 const col = (alias: EventAlias, name: string) =>
   alias ? `${alias}.${name}` : name;
 
+const DISPLAYABLE_STATUS_SQL = DISPLAYABLE_EVENT_STATUSES.map(
+  (status) => `'${status}'`
+).join(", ");
+
 export const sqlDisplayableStatus = (alias: EventAlias = "e") =>
-  `${col(alias, "status")} IN ('scheduled', 'past')`;
+  `${col(alias, "status")} IN (${DISPLAYABLE_STATUS_SQL})`;
 
 export const sqlInScope = (alias: EventAlias = "e") =>
   `${col(alias, "scope")} = 'in'`;

@@ -115,7 +115,7 @@ async function event(name: string, fields: EventFields = {}) {
       at(fields.starts_at ?? "2026-12-01T22:00:00Z"),
       fields.ends_at ? at(fields.ends_at) : null,
       fields.status ?? "scheduled",
-      fields.location_hidden ? null : (fields.venue_id ?? null),
+      fields.venue_id ?? null,
       JSON.stringify(fields.categories ?? []),
       fields.price ?? null,
       fields.is_free ? 1 : 0,
@@ -1236,10 +1236,43 @@ describe("venue similarity on D1", () => {
       starts_at: "2026-11-24T14:00:00Z",
       venue_id: palermo,
     });
-    const hiddenVenue = await event("Privado Palermo", {
-      starts_at: "2026-11-24T22:00:00Z",
+    // Temporarily bypass the insert trigger so we can verify sqlPublicLocation
+    // rejects a hidden-location row even if a legacy venue_id is still attached.
+    let hiddenVenue: string;
+    await db
+      .prepare("DROP TRIGGER events_hidden_location_has_no_venue_insert")
+      .run();
+    try {
+      hiddenVenue = await event("Privado Palermo", {
+        starts_at: "2026-11-24T22:00:00Z",
+        venue_id: palermo,
+        location_hidden: true,
+      });
+    } finally {
+      await db
+        .prepare(
+          `CREATE TRIGGER events_hidden_location_has_no_venue_insert AFTER INSERT ON events
+          WHEN NEW.location_hidden = 1 AND NEW.venue_id IS NOT NULL
+          BEGIN
+            UPDATE events SET venue_id = NULL WHERE id = NEW.id;
+          END`
+        )
+        .run();
+    }
+    const persistedHidden = await db
+      .prepare(
+        "SELECT venue_id, scope, location_hidden FROM events WHERE id = ?"
+      )
+      .bind(hiddenVenue)
+      .first<{
+        venue_id: string | null;
+        scope: string | null;
+        location_hidden: number;
+      }>();
+    expect(persistedHidden).toEqual({
       venue_id: palermo,
-      location_hidden: true,
+      scope: "in",
+      location_hidden: 1,
     });
     const tbaVenue = await event("TBA Palermo", {
       starts_at: "2026-11-24T22:30:00Z",

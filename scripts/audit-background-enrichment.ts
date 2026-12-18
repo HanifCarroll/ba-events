@@ -8,6 +8,7 @@
 
 import { selectBackgroundTarget } from "../src/shared/lib/background/enrich-event.ts";
 import { retrieveBackground } from "../src/shared/lib/background/retrieve.ts";
+import { sqlScheduledInScope } from "../src/shared/lib/db/event-visibility.ts";
 import { readD1, type ReadD1 } from "./read-d1.ts";
 
 interface DbSummaryRow {
@@ -56,7 +57,7 @@ export async function renderStoredAuditReport(
     `SELECT e.event_kind, coalesce(eb.status, 'pending') AS status, eb.match_confidence, COUNT(*) AS n
      FROM events e
      LEFT JOIN event_background eb ON eb.event_id = e.id
-     WHERE e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= ?
+     WHERE ${sqlScheduledInScope("e")} AND e.starts_at >= ?
      GROUP BY e.event_kind, coalesce(eb.status, 'pending'), eb.match_confidence
      ORDER BY e.event_kind, n DESC`,
     [nowIso]
@@ -66,7 +67,7 @@ export async function renderStoredAuditReport(
     `SELECT e.id, e.name, e.event_kind, eb.match_confidence, eb.context_es, eb.context_en, eb.structured_facts, eb.sources
      FROM event_background eb
      JOIN events e ON e.id = eb.event_id
-     WHERE eb.status = 'completed' AND e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= ?
+     WHERE eb.status = 'completed' AND ${sqlScheduledInScope("e")} AND e.starts_at >= ?
      ORDER BY (eb.match_confidence = 'confirmed') DESC, eb.enriched_at DESC
      LIMIT ?`,
     [nowIso, sampleLimit]
@@ -128,7 +129,7 @@ export async function renderDryRunRetrievalReport(
             e.ticket_url, e.organizer_name, e.performers
      FROM events e
      LEFT JOIN venues v ON v.id = e.venue_id
-     WHERE e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= ?
+     WHERE ${sqlScheduledInScope("e")} AND e.starts_at >= ?
      ORDER BY e.starts_at ASC, e.id ASC
      LIMIT ?`,
     [nowIso, limit]

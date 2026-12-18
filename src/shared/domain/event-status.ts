@@ -15,7 +15,10 @@ export type DisplayableEventStatus =
 export function isDisplayableStatus(
   status: string | null | undefined
 ): status is DisplayableEventStatus {
-  return status === "scheduled" || status === "past";
+  return (
+    typeof status === "string" &&
+    (DISPLAYABLE_EVENT_STATUSES as readonly string[]).includes(status)
+  );
 }
 
 /**
@@ -25,9 +28,7 @@ export function isDisplayableStatus(
  */
 export const UNKNOWN_END_DURATION_MS = 3 * 60 * 60 * 1000;
 
-export function normalizeSchemaOrgEventStatus(
-  value: unknown
-): EventStatus | null {
+export function normalizeSchemaOrgToken(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const tail =
     value
@@ -35,6 +36,17 @@ export function normalizeSchemaOrgEventStatus(
       .split(/[/#]/)
       .pop()
       ?.replace(/[^a-z]/g, "") ?? "";
+  return tail || null;
+}
+
+export function isSchemaOrgSoldOut(value: unknown): boolean {
+  return normalizeSchemaOrgToken(value) === "soldout";
+}
+
+export function normalizeSchemaOrgEventStatus(
+  value: unknown
+): EventStatus | null {
+  const tail = normalizeSchemaOrgToken(value);
   if (!tail) return null;
   const normalized = tail.startsWith("event")
     ? tail.slice("event".length)

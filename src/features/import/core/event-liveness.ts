@@ -9,7 +9,11 @@
 
 import type { D1Database, Vectorize } from "@cloudflare/workers-types";
 
-import { normalizeSchemaOrgEventStatus } from "#shared/domain/event-status.ts";
+import {
+  isSchemaOrgSoldOut,
+  normalizeSchemaOrgEventStatus,
+  normalizeSchemaOrgToken,
+} from "#shared/domain/event-status.ts";
 import {
   USER_AGENT,
   cleanText,
@@ -207,12 +211,6 @@ export function resolveLivenessTarget(event: {
   return null;
 }
 
-function normalizeSchemaToken(value: string): string {
-  const trimmed = value.trim();
-  const fragment = trimmed.split("/").pop() ?? trimmed;
-  return fragment.replace(/^https?:\/\/schema\.org\//i, "").toLowerCase();
-}
-
 function normalizeEventStatusToken(
   value: unknown
 ): "canceled" | "postponed" | "other" | null {
@@ -270,7 +268,7 @@ function collectOfferAvailabilities(offers: unknown, out: string[]): void {
   }
   const obj = offers as Record<string, unknown>;
   if (typeof obj.availability === "string") {
-    const token = normalizeSchemaToken(obj.availability);
+    const token = normalizeSchemaOrgToken(obj.availability);
     if (token) out.push(token);
   }
   if (obj.offers) {
@@ -305,7 +303,7 @@ export function extractJsonLdLiveness(html: string): {
     collectOfferAvailabilities(eventNodes[0].offers, availabilities);
     if (
       availabilities.length > 0 &&
-      availabilities.every((a) => a === "soldout")
+      availabilities.every((a) => isSchemaOrgSoldOut(a))
     ) {
       return { outcome: "sold_out", signal: "jsonld_sold_out" };
     }

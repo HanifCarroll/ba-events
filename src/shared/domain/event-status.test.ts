@@ -13,7 +13,9 @@ import {
   DISPLAYABLE_EVENT_STATUSES,
   UNKNOWN_END_DURATION_MS,
   isDisplayableStatus,
+  isSchemaOrgSoldOut,
   normalizeSchemaOrgEventStatus,
+  normalizeSchemaOrgToken,
 } from "./event-status.ts";
 
 describe("event-status & visibility predicates", () => {
@@ -42,6 +44,15 @@ describe("event-status & visibility predicates", () => {
     expect(normalizeSchemaOrgEventStatus("past")).toBe("past");
     expect(normalizeSchemaOrgEventStatus("EventMovedOnline")).toBeNull();
     expect(normalizeSchemaOrgEventStatus(42)).toBeNull();
+    expect(normalizeSchemaOrgToken("https://schema.org/#SoldOut")).toBe(
+      "soldout"
+    );
+    expect(isSchemaOrgSoldOut("https://schema.org/SoldOut")).toBe(true);
+    expect(isSchemaOrgSoldOut("https://schema.org#SoldOut")).toBe(true);
+    expect(isSchemaOrgSoldOut("https://schema.org/#SoldOut")).toBe(true);
+    expect(isSchemaOrgSoldOut("Sold Out")).toBe(true);
+    expect(isSchemaOrgSoldOut("SOLD_OUT")).toBe(true);
+    expect(isSchemaOrgSoldOut("https://schema.org/InStock")).toBe(false);
   });
 
   it("builds canonical SQL visibility fragments and unknown-end cutoffs", () => {

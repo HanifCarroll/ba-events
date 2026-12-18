@@ -93,11 +93,11 @@ type Where = { sql: string[]; values: unknown[] };
 /**
  * Lexical and semantic searches let an unpriced event through a price cap
  * (`priceCap: 'or-null'`); the filter-only reads compare the price itself, so an unpriced event fails (`'strict'`).
- * The filter-only list applies avoided genres after decoding its bounded result.
+ * All search paths apply avoided genres in SQL before `LIMIT`.
  */
 function filterSql(
   filters: EventFilters,
-  options: { priceCap: "or-null" | "strict"; avoidGenres: boolean }
+  options: { priceCap: "or-null" | "strict" }
 ): Where {
   const where: Where = { sql: [sqlInScope("e")], values: [] };
   const add = (sql: string, ...values: unknown[]) => {
@@ -172,7 +172,7 @@ function filterSql(
   }
   if (filters.minAge !== undefined)
     add("(e.min_age IS NULL OR e.min_age <= ?)", filters.minAge);
-  const avoid = options.avoidGenres ? list(filters.avoidGenres) : null;
+  const avoid = list(filters.avoidGenres);
   if (avoid) {
     add(
       `NOT EXISTS (SELECT 1 FROM json_each(e.facets, '$.genres') g WHERE g.value IN (SELECT value FROM json_each(?)))`,
@@ -202,7 +202,7 @@ export async function lexicalEventSearchD1(
 ): Promise<ChatEventPayload[]> {
   const match = websearchToFts5(query);
   if (!match) return [];
-  const where = filterSql(filters, { priceCap: "or-null", avoidGenres: true });
+  const where = filterSql(filters, { priceCap: "or-null" });
   const { results: matches } = await db
     .prepare(`SELECT e.id, e.starts_at,
       coalesce(e.search_document, e.name || ' ' || coalesce(e.description_es, '')) || ' ' || coalesce(v.name, '') AS text
@@ -225,7 +225,7 @@ export async function lexicalEventSearchD1(
   if (ranked.length === 0) return [];
   const { results } = await db
     .prepare(`SELECT ${EVENT_COLUMNS} FROM ${FROM_EVENTS}
-    WHERE e.id IN (SELECT value FROM json_each(?)) AND e.status = 'scheduled' AND e.scope = 'in'`)
+    WHERE e.id IN (SELECT value FROM json_each(?)) AND ${sqlScheduledInScope("e")}`)
     .bind(JSON.stringify(ranked.map((row) => row.id)))
     .all();
   const events = new Map(
@@ -282,7 +282,7 @@ export async function semanticEventSearchD1(
     : (today?.explicitStart ?? filters.startsAfter);
   if (earliestStart) startsAt.$gte = Date.parse(earliestStart);
   if (filters.startsBefore) startsAt.$lte = Date.parse(filters.startsBefore);
-  const where = filterSql(filters, { priceCap: "or-null", avoidGenres: true });
+  const where = filterSql(filters, { priceCap: "or-null" });
   const earlierUpperBound =
     today && canStartBeforeToday
       ? today.dayStart
@@ -357,13 +357,13 @@ export async function semanticEventSearchD1(
     .slice(0, matchCount) as ChatEventPayload[];
 }
 
-/** `searchEventsWithFilters` before its in-memory avoided-genre filter: matching events, soonest first. */
+/** `searchEventsWithFilters`: matching events (with avoided genres excluded in SQL), soonest first. */
 export async function searchEventsWithFiltersD1(
   db: D1Database,
   filters: EventFilters,
   limit: number
 ): Promise<ChatEventPayload[]> {
-  const where = filterSql(filters, { priceCap: "strict", avoidGenres: true });
+  const where = filterSql(filters, { priceCap: "strict" });
   const { results } = await db
     .prepare(`SELECT ${EVENT_COLUMNS} FROM ${FROM_EVENTS}
     WHERE e.status = ?${and(where)} ORDER BY e.starts_at LIMIT ?`)
@@ -377,7 +377,7 @@ export async function countEventsWithFiltersD1(
   db: D1Database,
   filters: EventFilters
 ): Promise<number> {
-  const where = filterSql(filters, { priceCap: "strict", avoidGenres: true });
+  const where = filterSql(filters, { priceCap: "strict" });
   const row = await db
     .prepare(
       `SELECT count(*) AS count FROM ${FROM_EVENTS} WHERE e.status = ?${and(where)}`

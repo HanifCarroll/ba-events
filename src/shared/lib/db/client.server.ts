@@ -261,29 +261,14 @@ export async function getPinnedEventById(
 // event is excluded only if its `facets.genres` actually overlaps the avoided
 // list; events with no facets or no genres stay eligible (a missing/empty
 // genres array cannot contain an avoided genre).
-export function applyAvoidGenres<
-  T extends { facets?: { genres?: string[] } | null },
->(rows: T[], avoidGenres?: string[]): T[] {
-  if (!avoidGenres || avoidGenres.length === 0) return rows;
-  return rows.filter((e) => {
-    const genres = e.facets?.genres;
-    if (!genres || genres.length === 0) return true;
-    return !avoidGenres.some((g) => genres.includes(g));
-  });
-}
-
-// Filter-based search (for structured queries)
+// Filter-based search (for structured queries; avoided genres are excluded in SQL)
 export async function searchEventsWithFilters(
   filters: EventFilters,
   limit: number = 50,
   abortSignal?: AbortSignal
 ): Promise<ChatEventPayload[]> {
   return withReadSignal(
-    async () =>
-      applyAvoidGenres(
-        await searchEventsWithFiltersD1(boundCatalogD1(), filters, limit),
-        filters.avoidGenres
-      ),
+    () => searchEventsWithFiltersD1(boundCatalogD1(), filters, limit),
     abortSignal
   );
 }
