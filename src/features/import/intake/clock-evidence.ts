@@ -90,6 +90,10 @@ const detachedMinutes = new RegExp(
   "iu"
 );
 const danglingSpacedColon = /^\s+:\s*(?:\d|$)/u;
+const spacedHeadingColon = new RegExp(
+  String.raw`(?<![\p{L}\p{M}\p{N}_./-])(?:${dayNumber}/(?:0?[1-9]|1[0-2])|sala${horizontal}+\d+)${horizontal}+:${horizontal}+$`,
+  "iu"
+);
 const numberAfterHour = new RegExp(
   String.raw`^(?:${horizontal}*/${horizontal}*|${horizontal}+)\d`,
   "u"
@@ -170,11 +174,13 @@ function clockLexemes(source: string, caption: boolean) {
     const period = suffix?.[0].toLowerCase();
     const meridiem = period === "a" || period === "p";
     const hourUnit = period === "h";
+    // A slash date or numbered room can introduce a separately stated hour on the same line.
     const brokenColon =
       caption &&
       ((!separator && !suffix && danglingSpacedColon.test(after)) ||
         (/:\s*$/u.test(before) &&
-          detachedMinutes.test(source.slice(0, start))));
+          detachedMinutes.test(source.slice(0, start)) &&
+          !(!separator && hourUnit && spacedHeadingColon.test(linePrefix))));
     // A trailing price can qualify a bare number, not a clock with its own time marker.
     const nonClock =
       brokenColon ||
