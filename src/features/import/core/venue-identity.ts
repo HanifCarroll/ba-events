@@ -3,6 +3,12 @@
  * Shared by the importers' matcher and `scripts/venue-duplicates.ts`, so matching and the duplicate merge agree.
  */
 
+import {
+  canonicalStreetName,
+  foldDiacritics,
+  hasMarkedOrdinal,
+} from "#shared/domain/ba-geo.ts";
+
 /** Clean a source's trailing venue/address separator without changing dashes within the name. */
 export const trimVenueName = (name: string) =>
   name.trimStart().replace(/[\s—–-]+$/u, "");
@@ -34,12 +40,8 @@ export function venueNameKey(name: string): string {
     .trim();
 }
 
-const fold = (value: string) =>
-  value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
-// USIG resolves the written-out street name to HUMBERTO 1°.
-const canonicalStreet = (street: string) =>
-  street === "humberto primo" ? "humberto 1º" : street;
+const fold = foldDiacritics;
+const canonicalStreet = canonicalStreetName;
 
 /**
  * Street name plus house number, so the catalog's messy formats compare equal: "Av. Corrientes N° 1530 - C.A.B.A.",
@@ -67,7 +69,7 @@ export function addressKey(address: string | null | undefined): string | null {
   const parts = street(normalize(address)).match(streetAndHeight);
   if (parts) {
     const [matched, name, height] = parts;
-    const ordinal = /\d[ºª](?= |$)/u.test(name);
+    const ordinal = hasMarkedOrdinal(name);
     // shortcut: handle trailing ordinals and leading ordinal dates; add other forms only with address evidence.
     if (
       ordinal &&

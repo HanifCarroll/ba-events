@@ -5,6 +5,7 @@
  * located within Buenos Aires / CABA boundaries.
  */
 
+import { CABA_BOUNDS } from "#shared/domain/ba-geo.ts";
 import { logger } from "#shared/lib/logger.ts";
 
 import type { MeetupEvent } from "../scrapers/meetup/types.ts";
@@ -20,12 +21,7 @@ import type { MeetupEvent } from "../scrapers/meetup/types.ts";
  * Note: This is a rectangular approximation. For more precise validation,
  * consider using a GeoJSON polygon of CABA boundaries.
  */
-export const CABA_BOUNDS = {
-  minLat: -34.705, // South boundary
-  maxLat: -34.527, // North boundary
-  minLng: -58.531, // West boundary
-  maxLng: -58.335, // East boundary
-} as const;
+export { CABA_BOUNDS };
 
 /**
  * Greater Buenos Aires bounds (includes suburbs).
