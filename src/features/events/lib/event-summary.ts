@@ -1,10 +1,7 @@
 import { pickLocaleOnlyDescriptionSummary } from "#features/events/lib/description-presentation.ts";
 import * as m from "#paraglide/messages.js";
 import { getLocale } from "#paraglide/runtime.js";
-import {
-  Admission,
-  resolveAdmission,
-} from "#shared/domain/admission.ts";
+import { Admission, resolveAdmission } from "#shared/domain/admission.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";

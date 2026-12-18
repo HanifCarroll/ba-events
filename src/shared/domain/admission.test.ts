@@ -41,9 +41,9 @@ describe("admission domain", () => {
 
   it("detects pay-what-you-can phrases across title, Spanish description, and intake note", () => {
     expect(isPayWhatYouCan("Concierto a la gorra")).toBe(true);
-    expect(
-      isPayWhatYouCan("Concierto", "Entrada a la gorra en el patio")
-    ).toBe(true);
+    expect(isPayWhatYouCan("Concierto", "Entrada a la gorra en el patio")).toBe(
+      true
+    );
     expect(
       isPayWhatYouCan(
         "Concierto",
@@ -75,7 +75,10 @@ describe("admission domain", () => {
     );
 
     expect(
-      formatAdmissionForTelegram({ is_free: false, price: null, payWhatYouCan: true }, "es")
+      formatAdmissionForTelegram(
+        { is_free: false, price: null, payWhatYouCan: true },
+        "es"
+      )
     ).toBe("A la gorra");
     expect(
       formatAdmissionForTelegram({ is_free: true, price: null }, "en")
