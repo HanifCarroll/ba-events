@@ -158,11 +158,14 @@ export async function processScopeBatch(
       );
     })
   );
-  // D1's meta.changes includes rows written by triggers (e.g. vector_metadata_sync); RETURNING counts only updated events.
+  // D1's meta.changes includes rows written by triggers; RETURNING counts only updated events.
   return {
     report,
     failed: 0,
-    applied: results.reduce((total, result) => total + result.results.length, 0),
+    applied: results.reduce(
+      (total, result) => total + result.results.length,
+      0
+    ),
   };
 }
 
