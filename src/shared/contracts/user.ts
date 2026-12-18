@@ -3,7 +3,7 @@ import { Schema } from "effect";
 export const DISPLAY_NAME_MIN_LENGTH = 1;
 export const DISPLAY_NAME_MAX_LENGTH = 80;
 
-export const DisplayNameSchema = Schema.String.check(
+export const DisplayNameSchema = Schema.Trim.check(
   Schema.isMinLength(DISPLAY_NAME_MIN_LENGTH, {
     message: "Display name is required",
   }),

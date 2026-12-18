@@ -5,9 +5,14 @@ import { EMPTY_FACETS } from "#shared/lib/search-facets.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 
 import {
+  MAX_REPORT_NOTE_LENGTH,
   PUBLIC_MCP_TOOL_BY_NAME,
   PUBLIC_MCP_TOOLS,
   PublicRichEventSchema,
+  PublicSearchInputSchema,
+  ReportEventIssueBodySchema,
+  buildEventNextActions,
+  buildSearchNextActions,
   toPublicRichEvent,
 } from "./public-catalog.ts";
 import { DisplayNameSchema } from "./user.ts";
@@ -85,13 +90,51 @@ describe("shared public contracts", () => {
     expect(parsed.website).toBeNull();
   });
 
-  it("enforces unified 1..80 display name bounds and exposes canonical MCP tools", () => {
+  it("enforces unified 1..80 trimmed display name bounds, issue report limits, and canonical MCP tools", () => {
     expect(Schema.decodeResult(DisplayNameSchema)("A".repeat(80))._tag).toBe(
       "Success"
+    );
+    expect(Schema.decodeResult(DisplayNameSchema)("   ")._tag).toBe("Failure");
+    expect(Schema.decodeResult(DisplayNameSchema)("  Ana  ")).toEqual(
+      Schema.decodeResult(DisplayNameSchema)("Ana")
     );
     expect(Schema.decodeResult(DisplayNameSchema)("A".repeat(81))._tag).toBe(
       "Failure"
     );
+
+    expect(
+      Schema.decodeResult(ReportEventIssueBodySchema)({
+        issueType: "canceled",
+        note: "a".repeat(MAX_REPORT_NOTE_LENGTH),
+        website: "b".repeat(200),
+      })._tag
+    ).toBe("Success");
+    expect(
+      Schema.decodeResult(ReportEventIssueBodySchema)({
+        issueType: "canceled",
+        note: "a".repeat(MAX_REPORT_NOTE_LENGTH + 1),
+      })._tag
+    ).toBe("Failure");
+    expect(
+      Schema.decodeResult(ReportEventIssueBodySchema)({
+        issueType: "canceled",
+        website: "b".repeat(201),
+      })._tag
+    ).toBe("Failure");
+
+    const nextActions = [
+      ...buildSearchNextActions({}, []),
+      ...buildEventNextActions(null),
+    ];
+    for (const action of nextActions) {
+      if (action.tool === "search_events") {
+        expect(
+          Schema.decodeUnknownResult(PublicSearchInputSchema)(action.arguments)
+            ._tag
+        ).toBe("Success");
+      }
+    }
+
     expect(PUBLIC_MCP_TOOL_BY_NAME.search_events).toBe(PUBLIC_MCP_TOOLS[0]);
     expect(PUBLIC_MCP_TOOL_BY_NAME.get_event).toBe(PUBLIC_MCP_TOOLS[1]);
     expect(PUBLIC_MCP_TOOL_BY_NAME.send_feedback).toBe(PUBLIC_MCP_TOOLS[2]);

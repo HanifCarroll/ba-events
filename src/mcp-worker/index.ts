@@ -416,7 +416,7 @@ export function createMcpServer(deps: McpDeps = {}) {
                 {
                   tool: "search_events",
                   label: "Continue searching Buenos Aires events",
-                  arguments: { timeFilter: "this_weekend", limit: 5 },
+                  arguments: { timeFilter: "weekend", limit: 5 },
                 },
               ],
             };

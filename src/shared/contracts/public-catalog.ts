@@ -404,7 +404,7 @@ export function buildSearchNextActions(
     actions.push({
       tool: "search_events",
       label: "Broaden search to upcoming weekend events across Buenos Aires",
-      arguments: { timeFilter: "this_weekend", limit: 5 },
+      arguments: { timeFilter: "weekend", limit: 5 },
     });
   }
 
@@ -439,7 +439,7 @@ export function buildEventNextActions(
       {
         tool: "search_events",
         label: "Search upcoming Buenos Aires events",
-        arguments: { timeFilter: "this_weekend", limit: 5 },
+        arguments: { timeFilter: "weekend", limit: 5 },
       },
       {
         tool: "send_feedback",
