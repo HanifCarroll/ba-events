@@ -1,4 +1,4 @@
-import type { ConversationChannel } from "#features/chat/api/channels.ts";
+import type { ConversationChannel } from "#shared/contracts/channels.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 import type { EventFacets } from "#shared/lib/search-facets.ts";
 

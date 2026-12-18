@@ -7,21 +7,16 @@
  * subjective suitability.
  */
 
+import {
+  SEARCH_TIME_FILTERS,
+  type SearchTimeFilter,
+} from "#shared/contracts/search-filters.ts";
 import { NEIGHBORHOODS, type Neighborhood } from "#shared/lib/types.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 
 import { annotateQuery, type QueryRule } from "./search-query-annotations.ts";
 
-export const SEARCH_TIME_FILTERS = [
-  "now",
-  "today",
-  "tonight",
-  "tomorrow",
-  "weekend",
-  "week",
-  "future",
-] as const;
-export type SearchTimeFilter = (typeof SEARCH_TIME_FILTERS)[number];
+export { SEARCH_TIME_FILTERS, type SearchTimeFilter };
 
 const SEMANTIC_FILLER = new Set([
   "el",
