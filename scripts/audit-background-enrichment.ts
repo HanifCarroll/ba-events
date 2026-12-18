@@ -66,7 +66,7 @@ export async function renderStoredAuditReport(
     `SELECT e.id, e.name, e.event_kind, eb.match_confidence, eb.context_es, eb.context_en, eb.structured_facts, eb.sources
      FROM event_background eb
      JOIN events e ON e.id = eb.event_id
-     WHERE eb.status = 'completed' AND e.status = 'scheduled' AND e.starts_at >= ?
+     WHERE eb.status = 'completed' AND e.status = 'scheduled' AND e.scope = 'in' AND e.starts_at >= ?
      ORDER BY (eb.match_confidence = 'confirmed') DESC, eb.enriched_at DESC
      LIMIT ?`,
     [nowIso, sampleLimit]

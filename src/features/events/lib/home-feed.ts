@@ -1,6 +1,7 @@
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 
 import { isFreeAdmission as isFreeAdmissionDomain } from "#shared/domain/admission.ts";
+import { UNKNOWN_END_DURATION_MS } from "#shared/domain/event-status.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 import type { ChatEventPayload } from "#shared/lib/types.ts";
@@ -47,7 +48,7 @@ export const HOME_FILTERS = [
 export type HomeFilter = (typeof HOME_FILTERS)[number];
 export const HOME_FALLBACK_LIMIT = 4;
 export const HOME_PAGE_SIZE = 24;
-export const HOME_EVENT_DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000;
+export const HOME_EVENT_DEFAULT_DURATION_MS = UNKNOWN_END_DURATION_MS;
 // The catalog's date-only night ends at 04:00 Buenos Aires time (28 hours from local midnight).
 export const HOME_DOORS_ONLY_DURATION_MS = 28 * 60 * 60 * 1000;
 export const HOME_FEED_FRESH_SECONDS = 60;

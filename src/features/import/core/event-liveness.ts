@@ -9,6 +9,7 @@
 
 import type { D1Database, Vectorize } from "@cloudflare/workers-types";
 
+import { normalizeSchemaOrgEventStatus } from "#shared/domain/event-status.ts";
 import {
   USER_AGENT,
   cleanText,
@@ -20,6 +21,7 @@ import {
   readBoundedText,
 } from "#shared/lib/background/http.ts";
 import type { FetchLike } from "#shared/lib/background/types.ts";
+import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
 import { writeEvent } from "#shared/lib/db/event-write.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 import { extractJsonLd } from "#shared/lib/html-parsing.ts";
@@ -205,27 +207,20 @@ export function resolveLivenessTarget(event: {
   return null;
 }
 
-function normalizeSchemaToken(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const tail =
-    value
-      .toLowerCase()
-      .split(/[/#]/)
-      .pop()
-      ?.replace(/[^a-z]/g, "") ?? "";
-  return tail || null;
+function normalizeSchemaToken(value: string): string {
+  const trimmed = value.trim();
+  const fragment = trimmed.split("/").pop() ?? trimmed;
+  return fragment.replace(/^https?:\/\/schema\.org\//i, "").toLowerCase();
 }
 
 function normalizeEventStatusToken(
   value: unknown
 ): "canceled" | "postponed" | "other" | null {
-  const token = normalizeSchemaToken(value);
-  if (!token) return null;
-  const stripped = token.startsWith("event")
-    ? token.slice("event".length)
-    : token;
-  if (stripped === "cancelled" || stripped === "canceled") return "canceled";
-  if (stripped === "postponed") return "postponed";
+  if (typeof value !== "string" || !value.trim()) return null;
+  const normalized = normalizeSchemaOrgEventStatus(value);
+  if (normalized === "canceled" || normalized === "postponed") {
+    return normalized;
+  }
   return "other";
 }
 
@@ -574,8 +569,7 @@ export async function checkImminentEventLiveness(
        FROM events e
        LEFT JOIN event_liveness_checks lc ON lc.event_id = e.id
        LEFT JOIN event_freshness_queue q ON q.event_id = e.id
-       WHERE e.status = 'scheduled'
-         AND e.scope = 'in'
+       WHERE ${sqlScheduledInScope("e")}
          AND e.starts_at >= ?
          AND ${CHECKABLE_URL_PREDICATE}
          AND (

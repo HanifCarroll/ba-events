@@ -52,20 +52,12 @@ export const MAX_REHYDRATE_IDS = 100;
 export const MAX_ID_STRING = 128;
 export const MAX_NAME_STRING = 200;
 
-/**
- * Event statuses eligible for rehydration. Cancelled/postponed/pending_review
- * events are discarded (they are no longer actionable and must not be offered
- * as follow-up targets). `scheduled` and `past` are allowed, so past events can
- * still be referenced ("tell me about the one we discussed").
- */
-export const DISPLAYABLE_EVENT_STATUSES: ReadonlyArray<EventStatus> = [
-  "scheduled",
-  "past",
-];
+import {
+  DISPLAYABLE_EVENT_STATUSES,
+  isDisplayableStatus,
+} from "#shared/domain/event-status.ts";
 
-export function isDisplayableStatus(status: unknown): status is EventStatus {
-  return status === "scheduled" || status === "past";
-}
+export { DISPLAYABLE_EVENT_STATUSES, isDisplayableStatus };
 
 // ============================================================================
 // TYPES

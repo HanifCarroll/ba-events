@@ -26,12 +26,17 @@ const read: ReadD1 = async <T>(
       .all<T>()
   ).results;
 const now = new Date("2030-02-01T00:00:00.000Z");
-const insert = (id: string, status: string, starts = now.toISOString()) =>
+const insert = (
+  id: string,
+  status: string,
+  starts = now.toISOString(),
+  scope: "in" | "out" = "in"
+) =>
   db
     .prepare(`INSERT INTO events
-  (id, name, starts_at, status, source, categories, facets, is_free, location_tba, enrichment_status)
-  VALUES (?, 'Synthetic', ?, ?, 'meetup', '["music"]', '{"genres":["jazz"]}', 1, 1, 'failed')`)
-    .bind(id, starts, status);
+  (id, name, starts_at, status, scope, source, categories, facets, is_free, location_tba, enrichment_status)
+  VALUES (?, 'Synthetic', ?, ?, ?, 'meetup', '["music"]', '{"genres":["jazz"]}', 1, 1, 'failed')`)
+    .bind(id, starts, status, scope);
 
 it("returns only the guest transcript columns and binds the supplied ID", async () => {
   const id = "guest'1";

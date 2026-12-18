@@ -2,12 +2,19 @@ import type { D1Database, VectorizeIndex } from "@cloudflare/workers-types";
 /** Catalog and search queries on D1 (FTS5) and Vectorize. */
 import { Schema } from "effect";
 
+import { UNKNOWN_END_DURATION_MS } from "../../domain/event-status.ts";
 import { catalogArtworkUrl } from "../artwork-url.ts";
 import { BA_TIMEZONE } from "../constants.ts";
 import { EVENT_KINDS } from "../event-kind.ts";
 import { tsRankCd, websearchToFts5 } from "../search/websearch-fts5.ts";
 import type { ChatEventPayload, EventFilters, Venue } from "../types.ts";
 import { eventColumnsWith } from "./event-columns.ts";
+import {
+  sqlInScope,
+  sqlPublicLocation,
+  sqlScheduledInScope,
+  sqlUnknownEndCutoff,
+} from "./event-visibility.ts";
 
 /** Vectorize returns at most 100 matches when it doesn't return values or metadata. */
 export const VECTORIZE_TOP_K = 100;
@@ -92,28 +99,30 @@ function filterSql(
   filters: EventFilters,
   options: { priceCap: "or-null" | "strict"; avoidGenres: boolean }
 ): Where {
-  const where: Where = { sql: ["e.scope = 'in'"], values: [] };
+  const where: Where = { sql: [sqlInScope("e")], values: [] };
   const add = (sql: string, ...values: unknown[]) => {
     where.sql.push(sql);
     where.values.push(...values);
   };
   if (filters.today) {
     const { dayStart, dayEnd, now, explicitStart } = filters.today;
+    const nowIso = iso(now);
+    const recentStart = sqlUnknownEndCutoff(nowIso);
     add(
       `(((e.time_tba = 1 OR e.is_all_day = 1) AND e.starts_at >= ? AND e.starts_at < ?) OR
-      (e.time_tba = 0 AND e.is_all_day = 0 AND (e.starts_at >= ? OR e.ends_at > ?)))`,
+      (e.time_tba = 0 AND e.is_all_day = 0 AND (e.starts_at >= ? OR e.ends_at > ? OR (e.ends_at IS NULL AND e.starts_at > ? AND e.starts_at < ?))))`,
       iso(dayStart),
       iso(dayEnd),
-      iso(now),
-      iso(now)
+      nowIso,
+      nowIso,
+      recentStart,
+      nowIso
     );
     if (explicitStart) add("e.starts_at >= ?", iso(explicitStart));
   } else if (filters.startsAfter) {
     if (filters.ongoingAsOf) {
       const ongoingAt = iso(filters.ongoingAsOf);
-      const recentStart = new Date(
-        Date.parse(ongoingAt) - UNKNOWN_END_DURATION_MS
-      ).toISOString();
+      const recentStart = sqlUnknownEndCutoff(ongoingAt);
       add(
         `(e.starts_at >= ? OR e.ends_at > ? OR (e.ends_at IS NULL AND e.is_all_day = 0 AND e.time_tba = 0 AND e.starts_at > ? AND e.starts_at < ?))`,
         iso(filters.startsAfter),
@@ -136,13 +145,13 @@ function filterSql(
   const neighborhoods = list(filters.neighborhoods);
   if (neighborhoods)
     add(
-      "coalesce(e.location_hidden, 0) = 0 AND coalesce(e.location_tba, 0) = 0 AND v.neighborhood IN (SELECT value FROM json_each(?))",
+      `${sqlPublicLocation("e")} AND v.neighborhood IN (SELECT value FROM json_each(?))`,
       neighborhoods
     );
   const venueIds = list(filters.venueIds);
   if (venueIds)
     add(
-      "coalesce(e.location_hidden, 0) = 0 AND coalesce(e.location_tba, 0) = 0 AND e.venue_id IN (SELECT value FROM json_each(?))",
+      `${sqlPublicLocation("e")} AND e.venue_id IN (SELECT value FROM json_each(?))`,
       venueIds
     );
   const categories = list(filters.categories);
@@ -354,7 +363,7 @@ export async function searchEventsWithFiltersD1(
   filters: EventFilters,
   limit: number
 ): Promise<ChatEventPayload[]> {
-  const where = filterSql(filters, { priceCap: "strict", avoidGenres: false });
+  const where = filterSql(filters, { priceCap: "strict", avoidGenres: true });
   const { results } = await db
     .prepare(`SELECT ${EVENT_COLUMNS} FROM ${FROM_EVENTS}
     WHERE e.status = ?${and(where)} ORDER BY e.starts_at LIMIT ?`)
@@ -384,13 +393,11 @@ export async function getFurthestEventDateD1(
 ): Promise<string | null> {
   const row = await db
     .prepare(
-      `SELECT max(starts_at) AS starts_at FROM events WHERE status = 'scheduled' AND scope = 'in'`
+      `SELECT max(starts_at) AS starts_at FROM events WHERE ${sqlScheduledInScope("")}`
     )
     .first<{ starts_at: string | null }>();
   return row?.starts_at ?? null;
 }
-
-const UNKNOWN_END_DURATION_MS = 3 * 60 * 60 * 1000;
 
 /** `getEventsHappeningNow`: scheduled events that have started and not ended. */
 export async function getEventsHappeningNowD1(
@@ -407,7 +414,7 @@ export async function getEventsHappeningNowD1(
   ).toISOString();
   const { results } = await db
     .prepare(`SELECT ${EVENT_COLUMNS} FROM ${FROM_EVENTS}
-    WHERE e.status = 'scheduled' AND e.scope = 'in' AND e.time_tba = 0 AND e.starts_at <= ? AND (
+    WHERE ${sqlScheduledInScope("e")} AND e.time_tba = 0 AND e.starts_at <= ? AND (
       e.ends_at > ? OR (e.is_all_day = 1 AND e.starts_at >= ?) OR
       (e.is_all_day = 0 AND e.ends_at IS NULL AND e.starts_at > ?)
     ) ORDER BY e.starts_at`)

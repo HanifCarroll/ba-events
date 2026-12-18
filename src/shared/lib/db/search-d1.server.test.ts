@@ -98,13 +98,15 @@ type EventFields = Partial<{
   min_age: number;
   facets: object;
   scope: "in" | "out" | null;
+  location_hidden: boolean;
+  location_tba: boolean;
 }>;
 async function event(name: string, fields: EventFields = {}) {
   const eventId = id();
   await db
     .prepare(`INSERT INTO events (id, name, search_document, description_es, starts_at, ends_at, status, venue_id,
-    categories, price, is_free, min_age, facets, time_tba, is_all_day, source, scope)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'luma', ?)`)
+    categories, price, is_free, min_age, facets, time_tba, is_all_day, source, scope, location_hidden, location_tba)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'luma', ?, ?, ?)`)
     .bind(
       eventId,
       name,
@@ -113,7 +115,7 @@ async function event(name: string, fields: EventFields = {}) {
       at(fields.starts_at ?? "2026-12-01T22:00:00Z"),
       fields.ends_at ? at(fields.ends_at) : null,
       fields.status ?? "scheduled",
-      fields.venue_id ?? null,
+      fields.location_hidden ? null : (fields.venue_id ?? null),
       JSON.stringify(fields.categories ?? []),
       fields.price ?? null,
       fields.is_free ? 1 : 0,
@@ -121,7 +123,9 @@ async function event(name: string, fields: EventFields = {}) {
       JSON.stringify(fields.facets ?? {}),
       fields.time_tba ? 1 : 0,
       fields.is_all_day ? 1 : 0,
-      fields.scope === undefined ? "in" : fields.scope
+      fields.scope === undefined ? "in" : fields.scope,
+      fields.location_hidden ? 1 : 0,
+      fields.location_tba ? 1 : 0
     )
     .run();
   return eventId;
@@ -1220,6 +1224,79 @@ describe("venue similarity on D1", () => {
       (await intakeSimilarVenuesD1(db, "Sala Sintética")).length
     ).toBeGreaterThanOrEqual(9);
     expect(await intakeSimilarVenuesD1(db, "Teatro Distinto")).toEqual([]);
+  });
+
+  it("includes ongoing unknown-end events in today, hides private venues from location filters, and applies avoidGenres before LIMIT", async () => {
+    const palermo = await venue("Sala Oculta", { neighborhood: "Palermo" });
+    const ongoingUnknownEnd = await event("Show en curso sin fin", {
+      starts_at: "2026-11-24T17:00:00Z",
+      venue_id: palermo,
+    });
+    const staleUnknownEnd = await event("Show viejo sin fin", {
+      starts_at: "2026-11-24T14:00:00Z",
+      venue_id: palermo,
+    });
+    const hiddenVenue = await event("Privado Palermo", {
+      starts_at: "2026-11-24T22:00:00Z",
+      venue_id: palermo,
+      location_hidden: true,
+    });
+    const tbaVenue = await event("TBA Palermo", {
+      starts_at: "2026-11-24T22:30:00Z",
+      venue_id: palermo,
+      location_tba: true,
+    });
+    const rockShow = await event("Rock temprano", {
+      starts_at: "2026-11-24T19:00:00Z",
+      facets: { genres: ["rock"] },
+    });
+    const jazzShow = await event("Jazz nocturno", {
+      starts_at: "2026-11-24T21:00:00Z",
+      facets: { genres: ["jazz"] },
+    });
+
+    const todayResults = ids(
+      await searchEventsWithFiltersD1(
+        db,
+        {
+          today: {
+            dayStart: "2026-11-24T03:00:00Z",
+            dayEnd: "2026-11-25T03:00:00Z",
+            now: "2026-11-24T18:30:00Z",
+          },
+          startsBefore: "2026-11-25T03:00:00Z",
+        },
+        20
+      )
+    );
+    expect(todayResults).toContain(ongoingUnknownEnd);
+    expect(todayResults).not.toContain(staleUnknownEnd);
+
+    const byNeighborhood = ids(
+      await searchEventsWithFiltersD1(db, { neighborhoods: ["Palermo"] }, 20)
+    );
+    expect(byNeighborhood).toContain(ongoingUnknownEnd);
+    expect(byNeighborhood).not.toContain(hiddenVenue);
+    expect(byNeighborhood).not.toContain(tbaVenue);
+
+    const byVenue = ids(
+      await searchEventsWithFiltersD1(db, { venueIds: [palermo] }, 20)
+    );
+    expect(byVenue).not.toContain(hiddenVenue);
+    expect(byVenue).not.toContain(tbaVenue);
+
+    const limitedNoRock = ids(
+      await searchEventsWithFiltersD1(
+        db,
+        {
+          startsAfter: "2026-11-24T18:30:00Z",
+          avoidGenres: ["rock"],
+        },
+        1
+      )
+    );
+    expect(limitedNoRock).toEqual([jazzShow]);
+    expect(limitedNoRock).not.toContain(rockShow);
   });
 });
 

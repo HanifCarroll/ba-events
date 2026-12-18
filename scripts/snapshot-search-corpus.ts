@@ -67,7 +67,7 @@ export async function dumpLive(
     `SELECT id, name, description_es, description_en, description_summary_es, description_summary_en,
     categories, facets, starts_at, is_free, price, image_url, location_tba, time_tba, min_age,
     venue_id, venue_name, venue_neighborhood FROM events_with_venues
-    WHERE status = 'scheduled' AND starts_at >= ? ORDER BY starts_at, id LIMIT ?`,
+    WHERE status = 'scheduled' AND scope = 'in' AND starts_at >= ? ORDER BY starts_at, id LIMIT ?`,
     [now.toISOString(), limit]
   );
   if (data.length === 0)
