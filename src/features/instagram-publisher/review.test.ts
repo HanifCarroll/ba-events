@@ -628,7 +628,8 @@ it("does not treat Crespo as matching Villa Crespo during barrio adjudication", 
   const quote = "Thames 747, Villa Crespo";
   const address = {
     street: "Thames",
-    number: 747,
+    number: "747",
+    role: "performance_venue" as const,
     url: "https://salon.example/show",
     quote,
   };
