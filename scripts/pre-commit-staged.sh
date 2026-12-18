@@ -22,7 +22,8 @@ if [[ -d "$repo_root/node_modules" ]]; then
 fi
 if [[ -d "$repo_root/src/lib/paraglide" ]]; then
   mkdir -p "$tmp_dir/src/lib"
-  ln -s "$repo_root/src/lib/paraglide" "$tmp_dir/src/lib/paraglide"
+  # A source symlink sends TypeScript's project service back to the live checkout.
+  cp -R "$repo_root/src/lib/paraglide" "$tmp_dir/src/lib/paraglide"
 fi
 
 cd "$tmp_dir"

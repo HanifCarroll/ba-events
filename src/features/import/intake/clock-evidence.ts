@@ -71,12 +71,28 @@ const afterCalendarCue = String.raw`(?<!(?<!\p{L})(?:el|d[ií]a|al|del|${weekday
 const afterDatePart = String.raw`(?<!\d${horizontal}*[./-]${horizontal}*\d{1,2})`;
 const unitMinutes = String.raw`(?=[0-5]\d${horizontal}*h(?:s|rs)?\b${clockEnd})`;
 const spacedMinutes = String.raw`${afterCalendarCue}${afterDatePart}(?<spaced>${horizontal}+)${unitMinutes}`;
-const clock = new RegExp(
-  String.raw`(?:(?<introduced>(?<![\p{L}\d])(?:a las? |(?<from>desde|a${horizontal}+partir${horizontal}+de)${horizontal}+las${horizontal}+))|` +
-    String.raw`(?<delimiter>(?<=\p{L})${horizontal}*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])` +
-    String.raw`(?:(?<separator>[:.]|(?<=\d{2}),${unitMinutes}|${spacedMinutes})(?<minute>[0-5]\d))?` +
-    String.raw`(?:${horizontal}*(?<suffix>[ap]\.?${horizontal}*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>${horizontal}*hrs\b))?${clockEnd}`,
-  "giu"
+const clockPattern = (colon: string) =>
+  new RegExp(
+    String.raw`(?:(?<introduced>(?<![\p{L}\d])(?:a las? |(?<from>desde|a${horizontal}+partir${horizontal}+de)${horizontal}+las${horizontal}+))|` +
+      String.raw`(?<delimiter>(?<=\p{L})${horizontal}*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])` +
+      String.raw`(?:(?<separator>${colon}|\.|(?<=\d{2}),${unitMinutes}|${spacedMinutes})(?<minute>[0-5]\d))?` +
+      String.raw`(?:${horizontal}*(?<suffix>[ap]\.?${horizontal}*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>${horizontal}*hrs\b))?${clockEnd}`,
+    "giu"
+  );
+const clock = clockPattern(":");
+// Only the extra-performance label and an hour unit disambiguate the observed space before the colon.
+const hourUnitText = String.raw`(?:horas|hrs|hs?)\b`;
+const extraPerformanceColon = String.raw`(?<=(?:^|[\r\n\u2028\u2029|;])${horizontal}*nueva${horizontal}+funci[oó]n${horizontal}+(?:[01]\d|2[0-3]))${horizontal}+:(?=[0-5]\d${horizontal}*${hourUnitText}(?![\p{L}\p{M}\p{N}_]|\s*:\s*\d))`;
+const captionClock = clockPattern(`:|${extraPerformanceColon}`);
+// A gap before a numeric colon signals broken clock syntax; a gap only after it may just separate a heading or comment.
+const detachedMinutes = new RegExp(
+  String.raw`(?<![\p{L}\p{M}\p{N}_])\d+\s+:\s*(?:\d{1,2}(?:${horizontal}*${hourUnitText})?\s*:\s*)*$`,
+  "iu"
+);
+const danglingSpacedColon = /^\s+:\s*(?:\d|$)/u;
+const spacedHeadingColon = new RegExp(
+  String.raw`(?<![\p{L}\p{M}\p{N}_./-])(?:${dayNumber}/(?:0?[1-9]|1[0-2])|sala${horizontal}+\d+)${horizontal}+:${horizontal}+$`,
+  "iu"
 );
 const numberAfterHour = new RegExp(
   String.raw`^(?:${horizontal}*/${horizontal}*|${horizontal}+)\d`,
@@ -105,12 +121,14 @@ const captionDecoration =
   /(?:\p{Extended_Pictographic}|\uFE0F|\u200D|[ \t])*$/u;
 
 function clockLexemes(source: string, caption: boolean) {
-  return [...source.matchAll(clock)].flatMap(({ 0: token, index, groups }) => {
+  const matches = source.matchAll(caption ? captionClock : clock);
+  return [...matches].flatMap(({ 0: token, index, groups }) => {
     if (!groups) return [];
-    const { introduced, from, delimiter, hour, separator, minute, spaced } =
-      groups;
+    const { introduced, from, delimiter, hour, minute, spaced } = groups;
+    const separator = groups.separator?.trim();
+    const spacedColon = separator === ":" && groups.separator !== ":";
     const start = index + (introduced ?? delimiter ?? "").length;
-    const markedMinutes = spaced || separator === ",";
+    const markedMinutes = spaced || spacedColon || separator === ",";
     const rawBefore = source.slice(Math.max(0, start - 80), start);
     const rawLineBefore = normalizeEvidenceText(
       (rawBefore.split(/[\r\n]/u).at(-1) ?? "").replace(
@@ -156,10 +174,19 @@ function clockLexemes(source: string, caption: boolean) {
     const period = suffix?.[0].toLowerCase();
     const meridiem = period === "a" || period === "p";
     const hourUnit = period === "h";
+    // A slash date or numbered room can introduce a separately stated hour on the same line.
+    const brokenColon =
+      caption &&
+      ((!separator && !suffix && danglingSpacedColon.test(after)) ||
+        (/:\s*$/u.test(before) &&
+          detachedMinutes.test(source.slice(0, start)) &&
+          !(!separator && hourUnit && spacedHeadingColon.test(linePrefix))));
     // A trailing price can qualify a bare number, not a clock with its own time marker.
     const nonClock =
+      brokenColon ||
       nonClockPrefix.test(prefix) ||
       durationSuffix.test(tail) ||
+      (spacedColon && relativeDurationSuffix.test(tail)) ||
       (compactCaptionHrs &&
         (relativeDurationPrefix.test(prefix) ||
           relativeDurationSuffix.test(tail))) ||
