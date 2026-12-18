@@ -6,6 +6,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "@effect/vitest";
 import { d1Catalog } from "#features/import/core/catalog-store-d1.ts";
 import { CURRENT_EMBEDDING_VERSION } from "#shared/lib/ai/embeddings.ts";
@@ -182,24 +183,22 @@ describe("Vectorize scope and ends_at metadata reconciliation", () => {
       .run();
 
     const { index, vectors } = fakeVectorize();
+    const originalUpsert = index.upsert.bind(index);
     let scopeUpdated = false;
-    const wrappedIndex = {
-      ...index,
-      async upsert(items: Parameters<typeof index.upsert>[0]) {
-        const res = await index.upsert(items);
-        // Simulate the hourly scope job writing scope = 'in' right after step 1 upserts the fresh embedding.
-        if (!scopeUpdated) {
-          scopeUpdated = true;
-          await db
-            .prepare("UPDATE events SET scope = 'in' WHERE id = ?")
-            .bind(id)
-            .run();
-        }
-        return res;
-      },
-    } as typeof index;
+    vi.spyOn(index, "upsert").mockImplementation(async (items) => {
+      const res = await originalUpsert(items);
+      // Simulate the hourly scope job writing scope = 'in' right after step 1 upserts the fresh embedding.
+      if (!scopeUpdated) {
+        scopeUpdated = true;
+        await db
+          .prepare("UPDATE events SET scope = 'in' WHERE id = ?")
+          .bind(id)
+          .run();
+      }
+      return res;
+    });
 
-    const result = await reconcileCatalog(db, wrappedIndex, {
+    const result = await reconcileCatalog(db, index, {
       embed: async () => ({
         embedding: [0.2, 0.3, 0.4],
         searchDocument: "Ciclo de Cine",
