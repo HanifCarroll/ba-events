@@ -18,7 +18,6 @@ import type {
 } from "@cloudflare/workers-types";
 import { Effect, Schema } from "effect";
 
-import { UuidSchema } from "#shared/lib/effect/schema.ts";
 import {
   importTry,
   ImportOperationError,
@@ -65,6 +64,7 @@ import {
 } from "#features/import/intake/venues.ts";
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { UuidSchema } from "#shared/lib/effect/schema.ts";
 import {
   makeRequestLayer,
   type WorkerEnvLike,

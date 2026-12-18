@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { isUuidV4 } from "#shared/lib/effect/schema.ts";
+import { UuidV4Schema } from "#shared/lib/effect/schema.ts";
 import type {
   CanonicalChatResponse,
   MessageExecutionStep,
@@ -63,12 +63,9 @@ const unhex = (value: string) =>
 export const DELIVERY_RETENTION_MS = 10 * 60_000;
 export const DELIVERY_RUN_TIMEOUT_MS = 90_000;
 
-const uuid = Schema.String.pipe(
-  Schema.refine((value): value is string => isUuidV4(value))
-);
 const identitySchema = Schema.Struct({
-  turnId: uuid,
-  attemptId: uuid,
+  turnId: UuidV4Schema,
+  attemptId: UuidV4Schema,
   token: Schema.String.pipe(
     Schema.refine((value): value is string => /^[0-9a-f]{64}$/.test(value))
   ),

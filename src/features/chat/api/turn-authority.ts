@@ -1,20 +1,14 @@
 import { Schema } from "effect";
 
-import { isUuidV1To5 } from "#shared/lib/effect/schema.ts";
+import { UuidV1To5Schema } from "#shared/lib/effect/schema.ts";
 
 import type { ChatTurn } from "./turns.server.ts";
 
-const uuidV1ToV5 = Schema.String.pipe(
-  Schema.refine((value): value is string => isUuidV1To5(value), {
-    message: "Expected an RFC variant UUID with version 1-5",
-  })
-);
-
 const chatTurnBootstrapSchema = Schema.Struct({
-  conversationId: uuidV1ToV5,
-  turnId: uuidV1ToV5,
-  userClientMessageId: uuidV1ToV5,
-  assistantClientMessageId: uuidV1ToV5,
+  conversationId: UuidV1To5Schema,
+  turnId: UuidV1To5Schema,
+  userClientMessageId: UuidV1To5Schema,
+  assistantClientMessageId: UuidV1To5Schema,
   content: Schema.String,
   locale: Schema.Literals(["en", "es"]),
 });

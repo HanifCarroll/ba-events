@@ -24,6 +24,7 @@ import type { UIMessage } from "ai";
 import { Data, Effect, Schema } from "effect";
 
 import { adaptStoredMessageToCanonical } from "#features/chat/lib/canonical.ts";
+import { isUuid, UuidSchema } from "#shared/lib/effect/schema.ts";
 import type {
   EventStatus,
   Message,
@@ -152,12 +153,9 @@ export interface PriorResponseHint {
   }>;
 }
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function homeHintsFromIds(ids: string[]): PriorResponseHint | null {
   const events = ids
-    .filter((id) => UUID_RE.test(id))
+    .filter((id) => isUuid(id))
     .slice(0, 4)
     .map((eventId) => ({ eventId, saved: null as PriorSaved }));
   if (events.length === 0) return null;
@@ -196,7 +194,7 @@ const MUTATION_OUTCOMES = [
   "failed",
 ] as const satisfies readonly MutationOutcome[];
 
-const eventId = Schema.String.pipe(Schema.check(Schema.isPattern(UUID_RE)));
+const eventId = UuidSchema;
 const savedSchema = Schema.Union([
   Schema.Literal(true),
   Schema.Literal(false),

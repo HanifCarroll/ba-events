@@ -1030,6 +1030,48 @@ describe("intake venue resolution", () => {
         expect(() => request({ website: "   " })).toThrow("HTTPS");
       })
   );
+  it.live(
+    "normalizes @MixedCase instagram_handle on fill and create and rejects invalid handles",
+    () =>
+      Effect.gen(function* () {
+        const existing = fakeDb([
+          {
+            id: "v1",
+            name: "Sala Sintética",
+            address: "Av. Ficticia 1234",
+            neighborhood: "Almagro",
+            website: null,
+            instagram_handle: null,
+          },
+        ]);
+        const filled = yield* run(
+          existing.db,
+          request({ instagram_handle: "@SalaUno" })
+        );
+        expect(filled).toMatchObject({
+          outcome: "existing",
+          venue: { id: "v1", instagram_handle: "salauno" },
+          completed: ["instagram_handle"],
+        });
+        expect(existing.venues[0].instagram_handle).toBe("salauno");
+
+        const fresh = fakeDb([]);
+        const created = yield* run(
+          fresh.db,
+          request({ instagram_handle: "@SalaDos" })
+        );
+        expect(created).toMatchObject({
+          outcome: "created",
+          venue: { instagram_handle: "salados" },
+        });
+
+        expect(() => request({ instagram_handle: "bad..handle" })).toThrow();
+        expect(() => request({ instagram_handle: "reel" })).toThrow();
+        expect(() =>
+          request({ instagram_handle: "https://instagram.com/salauno" })
+        ).toThrow();
+      })
+  );
   describe("explicit venue_id targeting", () => {
     const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
     it.live(

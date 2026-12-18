@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { Schema } from "effect";
 
+import { UuidSchema } from "#shared/lib/effect/schema.ts";
+
 import { line, type FixReceipt } from "./catalog-fix.ts";
 import type { Draft } from "./job.ts";
 import {
@@ -45,11 +47,7 @@ const repair = {
   hermes_field: Schema.optionalKey(line(40)),
 };
 const prose = { proseLanguage: Schema.optionalKey(Schema.Literal("en")) };
-const uuidPattern = Schema.String.check(
-  Schema.isPattern(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-  )
-);
+const uuidPattern = UuidSchema;
 export const finding = Schema.Union([
   Schema.Struct({
     verdict: Schema.Literal("ok"),

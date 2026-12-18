@@ -6,6 +6,7 @@ import {
 } from "#features/chat/lib/message-order.ts";
 import { withReadSignal } from "#shared/lib/db/read-signal.ts";
 import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
+import { isUuidV1To5 } from "#shared/lib/effect/schema.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   Conversation,
@@ -73,9 +74,6 @@ function previewsByConversation(rows: d1.PreviewRow[]): Map<string, string> {
   }
   return previews;
 }
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** Effect-native list program. Promise adapters belong at framework roots. */
 export function listConversationsEffect(
@@ -187,7 +185,7 @@ export function getConversation(event: RequestEvent, data: { id: string }) {
 /** Effect-native conversation creation program. */
 export const createConversationEffect = Effect.fn("chat.createConversation")(
   function* (event: RequestEvent, data: ConversationInsert) {
-    if (data.id && !UUID_RE.test(data.id))
+    if (data.id && !isUuidV1To5(data.id))
       return yield* persistenceFailure("Failed to create conversation");
     const userId = event.locals?.user?.id;
     if (!userId) return yield* authFailure("Not authenticated");
