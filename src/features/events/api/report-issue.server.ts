@@ -9,6 +9,13 @@ import { Schema } from "effect";
 
 import { resolveLivenessTarget } from "#features/import/core/event-liveness.ts";
 import { enqueueFreshnessCheck } from "#features/import/core/freshness-queue.ts";
+import {
+  MAX_REPORT_NOTE_LENGTH,
+  REPORT_ISSUE_TYPES,
+  ReportEventIssueBodySchema,
+  type ReportEventIssueResponse,
+  type ReportIssueType,
+} from "#shared/contracts/public-catalog.ts";
 import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 import {
   sendFeedbackAlert,
@@ -16,26 +23,9 @@ import {
   type FeedbackAlertResult,
 } from "#shared/lib/feedback/alert.server.ts";
 
-export const MAX_REPORT_NOTE_LENGTH = 300;
+export { MAX_REPORT_NOTE_LENGTH, REPORT_ISSUE_TYPES, type ReportIssueType };
 export const REPORT_IP_DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const REPORT_ALERT_DEDUPE_WINDOW_MS = 12 * 60 * 60 * 1000;
-
-export const REPORT_ISSUE_TYPES = [
-  "canceled",
-  "wrong_time",
-  "wrong_venue",
-  "sold_out",
-  "other",
-] as const;
-
-export type ReportIssueType = (typeof REPORT_ISSUE_TYPES)[number];
-
-const ReportIssueBodySchema = Schema.Struct({
-  issueType: Schema.Literals(REPORT_ISSUE_TYPES),
-  note: Schema.optional(Schema.NullOr(Schema.String)),
-  locale: Schema.optional(Schema.NullOr(Schema.Literals(["es", "en"]))),
-  website: Schema.optional(Schema.NullOr(Schema.String)),
-});
 
 export interface SubmitEventIssueOptions {
   ip: string;
@@ -48,7 +38,7 @@ export interface SubmitEventIssueOptions {
 }
 
 export type SubmitEventIssueOutcome =
-  | { status: 200; body: { ok: true; duplicate?: true; queuedCheck?: boolean } }
+  | { status: 200; body: ReportEventIssueResponse }
   | { status: 400; body: { error: string } }
   | { status: 404; body: { error: string } }
   | { status: 503; body: { error: string } };
@@ -65,7 +55,9 @@ export async function submitEventIssueReport(
   rawBody: unknown,
   options: SubmitEventIssueOptions
 ): Promise<SubmitEventIssueOutcome> {
-  const decoded = Schema.decodeUnknownResult(ReportIssueBodySchema)(rawBody);
+  const decoded = Schema.decodeUnknownResult(ReportEventIssueBodySchema)(
+    rawBody
+  );
   if (decoded._tag === "Failure") {
     return { status: 400, body: { error: "Invalid issue report payload." } };
   }

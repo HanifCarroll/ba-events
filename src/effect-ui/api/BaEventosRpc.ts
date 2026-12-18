@@ -3,7 +3,11 @@
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 
-import { SessionUserSchema, type SessionUser } from "#shared/contracts/user.ts";
+import {
+  DisplayNameSchema,
+  SessionUserSchema,
+  type SessionUser,
+} from "#shared/contracts/user.ts";
 
 export const RpcAuthError = Schema.TaggedStruct("RpcAuthError", {
   message: Schema.String,
@@ -82,10 +86,7 @@ export const GetProfile = Rpc.make("getProfile", {
 
 export const UpdateDisplayName = Rpc.make("updateDisplayName", {
   payload: Schema.Struct({
-    displayName: Schema.String.check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(80)
-    ),
+    displayName: DisplayNameSchema,
   }),
   success: Schema.Struct({ ok: Schema.Boolean }),
   error: RpcDomainError,

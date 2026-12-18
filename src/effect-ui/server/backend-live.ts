@@ -1,5 +1,5 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
-import { Clock, Effect, Layer, type Schema } from "effect";
+import { Clock, Effect, Layer } from "effect";
 
 import { checkApiRateLimit } from "#features/auth/api/rate-limit.server.ts";
 import { d1UserStore } from "#features/auth/api/user-store.server.ts";
@@ -56,6 +56,7 @@ import {
 } from "#features/events/lib/home-feed.ts";
 import { readSitemapUrls } from "#features/sitemap/api/sitemap-urls.server.ts";
 import { renderSitemapXml } from "#features/sitemap/lib/sitemap-xml.ts";
+import { toPublicRichEvent } from "#shared/contracts/public-catalog.ts";
 import { redactEventLocation } from "#shared/domain/public-location.ts";
 import {
   getEnabledInstagramSourceCount,
@@ -398,7 +399,10 @@ export function makeBaEventosBackendLive(
           ).pipe(
             Effect.map(
               (detail) =>
-                toPureJson(detail) as unknown as FullEventDetailPayload
+                toPureJson({
+                  ...detail,
+                  event: toPublicRichEvent(detail.event),
+                }) as unknown as FullEventDetailPayload
             ),
             Effect.catchDefect(() => Effect.succeed(null)),
             Effect.orElseSucceed(() => null)
@@ -434,11 +438,9 @@ export function makeBaEventosBackendLive(
               try: () => store.savedEvents(userId),
               catch: () => [],
             }).pipe(Effect.orElseSucceed(() => []));
-            const redactedEvents = events.map((event) =>
-              redactEventLocation(event)
-            );
+            const richEvents = events.map(toPublicRichEvent);
             return {
-              events: redactedEvents.map((event) => ({
+              events: richEvents.map((event) => ({
                 id: event.id,
                 title: event.name,
                 venueName: event.venue_name ?? null,
@@ -448,9 +450,7 @@ export function makeBaEventosBackendLive(
                 isFree: Boolean(event.is_free),
                 artworkUrl: event.image_url ?? null,
               })),
-              richEvents: toPureJson(
-                redactedEvents
-              ) as unknown as ReadonlyArray<Schema.JsonObject>,
+              richEvents,
             };
           })
         );

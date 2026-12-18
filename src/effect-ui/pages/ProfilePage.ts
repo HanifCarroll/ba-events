@@ -4,7 +4,7 @@ import { Button, Dialog } from "@effect/ui-kit";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema } from "effect";
 
-import { displayNameSchema } from "#shared/lib/schemas.ts";
+import { DisplayNameFormSchema } from "#shared/contracts/user.ts";
 
 import { SessionUserSchema } from "../api/BaEventosApi.ts";
 import {
@@ -148,7 +148,7 @@ export const ProfilePageNoDeps = Html.component({
       };
       if (current._tag === "Saving") return $.model;
       const raw = current.value;
-      const decoded = Schema.decodeResult(displayNameSchema)({
+      const decoded = Schema.decodeResult(DisplayNameFormSchema)({
         displayName: raw,
       });
       if (decoded._tag !== "Success") {

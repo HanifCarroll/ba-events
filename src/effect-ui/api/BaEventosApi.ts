@@ -13,8 +13,16 @@ import {
   EventDetailSchema,
   FeedbackBodySchema,
   FeedbackResponseSchema,
+  PublicRichEventSchema,
+  ReportEventIssueBodySchema,
+  ReportEventIssueResponseSchema,
+  ReportIssueTypeSchema,
   type CompactEvent,
   type EventDetail,
+  type PublicRichEvent,
+  type ReportEventIssueBody,
+  type ReportEventIssueResponse,
+  type ReportIssueType,
 } from "#shared/contracts/public-catalog.ts";
 import { SessionUserSchema, type SessionUser } from "#shared/contracts/user.ts";
 
@@ -23,9 +31,17 @@ export {
   EventDetailSchema,
   FeedbackBodySchema,
   FeedbackResponseSchema,
+  PublicRichEventSchema,
+  ReportEventIssueBodySchema,
+  ReportEventIssueResponseSchema,
+  ReportIssueTypeSchema,
   SessionUserSchema,
   type CompactEvent,
   type EventDetail,
+  type PublicRichEvent,
+  type ReportEventIssueBody,
+  type ReportEventIssueResponse,
+  type ReportIssueType,
   type SessionUser,
 };
 
@@ -234,7 +250,7 @@ export const PublicEventBackgroundSchema = Schema.Struct({
 });
 
 export const FullEventDetailPayloadSchema = Schema.Struct({
-  event: Schema.JsonObject,
+  event: PublicRichEventSchema,
   meta: Schema.Struct({
     title: Schema.String,
     description: Schema.String,
@@ -290,7 +306,7 @@ export const HealthResponseSchema = Schema.Struct({
 
 export const SavedListResponseSchema = Schema.Struct({
   events: Schema.optional(Schema.Array(CompactEventSchema)),
-  richEvents: Schema.optional(Schema.Array(Schema.JsonObject)),
+  richEvents: Schema.optional(Schema.Array(PublicRichEventSchema)),
   savedIds: Schema.optional(Schema.Array(Schema.String)),
 });
 
@@ -302,31 +318,6 @@ export const SavedMutationBodySchema = Schema.Struct({
 export const SavedMutationResponseSchema = Schema.Struct({
   saved: Schema.Boolean,
 });
-
-export const ReportIssueTypeSchema = Schema.Literals([
-  "canceled",
-  "wrong_time",
-  "wrong_venue",
-  "sold_out",
-  "other",
-]);
-export type ReportIssueType = typeof ReportIssueTypeSchema.Type;
-
-export const ReportEventIssueBodySchema = Schema.Struct({
-  issueType: ReportIssueTypeSchema,
-  note: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
-  locale: Schema.optional(Schema.Literals(["es", "en"])),
-  website: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
-});
-export type ReportEventIssueBody = typeof ReportEventIssueBodySchema.Type;
-
-export const ReportEventIssueResponseSchema = Schema.Struct({
-  ok: Schema.Literal(true),
-  duplicate: Schema.optional(Schema.Literal(true)),
-  queuedCheck: Schema.optional(Schema.Boolean),
-});
-export type ReportEventIssueResponse =
-  typeof ReportEventIssueResponseSchema.Type;
 
 export class ApiValidationError extends Schema.TaggedError<
   ApiValidationError,

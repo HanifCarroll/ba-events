@@ -1,8 +1,10 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
-import { Context, Effect, Layer, type Schema } from "effect";
+import { Context, Effect, Layer } from "effect";
 
 import type { listConversationsEffect } from "#features/chat/api/conversations.server.ts";
 import type { HomeAgendaEvent } from "#features/events/lib/home-feed.ts";
+import type { PublicRichEvent } from "#shared/contracts/public-catalog.ts";
+import type { SessionUser } from "#shared/contracts/user.ts";
 
 import type {
   AboutPagePayload,
@@ -19,14 +21,7 @@ import type {
 import type { RpcDomainError } from "../api/BaEventosRpc.ts";
 import type { WorkerBindingsEnv } from "../worker-env.ts";
 
-export interface SessionActor {
-  readonly id: string;
-  readonly name: string;
-  readonly email: string;
-  readonly image: string | null;
-  readonly locale: "en" | "es";
-  readonly isAdmin: boolean;
-}
+export type SessionActor = SessionUser;
 
 export interface BaEventosBackendService {
   readonly readOnly: () => boolean;
@@ -67,7 +62,7 @@ export interface BaEventosBackendService {
     readonly ids?: ReadonlyArray<string> | undefined;
   }) => Effect.Effect<{
     readonly events?: ReadonlyArray<CompactEvent> | undefined;
-    readonly richEvents?: ReadonlyArray<Schema.JsonObject> | undefined;
+    readonly richEvents?: ReadonlyArray<PublicRichEvent> | undefined;
     readonly savedIds?: ReadonlyArray<string> | undefined;
   }>;
   readonly saveEvent: (

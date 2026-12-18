@@ -1,8 +1,8 @@
 /** Operator venue resolution for the Instagram intake: dedupe, check the city and neighborhood, create, keep evidence. */
 import { Effect, Schema } from "effect";
 
+import { createVenueSchema } from "#shared/contracts/venue.ts";
 import { UuidSchema } from "#shared/lib/effect/schema.ts";
-import { createVenueSchema } from "#shared/lib/schemas.ts";
 import type { Neighborhood } from "#shared/lib/types.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
 
