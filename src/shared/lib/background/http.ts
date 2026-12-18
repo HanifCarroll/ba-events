@@ -3,6 +3,16 @@
  * text normalization, and ticket-boilerplate filtering for background lookups.
  */
 
+import {
+  decodeHtmlEntities,
+  extractJsonLd,
+  extractMetaContent as extractRawMetaContent,
+  extractRawTitle,
+  stripHtml,
+} from "../html-parsing.ts";
+
+export { decodeHtmlEntities, stripHtml };
+
 export const USER_AGENT = "BAEventos/1.0 (+https://baeventos.com)";
 export const MAX_RESPONSE_BYTES = 65_536;
 export const MAX_SNIPPET_CHARS = 360;
@@ -55,64 +65,6 @@ export function parseSafePublicHttpsUrl(
   return parsed;
 }
 
-const NAMED_HTML_ENTITIES: Record<string, string> = {
-  nbsp: " ",
-  amp: "&",
-  quot: '"',
-  apos: "'",
-  lt: "<",
-  gt: ">",
-  aacute: "á",
-  eacute: "é",
-  iacute: "í",
-  oacute: "ó",
-  uacute: "ú",
-  ntilde: "ñ",
-  uuml: "ü",
-  Aacute: "Á",
-  Eacute: "É",
-  Iacute: "Í",
-  Oacute: "Ó",
-  Uacute: "Ú",
-  Ntilde: "Ñ",
-  Uuml: "Ü",
-  iquest: "¿",
-  iexcl: "¡",
-  mdash: "—",
-  ndash: "–",
-  hellip: "…",
-  ldquo: '"',
-  rdquo: '"',
-  lsquo: "'",
-  rsquo: "'",
-  ordm: "º",
-  ordf: "ª",
-};
-
-export function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&([a-zA-Z]+);/g, (full, name: string) => {
-      if (Object.hasOwn(NAMED_HTML_ENTITIES, name))
-        return NAMED_HTML_ENTITIES[name];
-      const lower = name.toLowerCase();
-      return Object.hasOwn(NAMED_HTML_ENTITIES, lower)
-        ? NAMED_HTML_ENTITIES[lower]
-        : full;
-    })
-    .replace(/&#x([0-9a-f]+);/gi, (full, hex: string) => {
-      const n = Number.parseInt(hex, 16);
-      return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
-        ? String.fromCodePoint(n)
-        : full;
-    })
-    .replace(/&#(\d+);/g, (full, code: string) => {
-      const n = Number(code);
-      return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
-        ? String.fromCodePoint(n)
-        : full;
-    });
-}
-
 export function cleanText(raw: string, maxChars = MAX_SNIPPET_CHARS): string {
   const collapsed = decodeHtmlEntities(raw).replace(/\s+/g, " ").trim();
   if (collapsed.length <= maxChars) return collapsed;
@@ -121,32 +73,17 @@ export function cleanText(raw: string, maxChars = MAX_SNIPPET_CHARS): string {
   return `${(lastSpace > maxChars * 0.6 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`;
 }
 
-export function stripHtml(html: string): string {
-  return html
-    .replace(/<(script|style|noscript|svg|head)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ");
-}
-
 export function extractMetaContent(
   html: string,
   nameOrProp: string
 ): string | null {
-  const escaped = nameOrProp.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re1 = new RegExp(
-    `<meta[^>]+(?:name|property)=["']${escaped}["'][^>]+content=["']([^"']+)["']`,
-    "i"
-  );
-  const re2 = new RegExp(
-    `<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["']${escaped}["']`,
-    "i"
-  );
-  const match = html.match(re1) ?? html.match(re2);
-  return match?.[1] ? cleanText(match[1]) : null;
+  const raw = extractRawMetaContent(html, nameOrProp);
+  return raw ? cleanText(raw) : null;
 }
 
 export function extractTitle(html: string): string | null {
-  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  return match?.[1] ? cleanText(match[1], 140) : null;
+  const raw = extractRawTitle(html);
+  return raw ? cleanText(raw, 140) : null;
 }
 
 export interface JsonLdEventMetadata {
@@ -241,15 +178,11 @@ function collectJsonLdEventMetadata(
 
 export function extractJsonLdEventMetadata(html: string): JsonLdEventMetadata {
   const out: JsonLdEventMetadata = {};
-  const re =
-    /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(html)) !== null) {
+  for (const parsed of extractJsonLd(html)) {
     try {
-      const parsed: unknown = JSON.parse(match[1].trim());
       collectJsonLdEventMetadata(parsed, out);
     } catch {
-      // Ignore malformed JSON-LD blocks
+      // Isolate malformed/deeply nested JSON-LD blocks so remaining blocks and meta tags still parse.
     }
   }
   return out;

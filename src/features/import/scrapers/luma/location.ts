@@ -7,7 +7,7 @@
  * barrio, and a fuzzed coordinate. Their address is shared after registration,
  * so they are hidden and never get a venue, whatever else the payload says.
  */
-import type { LumaVenue } from "./types.ts";
+import type { LumaEvent, LumaVenue } from "./types.ts";
 
 export interface LumaLocation {
   /**
@@ -52,4 +52,19 @@ export function lumaLocation(
       full_address: fullAddress,
     },
   };
+}
+
+/** Get venue name from a Luma event. */
+export function getLumaVenueName(event: LumaEvent): string | null {
+  return event.venue?.name || null;
+}
+
+/** Get venue address as a single string from a Luma event. */
+export function getLumaVenueAddress(event: LumaEvent): string | null {
+  if (!event.venue) return null;
+  if (event.venue.full_address) {
+    return event.venue.full_address;
+  }
+  const parts = [event.venue.address, event.venue.city].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : null;
 }
