@@ -1,7 +1,6 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
 import { Clock, Effect, Layer, type Schema } from "effect";
 
-import { redactEventLocation } from "#shared/domain/public-location.ts";
 import { checkApiRateLimit } from "#features/auth/api/rate-limit.server.ts";
 import { d1UserStore } from "#features/auth/api/user-store.server.ts";
 import { normalizeChatTurn } from "#features/chat/api/agent/shared-turn.server.ts";
@@ -57,6 +56,7 @@ import {
 } from "#features/events/lib/home-feed.ts";
 import { readSitemapUrls } from "#features/sitemap/api/sitemap-urls.server.ts";
 import { renderSitemapXml } from "#features/sitemap/lib/sitemap-xml.ts";
+import { redactEventLocation } from "#shared/domain/public-location.ts";
 import {
   getEnabledInstagramSourceCount,
   getEventArtwork,

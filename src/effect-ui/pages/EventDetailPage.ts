@@ -467,7 +467,8 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                         ? t(locale, "concierge_location_tba")
                         : [item.venue_name, itemBarrio]
                             .filter(Boolean)
-                            .join(" · ") || t(locale, "concierge_location_tba");
+                            .join(" · ") ||
+                          t(locale, "concierge_location_tba");
                     const itemPrice = item.payWhatYouCan
                       ? t(locale, "home_price_pay_what_you_can")
                       : formatPriceForLocale(
