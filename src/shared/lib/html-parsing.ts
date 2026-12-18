@@ -169,29 +169,35 @@ const NAMED_HTML_ENTITIES: Record<string, string> = {
   ordf: "ª",
 };
 
-/** Decode common named, hex, and decimal HTML entities. */
+/** Decode common named, hex, and decimal HTML entities in a single pass (no double-decoding). */
 export function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&([a-zA-Z]+);/g, (full, name: string) => {
-      if (Object.hasOwn(NAMED_HTML_ENTITIES, name))
-        return NAMED_HTML_ENTITIES[name];
-      const lower = name.toLowerCase();
-      return Object.hasOwn(NAMED_HTML_ENTITIES, lower)
-        ? NAMED_HTML_ENTITIES[lower]
-        : full;
-    })
-    .replace(/&#x([0-9a-f]+);/gi, (full, hex: string) => {
-      const n = Number.parseInt(hex, 16);
-      return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
-        ? String.fromCodePoint(n)
-        : full;
-    })
-    .replace(/&#(\d+);/g, (full, code: string) => {
-      const n = Number(code);
-      return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
-        ? String.fromCodePoint(n)
-        : full;
-    });
+  return text.replace(
+    /&(?:#x([0-9a-f]+)|#(\d+)|([a-zA-Z]+));/gi,
+    (full, hex?: string, dec?: string, name?: string) => {
+      if (hex !== undefined) {
+        const n = Number.parseInt(hex, 16);
+        return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
+          ? String.fromCodePoint(n)
+          : full;
+      }
+      if (dec !== undefined) {
+        const n = Number(dec);
+        return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
+          ? String.fromCodePoint(n)
+          : full;
+      }
+      if (name !== undefined) {
+        if (Object.hasOwn(NAMED_HTML_ENTITIES, name)) {
+          return NAMED_HTML_ENTITIES[name];
+        }
+        const lower = name.toLowerCase();
+        return Object.hasOwn(NAMED_HTML_ENTITIES, lower)
+          ? NAMED_HTML_ENTITIES[lower]
+          : full;
+      }
+      return full;
+    }
+  );
 }
 
 /** Remove non-content HTML blocks and markup tags. */
@@ -214,6 +220,13 @@ export function isBotChallengeTitle(title: string | null | undefined): boolean {
   );
 }
 
+/** Recognize Cloudflare/Imperva bot-protection body markers (pair with a short-page guard on real sites). */
+export const BOT_CHALLENGE_BODY_MARKER_RE = /cf[-_]chl|incapsula incident id/i;
+
+export function hasBotChallengeBodyMarker(htmlOrText: string): boolean {
+  return BOT_CHALLENGE_BODY_MARKER_RE.test(htmlOrText);
+}
+
 /** Recognize Cloudflare/bot-verification challenge pages from raw HTML. */
 export function isBotChallengeHtml(html: string): boolean {
   return (
@@ -232,13 +245,14 @@ export function isBotChallengeSnapshot(
 ): boolean {
   if (isBotChallengeTitle(title)) return true;
   const combined = `${title ?? ""}\n${visibleText}`;
-  return /just a moment|attention required|cf-browser-verification|checking your browser|enable javascript and cookies to continue/i.test(
+  return /just a moment|attention required|cf-browser-verification|checking your browser|enable javascript and cookies to continue|incapsula incident id/i.test(
     combined
   );
 }
 
 /**
- * Extract meta tag content by name or property (handles either attribute order).
+ * Extract meta tag content by name or property (handles either attribute order
+ * and preserves apostrophes inside double-quoted attributes or vice versa).
  *
  * @example
  * extractMetaContent(html, 'description') // <meta name="description" content="...">
@@ -249,15 +263,15 @@ export function extractMetaContent(
 ): string | null {
   const escaped = nameOrProp.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re1 = new RegExp(
-    `<meta[^>]+(?:name|property)=["']${escaped}["'][^>]+content=["']([^"']+)["']`,
+    `<meta[^>]+(?:name|property)=["']${escaped}["'][^>]+content=(["'])((?:(?!\\1)[^>])+)\\1`,
     "i"
   );
   const re2 = new RegExp(
-    `<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["']${escaped}["']`,
+    `<meta[^>]+content=(["'])((?:(?!\\1)[^>])+)\\1[^>]+(?:name|property)=["']${escaped}["']`,
     "i"
   );
   const match = html.match(re1) ?? html.match(re2);
-  return match?.[1] ?? null;
+  return match?.[2] ?? null;
 }
 
 /**

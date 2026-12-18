@@ -3868,8 +3868,11 @@ describe("official-page evidence", () => {
         '<html><head><META NAME="robots" CONTENT="noindex,nofollow"><script src="/_Incapsula_Resource?SWJIYLWA=0"></script><body></body></html>';
       const cloudflare =
         "<html><head><title>Just a moment...</title></head><body><p>Verificando 23 noviembre</p><script>window._cf_chl_opt = {}</script></body></html>";
+      const titlelessIncapsula =
+        "<html><body><p>Request unsuccessful. Incapsula incident ID: 99999</p></body></html>";
       for (const html of [
         incapsula,
+        titlelessIncapsula,
         cloudflare,
         cloudflare.replace("Verificando", "Verificando ".repeat(30)),
         "<html><body> </body></html>",
@@ -3890,6 +3893,22 @@ describe("official-page evidence", () => {
           "Official page could not be read: https://www.plateanet.com/obra/1 (the site shows a bot check or an empty page to automated readers; cite another official page)",
         ]);
       }
+
+      // A full real listing page that embeds a Cloudflare protection script stays readable.
+      const realListingWithProtection = `<html><head><title>Forever Sintético - Plateanet</title></head><body><h1>Forever Sintético</h1><p>LUNES 23 NOVIEMBRE 21:00 en Teatro Sintético. ${"Descripción de la obra y entradas disponibles en boletería. ".repeat(6)}</p><script>window._cf_chl_opt = {}</script></body></html>`;
+      const okReasons = yield* verifyOfficialPagesEffect(
+        [
+          evidence(
+            "https://www.plateanet.com/obra/1",
+            "LUNES 23 NOVIEMBRE 21:00"
+          ),
+        ],
+        facts,
+        (url, allowed) =>
+          readOfficialPage(url, allowed, (async () =>
+            page(realListingWithProtection)) as unknown as typeof fetch)
+      );
+      expect(okReasons).toEqual([]);
     })
   );
 

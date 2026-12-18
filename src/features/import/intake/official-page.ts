@@ -4,7 +4,10 @@ import { formatInTimeZone } from "date-fns-tz";
 import { es } from "date-fns/locale";
 import { Effect } from "effect";
 
-import { isBotChallengeTitle } from "#shared/lib/html-parsing.ts";
+import {
+  hasBotChallengeBodyMarker,
+  isBotChallengeTitle,
+} from "#shared/lib/html-parsing.ts";
 import {
   ALTERNATIVA_HOSTS,
   isEntradasBaDomain,
@@ -863,7 +866,7 @@ export async function readOfficialPage(
     if (
       !shown ||
       isBotChallengeTitle(title) ||
-      (shown < CHALLENGE_TEXT && /cf[-_]chl|incapsula incident id/i.test(text))
+      (shown < CHALLENGE_TEXT && hasBotChallengeBodyMarker(text))
     ) {
       throw new RenderableReadError(UNREADABLE);
     }

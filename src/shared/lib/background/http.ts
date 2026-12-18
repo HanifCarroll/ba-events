@@ -179,7 +179,11 @@ function collectJsonLdEventMetadata(
 export function extractJsonLdEventMetadata(html: string): JsonLdEventMetadata {
   const out: JsonLdEventMetadata = {};
   for (const parsed of extractJsonLd(html)) {
-    collectJsonLdEventMetadata(parsed, out);
+    try {
+      collectJsonLdEventMetadata(parsed, out);
+    } catch {
+      // Isolate malformed/deeply nested JSON-LD blocks so remaining blocks and meta tags still parse.
+    }
   }
   return out;
 }
