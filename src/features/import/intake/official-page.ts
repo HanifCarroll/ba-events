@@ -4,6 +4,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { es } from "date-fns/locale";
 import { Effect } from "effect";
 
+import { isBotChallengeTitle } from "#shared/lib/html-parsing.ts";
 import {
   ALTERNATIVA_HOSTS,
   isEntradasBaDomain,
@@ -36,8 +37,6 @@ const INVALID_FANZ_SELECTION =
   "Official page could not verify the selected future Fanz performance";
 const UNCONFIRMED_HEADING =
   "Official page needs its rendered heading to confirm the show name";
-const challengeTitle = (title: string | null) =>
-  /^(?:Just a moment\.{3}|Request Rejected)$/i.test(title ?? "");
 class RenderableReadError extends Error {}
 
 /** Public HTTPS host names only: no IP literals, no single-label or local names. */
@@ -863,7 +862,7 @@ export async function readOfficialPage(
     const shown = visible.replace(/\s+/g, " ").trim().length;
     if (
       !shown ||
-      challengeTitle(title) ||
+      isBotChallengeTitle(title) ||
       (shown < CHALLENGE_TEXT && /cf[-_]chl|incapsula incident id/i.test(text))
     ) {
       throw new RenderableReadError(UNREADABLE);
@@ -959,7 +958,7 @@ export function renderedPageRead(
     singleDate,
     challenge,
   } = snapshot;
-  if (challenge || challengeTitle(title) || !visible.trim())
+  if (challenge || isBotChallengeTitle(title) || !visible.trim())
     throw new Error(UNREADABLE);
   if (visible.length > MAX_BYTES) throw new Error("page exceeds 2 MB");
   const selected = selectedFanzPerformance(
@@ -1548,7 +1547,7 @@ export const verifyOfficialPagesEffect = Effect.fn(
             group.map((item) => item.quoted)
           ).then((rendered) => {
             requireOfficialPageUrl(rendered.url, sites, rendered.url !== url);
-            if (!rendered.visible.trim() || challengeTitle(rendered.title))
+            if (!rendered.visible.trim() || isBotChallengeTitle(rendered.title))
               throw new Error(UNREADABLE);
             // A redirect or changed page cannot replace a recognized selection with generic page evidence.
             if (

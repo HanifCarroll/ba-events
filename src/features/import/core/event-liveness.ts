@@ -32,7 +32,7 @@ import type { FetchLike } from "#shared/lib/background/types.ts";
 import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
 import { writeEvent } from "#shared/lib/db/event-write.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
-import { extractJsonLd } from "#shared/lib/html-parsing.ts";
+import { extractJsonLd, isBotChallengeHtml } from "#shared/lib/html-parsing.ts";
 
 import { lumaSlug } from "../scrapers/luma/detail.ts";
 import { LUMA_API } from "../scrapers/luma/http.ts";
@@ -214,16 +214,6 @@ function normalizeEventStatusToken(
     return normalized;
   }
   return "other";
-}
-
-function isBotChallengeHtml(html: string): boolean {
-  return (
-    /<title[^>]*>\s*(?:Just a moment|Attention Required!?\s*\|\s*Cloudflare)/i.test(
-      html
-    ) ||
-    /cf-browser-verification|challenge-platform/i.test(html) ||
-    /Enable JavaScript and cookies to continue/i.test(html)
-  );
 }
 
 function isEventType(value: unknown): boolean {

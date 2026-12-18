@@ -135,19 +135,129 @@ export function extractVenueFromJsonLdEvent(
   };
 }
 
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: " ",
+  amp: "&",
+  quot: '"',
+  apos: "'",
+  lt: "<",
+  gt: ">",
+  aacute: "á",
+  eacute: "é",
+  iacute: "í",
+  oacute: "ó",
+  uacute: "ú",
+  ntilde: "ñ",
+  uuml: "ü",
+  Aacute: "Á",
+  Eacute: "É",
+  Iacute: "Í",
+  Oacute: "Ó",
+  Uacute: "Ú",
+  Ntilde: "Ñ",
+  Uuml: "Ü",
+  iquest: "¿",
+  iexcl: "¡",
+  mdash: "—",
+  ndash: "–",
+  hellip: "…",
+  ldquo: '"',
+  rdquo: '"',
+  lsquo: "'",
+  rsquo: "'",
+  ordm: "º",
+  ordf: "ª",
+};
+
+/** Decode common named, hex, and decimal HTML entities. */
+export function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&([a-zA-Z]+);/g, (full, name: string) => {
+      if (Object.hasOwn(NAMED_HTML_ENTITIES, name))
+        return NAMED_HTML_ENTITIES[name];
+      const lower = name.toLowerCase();
+      return Object.hasOwn(NAMED_HTML_ENTITIES, lower)
+        ? NAMED_HTML_ENTITIES[lower]
+        : full;
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (full, hex: string) => {
+      const n = Number.parseInt(hex, 16);
+      return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
+        ? String.fromCodePoint(n)
+        : full;
+    })
+    .replace(/&#(\d+);/g, (full, code: string) => {
+      const n = Number(code);
+      return Number.isFinite(n) && n >= 32 && n <= 0x10ffff
+        ? String.fromCodePoint(n)
+        : full;
+    });
+}
+
+/** Remove non-content HTML blocks and markup tags. */
+export function stripHtml(html: string): string {
+  return html
+    .replace(/<(script|style|noscript|svg|head)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ");
+}
+
+/** Extract raw `<title>` text from HTML. */
+export function extractRawTitle(html: string): string | null {
+  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  return match?.[1] ?? null;
+}
+
+/** Recognize Cloudflare/Imperva interstitial titles. */
+export function isBotChallengeTitle(title: string | null | undefined): boolean {
+  return /^(?:Just a moment\.{3}|Request Rejected|Attention Required!?\s*\|\s*Cloudflare)$/i.test(
+    (title ?? "").trim()
+  );
+}
+
+/** Recognize Cloudflare/bot-verification challenge pages from raw HTML. */
+export function isBotChallengeHtml(html: string): boolean {
+  return (
+    /<title[^>]*>\s*(?:Just a moment|Attention Required!?\s*\|\s*Cloudflare|Request Rejected)/i.test(
+      html
+    ) ||
+    /cf-browser-verification|challenge-platform/i.test(html) ||
+    /Enable JavaScript and cookies to continue/i.test(html)
+  );
+}
+
+/** Recognize Cloudflare/bot-verification challenges from rendered title + visible text. */
+export function isBotChallengeSnapshot(
+  title: string | null | undefined,
+  visibleText: string
+): boolean {
+  if (isBotChallengeTitle(title)) return true;
+  const combined = `${title ?? ""}\n${visibleText}`;
+  return /just a moment|attention required|cf-browser-verification|checking your browser|enable javascript and cookies to continue/i.test(
+    combined
+  );
+}
+
 /**
- * Extract meta tag content by name
+ * Extract meta tag content by name or property (handles either attribute order).
  *
  * @example
  * extractMetaContent(html, 'description') // <meta name="description" content="...">
  */
-export function extractMetaContent(html: string, name: string): string | null {
-  const pattern = new RegExp(
-    `<meta[^>]*name=["']${name}["'][^>]*content=["']([^"']+)["']`,
+export function extractMetaContent(
+  html: string,
+  nameOrProp: string
+): string | null {
+  const escaped = nameOrProp.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re1 = new RegExp(
+    `<meta[^>]+(?:name|property)=["']${escaped}["'][^>]+content=["']([^"']+)["']`,
     "i"
   );
-  const match = html.match(pattern);
-  return match ? match[1] : null;
+  const re2 = new RegExp(
+    `<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["']${escaped}["']`,
+    "i"
+  );
+  const match = html.match(re1) ?? html.match(re2);
+  return match?.[1] ?? null;
 }
 
 /**
@@ -160,12 +270,7 @@ export function extractMetaProperty(
   html: string,
   property: string
 ): string | null {
-  const pattern = new RegExp(
-    `<meta[^>]*property=["']${property}["'][^>]*content=["']([^"']+)["']`,
-    "i"
-  );
-  const match = html.match(pattern);
-  return match ? match[1] : null;
+  return extractMetaContent(html, property);
 }
 
 /**

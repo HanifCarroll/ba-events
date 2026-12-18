@@ -23,6 +23,7 @@ import {
 import { applyVerifiedLivenessStatus } from "#shared/lib/db/event-write.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
+import { isBotChallengeSnapshot } from "#shared/lib/html-parsing.ts";
 
 import {
   hashNormalizedText,
@@ -143,16 +144,6 @@ const verdictSchema = toStandardToolSchema(
     confidence: Schema.Literals(["high", "medium", "low"]),
   })
 );
-
-function isChallengeSnapshot(
-  title: string | null | undefined,
-  visibleText: string
-): boolean {
-  const combined = `${title ?? ""}\n${visibleText}`;
-  return /just a moment|attention required|cf-browser-verification|checking your browser|enable javascript and cookies to continue/i.test(
-    combined
-  );
-}
 
 interface PendingRow {
   id: string;
@@ -469,7 +460,7 @@ export async function verifyTier1Snapshot(
     contentHash !== null &&
     prior?.content_hash === contentHash &&
     prior.verification_tier === "tier1" &&
-    !isChallengeSnapshot(input.pageTitle, normalizedText)
+    !isBotChallengeSnapshot(input.pageTitle, normalizedText)
   ) {
     await db
       .prepare(
@@ -540,7 +531,7 @@ export async function verifyTier1Snapshot(
     input.httpStatus === 401 ||
     input.httpStatus === 403 ||
     input.httpStatus === 429 ||
-    isChallengeSnapshot(input.pageTitle, normalizedText) ||
+    isBotChallengeSnapshot(input.pageTitle, normalizedText) ||
     normalizedText.length < MIN_TIER1_VISIBLE_TEXT_CHARS
   ) {
     const signal =
@@ -548,7 +539,7 @@ export async function verifyTier1Snapshot(
       input.httpStatus === 403 ||
       input.httpStatus === 429
         ? `tier1_http_${input.httpStatus}`
-        : isChallengeSnapshot(input.pageTitle, normalizedText)
+        : isBotChallengeSnapshot(input.pageTitle, normalizedText)
           ? "tier1_bot_challenge"
           : "tier1_empty_text";
     await upsertTier1Check(db, {

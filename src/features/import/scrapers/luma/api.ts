@@ -9,7 +9,11 @@
  */
 
 import { fetchLumaJson } from "./http.ts";
-import { lumaLocation } from "./location.ts";
+import {
+  getLumaVenueAddress,
+  getLumaVenueName,
+  lumaLocation,
+} from "./location.ts";
 import type { LumaEvent, LumaHost } from "./types.ts";
 
 /** luma.com/buenos-aires */
@@ -203,25 +207,7 @@ export function filterByDateRange(
   });
 }
 
-/**
- * Get venue name from event
- */
-export function getVenueName(event: LumaEvent): string | null {
-  return event.venue?.name || null;
-}
-
-/**
- * Get venue address as a single string
- */
-export function getVenueAddress(event: LumaEvent): string | null {
-  if (!event.venue) return null;
-
-  // Prefer full_address if available
-  if (event.venue.full_address) {
-    return event.venue.full_address;
-  }
-
-  // Otherwise combine parts
-  const parts = [event.venue.address, event.venue.city].filter(Boolean);
-  return parts.length > 0 ? parts.join(", ") : null;
-}
+export {
+  getLumaVenueName as getVenueName,
+  getLumaVenueAddress as getVenueAddress,
+};

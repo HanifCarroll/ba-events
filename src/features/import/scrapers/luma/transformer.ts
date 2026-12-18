@@ -15,30 +15,8 @@ import {
   normalizeUrl,
   normalizeImageUrl,
 } from "../shared/normalization.ts";
+import { getLumaVenueAddress, getLumaVenueName } from "./location.ts";
 import type { LumaEvent, LumaVenueInfo } from "./types.ts";
-
-/**
- * Extract venue name from Luma event
- */
-function extractVenueName(event: LumaEvent): string | null {
-  return event.venue?.name || null;
-}
-
-/**
- * Extract full address string from Luma event
- */
-function extractVenueAddress(event: LumaEvent): string | null {
-  if (!event.venue) return null;
-
-  // Prefer full_address if available
-  if (event.venue.full_address) {
-    return event.venue.full_address;
-  }
-
-  // Otherwise combine parts
-  const parts = [event.venue.address, event.venue.city].filter(Boolean);
-  return parts.length > 0 ? parts.join(", ") : null;
-}
 
 /**
  * Transform a Luma event into our EventInsert format
@@ -103,12 +81,12 @@ export function transformLumaEvent(
  * Data needed for venue matching from Luma event
  */
 export function extractVenueInfo(event: LumaEvent): LumaVenueInfo | null {
-  const name = extractVenueName(event);
+  const name = getLumaVenueName(event);
   if (!name) return null;
 
   return {
     name,
-    address: extractVenueAddress(event),
+    address: getLumaVenueAddress(event),
     latitude: event.venue?.latitude || null,
     longitude: event.venue?.longitude || null,
   };
