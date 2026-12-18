@@ -1,3 +1,12 @@
+/** Latest evidence-backed intake price note for one event (deterministic revision order). */
+export const intakePriceNote = (
+  event: "e" | "events"
+) => `(SELECT json_extract(r.payload, '$.price_note') FROM event_source_evidence x
+  JOIN intake_candidate_revisions r ON r.candidate_id = x.candidate_id AND r.revision = x.revision
+  WHERE x.event_id = ${event}.id AND json_extract(r.payload, '$.intent') IN ('create', 'update', 'link')
+    AND (json_extract(r.payload, '$.price_kind') <> 'unknown' OR json_extract(r.payload, '$.price_note') IS NOT NULL)
+  ORDER BY r.created_at DESC, r.candidate_id, r.revision DESC LIMIT 1)`;
+
 /** The committed plan supplies the action and revision. A later source attachment can
  * move an evidence link to a newer revision without changing which price was accepted.
  */

@@ -12,6 +12,7 @@ import {
   pickDescriptionSummary,
   pickDisplayDescription,
 } from "#features/events/lib/description-presentation.ts";
+import { formatAdmissionForChatTool } from "#shared/domain/admission.ts";
 import {
   isPublicLocation,
   redactEventLocation,
@@ -90,12 +91,7 @@ export function formatEventForClaude(event: EventWithVenue) {
         : null,
     timeTba: event.time_tba,
     isAllDay: event.is_all_day ?? false,
-    price:
-      event.is_free || event.price === 0
-        ? "Free"
-        : event.price != null
-          ? `$${event.price} ARS`
-          : "TBA",
+    price: formatAdmissionForChatTool(event),
     categories: event.categories,
     ticketUrl: event.ticket_url,
   };
@@ -153,12 +149,7 @@ export function formatEventDetailsForClaude(event: EventWithVenue) {
         : null,
     timeTba: event.time_tba,
     isAllDay: event.is_all_day ?? false,
-    price:
-      event.is_free || event.price === 0
-        ? "Free"
-        : event.price != null
-          ? `$${event.price} ARS`
-          : "TBA",
+    price: formatAdmissionForChatTool(event),
     categories: event.categories,
     ticketUrl: event.ticket_url,
     link: event.link,
@@ -215,12 +206,7 @@ export function formatSavedEventsForClaude(events: EventWithVenue[]) {
       neighborhood: hideLocation ? null : e.venue_neighborhood,
       dateTime: eventDateTime(e),
       timeTba: e.time_tba,
-      price:
-        e.is_free || e.price === 0
-          ? "Free"
-          : e.price != null
-            ? `$${e.price} ARS`
-            : "TBA",
+      price: formatAdmissionForChatTool(e),
       categories: e.categories,
       isPast: new Date(e.starts_at) < now,
     };

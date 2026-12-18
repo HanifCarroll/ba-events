@@ -11,15 +11,16 @@ import {
   getExternalLinkType,
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
+import { isFreeAdmission } from "#shared/domain/admission.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import { getEventUrl } from "#shared/lib/utils/url.ts";
 
 import {
+  formatAdmissionForLocale,
   formatCategoryLabelForLocale,
   formatEventKindForLocale,
   formatEventTimeRangeForLocale,
-  formatPriceForLocale,
   getExternalActionLabelForLocale,
   t,
   type AppLocale,
@@ -163,15 +164,8 @@ export const EventCard = Html.component({
       locale,
       event.doors_at
     );
-    const priceDisplay = event.payWhatYouCan
-      ? t(locale, "home_price_pay_what_you_can")
-      : formatPriceForLocale(
-          event.price,
-          event.is_free,
-          Boolean(event.priceAdvance),
-          locale
-        );
-    const isFree = !event.payWhatYouCan && (event.is_free || event.price === 0);
+    const priceDisplay = formatAdmissionForLocale(event, locale);
+    const isFree = isFreeAdmission(event);
     const summaryDescription = pickDescriptionSummary(event, locale);
     const recommendationReason =
       props.commentary?.trim() || event.recommendation_reason?.trim() || null;

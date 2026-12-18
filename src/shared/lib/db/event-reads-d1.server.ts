@@ -3,7 +3,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { Schema } from "effect";
 
 import type { DiscoveryVenue } from "#features/discovery/lib/place-pages.ts";
-import { isPayWhatYouCan } from "#features/events/lib/admission.ts";
+import { isPayWhatYouCan } from "#shared/domain/admission.ts";
 import {
   HOME_DOORS_ONLY_DURATION_MS,
   HOME_EVENT_DEFAULT_DURATION_MS,
@@ -19,7 +19,7 @@ import { isEventKind } from "../event-kind.ts";
 import { eventFacetsSchema, type EventFacets } from "../search-facets.ts";
 import type { ChatEventPayload, EventCredit, Venue } from "../types.ts";
 import { eventColumnsWith } from "./event-columns.ts";
-import { intakePriceAdvance } from "./intake-admission.ts";
+import { intakePriceAdvance, intakePriceNote } from "./intake-admission.ts";
 import { EVENT_COLUMNS, FROM_EVENTS, toPayload } from "./search-d1.server.ts";
 
 const DETAIL_COLUMNS = eventColumnsWith("public", "detail")
@@ -29,11 +29,7 @@ const DETAIL_COLUMNS = eventColumnsWith("public", "detail")
 /** Events visible to the public. */
 const DISPLAYABLE = `e.status IN ('scheduled', 'past')`;
 
-const PRICE_NOTE = `(SELECT json_extract(r.payload, '$.price_note') FROM event_source_evidence x
-  JOIN intake_candidate_revisions r ON r.candidate_id = x.candidate_id AND r.revision = x.revision
-  WHERE x.event_id = e.id AND json_extract(r.payload, '$.intent') IN ('create', 'update', 'link')
-    AND (json_extract(r.payload, '$.price_kind') <> 'unknown' OR json_extract(r.payload, '$.price_note') IS NOT NULL)
-  ORDER BY r.created_at DESC, r.candidate_id, r.revision DESC LIMIT 1)`;
+const PRICE_NOTE = intakePriceNote("e");
 
 /** One event with its venue, or null. `displayableOnly` keeps it to scheduled and past events. */
 export async function eventByIdD1(

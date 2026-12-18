@@ -29,7 +29,11 @@ import {
 
 import { Schema } from "effect";
 
-import { intakePriceAdvance } from "#shared/lib/db/intake-admission.ts";
+import { isPayWhatYouCanNote } from "#shared/domain/admission.ts";
+import {
+  intakePriceAdvance,
+  intakePriceNote,
+} from "#shared/lib/db/intake-admission.ts";
 import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
 import { isEventKind } from "#shared/lib/event-kind.ts";
 
@@ -239,9 +243,6 @@ export function withLock<T>(
 
 // Catalog (read-only, through bin/ba-d1-read.sh)
 
-const PAY_WHAT_YOU_WANT =
-  /\ba la gorra\b|contribuci[oó]n consciente|a voluntad|pag[aá] lo que (quieras|puedas)/i;
-
 export function catalogSql(window: RunWindow): string {
   for (const date of [window.from, window.to])
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`);
@@ -251,8 +252,7 @@ export function catalogSql(window: RunWindow): string {
   e.description_summary_es AS summary, v.name AS venue, v.neighborhood AS barrio, v.instagram_handle AS venue_handle,
   (SELECT o.source_username FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id
     WHERE x.event_id = e.id ORDER BY o.observed_at LIMIT 1) AS source_account,
-  (SELECT json_extract(c.payload, '$.price_note') FROM event_source_evidence x JOIN intake_candidates c ON c.id = x.candidate_id
-    WHERE x.event_id = e.id AND json_extract(c.payload, '$.price_kind') = 'conditional' LIMIT 1) AS price_note,
+  ${intakePriceNote("e")} AS price_note,
   ${intakePriceAdvance("e")} AS price_advance,
   EXISTS (SELECT 1 FROM event_source_evidence x JOIN intake_candidates c ON c.id = x.candidate_id
     WHERE x.event_id = e.id AND json_extract(c.payload, '$.intent') <> 'link' AND json_extract(c.payload, '$.time') IS NULL) AS intake_time_unknown
@@ -273,9 +273,7 @@ export function toCatalogEvent(row: Record<string, unknown>): CatalogEvent {
     price: typeof row.price === "number" ? row.price : null,
     isFree: row.is_free === 1,
     priceAdvance: row.price_advance === 1,
-    payWhatYouWant:
-      typeof row.price_note === "string" &&
-      PAY_WHAT_YOU_WANT.test(row.price_note),
+    payWhatYouWant: isPayWhatYouCanNote(str("price_note")),
     status: String(row.status ?? ""),
     timeTba: row.time_tba === 1,
     isAllDay: row.is_all_day === 1,

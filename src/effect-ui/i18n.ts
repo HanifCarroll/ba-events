@@ -1,4 +1,9 @@
 import type { ExternalActionKind } from "#features/events/lib/source-presentation.ts";
+import {
+  Admission,
+  resolveAdmission,
+  type AdmissionInput,
+} from "#shared/domain/admission.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 
@@ -164,15 +169,29 @@ export function formatPaidPriceForLocale(
   return t(locale, "event_price_advance", { amount });
 }
 
+export function formatAdmissionForLocale(
+  input: AdmissionInput,
+  locale: AppLocale
+): string {
+  return Admission.$match(resolveAdmission(input), {
+    Free: () => t(locale, "event_free"),
+    PayWhatYouCan: () => t(locale, "home_price_pay_what_you_can"),
+    Paid: ({ amount, advance }) =>
+      formatPaidPriceForLocale(amount, advance, locale),
+    Unknown: () => t(locale, "event_price_tba"),
+  });
+}
+
 export function formatPriceForLocale(
   price: number | null,
   isFree: boolean,
   advance: boolean,
   locale: AppLocale
 ): string {
-  if (isFree || price === 0) return t(locale, "event_free");
-  if (price === null) return t(locale, "event_price_tba");
-  return formatPaidPriceForLocale(price, advance, locale);
+  return formatAdmissionForLocale(
+    { price, is_free: isFree, priceAdvance: advance, payWhatYouCan: false },
+    locale
+  );
 }
 
 const KIND_KEYS: Record<EventKind, MessageKey> = {

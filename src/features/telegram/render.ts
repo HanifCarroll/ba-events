@@ -1,3 +1,4 @@
+import { formatAdmissionForTelegram } from "#shared/domain/admission.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import {
   extractRecommendationFraming,
@@ -124,12 +125,7 @@ function formatPrice(
   event: CanonicalChatEventPayload,
   locale: "en" | "es"
 ): string | null {
-  if (event.is_free || event.price === 0) return COPY[locale].free;
-  if (event.price == null || !Number.isFinite(event.price)) return null;
-  const amount = new Intl.NumberFormat(locale === "es" ? "es-AR" : "en-US", {
-    maximumFractionDigits: 0,
-  }).format(event.price);
-  return `ARS ${amount}`;
+  return formatAdmissionForTelegram(event, locale);
 }
 
 function eventText(

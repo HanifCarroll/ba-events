@@ -1,7 +1,10 @@
-import { isPayWhatYouCan } from "#features/events/lib/admission.ts";
 import { pickLocaleOnlyDescriptionSummary } from "#features/events/lib/description-presentation.ts";
 import * as m from "#paraglide/messages.js";
 import { getLocale } from "#paraglide/runtime.js";
+import {
+  Admission,
+  resolveAdmission,
+} from "#shared/domain/admission.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
@@ -123,9 +126,8 @@ export function buildEventJsonLd(
   imageUrl: string,
   locale: "en" | "es" = "en"
 ) {
-  const contribution =
-    event.payWhatYouCan ?? isPayWhatYouCan(event.name, event.description_es);
-  const isFree = !contribution && (event.is_free || event.price === 0);
+  const admission = resolveAdmission(event);
+  const isFree = Admission.$is("Free")(admission);
   const showVenue = isPublicLocation(event);
   const venueName = showVenue
     ? event.venue_name?.trim() || undefined

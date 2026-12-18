@@ -12,9 +12,9 @@ import { isEventKind } from "#shared/lib/event-kind.ts";
 
 import { HomeAgendaCardEventSchema } from "../api/BaEventosApi.ts";
 import {
+  formatAdmissionForLocale,
   formatDoorsTimeForLocale,
   formatEventKindForLocale,
-  formatPriceForLocale,
   formatShortDateForLocale,
   formatTimeForLocale,
   t,
@@ -142,14 +142,7 @@ export const HomeAgendaCard = Html.component({
     const kindLabel = eventKind
       ? formatEventKindForLocale(eventKind, locale)
       : null;
-    const price = event.payWhatYouCan
-      ? t(locale, "home_price_pay_what_you_can")
-      : formatPriceForLocale(
-          event.price,
-          event.is_free,
-          Boolean(event.priceAdvance),
-          locale
-        );
+    const price = formatAdmissionForLocale(event, locale);
     const barrioLink =
       isPublicLocation(event) && event.venue_neighborhood
         ? barrioPaths.get(event.venue_neighborhood)

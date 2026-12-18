@@ -1,4 +1,5 @@
 /** Which catalog events a post shows (brief "Selection"). Pure: the D1 read lives in runtime.ts. */
+import { isFreeAdmission } from "#shared/domain/admission.ts";
 import { isExternalArtworkOriginAllowed } from "#shared/lib/artwork-origins.ts";
 import { decodeArtworkRef, type ArtworkRef } from "#shared/lib/artwork-ref.ts";
 import { isArtworkEventId } from "#shared/lib/artwork-url.ts";
@@ -131,7 +132,15 @@ export function qualifies(
       : over < window.publishAt.getTime()
   )
     return false;
-  if (spec.freeOnly && !event.isFree) return false;
+  if (
+    spec.freeOnly &&
+    !isFreeAdmission({
+      is_free: event.isFree,
+      price: event.price,
+      payWhatYouCan: event.payWhatYouWant,
+    })
+  )
+    return false;
   const local = baLocal(event.startsAt);
   if (local.date < window.from || local.date > window.to) return false;
   return spec.fromHour === null || local.hour >= spec.fromHour;
@@ -258,7 +267,13 @@ function pick(pool: CatalogEvent[], spec: FormatSpec): CatalogEvent[] {
     let bestCoverage = -1;
     const target = Math.min(spec.max, venuesByDate.size);
     for (const candidate of ranked(
-      candidates.filter(({ event }) => event.isFree)
+      candidates.filter(({ event }) =>
+        isFreeAdmission({
+          is_free: event.isFree,
+          price: event.price,
+          payWhatYouCan: event.payWhatYouWant,
+        })
+      )
     )) {
       const coverage = spec.days > 1 ? 1 + remainingCoverage(candidate) : 0;
       if (coverage > bestCoverage) {
