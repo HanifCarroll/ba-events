@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { renderStoredAuditReport } from "../../../../scripts/audit-background-enrichment.ts";
 import { readGuestChat } from "../../../../scripts/guest-chat-debug.ts";
 import type { ReadD1 } from "../../../../scripts/read-d1.ts";
 import { dumpLive } from "../../../../scripts/snapshot-search-corpus.ts";
@@ -26,12 +27,18 @@ const read: ReadD1 = async <T>(
       .all<T>()
   ).results;
 const now = new Date("2030-02-01T00:00:00.000Z");
-const insert = (id: string, status: string, starts = now.toISOString()) =>
+const insert = (
+  id: string,
+  status: string,
+  starts = now.toISOString(),
+  scope: "in" | "out" = "in",
+  name = "Synthetic"
+) =>
   db
     .prepare(`INSERT INTO events
-  (id, name, starts_at, status, source, categories, facets, is_free, location_tba, enrichment_status)
-  VALUES (?, 'Synthetic', ?, ?, 'meetup', '["music"]', '{"genres":["jazz"]}', 1, 1, 'failed')`)
-    .bind(id, starts, status);
+  (id, name, starts_at, status, scope, source, categories, facets, is_free, location_tba, enrichment_status)
+  VALUES (?, ?, ?, ?, ?, 'meetup', '["music"]', '{"genres":["jazz"]}', 1, 1, 'failed')`)
+    .bind(id, name, starts, status, scope);
 
 it("returns only the guest transcript columns and binds the supplied ID", async () => {
   const id = "guest'1";
@@ -106,8 +113,9 @@ it("distinguishes unavailable inventory from zero and keeps failures visible", a
   });
 });
 
-it("selects upcoming scheduled rows with a stable tie break and decodes D1 fields", async () => {
+it("selects upcoming scheduled in-scope rows with a stable tie break and decodes D1 fields", async () => {
   await db.batch([
+    insert("00-out", "scheduled", now.toISOString(), "out", "Out-of-scope"),
     insert("b", "scheduled"),
     insert("a", "scheduled"),
     insert("0", "canceled"),
@@ -124,4 +132,27 @@ it("selects upcoming scheduled rows with a stable tie break and decodes D1 field
       time_tba: false,
     },
   ]);
+
+  const ts = now.toISOString();
+  await db.batch([
+    insert("audit-in", "scheduled", ts, "in", "In-Scope Concert"),
+    insert("audit-out", "scheduled", ts, "out", "Out-Of-Scope Corporate"),
+    db
+      .prepare(
+        `INSERT INTO event_background
+          (event_id, status, match_confidence, context_es, context_en, source_fingerprint, enrichment_version, enriched_at, updated_at)
+         VALUES (?, 'completed', 'confirmed', 'Contexto in', 'Context in', 'fp1', 'v1', ?, ?)`
+      )
+      .bind("audit-in", ts, ts),
+    db
+      .prepare(
+        `INSERT INTO event_background
+          (event_id, status, match_confidence, context_es, context_en, source_fingerprint, enrichment_version, enriched_at, updated_at)
+         VALUES (?, 'completed', 'confirmed', 'Contexto out', 'Context out', 'fp2', 'v1', ?, ?)`
+      )
+      .bind("audit-out", ts, ts),
+  ]);
+  const report = await renderStoredAuditReport(read, 50, ts);
+  expect(report).toContain("In-Scope Concert");
+  expect(report).not.toContain("Out-Of-Scope Corporate");
 });

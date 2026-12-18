@@ -306,6 +306,8 @@ describe("extractJsonLdLiveness & probeLivenessTarget", () => {
           "@type": "Event",
           offers: [
             { availability: "https://schema.org/SoldOut" },
+            { availability: "https://schema.org/#SoldOut" },
+            { availability: "SOLD_OUT" },
             { availability: "SoldOut" },
           ],
         })}</script>`

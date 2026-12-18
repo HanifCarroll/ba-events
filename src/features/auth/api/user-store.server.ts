@@ -3,6 +3,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { Schema } from "effect";
 
 import { prepareUserHistoryErasure } from "#features/chat/api/chat-d1.server.ts";
+import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";
 import { EVENT_COLUMNS, toPayload } from "#shared/lib/db/search-d1.server.ts";
 import type {
   Locale,
@@ -89,7 +90,7 @@ export function d1UserStore(db: D1Database): UserStore {
     async save(userId, eventId) {
       const [, saved] = await db.batch([
         db
-          .prepare(`INSERT INTO saved_events (id, user_id, event_id) SELECT ?, ?, id FROM events WHERE id = ? AND status IN ('scheduled', 'past')
+          .prepare(`INSERT INTO saved_events (id, user_id, event_id) SELECT ?, ?, id FROM events WHERE id = ? AND ${sqlDisplayableStatus("")}
 					ON CONFLICT (user_id, event_id) DO NOTHING`)
           .bind(crypto.randomUUID(), userId, eventId),
         db

@@ -1,3 +1,4 @@
+import { normalizeSchemaOrgEventStatus } from "#shared/domain/event-status.ts";
 import {
   extractJsonLd,
   extractNextData,
@@ -56,27 +57,7 @@ function firstNumber(
 }
 
 function normalizeStatus(value: unknown): EventStatus | null {
-  if (typeof value !== "string") return null;
-  const status =
-    value
-      .toLowerCase()
-      .split(/[/#]/)
-      .pop()
-      ?.replace(/[^a-z]/g, "") ?? "";
-  const normalized = status.startsWith("event")
-    ? status.slice("event".length)
-    : status;
-  if (normalized === "cancelled" || normalized === "canceled")
-    return "canceled";
-  if (normalized === "postponed") return "postponed";
-  if (normalized === "past") return "past";
-  if (
-    normalized === "scheduled" ||
-    normalized === "active" ||
-    normalized === "confirmed"
-  )
-    return "scheduled";
-  return null;
+  return normalizeSchemaOrgEventStatus(value);
 }
 
 function venueFromObject(value: unknown): MeetupVenue | null {

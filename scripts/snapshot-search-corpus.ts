@@ -30,6 +30,7 @@ import { dirname } from "node:path";
 
 import { buildFixtureFile } from "../evals/search/corpus/fixture.ts";
 import type { CorpusEvent, CorpusFile } from "../evals/search/corpus/types.ts";
+import { sqlScheduledInScope } from "../src/shared/lib/db/event-visibility.ts";
 import { readD1, type ReadD1 } from "./read-d1.ts";
 
 const OUT_PATH = new URL("../evals/search/corpus/events.json", import.meta.url)
@@ -67,7 +68,7 @@ export async function dumpLive(
     `SELECT id, name, description_es, description_en, description_summary_es, description_summary_en,
     categories, facets, starts_at, is_free, price, image_url, location_tba, time_tba, min_age,
     venue_id, venue_name, venue_neighborhood FROM events_with_venues
-    WHERE status = 'scheduled' AND starts_at >= ? ORDER BY starts_at, id LIMIT ?`,
+    WHERE ${sqlScheduledInScope("")} AND starts_at >= ? ORDER BY starts_at, id LIMIT ?`,
     [now.toISOString(), limit]
   );
   if (data.length === 0)

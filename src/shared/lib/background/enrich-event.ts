@@ -13,6 +13,7 @@ import {
   CURRENT_EMBEDDING_VERSION,
   generateEmbedding,
 } from "#shared/lib/ai/embeddings.ts";
+import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
 import { writeEvent } from "#shared/lib/db/event-write.ts";
 import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 import { sourceForEmbedding } from "#shared/lib/db/vector-sync.ts";
@@ -743,8 +744,7 @@ export async function enrichScheduledEventBackgrounds(
        FROM events e
        LEFT JOIN venues v ON v.id = e.venue_id
        LEFT JOIN event_background eb ON eb.event_id = e.id
-       WHERE e.status = 'scheduled'
-         AND e.scope = 'in'
+       WHERE ${sqlScheduledInScope("e")}
          AND e.starts_at >= ?
          AND (
            eb.event_id IS NULL

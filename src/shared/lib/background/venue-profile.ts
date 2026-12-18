@@ -5,6 +5,10 @@
 
 import type { D1Database } from "@cloudflare/workers-types";
 
+import {
+  sqlPublicLocation,
+  sqlScheduledInScope,
+} from "#shared/lib/db/event-visibility.ts";
 import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 
 import { FAILED_RETRY_COOLDOWN_MS } from "./enrich-event.ts";
@@ -215,11 +219,9 @@ export async function enrichVenueProfilesBatch(
        FROM venues v
        JOIN events e ON e.venue_id = v.id
        LEFT JOIN venue_profiles vp ON vp.venue_id = v.id
-       WHERE e.status = 'scheduled'
-         AND e.scope = 'in'
+       WHERE ${sqlScheduledInScope("e")}
          AND e.starts_at >= ?
-         AND coalesce(e.location_hidden, 0) = 0
-         AND e.location_tba = 0
+         AND ${sqlPublicLocation("e")}
          AND (
            vp.venue_id IS NULL
            OR vp.expires_at <= ?

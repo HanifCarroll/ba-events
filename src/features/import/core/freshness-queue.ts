@@ -7,6 +7,7 @@
 
 import type { D1Database } from "@cloudflare/workers-types";
 
+import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 
 export type FreshnessPriority = "urgent" | "high" | "normal";
@@ -111,8 +112,7 @@ export async function reconcileMissingCatalogEvents(
       `SELECT id
        FROM events
        WHERE source = ?
-         AND status = 'scheduled'
-         AND scope = 'in'
+         AND ${sqlScheduledInScope("")}
          AND starts_at >= ?
          AND starts_at <= ?
          AND external_id IS NOT NULL

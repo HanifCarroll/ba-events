@@ -19,6 +19,12 @@ import { isEventKind } from "../event-kind.ts";
 import { eventFacetsSchema, type EventFacets } from "../search-facets.ts";
 import type { ChatEventPayload, EventCredit, Venue } from "../types.ts";
 import { eventColumnsWith } from "./event-columns.ts";
+import {
+  sqlAgendaEligible,
+  sqlDisplayableStatus,
+  sqlPublicLocation,
+  sqlScheduledInScope,
+} from "./event-visibility.ts";
 import { intakePriceAdvance, intakePriceNote } from "./intake-admission.ts";
 import { EVENT_COLUMNS, FROM_EVENTS, toPayload } from "./search-d1.server.ts";
 
@@ -27,7 +33,7 @@ const DETAIL_COLUMNS = eventColumnsWith("public", "detail")
   .join(", ");
 
 /** Events visible to the public. */
-const DISPLAYABLE = `e.status IN ('scheduled', 'past')`;
+const DISPLAYABLE = sqlDisplayableStatus("e");
 
 const PRICE_NOTE = intakePriceNote("e");
 
@@ -125,7 +131,7 @@ export async function upcomingEventSitemapRowsD1(db: D1Database, asOf: Date) {
   const { results } = await db
     .prepare(`
     SELECT e.id, e.updated_at, e.starts_at, e.ends_at, e.doors_at, e.time_tba, e.is_all_day FROM events e
-    WHERE e.status = 'scheduled' AND e.scope = 'in' AND (e.starts_at >= ? OR ${POSSIBLY_ONGOING})
+    WHERE ${sqlScheduledInScope("e")} AND (e.starts_at >= ? OR ${POSSIBLY_ONGOING})
     ORDER BY e.starts_at, e.id
   `)
     .bind(start, ...ongoingCandidateBounds(start))
@@ -179,8 +185,7 @@ type AgendaRow = Omit<
   sourceUrl: string | null;
 };
 
-const AGENDA_ELIGIBLE =
-  "e.scope = 'in' AND e.status = 'scheduled' AND e.image_url IS NOT NULL AND e.image_url <> ''";
+const AGENDA_ELIGIBLE = sqlAgendaEligible("e");
 
 export type AgendaListing = HomeAgendaEvent & {
   details: {
@@ -221,9 +226,9 @@ async function selectAgendaRows<T extends AgendaRow>(
       SELECT id FROM tail WHERE ? OR day_rank <= ?
     )
     SELECT ${discovery ? "e.updated_at, e.source, e.ticket_url, e.facets, e.description_en, e.description_display_es, e.description_display_en, e.description_summary_es, e.description_summary_en," : ""} e.id, e.name, e.description_es, e.starts_at, e.ends_at, e.doors_at, e.time_tba, e.is_all_day, e.image_url, e.image_width, e.image_height,
-      CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.id END AS venue_id,
-      CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.name END AS venue_name,
-      CASE WHEN coalesce(e.location_hidden, 0) = 0 AND NOT e.location_tba THEN v.neighborhood END AS venue_neighborhood,
+      CASE WHEN ${sqlPublicLocation("e")} THEN v.id END AS venue_id,
+      CASE WHEN ${sqlPublicLocation("e")} THEN v.name END AS venue_name,
+      CASE WHEN ${sqlPublicLocation("e")} THEN v.neighborhood END AS venue_neighborhood,
       e.location_hidden, e.location_tba, e.price, e.is_free, e.event_kind,
       (e.event_kind = 'music'
         OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.eventType') WHERE value = 'concert')
