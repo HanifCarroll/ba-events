@@ -182,18 +182,6 @@ export function formatAdmissionForLocale(
   });
 }
 
-export function formatPriceForLocale(
-  price: number | null,
-  isFree: boolean,
-  advance: boolean,
-  locale: AppLocale
-): string {
-  return formatAdmissionForLocale(
-    { price, is_free: isFree, priceAdvance: advance, payWhatYouCan: false },
-    locale
-  );
-}
-
 const KIND_KEYS: Record<EventKind, MessageKey> = {
   music: "event_kind_music",
   theater: "event_kind_theater",

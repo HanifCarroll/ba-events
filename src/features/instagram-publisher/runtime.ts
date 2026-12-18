@@ -29,7 +29,7 @@ import {
 
 import { Schema } from "effect";
 
-import { isPayWhatYouCanNote } from "#shared/domain/admission.ts";
+import { isPayWhatYouCan } from "#shared/domain/admission.ts";
 import {
   intakePriceAdvance,
   intakePriceNote,
@@ -273,7 +273,11 @@ export function toCatalogEvent(row: Record<string, unknown>): CatalogEvent {
     price: typeof row.price === "number" ? row.price : null,
     isFree: row.is_free === 1,
     priceAdvance: row.price_advance === 1,
-    payWhatYouWant: isPayWhatYouCanNote(str("price_note")),
+    payWhatYouWant: isPayWhatYouCan(
+      String(row.name ?? ""),
+      str("summary"),
+      str("price_note")
+    ),
     status: String(row.status ?? ""),
     timeTba: row.time_tba === 1,
     isAllDay: row.is_all_day === 1,

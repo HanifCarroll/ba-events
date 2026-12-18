@@ -10,6 +10,7 @@ import type {
 } from "ai";
 import { Data, Effect, Schema } from "effect";
 
+import { Admission, resolveAdmission } from "#shared/domain/admission.ts";
 import {
   isPublicLocation,
   redactEventLocation,
@@ -674,6 +675,16 @@ function publicEvent(
           description_summary_es: event.description_summary_es,
           description_summary_en: event.description_summary_en,
         };
+  const admission = Admission.$match(resolveAdmission(event), {
+    Free: () => ({ price: event.price, is_free: true }),
+    PayWhatYouCan: () => ({
+      price: null,
+      is_free: false,
+      payWhatYouCan: true,
+    }),
+    Paid: ({ amount }) => ({ price: amount, is_free: false }),
+    Unknown: () => ({ price: null, is_free: false }),
+  });
   return {
     name: event.name,
     description_es: event.description_es,
@@ -702,8 +713,7 @@ function publicEvent(
           },
         }
       : {}),
-    price: event.price,
-    is_free: event.is_free || event.price === 0,
+    ...admission,
     min_age: event.min_age,
     image_url: event.image_url,
     image_width: event.image_width,

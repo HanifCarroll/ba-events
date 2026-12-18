@@ -28,7 +28,6 @@ const COPY = {
     loginUnavailable: "Saved events aren't linked to Telegram in this pilot.",
     shareGuidance:
       "Open the event link, then use your device’s share option to send it to a friend.",
-    free: "Free",
     timeTba: "Time TBA",
     locationTba: "Location TBA",
     directions: "Directions",
@@ -45,7 +44,6 @@ const COPY = {
       "En este piloto, los guardados no están vinculados con Telegram.",
     shareGuidance:
       "Abrí el enlace del evento y usá la opción de compartir de tu dispositivo para enviárselo a un amigo.",
-    free: "Gratis",
     timeTba: "Horario a confirmar",
     locationTba: "Ubicación a confirmar",
     directions: "Cómo llegar",

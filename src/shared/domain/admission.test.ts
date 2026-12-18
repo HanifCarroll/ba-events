@@ -39,6 +39,31 @@ describe("admission domain", () => {
     expect(isFreeAdmission({ is_free: false, price: null })).toBe(false);
   });
 
+  it("handles invalid prices, explicit payWhatYouCan: false, and paid fields", () => {
+    for (const invalidPrice of [-100, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(
+        Admission.$is("Unknown")(
+          resolveAdmission({ is_free: false, price: invalidPrice })
+        )
+      ).toBe(true);
+    }
+    expect(
+      Admission.$is("Free")(
+        resolveAdmission({
+          payWhatYouCan: false,
+          name: "Show a la gorra",
+          is_free: true,
+        })
+      )
+    ).toBe(true);
+    const paid = resolveAdmission({
+      is_free: false,
+      price: 15000,
+      priceAdvance: true,
+    });
+    expect(paid).toEqual(Admission.Paid({ amount: 15000, advance: true }));
+  });
+
   it("detects pay-what-you-can phrases across title, Spanish description, and intake note", () => {
     expect(isPayWhatYouCan("Concierto a la gorra")).toBe(true);
     expect(isPayWhatYouCan("Concierto", "Entrada a la gorra en el patio")).toBe(
