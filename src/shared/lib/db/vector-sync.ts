@@ -27,12 +27,20 @@ const vectorFields = [
   "id",
   "status",
   "starts_at",
+  "ends_at",
+  "scope",
   "search_document",
   "embedding_version",
 ];
 const VECTOR_FIELDS = vectorFields.join(", ");
 
-type VectorRow = { id: string; status: string; starts_at: string };
+type VectorRow = {
+  id: string;
+  status: string;
+  starts_at: string;
+  ends_at: string | null;
+  scope: string | null;
+};
 type DocumentState = {
   search_document: string | null;
   embedding_version: number;
@@ -61,13 +69,20 @@ export type VectorPatch = {
   embedding?: number[] | null | undefined;
   status?: string | null | undefined;
   starts_at?: string | null | undefined;
+  ends_at?: string | null | undefined;
+  scope?: string | null | undefined;
 };
 type VectorWrite =
   | { source: "catalog"; patch: VectorPatch; documentChanged?: boolean }
   | {
       source: "intake";
       patch: VectorPatch;
-      previous: { status?: unknown; starts_at?: unknown } | null;
+      previous: {
+        status?: unknown;
+        starts_at?: unknown;
+        ends_at?: unknown;
+        scope?: unknown;
+      } | null;
     };
 
 /** The write-capable catalog index binding; search's read-only checks stay independent. */
@@ -79,9 +94,17 @@ export function boundVectorize(env: { VECTORIZE?: unknown }): Vectorize | null {
     : null;
 }
 
+const parseOptionalEpoch = (value: string | null | undefined): number => {
+  if (!value) return 0;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : 0;
+};
+
 const metadata = (row: VectorRow) => ({
   status: row.status,
   starts_at: Date.parse(row.starts_at),
+  ends_at: parseOptionalEpoch(row.ends_at),
+  scope: row.scope ?? "unknown",
 });
 
 type ExpectedDocument = Pick<
@@ -109,14 +132,16 @@ async function clearQueue(db: D1Database, row: StoredVector) {
   // A newer commit may have arrived while the provider call was in flight. Keep its repair queued.
   await db
     .prepare(`DELETE FROM vector_sync WHERE event_id = ? AND EXISTS (
-    SELECT 1 FROM events WHERE id = ? AND search_document IS ? AND embedding_version IS ? AND status IS ? AND starts_at IS ?)`)
+    SELECT 1 FROM events WHERE id = ? AND search_document IS ? AND embedding_version IS ? AND status IS ? AND starts_at IS ? AND ends_at IS ? AND scope IS ?)`)
     .bind(
       row.id,
       row.id,
       row.search_document,
       row.embedding_version,
       row.status,
-      row.starts_at
+      row.starts_at,
+      row.ends_at,
+      row.scope
     )
     .run();
 }
@@ -154,8 +179,17 @@ export function planVectorWrite(
       ? write.previous !== null &&
         (write.previous.status !== patch.status ||
           Date.parse(String(write.previous.starts_at)) !==
-            Date.parse(patch.starts_at ?? ""))
-      : patch.status !== undefined || patch.starts_at !== undefined;
+            Date.parse(patch.starts_at ?? "") ||
+          parseOptionalEpoch(
+            typeof write.previous.ends_at === "string"
+              ? write.previous.ends_at
+              : null
+          ) !== parseOptionalEpoch(patch.ends_at) ||
+          (write.previous.scope ?? null) !== (patch.scope ?? null))
+      : patch.status !== undefined ||
+        patch.starts_at !== undefined ||
+        patch.ends_at !== undefined ||
+        patch.scope !== undefined;
   const documentChanged = source === "catalog" && write.documentChanged;
   // Preserve older repair work when only metadata changes. The metadata settle must not clear that older entry.
   const queue =
@@ -204,6 +238,18 @@ export function planVectorWrite(
       return false;
     },
   };
+}
+
+/** Queue metadata-only Vectorize refresh (e.g. after scope judgment writes) without re-embedding. */
+export async function queueVectorMetadataSync(
+  db: D1Database,
+  ids: readonly string[]
+): Promise<void> {
+  if (ids.length === 0) return;
+  const stmt = db.prepare(
+    "INSERT INTO vector_metadata_sync (event_id) VALUES (?) ON CONFLICT (event_id) DO NOTHING"
+  );
+  await db.batch(ids.map((id) => stmt.bind(id)));
 }
 
 /** Check the pending row and the caller's receipt predicate in the same read. */
@@ -256,7 +302,9 @@ async function syncMetadata(
       if (
         !rewrite &&
         vector.metadata?.status === want.status &&
-        vector.metadata?.starts_at === want.starts_at
+        vector.metadata?.starts_at === want.starts_at &&
+        vector.metadata?.ends_at === want.ends_at &&
+        vector.metadata?.scope === want.scope
       )
         continue;
       stale.push({ id: row.id, values: [...vector.values], metadata: want });
@@ -346,7 +394,10 @@ export function planCorrectedVector(
     version: changed ? CURRENT_EMBEDDING_VERSION - 1 : before.embedding_version,
     sync: changed
       ? "document"
-      : field === "status" || field === "starts_at"
+      : field === "status" ||
+          field === "starts_at" ||
+          field === "ends_at" ||
+          field === "scope"
         ? "metadata"
         : null,
   };

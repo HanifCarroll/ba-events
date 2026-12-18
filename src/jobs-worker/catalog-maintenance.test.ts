@@ -191,7 +191,12 @@ describe("reconcileCatalog (nightly reembed-stale and Vectorize check)", () => {
       {
         id: "fine",
         values: [0.3],
-        metadata: { status: "scheduled", starts_at: Date.parse(starts) },
+        metadata: {
+          status: "scheduled",
+          starts_at: Date.parse(starts),
+          ends_at: 0,
+          scope: "unknown",
+        },
       },
     ]);
     const embed = vi.fn(async (_event: object) => ({

@@ -389,7 +389,7 @@ export async function expireEvents(
     vector.queue,
     db
       .prepare(
-        `UPDATE events SET status = 'past' WHERE ${eligible} RETURNING id, status, starts_at, search_document, embedding_version`
+        `UPDATE events SET status = 'past' WHERE ${eligible} RETURNING id, status, starts_at, ends_at, scope, search_document, embedding_version`
       )
       .bind(...params),
   ]);
@@ -535,6 +535,9 @@ export async function commitIntakeEvent(
             starts_at: applied.includes("starts_at")
               ? (patch.starts_at as string)
               : undefined,
+            ends_at: applied.includes("ends_at")
+              ? (patch.ends_at as string | null)
+              : undefined,
           },
           documentChanged: applied.some((key) =>
             derived.some((column) => column === key)
@@ -547,6 +550,10 @@ export async function commitIntakeEvent(
             ...request.vectorPatch,
             status: (next.status ?? previous?.status) as string,
             starts_at: (next.starts_at ?? previous?.starts_at) as string,
+            ends_at: (next.ends_at !== undefined
+              ? next.ends_at
+              : (previous?.ends_at ?? null)) as string | null,
+            scope: (previous?.scope ?? null) as string | null,
           },
         });
   const writes = [];

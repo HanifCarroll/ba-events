@@ -2,6 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 
 import { baCalendarDay, baDayStartIso } from "#shared/domain/ba-time.ts";
 import { eventColumnsWith } from "#shared/lib/db/event-columns.ts";
+import { queueVectorMetadataSync } from "#shared/lib/db/vector-sync.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 
 import {
@@ -157,6 +158,10 @@ export async function processScopeBatch(
       );
     })
   );
+  const changedIds = rows
+    .filter((_, index) => (results[index]?.meta.changes ?? 0) > 0)
+    .map((row) => row.id);
+  await queueVectorMetadataSync(db, changedIds);
   return {
     report,
     failed: 0,

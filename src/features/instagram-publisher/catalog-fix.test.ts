@@ -132,6 +132,8 @@ describe("catalog-fix on real D1", () => {
         metadata: {
           status: "scheduled",
           starts_at: Date.UTC(2026, 11, day + 3),
+          ends_at: 0,
+          scope: "unknown",
         },
       });
     }
@@ -180,7 +182,12 @@ describe("catalog-fix on real D1", () => {
     expect(vectors.get(id)).toEqual({
       id,
       values: [0.7],
-      metadata: { status: "canceled", starts_at: Date.UTC(2026, 11, 3) },
+      metadata: {
+        status: "canceled",
+        starts_at: Date.UTC(2026, 11, 3),
+        ends_at: 0,
+        scope: "unknown",
+      },
     });
     expect(
       await query(
@@ -307,6 +314,8 @@ describe("catalog-fix on real D1", () => {
     const metadata = {
       status: "scheduled",
       starts_at: Date.parse("2026-12-03T00:00:00.000Z"),
+      ends_at: 0,
+      scope: "unknown",
     };
     vectors.set(id, { id, values: [0.1], metadata });
     const title = "18 mundos de teatro físico";
@@ -464,11 +473,16 @@ describe("catalog-fix on real D1", () => {
       })
     ).toMatchObject({ applied: [], kept: ["ends_at"] });
     expect(
-      await query(
-        "SELECT event_id FROM vector_sync WHERE event_id = ? UNION SELECT event_id FROM vector_metadata_sync WHERE event_id = ?",
-        [input.id, input.id]
-      )
+      await query("SELECT event_id FROM vector_sync WHERE event_id = ?", [
+        input.id,
+      ])
     ).toEqual([]);
+    expect(
+      await query(
+        "SELECT event_id FROM vector_metadata_sync WHERE event_id = ?",
+        [input.id]
+      )
+    ).toEqual([{ event_id: input.id }]);
     await expect(
       applyCatalogFix(query, correction, () => randomUUID())
     ).rejects.toThrow("stale --from");

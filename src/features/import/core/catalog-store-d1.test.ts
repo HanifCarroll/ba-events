@@ -152,7 +152,12 @@ describe("events and their vectors", () => {
     expect(vectors.get(id)).toEqual({
       id,
       values: [0.1, 0.2],
-      metadata: { status: "scheduled", starts_at: Date.parse(input.starts_at) },
+      metadata: {
+        status: "scheduled",
+        starts_at: Date.parse(input.starts_at),
+        ends_at: 0,
+        scope: "unknown",
+      },
     });
   });
 
@@ -203,7 +208,12 @@ describe("events and their vectors", () => {
     expect(vectors.get(id)).toEqual({
       id,
       values: [0.9],
-      metadata: { status: "canceled", starts_at: Date.parse(later) },
+      metadata: {
+        status: "canceled",
+        starts_at: Date.parse(later),
+        ends_at: 0,
+        scope: "unknown",
+      },
     });
     // A write that touches neither leaves the index alone.
     vectors.delete(id);
@@ -233,7 +243,12 @@ describe("events and their vectors", () => {
     expect(fake.vectors.get(id)).toEqual({
       id,
       values: [0.2],
-      metadata: { status: "scheduled", starts_at: Date.parse(input.starts_at) },
+      metadata: {
+        status: "scheduled",
+        starts_at: Date.parse(input.starts_at),
+        ends_at: 0,
+        scope: "unknown",
+      },
     });
     expect(
       await db.prepare("SELECT count(*) AS n FROM vector_sync").first("n")

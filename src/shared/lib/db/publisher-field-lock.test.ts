@@ -497,7 +497,12 @@ it("ages a publisher-locked scheduled status using the publisher-corrected start
     expect(vectors.vectors.get("aged")).toEqual({
       id: "aged",
       values: [0.2],
-      metadata: { status: "past", starts_at: Date.parse(older) },
+      metadata: {
+        status: "past",
+        starts_at: Date.parse(older),
+        ends_at: 0,
+        scope: "unknown",
+      },
     });
     expect(
       await db
