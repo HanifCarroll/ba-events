@@ -354,6 +354,92 @@ const modelOutput = (value: object) =>
     ],
   });
 
+it("sends a strict question resolution schema using only supported OpenAI keywords", async () => {
+  const api = vi.fn<typeof fetch>(async () =>
+    modelOutput({ resolved: [], selections: [] })
+  );
+  await resolveReviewQuestionsWithOpenAI(
+    config,
+    "synthetic",
+    prompt,
+    input,
+    [
+      {
+        id,
+        field: "price",
+        question: "Is it free?",
+        evidence: {
+          address: null,
+          observations: [],
+          officialPages: [
+            {
+              url: "https://sala.example.org/funcion",
+              excerpt: flyerText,
+              fields: ["price"],
+            },
+          ],
+        },
+      },
+    ],
+    api
+  );
+  expect(api).toHaveBeenCalledTimes(1);
+  const body = JSON.parse(String(api.mock.calls[0]?.[1]?.body));
+  const object = (properties: Record<string, unknown>) => ({
+    type: "object",
+    properties,
+    required: Object.keys(properties),
+    additionalProperties: false,
+  });
+  const array = (items: object) => ({ type: "array", items });
+  const string = { type: "string" };
+  const choices = (...values: string[]) => ({ ...string, enum: values });
+  const text = (maxLength: number) => ({ ...string, minLength: 1, maxLength });
+  const line = (maxLength: number) => ({
+    ...text(maxLength),
+    pattern: "^[^\\x00-\\x1f\\x7f]+$",
+  });
+  const citation = { url: line(2048), quote: text(400) };
+  expect(body.text.format).toStrictEqual({
+    type: "json_schema",
+    name: "publisher_question_resolution",
+    strict: true,
+    schema: object({
+      resolved: array(
+        object({
+          id: string,
+          verdict: choices("ok", "wrong"),
+          field: line(40),
+          reason: line(300),
+          citations: { ...array(object(citation)), minItems: 1, maxItems: 3 },
+          fix: {
+            anyOf: [
+              object({ shown: line(180), correction: line(180) }),
+              { type: "null" },
+            ],
+          },
+        })
+      ),
+      selections: array(
+        object({
+          id: string,
+          topic: choices("barrio", "address", "other"),
+          quotes: array(object(citation)),
+          addresses: array(
+            object({
+              ...citation,
+              street: line(120),
+              number: { ...string, pattern: "^[1-9]\\d{0,4}$" },
+              role: choices("performance_venue"),
+            })
+          ),
+          conflictingAddresses: { type: "boolean" },
+        })
+      ),
+    }),
+  });
+});
+
 it("checks a description-tagged flyer quote for price and rejects invented display quotes and mismatched URLs", async () => {
   const quote = "FUNCIONES GRATUITAS";
   const evidence = {
@@ -401,7 +487,10 @@ it("checks a description-tagged flyer quote for price and rejects invented displ
         },
       ]);
       return modelOutput({
-        resolved,
+        resolved: resolved.map((item) => ({
+          ...item,
+          field: ` ${item.field} `,
+        })),
         selections: [
           {
             id,
