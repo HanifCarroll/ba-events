@@ -478,6 +478,127 @@ describe("Instagram candidate publication rules", () => {
       validateEvidence({ ...input, time: "21:00" }, [post], [flyer], now)
     ).toEqual(["Start time must appear in the cited excerpt"]);
   });
+  describe("weekday-labeled whole-hour Start Time", () => {
+    const verify = (
+      line: string,
+      time: string,
+      excerpt = line,
+      onFlyer = false,
+      day = "05",
+      dateEvidence: "separate" | "schedule" | "duplicate" = "separate"
+    ) => {
+      const flyer: Media = {
+        id: eventId,
+        observation_id: observationId,
+        object_key: "synthetic.jpg",
+        sha256: "a".repeat(64),
+        content_type: "image/jpeg",
+      };
+      const dateLine =
+        dateEvidence === "separate"
+          ? `Taller Sintético — comienzo el ${Number(day)} de enero`
+          : "Taller Sintético";
+      const quote = candidate().evidence[0];
+      const schedule = {
+        ...quote,
+        excerpt,
+        media_id: onFlyer ? flyer.id : null,
+      };
+      const nameFields =
+        dateEvidence === "separate"
+          ? (["name", "date", "venue"] as const)
+          : (["name", "venue"] as const);
+      return validateEvidence(
+        {
+          ...candidate(),
+          date: `2027-01-${day}`,
+          time,
+          evidence: [
+            { ...quote, fields: nameFields, excerpt: dateLine },
+            {
+              ...schedule,
+              fields: dateEvidence === "schedule" ? ["time", "date"] : ["time"],
+            },
+            ...(dateEvidence === "duplicate"
+              ? [{ ...schedule, fields: ["date"] as const }]
+              : []),
+          ],
+        },
+        [{ ...post, caption: onFlyer ? dateLine : `${dateLine}\n${line}` }],
+        onFlyer ? [flyer] : [],
+        now
+      );
+    };
+
+    it.each([
+      ["📌 Martes 10 a 12", "10:00", "05"],
+      ["MARTES 10 A 12", "10:00", "05"],
+      ["• MIÉRCOLES: de 9-12", "09:00", "06"],
+      ["! miercoles de 0 – 24", "00:00", "06"],
+      ["SÁBADO:23–24", "23:00", "09"],
+      ["sabado de 09 a 12.", "09:00", "09"],
+      ["Show a las 21 hs. Después habrá una charla", "21:00", "05"],
+    ])("verifies %s in captions and on retained flyers", (line, time, day) => {
+      expect(verify(line, time, line, false, day)).toEqual([]);
+      expect(verify(line, time, line, true, day)).toEqual([]);
+    });
+
+    it.each(["schedule", "duplicate"] as const)(
+      "does not verify a calendar date from %s evidence",
+      (dateEvidence) => {
+        for (const quote of [
+          "Martes 10 a 12",
+          "Martes 10 a 12\r\n\r\nJueves 14 a 16",
+        ])
+          for (const onFlyer of [false, true])
+            expect(
+              verify(quote, "10:00", quote, onFlyer, "05", dateEvidence)
+            ).toEqual(["Missing evidence for date"]);
+      }
+    );
+
+    it("does not require a leading caption decoration in the exact quote", () => {
+      expect(verify("📌 Martes 10 a 12", "10:00", "Martes 10 a 12")).toEqual(
+        []
+      );
+    });
+
+    it.each([
+      ["10 a 12 de enero", "10:00"],
+      ["Martes 10 a 12 de enero", "10:00", "Martes 10 a 12"],
+      ["Martes del 10 al 12", "10:00"],
+      ["📌 10 a 12", "10:00"],
+      ["Martes 10 a 10", "10:00"],
+      ["Martes 10–9", "10:00"],
+      ["Martes 10 a 25", "10:00"],
+      ["Martes -1 a 12", "01:00"],
+      ["Martes 12 hs de anticipación", "12:00"],
+      ["Martes 2 horas antes de la función", "02:00"],
+      ["Reservá con 12 hs. de anticipación", "12:00"],
+      ["Reservá 2 hs. antes de la función", "02:00"],
+      ["Reservá 2 hs. previas al show", "02:00"],
+      ["Reservá con una anticipación mínima de 12 hs", "12:00"],
+      ["Miércoles 10 a 12", "10:00"],
+      ["Martes 10 a 12 minutos", "10:00", "Martes 10 a 12"],
+      ["Martes 10 a 12 pesos", "10:00"],
+      ["Martes 10 a $12", "10:00"],
+      ["Martes 10 a 12", "10:00", "10 a 12"],
+      ["Martes 10 a 12", "10:00", "Martes 10"],
+      ["Martes 10 a 12", "12:00"],
+    ])(
+      "does not verify %s as %s (quote: %s)",
+      (line, time, excerpt?: string) => {
+        expect(verify(line, time, excerpt)).toEqual([
+          "Start time must appear in the cited excerpt",
+        ]);
+        if (!excerpt)
+          expect(verify(line, time, line, true)).toEqual([
+            "Start time must appear in the cited excerpt",
+          ]);
+      }
+    );
+  });
+
   it.each([
     ["time", "de 🕙 19 a 22 hrs", "19:00"],
     ["doors_time", "abrimos de 18 a 22 hrs", "18:00"],

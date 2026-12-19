@@ -391,6 +391,64 @@ export function isWholeCaptionExcerpt(
   );
 }
 
+// The full source line must be a weekday schedule, not a date range, price, or duration.
+const RANGE_SPACE = String.raw`[ \t\u00a0\u202f]`;
+const RANGE_WEEKDAYS = [
+  "domingo",
+  "lunes",
+  "martes",
+  "miercoles",
+  "jueves",
+  "viernes",
+  "sabado",
+];
+const RANGE_WEEKDAY = RANGE_WEEKDAYS.join("|")
+  .replace("mie", String.raw`mi(?:é|e\u0301?)`)
+  .replace("sa", String.raw`s(?:á|a\u0301?)`);
+const WEEKDAY_HOUR_RANGE = new RegExp(
+  String.raw`^[ \t\u00a0\u202f\p{P}\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]*` +
+    String.raw`((${RANGE_WEEKDAY})` +
+    String.raw`(?:${RANGE_SPACE}*:${RANGE_SPACE}*|${RANGE_SPACE}+)(?:de${RANGE_SPACE}+)?` +
+    String.raw`(\d{1,2})(?:${RANGE_SPACE}+a${RANGE_SPACE}+|${RANGE_SPACE}*[-–]${RANGE_SPACE}*)(\d{1,2}))[ .!?\t\u00a0\u202f]*$`,
+  "gimu"
+);
+
+function isWeekdaySchedule(excerpt: string) {
+  return captionLines(excerpt).every(
+    (line) => !line || line.match(WEEKDAY_HOUR_RANGE)?.[0] === line
+  );
+}
+
+function citesWeekdayHourRange(
+  excerpt: string,
+  date: string,
+  time: string,
+  source = excerpt
+) {
+  const day = RANGE_WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  for (const {
+    0: line,
+    1: range,
+    2: weekday,
+    3: hour,
+    4: end,
+    index,
+  } of source.matchAll(WEEKDAY_HOUR_RANGE)) {
+    if (
+      normalizeEvidenceText(weekday) !== day ||
+      Number(hour) >= Number(end) ||
+      Number(end) > 24 ||
+      `${hour.padStart(2, "0")}:00` !== time
+    )
+      continue;
+    const start = index + line.indexOf(range);
+    const quoteStart = source.lastIndexOf(excerpt, start);
+    if (quoteStart >= 0 && quoteStart + excerpt.length >= start + range.length)
+      return true;
+  }
+  return false;
+}
+
 export const SAME_CLOCK_REASON =
   "Equal doors and start times need two separate clocks in the doors excerpt";
 
@@ -571,7 +629,22 @@ export function validateEvidence(
       evidence.fields.includes("time")
     ) {
       if (
-        !citesIntakeClock(evidence.excerpt, candidate.time, caption, wholeLines)
+        !citesIntakeClock(
+          evidence.excerpt,
+          candidate.time,
+          caption,
+          wholeLines
+        ) &&
+        !citesWeekdayHourRange(
+          wholeLines
+            ? captionLines(evidence.excerpt).join("\n")
+            : evidence.excerpt,
+          candidate.date,
+          candidate.time,
+          wholeLines && caption !== undefined
+            ? captionLines(caption).join("\n")
+            : caption
+        )
       )
         reasons.push("Start time must appear in the cited excerpt");
     }
@@ -587,7 +660,9 @@ export function validateEvidence(
     ) {
       reasons.push("Door time must appear in the cited excerpt");
     }
-    for (const field of evidence.fields) supported.add(field);
+    for (const field of evidence.fields)
+      if (field !== "date" || !isWeekdaySchedule(evidence.excerpt))
+        supported.add(field);
   }
   const postEvidence = candidate.evidence.filter(
     (item) => "observation_id" in item

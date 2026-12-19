@@ -97,14 +97,22 @@ const currencySuffix = new RegExp(
 );
 const durationSuffix = /^\.? *de duracion\b/u;
 const relativeDurationPrefix = /\b(?:de|en|con|hasta|las ultimas)$/u;
+const advanceNoticePrefix = /\b(?:anticipacion|antelacion)(?: minima)? de$/u;
 const relativeDurationSuffix =
   /^\.? *(?:antes\b|despues\b|de (?:anticipacion|antelacion)\b|previ[oa]s? a(?:l)?\b)/u;
+// After a period, require explicit duration wording rather than just "Después".
+const dottedDurationSuffix =
+  /^\. *(?:(?:antes|despues) del?|de (?:anticipacion|antelacion)|previ[oa]s? al?)\b/u;
 const ageCutoff = /\b(?:mayor|menor)(?:es)? de$/u;
 
 const captionDecoration =
   /(?:\p{Extended_Pictographic}|\uFE0F|\u200D|[ \t])*$/u;
 
-function clockLexemes(source: string, caption: boolean) {
+function clockLexemes(
+  source: string,
+  caption: boolean,
+  allowPrintedMidnight: boolean
+) {
   return [...source.matchAll(clock)].flatMap(({ 0: token, index, groups }) => {
     if (!groups) return [];
     const { introduced, from, delimiter, hour, separator, minute, spaced } =
@@ -160,9 +168,12 @@ function clockLexemes(source: string, caption: boolean) {
     const nonClock =
       nonClockPrefix.test(prefix) ||
       durationSuffix.test(tail) ||
-      (compactCaptionHrs &&
-        (relativeDurationPrefix.test(prefix) ||
-          relativeDurationSuffix.test(tail))) ||
+      (hourUnit &&
+        (advanceNoticePrefix.test(prefix) ||
+          dottedDurationSuffix.test(tail) ||
+          ((compactCaptionHrs || !tail.startsWith(".")) &&
+            relativeDurationSuffix.test(tail)))) ||
+      (compactCaptionHrs && relativeDurationPrefix.test(prefix)) ||
       (!separator && !suffix && ageCutoff.test(prefix)) ||
       (!hourUnit &&
         !meridiem &&
@@ -193,8 +204,8 @@ function clockLexemes(source: string, caption: boolean) {
     const minutes = explicitMinutes(separator, minute);
     const datedPrefix = bareHour && opener && datedRangePrefix.exec(linePrefix);
     const validEnd = hours < 24 || !minute || minute === "00";
-    const captionMidnight =
-      caption &&
+    const printedMidnight =
+      allowPrintedMidnight &&
       hours === 24 &&
       /^24(?:[ \t]+hs?|:00)$/iu.test(source.slice(start, listEvidenceEnd)) &&
       !relativeDurationPrefix.test(prefix) &&
@@ -214,7 +225,7 @@ function clockLexemes(source: string, caption: boolean) {
         fromStart: bareFromHour ? index : undefined,
         time: `${String(localHour).padStart(2, "0")}:${minute ?? "00"}`,
         standalone:
-          captionMidnight ||
+          printedMidnight ||
           (validStart &&
             Boolean(
               suffix ||
@@ -250,8 +261,12 @@ function clockLexemes(source: string, caption: boolean) {
   });
 }
 
-export function* clockTokens(source: string, caption = false) {
-  const tokens = clockLexemes(source, caption);
+export function* clockTokens(
+  source: string,
+  caption = false,
+  allowPrintedMidnight = caption
+) {
+  const tokens = clockLexemes(source, caption, allowPrintedMidnight);
   const gaps = tokens
     .slice(1)
     .map((right, index) =>
