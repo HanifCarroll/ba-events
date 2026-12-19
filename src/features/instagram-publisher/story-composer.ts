@@ -431,7 +431,11 @@ async function placeSticker(
 
 async function addLink(tab: StoryCDP, frame: StickerFrame) {
   // Opening Edit can leave the crop panel active while the media loads. Only retry the menu click from Crop.
-  const createLink = button("Create link sticker", editor);
+  // Business Suite labelled this tile "Create link sticker" until Dec 2026; it now carries only its visible text "Link".
+  const createLink: Query = [
+    ...editor,
+    { css: 'button,[role="button"]', pattern: "^(Create link sticker|Link)$" },
+  ];
   await until(
     async () => {
       if (await visible(tab, createLink)) return true;
