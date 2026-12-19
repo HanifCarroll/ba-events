@@ -478,6 +478,92 @@ describe("Instagram candidate publication rules", () => {
       validateEvidence({ ...input, time: "21:00" }, [post], [flyer], now)
     ).toEqual(["Start time must appear in the cited excerpt"]);
   });
+  describe("weekday-labeled whole-hour Start Time", () => {
+    const verify = (
+      line: string,
+      time: string,
+      excerpt = line,
+      onFlyer = false
+    ) => {
+      const flyer: Media = {
+        id: eventId,
+        observation_id: observationId,
+        object_key: "synthetic.jpg",
+        sha256: "a".repeat(64),
+        content_type: "image/jpeg",
+      };
+      const dateLine = "Taller Sintético — comienzo martes 5 de enero";
+      const quote = candidate().evidence[0];
+      return validateEvidence(
+        {
+          ...candidate(),
+          date: "2027-01-05",
+          time,
+          evidence: [
+            { ...quote, fields: ["name", "date", "venue"], excerpt: dateLine },
+            {
+              ...quote,
+              fields: ["time"],
+              excerpt,
+              media_id: onFlyer ? flyer.id : null,
+            },
+          ],
+        },
+        [{ ...post, caption: onFlyer ? dateLine : `${dateLine}\n${line}` }],
+        onFlyer ? [flyer] : [],
+        now
+      );
+    };
+
+    it.each([
+      ["📌 Martes 10 a 12", "10:00"],
+      ["MARTES 10 A 12", "10:00"],
+      ["• MIÉRCOLES: de 9-12", "09:00"],
+      ["! miercoles de 0 – 24", "00:00"],
+      ["SÁBADO:23–24", "23:00"],
+      ["sabado de 09 a 12.", "09:00"],
+    ])("verifies %s in captions and on retained flyers", (line, time) => {
+      expect(verify(line, time)).toEqual([]);
+      expect(verify(line, time, line, true)).toEqual([]);
+    });
+
+    it("does not require a leading caption decoration in the exact quote", () => {
+      expect(verify("📌 Martes 10 a 12", "10:00", "Martes 10 a 12")).toEqual(
+        []
+      );
+    });
+
+    it.each([
+      ["10 a 12 de enero", "10:00"],
+      ["Martes 10 a 12 de enero", "10:00", "Martes 10 a 12"],
+      ["Martes del 10 al 12", "10:00"],
+      ["📌 10 a 12", "10:00"],
+      ["Martes 10 a 10", "10:00"],
+      ["Martes 10–9", "10:00"],
+      ["Martes 10 a 25", "10:00"],
+      ["Martes -1 a 12", "01:00"],
+      ["Martes 12 hs de anticipación", "12:00"],
+      ["Martes 2 horas antes de la función", "02:00"],
+      ["Martes 10 a 12 minutos", "10:00", "Martes 10 a 12"],
+      ["Martes 10 a 12 pesos", "10:00"],
+      ["Martes 10 a $12", "10:00"],
+      ["Martes 10 a 12", "10:00", "10 a 12"],
+      ["Martes 10 a 12", "10:00", "Martes 10"],
+      ["Martes 10 a 12", "12:00"],
+    ])(
+      "does not verify %s as %s (quote: %s)",
+      (line, time, excerpt?: string) => {
+        expect(verify(line, time, excerpt)).toEqual([
+          "Start time must appear in the cited excerpt",
+        ]);
+        if (!excerpt)
+          expect(verify(line, time, line, true)).toEqual([
+            "Start time must appear in the cited excerpt",
+          ]);
+      }
+    );
+  });
+
   it.each([
     ["time", "de 🕙 19 a 22 hrs", "19:00"],
     ["doors_time", "abrimos de 18 a 22 hrs", "18:00"],

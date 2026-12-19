@@ -391,6 +391,38 @@ export function isWholeCaptionExcerpt(
   );
 }
 
+// The full source line must be a weekday schedule, not a date range, price, or duration.
+const RANGE_SPACE = String.raw`[ \t\u00a0\u202f]`;
+const WEEKDAY_HOUR_RANGE = new RegExp(
+  String.raw`^[ \t\u00a0\u202f\p{P}\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]*` +
+    String.raw`((?:lunes|martes|mi(?:é|e\u0301?)rcoles|jueves|viernes|s(?:á|a\u0301?)bado|domingo)` +
+    String.raw`(?:${RANGE_SPACE}*:${RANGE_SPACE}*|${RANGE_SPACE}+)(?:de${RANGE_SPACE}+)?` +
+    String.raw`(\d{1,2})(?:${RANGE_SPACE}+a${RANGE_SPACE}+|${RANGE_SPACE}*[-–]${RANGE_SPACE}*)(\d{1,2}))[ .!?\t\u00a0\u202f]*$`,
+  "gimu"
+);
+
+function citesWeekdayHourRange(
+  excerpt: string,
+  time: string,
+  source = excerpt
+) {
+  for (const { 0: line, 1: range, 2: hour, 3: end, index } of source.matchAll(
+    WEEKDAY_HOUR_RANGE
+  )) {
+    if (
+      Number(hour) >= Number(end) ||
+      Number(end) > 24 ||
+      `${hour.padStart(2, "0")}:00` !== time
+    )
+      continue;
+    const start = index + line.indexOf(range);
+    const quoteStart = source.lastIndexOf(excerpt, start);
+    if (quoteStart >= 0 && quoteStart + excerpt.length >= start + range.length)
+      return true;
+  }
+  return false;
+}
+
 export const SAME_CLOCK_REASON =
   "Equal doors and start times need two separate clocks in the doors excerpt";
 
@@ -571,7 +603,13 @@ export function validateEvidence(
       evidence.fields.includes("time")
     ) {
       if (
-        !citesIntakeClock(evidence.excerpt, candidate.time, caption, wholeLines)
+        !citesIntakeClock(
+          evidence.excerpt,
+          candidate.time,
+          caption,
+          wholeLines
+        ) &&
+        !citesWeekdayHourRange(evidence.excerpt, candidate.time, caption)
       )
         reasons.push("Start time must appear in the cited excerpt");
     }
