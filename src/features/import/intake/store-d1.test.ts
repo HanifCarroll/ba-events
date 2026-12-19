@@ -690,6 +690,8 @@ describe.skipIf(bun)("commit_intake_plan on D1", () => {
         expect(vectors.vectors.get(event)?.metadata).toEqual({
           status: "canceled",
           starts_at: Date.parse("2026-12-02T00:00:00Z"),
+          ends_at: 0,
+          scope: "unknown",
         });
         expect(vectors.vectors.get(event)?.values[0]).toBeCloseTo(0.1);
 

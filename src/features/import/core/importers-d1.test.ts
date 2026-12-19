@@ -366,9 +366,17 @@ it.live.each(Object.entries(coordinators))(
             .bind(row.id)
             .first<string>("starts_at")
         );
+        const endsAt = yield* Effect.promise(() =>
+          db
+            .prepare("SELECT ends_at FROM events WHERE id = ?")
+            .bind(row.id)
+            .first<string | null>("ends_at")
+        );
         assert.deepEqual(vector.metadata, {
           status: "scheduled",
           starts_at: Date.parse(startsAt!),
+          ends_at: endsAt ? Date.parse(endsAt) : 0,
+          scope: "unknown",
         });
       }
 

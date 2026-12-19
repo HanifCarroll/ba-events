@@ -27,12 +27,20 @@ const vectorFields = [
   "id",
   "status",
   "starts_at",
+  "ends_at",
+  "scope",
   "search_document",
   "embedding_version",
 ];
 const VECTOR_FIELDS = vectorFields.join(", ");
 
-type VectorRow = { id: string; status: string; starts_at: string };
+type VectorRow = {
+  id: string;
+  status: string;
+  starts_at: string;
+  ends_at: string | null;
+  scope: string | null;
+};
 type DocumentState = {
   search_document: string | null;
   embedding_version: number;
@@ -61,13 +69,20 @@ export type VectorPatch = {
   embedding?: number[] | null | undefined;
   status?: string | null | undefined;
   starts_at?: string | null | undefined;
+  ends_at?: string | null | undefined;
+  scope?: string | null | undefined;
 };
 type VectorWrite =
   | { source: "catalog"; patch: VectorPatch; documentChanged?: boolean }
   | {
       source: "intake";
       patch: VectorPatch;
-      previous: { status?: unknown; starts_at?: unknown } | null;
+      previous: {
+        status?: unknown;
+        starts_at?: unknown;
+        ends_at?: unknown;
+        scope?: unknown;
+      } | null;
     };
 
 /** The write-capable catalog index binding; search's read-only checks stay independent. */
@@ -79,9 +94,17 @@ export function boundVectorize(env: { VECTORIZE?: unknown }): Vectorize | null {
     : null;
 }
 
+const parseOptionalEpoch = (value: string | null | undefined): number => {
+  if (!value) return 0;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : 0;
+};
+
 const metadata = (row: VectorRow) => ({
   status: row.status,
   starts_at: Date.parse(row.starts_at),
+  ends_at: parseOptionalEpoch(row.ends_at),
+  scope: row.scope ?? "unknown",
 });
 
 type ExpectedDocument = Pick<
@@ -105,20 +128,64 @@ const readVector = (db: D1Database, id: string, expected: ExpectedDocument) =>
     .bind(...documentMatchParams(expected), id)
     .first<StoredVector & { document_matches: number }>();
 
-async function clearQueue(db: D1Database, row: StoredVector) {
-  // A newer commit may have arrived while the provider call was in flight. Keep its repair queued.
-  await db
-    .prepare(`DELETE FROM vector_sync WHERE event_id = ? AND EXISTS (
-    SELECT 1 FROM events WHERE id = ? AND search_document IS ? AND embedding_version IS ? AND status IS ? AND starts_at IS ?)`)
+// Scope changes always enqueue vector_metadata_sync via trigger, so an in-flight scope change
+// must not block clearing vector_sync (which would trigger an unnecessary re-embed).
+const DOCUMENT_QUEUE_UNCHANGED =
+  "EXISTS (SELECT 1 FROM events WHERE id = ? AND search_document IS ? AND embedding_version IS ? AND status IS ? AND starts_at IS ? AND ends_at IS ?)";
+const METADATA_QUEUE_UNCHANGED =
+  "EXISTS (SELECT 1 FROM events WHERE id = ? AND search_document IS ? AND embedding_version IS ? AND status IS ? AND starts_at IS ? AND ends_at IS ? AND scope IS ?)";
+
+function clearQueueStmt(
+  db: D1Database,
+  queue: "vector_sync" | "vector_metadata_sync",
+  row: StoredVector
+) {
+  if (queue === "vector_metadata_sync") {
+    return db
+      .prepare(
+        `DELETE FROM vector_metadata_sync WHERE event_id = ? AND ${METADATA_QUEUE_UNCHANGED}`
+      )
+      .bind(
+        row.id,
+        row.id,
+        row.search_document,
+        row.embedding_version,
+        row.status,
+        row.starts_at,
+        row.ends_at,
+        row.scope
+      );
+  }
+  return db
+    .prepare(
+      `DELETE FROM vector_sync WHERE event_id = ? AND ${DOCUMENT_QUEUE_UNCHANGED}`
+    )
     .bind(
       row.id,
       row.id,
       row.search_document,
       row.embedding_version,
       row.status,
-      row.starts_at
-    )
-    .run();
+      row.starts_at,
+      row.ends_at
+    );
+}
+
+async function clearQueue(
+  db: D1Database,
+  row: StoredVector,
+  queue: "vector_sync" | "vector_metadata_sync" = "vector_sync"
+) {
+  // A newer commit may have arrived while the provider call was in flight. Keep its repair queued.
+  await clearQueueStmt(db, queue, row).run();
+}
+
+/** Clear both queues after a full vector upsert if D1 still matches the exact snapshot just written. */
+async function clearSyncedQueues(db: D1Database, row: StoredVector) {
+  await db.batch([
+    clearQueueStmt(db, "vector_sync", row),
+    clearQueueStmt(db, "vector_metadata_sync", row),
+  ]);
 }
 
 /** Only a document that stuck gets the prepared embedding. A nightly rebuild can supersede an intake receipt, too. */
@@ -154,22 +221,40 @@ export function planVectorWrite(
       ? write.previous !== null &&
         (write.previous.status !== patch.status ||
           Date.parse(String(write.previous.starts_at)) !==
-            Date.parse(patch.starts_at ?? ""))
-      : patch.status !== undefined || patch.starts_at !== undefined;
+            Date.parse(patch.starts_at ?? "") ||
+          parseOptionalEpoch(
+            typeof write.previous.ends_at === "string"
+              ? write.previous.ends_at
+              : null
+          ) !== parseOptionalEpoch(patch.ends_at) ||
+          (write.previous.scope ?? null) !== (patch.scope ?? null))
+      : patch.status !== undefined ||
+        patch.starts_at !== undefined ||
+        patch.ends_at !== undefined ||
+        patch.scope !== undefined;
   const documentChanged = source === "catalog" && write.documentChanged;
-  // Preserve older repair work when only metadata changes. The metadata settle must not clear that older entry.
+  const catalogMetadataOnly =
+    source === "catalog" && metadataChanged && !embedding && !documentChanged;
+  // Preserve older repair work when only metadata changes. Metadata-only catalog retries use
+  // vector_metadata_sync so reconcileCatalog reuses existing vector values instead of re-embedding.
   const queue =
     source === "catalog" && (embedding || documentChanged)
       ? db
           .prepare("INSERT OR REPLACE INTO vector_sync (event_id) VALUES (?)")
           .bind(id)
-      : embedding || metadataChanged
+      : catalogMetadataOnly
         ? db
             .prepare(
-              "INSERT INTO vector_sync (event_id) VALUES (?) ON CONFLICT (event_id) DO NOTHING RETURNING event_id"
+              "INSERT INTO vector_metadata_sync (event_id) VALUES (?) ON CONFLICT (event_id) DO NOTHING RETURNING event_id"
             )
             .bind(id)
-        : null;
+        : embedding || metadataChanged
+          ? db
+              .prepare(
+                "INSERT INTO vector_sync (event_id) VALUES (?) ON CONFLICT (event_id) DO NOTHING RETURNING event_id"
+              )
+              .bind(id)
+          : null;
 
   return {
     queue,
@@ -185,7 +270,7 @@ export function planVectorWrite(
         (!intake || expected.search_document !== undefined) &&
         (await upsertPrepared(vectors, row, embedding))
       ) {
-        await clearQueue(db, row);
+        await clearSyncedQueues(db, row);
         return true;
       }
       if (intake && !embedding) {
@@ -199,7 +284,9 @@ export function planVectorWrite(
         !embedding
       ) {
         const { missing } = await syncMetadata(vectors, [row]);
-        if (ownsQueue && !missing.length) await clearQueue(db, row);
+        if (ownsQueue && !missing.length) {
+          await clearQueue(db, row, "vector_metadata_sync");
+        }
       }
       return false;
     },
@@ -256,7 +343,9 @@ async function syncMetadata(
       if (
         !rewrite &&
         vector.metadata?.status === want.status &&
-        vector.metadata?.starts_at === want.starts_at
+        vector.metadata?.starts_at === want.starts_at &&
+        vector.metadata?.ends_at === want.ends_at &&
+        vector.metadata?.scope === want.scope
       )
         continue;
       stale.push({ id: row.id, values: [...vector.values], metadata: want });
@@ -346,7 +435,10 @@ export function planCorrectedVector(
     version: changed ? CURRENT_EMBEDDING_VERSION - 1 : before.embedding_version,
     sync: changed
       ? "document"
-      : field === "status" || field === "starts_at"
+      : field === "status" ||
+          field === "starts_at" ||
+          field === "ends_at" ||
+          field === "scope"
         ? "metadata"
         : null,
   };
@@ -382,7 +474,7 @@ async function embedStoredDocument(
   const current = await readVector(db, row.id, row);
   if (!current || !(await upsertPrepared(vectors, current, values)))
     return false;
-  if (queued) await clearQueue(db, current);
+  if (queued) await clearSyncedQueues(db, current);
   return true;
 }
 
@@ -494,6 +586,9 @@ export async function reconcileCatalog(
     WHERE status NOT IN ('canceled', 'past') OR updated_at >= ? OR ${metadataQueued} ORDER BY id`)
     .bind(new Date(now.getTime() - 48 * HOUR).toISOString())
     .all<StoredVector & { metadata_queued: number }>();
+  // Skip vectors re-embedded in steps 1 or 2: Vectorize getByIds can return stale values immediately after
+  // upsert. Pre-existing metadata queue rows were already cleared by clearSyncedQueues if D1 still matched;
+  // any newer concurrent metadata change stays queued in vector_metadata_sync for the next reconcile run.
   const toCheck = live.filter((row) => !reembedded.has(row.id));
   result.checked = toCheck.length;
   const { updated, missing } = await syncMetadata(vectors, toCheck);
@@ -502,7 +597,7 @@ export async function reconcileCatalog(
   await clearSettledRows(
     db,
     "vector_metadata_sync",
-    live.filter((row) => row.metadata_queued)
+    toCheck.filter((row) => row.metadata_queued)
   );
   const byId = new Map(toCheck.map((row) => [row.id, row]));
   for (const id of missing) {

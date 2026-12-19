@@ -285,6 +285,7 @@ export async function writeEvent(
         embedding: keepDocument || rebuilt.length ? undefined : embedding,
         status: applied.includes("status") ? patch.status : undefined,
         starts_at: applied.includes("starts_at") ? patch.starts_at : undefined,
+        ends_at: applied.includes("ends_at") ? patch.ends_at : undefined,
       },
       documentChanged: applied.some((key) =>
         derived.some((column) => column === key)
@@ -389,7 +390,7 @@ export async function expireEvents(
     vector.queue,
     db
       .prepare(
-        `UPDATE events SET status = 'past' WHERE ${eligible} RETURNING id, status, starts_at, search_document, embedding_version`
+        `UPDATE events SET status = 'past' WHERE ${eligible} RETURNING id, status, starts_at, ends_at, scope, search_document, embedding_version`
       )
       .bind(...params),
   ]);
@@ -535,6 +536,9 @@ export async function commitIntakeEvent(
             starts_at: applied.includes("starts_at")
               ? (patch.starts_at as string)
               : undefined,
+            ends_at: applied.includes("ends_at")
+              ? (patch.ends_at as string | null)
+              : undefined,
           },
           documentChanged: applied.some((key) =>
             derived.some((column) => column === key)
@@ -547,6 +551,10 @@ export async function commitIntakeEvent(
             ...request.vectorPatch,
             status: (next.status ?? previous?.status) as string,
             starts_at: (next.starts_at ?? previous?.starts_at) as string,
+            ends_at: (next.ends_at !== undefined
+              ? next.ends_at
+              : (previous?.ends_at ?? null)) as string | null,
+            scope: (previous?.scope ?? null) as string | null,
           },
         });
   const writes = [];
@@ -629,10 +637,15 @@ export async function replayIntakeVector(
       ...patch,
       status: refused.has("status")
         ? (previous?.status as string)
-        : patch.status,
+        : (patch.status ?? (previous?.status as string)),
       starts_at: refused.has("starts_at")
         ? (previous?.starts_at as string)
-        : patch.starts_at,
+        : (patch.starts_at ?? (previous?.starts_at as string)),
+      ends_at:
+        refused.has("ends_at") || patch.ends_at === undefined
+          ? ((previous?.ends_at as string | null) ?? null)
+          : patch.ends_at,
+      scope: (previous?.scope as string | null) ?? null,
     },
   }).settle(vectors);
 }
