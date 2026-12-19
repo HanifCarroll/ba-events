@@ -1041,7 +1041,7 @@ const RUN_SCHEDULE = "states a run schedule, not a performance date";
 const CUT_CLOCK = "cuts a clock token; quote the complete date and time";
 
 const RUN_END_PREFIX = new RegExp(
-  String.raw`\b(?:hasta|al|del? \d{1,2} a)(?: (?:el|dia|(?:${WEEKDAYS})[.,]?))* $`
+  String.raw`\b(?:hasta|al|del? \d{1,2} a)[,:]?(?: (?:el|dia|(?:${WEEKDAYS})[.,]?))*[,:]? $`
 );
 const RUN_SCHEDULE_PREFIX = new RegExp(
   String.raw`\b(?:desde(?: (?:el|dia|${WEEKDAYS}))*|(?:cada|(?:todos )?los) (?:${WEEKDAYS}|sabados|domingos)) $`
@@ -1083,8 +1083,22 @@ const ADJACENT_CLOCKS = new RegExp(
   String.raw`^(?:${LIST_JOIN}| *[•·] *)(?:a las? )?$`
 );
 
-function pageClocks(text: string) {
-  const clocks = [...clockTokens(text)];
+const MIDNIGHT_DATE_PREFIX = new RegExp(
+  String.raw`${DATE.source}[ ,:•]+(?:a las? )?$`
+);
+
+function pageClocks(text: string, allowPrintedMidnight = false) {
+  const clocks = [...clockTokens(text, false, allowPrintedMidnight)].filter(
+    (clock) =>
+      clock.time !== "24:00" ||
+      clock.closesRange ||
+      (MIDNIGHT_DATE_PREFIX.test(text.slice(0, clock.start)) &&
+        // "24 hs de música" states a duration, even immediately after a date.
+        !(
+          text.slice(clock.start, clock.end).startsWith("24 ") &&
+          /^\.? +de\b/.test(text.slice(clock.end))
+        ))
+  );
   if (!clocks.some((clock) => clock.bareAfterColon)) return clocks;
   // A contextual day can also appear as a colon-delimited number ("viernes: 20").
   const days = new Set(
@@ -1098,8 +1112,8 @@ function pageClocks(text: string) {
 }
 
 /** Read clock tokens without mistaking a range's end for another performance. */
-function pageTiming(text: string) {
-  const clocks = pageClocks(text);
+function pageTiming(text: string, allowPrintedMidnight: boolean) {
+  const clocks = pageClocks(text, allowPrintedMidnight);
   let listText = text;
   for (const { start, end, slashRangeEnd } of clocks) {
     if (slashRangeEnd)
@@ -1122,7 +1136,12 @@ function pageTiming(text: string) {
   let calendar = text;
   for (const { start, end } of clocks.toReversed())
     calendar = calendar.slice(0, start) + " " + calendar.slice(end);
-  return { times: starts.map((clock) => clock.time), calendar, multipleTimes };
+  return {
+    clocks,
+    times: starts.map((clock) => clock.time),
+    calendar,
+    multipleTimes,
+  };
 }
 
 function occurrenceDateReason(
@@ -1201,7 +1220,11 @@ function matchedTimingReason(
   quoted: RegExp,
   date: string,
   fields: readonly string[],
-  facts: PageFacts
+  facts: PageFacts,
+  {
+    allowPrintedMidnight,
+    printedMidnight,
+  }: { allowPrintedMidnight: boolean; printedMidnight: boolean }
 ): string | null {
   const normalized = lines.join(" ");
   let first = 0,
@@ -1218,9 +1241,13 @@ function matchedTimingReason(
     const context = lines.slice(first, last + 1).join(" ");
     const start = index - offset,
       stop = start + text.length;
-    const tokens = pageClocks(context);
+    const { clocks, times, calendar, multipleTimes } = pageTiming(
+      context,
+      allowPrintedMidnight
+    );
+    if (times.includes("24:00") && !printedMidnight) return CUT_CLOCK;
     if (
-      tokens.some(
+      clocks.some(
         (clock) =>
           clock.start < stop &&
           clock.evidenceEnd > start &&
@@ -1228,22 +1255,26 @@ function matchedTimingReason(
       )
     )
       return CUT_CLOCK;
-    const { calendar, multipleTimes } = pageTiming(context);
-    if (multipleTimes) return MULTIPLE_OCCURRENCES;
+    if (multipleTimes || (printedMidnight && times.length > 1))
+      return MULTIPLE_OCCURRENCES;
     const prefix = context.slice(0, start);
     if (RUN_END_PREFIX.test(prefix)) return RUN_END;
     if (RUN_SCHEDULE_PREFIX.test(prefix)) return RUN_SCHEDULE;
     const wrongDate = occurrenceDateReason(calendar, date, false);
     if (wrongDate) return wrongDate;
     const citesTime = (time: string) =>
-      tokens.some(
+      clocks.some(
         (clock) =>
           !clock.closesRange &&
           clock.time === time &&
           clock.evidenceStart >= start &&
           clock.evidenceEnd <= stop
       );
-    if (fields.includes("time") && facts.time && !citesTime(facts.time))
+    if (
+      (fields.includes("time") || printedMidnight) &&
+      facts.time &&
+      !citesTime(printedMidnight ? "24:00" : facts.time)
+    )
       return `does not state the time ${facts.time}`;
     if (
       fields.includes("doors_time") &&
@@ -1372,17 +1403,48 @@ function pageReason(
       .split(/\r\n?|\n/)
       .map(normalizePageText)
       .filter(Boolean);
-    const reason = matchedTimingReason(lines, timingQuote, date, fields, facts);
+    const allowPrintedMidnight =
+      !selected && cinema === undefined && (citesDate || citesStart);
+    const { times, calendar } = pageTiming(timingExcerpt, allowPrintedMidnight);
+    const printedMidnight = times.includes("24:00");
+    if (printedMidnight && times.length > 1)
+      return `Official page excerpt ${MULTIPLE_OCCURRENCES}`;
+    if (printedMidnight && facts.time !== "00:00")
+      return "Official page excerpt states midnight at the start of the next day";
+    let printedDate = date;
+    if (printedMidnight) {
+      // UTC is only used for calendar arithmetic, not to interpret the local clock.
+      const nextDay = new Date(`${date}T00:00:00Z`);
+      if (
+        !Number.isFinite(nextDay.getTime()) ||
+        !nextDay.toISOString().startsWith(`${date}T`)
+      )
+        return "Official page excerpt cannot verify an invalid calendar date";
+      nextDay.setUTCDate(nextDay.getUTCDate() - 1);
+      printedDate = nextDay.toISOString().slice(0, 10);
+    }
+    const reason = matchedTimingReason(
+      lines,
+      timingQuote,
+      printedDate,
+      fields,
+      facts,
+      { allowPrintedMidnight, printedMidnight }
+    );
     if (reason) return `Official page excerpt ${reason}`;
-    const { times, calendar } = pageTiming(timingExcerpt);
     // Fanz single-date cards can omit their year; the confirmed selection supplies it.
     const wrongDate = occurrenceDateReason(
       calendar,
-      date,
-      (citesDate && !selectedLine) || !!separateDoorsDate
+      printedDate,
+      printedMidnight || (citesDate && !selectedLine) || !!separateDoorsDate
     );
     if (wrongDate) return `Official page excerpt ${wrongDate}`;
-    if (citesStart && facts.time && !times.includes(facts.time))
+    if (
+      citesStart &&
+      facts.time &&
+      !printedMidnight &&
+      !times.includes(facts.time)
+    )
       return `Official page excerpt does not state the time ${facts.time}`;
     if (citesDoors && (!facts.doorsTime || !times.includes(facts.doorsTime))) {
       return `Official page excerpt does not state the doors time${facts.doorsTime ? ` ${facts.doorsTime}` : ""}`;

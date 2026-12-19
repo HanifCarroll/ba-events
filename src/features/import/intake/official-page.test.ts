@@ -118,6 +118,102 @@ describe("official-page evidence", () => {
   );
 
   it.live.each([
+    ["Sábado 19 de diciembre a las 24:00", "2026-12-20"],
+    ["Sábado 31 de octubre a las 24 h", "2026-11-01"],
+    ["Jueves 31 de diciembre de 2026 a las 24 hs", "2027-01-01"],
+  ])("reads the next day's midnight from %s", ([line, date]) =>
+    Effect.gen(function* () {
+      const reasons = yield* verifyOfficialPagesEffect(
+        [evidence(officialUrl, line)],
+        { ...facts, date, time: "00:00" },
+        readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)
+      );
+
+      expect(reasons).toEqual([]);
+    })
+  );
+
+  it.live.each([
+    ["Sábado 19 de diciembre a las 24:00", "2026-12-19", "00:00"],
+    ["Sábado 19 de diciembre a las 24:00", "2026-12-20", "00:30"],
+    ["Domingo 19 de diciembre a las 24:00", "2026-12-20", "00:00"],
+    ["Sábado 19 de noviembre a las 24:00", "2026-12-20", "00:00"],
+    ["Jueves 31 de diciembre de 2025 a las 24 hs", "2027-01-01", "00:00"],
+    ["Sábado 19 a las 24:00", "2026-12-20", "00:00"],
+    ["Sábado 19 de diciembre de 21:00 a 24:00", "2026-12-20", "00:00"],
+    ["Sábado 19 de diciembre hasta las 24:00", "2026-12-20", "00:00"],
+    [
+      "Sábado 19 de diciembre a las 24 hs de anticipación",
+      "2026-12-20",
+      "00:00",
+    ],
+    ["Sábado 19 de diciembre: 24 hs de música", "2026-12-20", "00:00"],
+    [
+      "Inscripciones hasta: sábado 19 de diciembre a las 24:00",
+      "2026-12-20",
+      "00:00",
+      "sábado 19 de diciembre a las 24:00",
+    ],
+    [
+      "Inscripciones hasta: sábado 19 de diciembre a las 24:00",
+      "2026-12-20",
+      "00:00",
+    ],
+    ["Sábado 19 de diciembre a las 24:15", "2026-12-20", "00:00"],
+    ["Sábado 19 de diciembre a las 24:00 o 01:00", "2026-12-20", "00:00"],
+    [
+      "Domingo 19 de diciembre a las 24:00",
+      "2026-12-20",
+      "00:00",
+      "19 de diciembre a las 24:00",
+    ],
+    ["Sábado 19 de diciembre a las 24:00", "2026-12-20", "00:00", "24:00"],
+    ["Sábado 19 de diciembre a las 24:00", "2026-13-01", "00:00"],
+  ])(
+    "does not verify %s for %s at %s (quote: %s)",
+    ([line, date, time, excerpt = line]) =>
+      Effect.gen(function* () {
+        const reasons = yield* verifyOfficialPagesEffect(
+          [evidence(officialUrl, excerpt)],
+          { ...facts, date, time },
+          readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)
+        );
+
+        expect(reasons).not.toEqual([]);
+      })
+  );
+
+  it.live(
+    "does not verify the printed date when the date-only quote omits the midnight clock",
+    () =>
+      Effect.gen(function* () {
+        const excerpt = "Sábado 19 de diciembre";
+        const reasons = yield* verifyOfficialPagesEffect(
+          [evidence(officialUrl, excerpt, ["date"])],
+          { ...facts, date: "2026-12-19", time: "00:00" },
+          readHtml(`<h1>${facts.name}</h1><p>${excerpt} a las 24:00</p>`)
+        );
+
+        expect(reasons).not.toEqual([]);
+      })
+  );
+
+  it.live(
+    "does not shift a date when the quote clips a midnight duration",
+    () =>
+      Effect.gen(function* () {
+        const excerpt = "Sábado 19 de diciembre a las 24 hs";
+        const reasons = yield* verifyOfficialPagesEffect(
+          [evidence(officialUrl, excerpt, ["date"])],
+          { ...facts, date: "2026-12-20", time: "00:00" },
+          readHtml(`<h1>${facts.name}</h1><p>${excerpt} de anticipación</p>`)
+        );
+
+        expect(reasons).not.toEqual([]);
+      })
+  );
+
+  it.live.each([
     [
       "Wednesday, December 16 • 7 PM - 9 PM",
       "2026-12-17",
