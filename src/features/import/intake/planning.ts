@@ -393,23 +393,50 @@ export function isWholeCaptionExcerpt(
 
 // The full source line must be a weekday schedule, not a date range, price, or duration.
 const RANGE_SPACE = String.raw`[ \t\u00a0\u202f]`;
+const RANGE_WEEKDAYS = [
+  "domingo",
+  "lunes",
+  "martes",
+  "miercoles",
+  "jueves",
+  "viernes",
+  "sabado",
+];
+const RANGE_WEEKDAY = RANGE_WEEKDAYS.join("|")
+  .replace("mie", String.raw`mi(?:é|e\u0301?)`)
+  .replace("sa", String.raw`s(?:á|a\u0301?)`);
 const WEEKDAY_HOUR_RANGE = new RegExp(
   String.raw`^[ \t\u00a0\u202f\p{P}\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]*` +
-    String.raw`((?:lunes|martes|mi(?:é|e\u0301?)rcoles|jueves|viernes|s(?:á|a\u0301?)bado|domingo)` +
+    String.raw`((${RANGE_WEEKDAY})` +
     String.raw`(?:${RANGE_SPACE}*:${RANGE_SPACE}*|${RANGE_SPACE}+)(?:de${RANGE_SPACE}+)?` +
     String.raw`(\d{1,2})(?:${RANGE_SPACE}+a${RANGE_SPACE}+|${RANGE_SPACE}*[-–]${RANGE_SPACE}*)(\d{1,2}))[ .!?\t\u00a0\u202f]*$`,
   "gimu"
 );
 
+function isWeekdayRangeLine(excerpt: string) {
+  const line = excerpt.trim();
+  return [...line.matchAll(WEEKDAY_HOUR_RANGE)].some(
+    ([match]) => match === line
+  );
+}
+
 function citesWeekdayHourRange(
   excerpt: string,
+  date: string,
   time: string,
   source = excerpt
 ) {
-  for (const { 0: line, 1: range, 2: hour, 3: end, index } of source.matchAll(
-    WEEKDAY_HOUR_RANGE
-  )) {
+  const day = RANGE_WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  for (const {
+    0: line,
+    1: range,
+    2: weekday,
+    3: hour,
+    4: end,
+    index,
+  } of source.matchAll(WEEKDAY_HOUR_RANGE)) {
     if (
+      normalizeEvidenceText(weekday) !== day ||
       Number(hour) >= Number(end) ||
       Number(end) > 24 ||
       `${hour.padStart(2, "0")}:00` !== time
@@ -609,7 +636,16 @@ export function validateEvidence(
           caption,
           wholeLines
         ) &&
-        !citesWeekdayHourRange(evidence.excerpt, candidate.time, caption)
+        !citesWeekdayHourRange(
+          wholeLines
+            ? captionLines(evidence.excerpt).join("\n")
+            : evidence.excerpt,
+          candidate.date,
+          candidate.time,
+          wholeLines && caption !== undefined
+            ? captionLines(caption).join("\n")
+            : caption
+        )
       )
         reasons.push("Start time must appear in the cited excerpt");
     }
@@ -625,7 +661,9 @@ export function validateEvidence(
     ) {
       reasons.push("Door time must appear in the cited excerpt");
     }
-    for (const field of evidence.fields) supported.add(field);
+    for (const field of evidence.fields)
+      if (field !== "date" || !isWeekdayRangeLine(evidence.excerpt))
+        supported.add(field);
   }
   const postEvidence = candidate.evidence.filter(
     (item) => "observation_id" in item

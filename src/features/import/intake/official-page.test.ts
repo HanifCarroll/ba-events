@@ -147,6 +147,13 @@ describe("official-page evidence", () => {
       "2026-12-20",
       "00:00",
     ],
+    ["Sábado 19 de diciembre: 24 hs de música", "2026-12-20", "00:00"],
+    [
+      "Inscripciones hasta: sábado 19 de diciembre a las 24:00",
+      "2026-12-20",
+      "00:00",
+      "sábado 19 de diciembre a las 24:00",
+    ],
     ["Sábado 19 de diciembre a las 24:15", "2026-12-20", "00:00"],
     ["Sábado 19 de diciembre a las 24:00 o 01:00", "2026-12-20", "00:00"],
     [
@@ -165,6 +172,21 @@ describe("official-page evidence", () => {
           [evidence(officialUrl, excerpt)],
           { ...facts, date, time },
           readHtml(`<h1>${facts.name}</h1><p>${line}</p>`)
+        );
+
+        expect(reasons).not.toEqual([]);
+      })
+  );
+
+  it.live(
+    "does not verify the printed date when the date-only quote omits the midnight clock",
+    () =>
+      Effect.gen(function* () {
+        const excerpt = "Sábado 19 de diciembre";
+        const reasons = yield* verifyOfficialPagesEffect(
+          [evidence(officialUrl, excerpt, ["date"])],
+          { ...facts, date: "2026-12-19", time: "00:00" },
+          readHtml(`<h1>${facts.name}</h1><p>${excerpt} a las 24:00</p>`)
         );
 
         expect(reasons).not.toEqual([]);

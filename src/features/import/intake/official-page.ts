@@ -1041,7 +1041,7 @@ const RUN_SCHEDULE = "states a run schedule, not a performance date";
 const CUT_CLOCK = "cuts a clock token; quote the complete date and time";
 
 const RUN_END_PREFIX = new RegExp(
-  String.raw`\b(?:hasta|al|del? \d{1,2} a)(?: (?:el|dia|(?:${WEEKDAYS})[.,]?))* $`
+  String.raw`\b(?:hasta|al|del? \d{1,2} a)(?: (?:el|dia|(?:${WEEKDAYS})[.,]?))*[,:]? $`
 );
 const RUN_SCHEDULE_PREFIX = new RegExp(
   String.raw`\b(?:desde(?: (?:el|dia|${WEEKDAYS}))*|(?:cada|(?:todos )?los) (?:${WEEKDAYS}|sabados|domingos)) $`
@@ -1092,7 +1092,12 @@ function pageClocks(text: string, allowPrintedMidnight = false) {
     (clock) =>
       clock.time !== "24:00" ||
       clock.closesRange ||
-      MIDNIGHT_DATE_PREFIX.test(text.slice(0, clock.start))
+      (MIDNIGHT_DATE_PREFIX.test(text.slice(0, clock.start)) &&
+        // "24 hs de música" states a duration, even immediately after a date.
+        !(
+          text.slice(clock.start, clock.end).startsWith("24 ") &&
+          /^\.? +de\b/.test(text.slice(clock.end))
+        ))
   );
   if (!clocks.some((clock) => clock.bareAfterColon)) return clocks;
   // A contextual day can also appear as a colon-delimited number ("viernes: 20").
@@ -1216,7 +1221,10 @@ function matchedTimingReason(
   date: string,
   fields: readonly string[],
   facts: PageFacts,
-  printedMidnight: boolean
+  {
+    allowPrintedMidnight,
+    printedMidnight,
+  }: { allowPrintedMidnight: boolean; printedMidnight: boolean }
 ): string | null {
   const normalized = lines.join(" ");
   let first = 0,
@@ -1235,8 +1243,9 @@ function matchedTimingReason(
       stop = start + text.length;
     const { clocks, times, calendar, multipleTimes } = pageTiming(
       context,
-      printedMidnight
+      allowPrintedMidnight
     );
+    if (times.includes("24:00") && !printedMidnight) return CUT_CLOCK;
     if (
       clocks.some(
         (clock) =>
@@ -1394,10 +1403,9 @@ function pageReason(
       .split(/\r\n?|\n/)
       .map(normalizePageText)
       .filter(Boolean);
-    const { times, calendar } = pageTiming(
-      timingExcerpt,
-      !selected && cinema === undefined && (citesDate || citesStart)
-    );
+    const allowPrintedMidnight =
+      !selected && cinema === undefined && (citesDate || citesStart);
+    const { times, calendar } = pageTiming(timingExcerpt, allowPrintedMidnight);
     const printedMidnight = times.includes("24:00");
     if (printedMidnight && times.length > 1)
       return `Official page excerpt ${MULTIPLE_OCCURRENCES}`;
@@ -1421,7 +1429,7 @@ function pageReason(
       printedDate,
       fields,
       facts,
-      printedMidnight
+      { allowPrintedMidnight, printedMidnight }
     );
     if (reason) return `Official page excerpt ${reason}`;
     // Fanz single-date cards can omit their year; the confirmed selection supplies it.

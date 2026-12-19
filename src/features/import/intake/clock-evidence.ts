@@ -97,6 +97,7 @@ const currencySuffix = new RegExp(
 );
 const durationSuffix = /^\.? *de duracion\b/u;
 const relativeDurationPrefix = /\b(?:de|en|con|hasta|las ultimas)$/u;
+const advanceNoticePrefix = /\b(?:anticipacion|antelacion)(?: minima)? de$/u;
 const relativeDurationSuffix =
   /^\.? *(?:antes\b|despues\b|de (?:anticipacion|antelacion)\b|previ[oa]s? a(?:l)?\b)/u;
 const ageCutoff = /\b(?:mayor|menor)(?:es)? de$/u;
@@ -164,7 +165,10 @@ function clockLexemes(
     const nonClock =
       nonClockPrefix.test(prefix) ||
       durationSuffix.test(tail) ||
-      (hourUnit && relativeDurationSuffix.test(tail)) ||
+      (hourUnit &&
+        (advanceNoticePrefix.test(prefix) ||
+          ((compactCaptionHrs || !tail.startsWith(".")) &&
+            relativeDurationSuffix.test(tail)))) ||
       (compactCaptionHrs && relativeDurationPrefix.test(prefix)) ||
       (!separator && !suffix && ageCutoff.test(prefix)) ||
       (!hourUnit &&

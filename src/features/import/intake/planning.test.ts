@@ -483,7 +483,9 @@ describe("Instagram candidate publication rules", () => {
       line: string,
       time: string,
       excerpt = line,
-      onFlyer = false
+      onFlyer = false,
+      day = "05",
+      dateEvidence: "separate" | "schedule" | "duplicate" = "separate"
     ) => {
       const flyer: Media = {
         id: eventId,
@@ -492,21 +494,34 @@ describe("Instagram candidate publication rules", () => {
         sha256: "a".repeat(64),
         content_type: "image/jpeg",
       };
-      const dateLine = "Taller Sintético — comienzo martes 5 de enero";
+      const dateLine =
+        dateEvidence === "separate"
+          ? `Taller Sintético — comienzo el ${Number(day)} de enero`
+          : "Taller Sintético";
       const quote = candidate().evidence[0];
+      const schedule = {
+        ...quote,
+        excerpt,
+        media_id: onFlyer ? flyer.id : null,
+      };
+      const nameFields =
+        dateEvidence === "separate"
+          ? (["name", "date", "venue"] as const)
+          : (["name", "venue"] as const);
       return validateEvidence(
         {
           ...candidate(),
-          date: "2027-01-05",
+          date: `2027-01-${day}`,
           time,
           evidence: [
-            { ...quote, fields: ["name", "date", "venue"], excerpt: dateLine },
+            { ...quote, fields: nameFields, excerpt: dateLine },
             {
-              ...quote,
-              fields: ["time"],
-              excerpt,
-              media_id: onFlyer ? flyer.id : null,
+              ...schedule,
+              fields: dateEvidence === "schedule" ? ["time", "date"] : ["time"],
             },
+            ...(dateEvidence === "duplicate"
+              ? [{ ...schedule, fields: ["date"] as const }]
+              : []),
           ],
         },
         [{ ...post, caption: onFlyer ? dateLine : `${dateLine}\n${line}` }],
@@ -516,16 +531,28 @@ describe("Instagram candidate publication rules", () => {
     };
 
     it.each([
-      ["📌 Martes 10 a 12", "10:00"],
-      ["MARTES 10 A 12", "10:00"],
-      ["• MIÉRCOLES: de 9-12", "09:00"],
-      ["! miercoles de 0 – 24", "00:00"],
-      ["SÁBADO:23–24", "23:00"],
-      ["sabado de 09 a 12.", "09:00"],
-    ])("verifies %s in captions and on retained flyers", (line, time) => {
-      expect(verify(line, time)).toEqual([]);
-      expect(verify(line, time, line, true)).toEqual([]);
+      ["📌 Martes 10 a 12", "10:00", "05"],
+      ["MARTES 10 A 12", "10:00", "05"],
+      ["• MIÉRCOLES: de 9-12", "09:00", "06"],
+      ["! miercoles de 0 – 24", "00:00", "06"],
+      ["SÁBADO:23–24", "23:00", "09"],
+      ["sabado de 09 a 12.", "09:00", "09"],
+      ["Show a las 21 hs. Después habrá una charla", "21:00", "05"],
+    ])("verifies %s in captions and on retained flyers", (line, time, day) => {
+      expect(verify(line, time, line, false, day)).toEqual([]);
+      expect(verify(line, time, line, true, day)).toEqual([]);
     });
+
+    it.each(["schedule", "duplicate"] as const)(
+      "does not verify a calendar date from %s evidence",
+      (dateEvidence) => {
+        const line = "Martes 10 a 12";
+        for (const onFlyer of [false, true])
+          expect(
+            verify(line, "10:00", line, onFlyer, "05", dateEvidence)
+          ).toEqual(["Missing evidence for date"]);
+      }
+    );
 
     it("does not require a leading caption decoration in the exact quote", () => {
       expect(verify("📌 Martes 10 a 12", "10:00", "Martes 10 a 12")).toEqual(
@@ -544,6 +571,8 @@ describe("Instagram candidate publication rules", () => {
       ["Martes -1 a 12", "01:00"],
       ["Martes 12 hs de anticipación", "12:00"],
       ["Martes 2 horas antes de la función", "02:00"],
+      ["Reservá con una anticipación mínima de 12 hs", "12:00"],
+      ["Miércoles 10 a 12", "10:00"],
       ["Martes 10 a 12 minutos", "10:00", "Martes 10 a 12"],
       ["Martes 10 a 12 pesos", "10:00"],
       ["Martes 10 a $12", "10:00"],
