@@ -538,6 +538,7 @@ describe("Instagram candidate publication rules", () => {
       ["SÁBADO:23–24", "23:00", "09"],
       ["sabado de 09 a 12.", "09:00", "09"],
       ["Show a las 21 hs. Después habrá una charla", "21:00", "05"],
+      ["Show a las 21 hs. Después, habrá una charla", "21:00", "05"],
     ])("verifies %s in captions and on retained flyers", (line, time, day) => {
       expect(verify(line, time, line, false, day)).toEqual([]);
       expect(verify(line, time, line, true, day)).toEqual([]);
@@ -577,6 +578,10 @@ describe("Instagram candidate publication rules", () => {
       ["Reservá con 12 hs. de anticipación", "12:00"],
       ["Reservá 2 hs. antes de la función", "02:00"],
       ["Reservá 2 hs. previas al show", "02:00"],
+      ["Retirar entradas 2 hs. antes", "02:00"],
+      ["Boletería abre 1 h. antes.", "01:00"],
+      ["Confirmar 12 hs. antes en puerta", "12:00"],
+      ["Reservá 2 hs. previas", "02:00"],
       ["Reservá con una anticipación mínima de 12 hs", "12:00"],
       ["Miércoles 10 a 12", "10:00"],
       ["Martes 10 a 12 minutos", "10:00", "Martes 10 a 12"],

@@ -102,7 +102,7 @@ const relativeDurationSuffix =
   /^\.? *(?:antes\b|despues\b|de (?:anticipacion|antelacion)\b|previ[oa]s? a(?:l)?\b)/u;
 // After a period, require explicit duration wording rather than just "Después".
 const dottedDurationSuffix =
-  /^\. *(?:(?:antes|despues) del?|de (?:anticipacion|antelacion)|previ[oa]s? al?)\b/u;
+  /^\. *(?:(?:antes|despues|previ[oa]s?)\b(?=$|[.!?)]|,? (?:del?|al?|en|con|para|por)\b)|de (?:anticipacion|antelacion)\b)/u;
 const ageCutoff = /\b(?:mayor|menor)(?:es)? de$/u;
 
 const captionDecoration =
