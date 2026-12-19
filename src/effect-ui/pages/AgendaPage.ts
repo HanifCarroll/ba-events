@@ -142,7 +142,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
           children: [
             h.p
               .class(
-                "mx-auto mb-6 max-w-[90rem] px-4 leading-relaxed sm:px-8 lg:px-12"
+                "mx-auto mb-3 max-w-[90rem] px-4 text-sm leading-relaxed text-[#d5d5db] sm:mb-6 sm:px-8 sm:text-base lg:px-12"
               )
               .children(CopyText(h, data.intro)),
             data.info.length > 0 &&
