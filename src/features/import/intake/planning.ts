@@ -413,10 +413,9 @@ const WEEKDAY_HOUR_RANGE = new RegExp(
   "gimu"
 );
 
-function isWeekdayRangeLine(excerpt: string) {
-  const line = excerpt.trim();
-  return [...line.matchAll(WEEKDAY_HOUR_RANGE)].some(
-    ([match]) => match === line
+function isWeekdaySchedule(excerpt: string) {
+  return captionLines(excerpt).every(
+    (line) => !line || line.match(WEEKDAY_HOUR_RANGE)?.[0] === line
   );
 }
 
@@ -662,7 +661,7 @@ export function validateEvidence(
       reasons.push("Door time must appear in the cited excerpt");
     }
     for (const field of evidence.fields)
-      if (field !== "date" || !isWeekdayRangeLine(evidence.excerpt))
+      if (field !== "date" || !isWeekdaySchedule(evidence.excerpt))
         supported.add(field);
   }
   const postEvidence = candidate.evidence.filter(

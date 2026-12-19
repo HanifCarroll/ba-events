@@ -546,11 +546,14 @@ describe("Instagram candidate publication rules", () => {
     it.each(["schedule", "duplicate"] as const)(
       "does not verify a calendar date from %s evidence",
       (dateEvidence) => {
-        const line = "Martes 10 a 12";
-        for (const onFlyer of [false, true])
-          expect(
-            verify(line, "10:00", line, onFlyer, "05", dateEvidence)
-          ).toEqual(["Missing evidence for date"]);
+        for (const quote of [
+          "Martes 10 a 12",
+          "Martes 10 a 12\r\n\r\nJueves 14 a 16",
+        ])
+          for (const onFlyer of [false, true])
+            expect(
+              verify(quote, "10:00", quote, onFlyer, "05", dateEvidence)
+            ).toEqual(["Missing evidence for date"]);
       }
     );
 
@@ -571,6 +574,9 @@ describe("Instagram candidate publication rules", () => {
       ["Martes -1 a 12", "01:00"],
       ["Martes 12 hs de anticipación", "12:00"],
       ["Martes 2 horas antes de la función", "02:00"],
+      ["Reservá con 12 hs. de anticipación", "12:00"],
+      ["Reservá 2 hs. antes de la función", "02:00"],
+      ["Reservá 2 hs. previas al show", "02:00"],
       ["Reservá con una anticipación mínima de 12 hs", "12:00"],
       ["Miércoles 10 a 12", "10:00"],
       ["Martes 10 a 12 minutos", "10:00", "Martes 10 a 12"],

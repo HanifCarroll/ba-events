@@ -154,6 +154,11 @@ describe("official-page evidence", () => {
       "00:00",
       "sábado 19 de diciembre a las 24:00",
     ],
+    [
+      "Inscripciones hasta: sábado 19 de diciembre a las 24:00",
+      "2026-12-20",
+      "00:00",
+    ],
     ["Sábado 19 de diciembre a las 24:15", "2026-12-20", "00:00"],
     ["Sábado 19 de diciembre a las 24:00 o 01:00", "2026-12-20", "00:00"],
     [

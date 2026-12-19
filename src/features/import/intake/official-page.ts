@@ -1041,7 +1041,7 @@ const RUN_SCHEDULE = "states a run schedule, not a performance date";
 const CUT_CLOCK = "cuts a clock token; quote the complete date and time";
 
 const RUN_END_PREFIX = new RegExp(
-  String.raw`\b(?:hasta|al|del? \d{1,2} a)(?: (?:el|dia|(?:${WEEKDAYS})[.,]?))*[,:]? $`
+  String.raw`\b(?:hasta|al|del? \d{1,2} a)[,:]?(?: (?:el|dia|(?:${WEEKDAYS})[.,]?))*[,:]? $`
 );
 const RUN_SCHEDULE_PREFIX = new RegExp(
   String.raw`\b(?:desde(?: (?:el|dia|${WEEKDAYS}))*|(?:cada|(?:todos )?los) (?:${WEEKDAYS}|sabados|domingos)) $`

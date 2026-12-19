@@ -100,6 +100,9 @@ const relativeDurationPrefix = /\b(?:de|en|con|hasta|las ultimas)$/u;
 const advanceNoticePrefix = /\b(?:anticipacion|antelacion)(?: minima)? de$/u;
 const relativeDurationSuffix =
   /^\.? *(?:antes\b|despues\b|de (?:anticipacion|antelacion)\b|previ[oa]s? a(?:l)?\b)/u;
+// After a period, require explicit duration wording rather than just "Después".
+const dottedDurationSuffix =
+  /^\. *(?:(?:antes|despues) del?|de (?:anticipacion|antelacion)|previ[oa]s? al?)\b/u;
 const ageCutoff = /\b(?:mayor|menor)(?:es)? de$/u;
 
 const captionDecoration =
@@ -167,6 +170,7 @@ function clockLexemes(
       durationSuffix.test(tail) ||
       (hourUnit &&
         (advanceNoticePrefix.test(prefix) ||
+          dottedDurationSuffix.test(tail) ||
           ((compactCaptionHrs || !tail.startsWith(".")) &&
             relativeDurationSuffix.test(tail)))) ||
       (compactCaptionHrs && relativeDurationPrefix.test(prefix)) ||
