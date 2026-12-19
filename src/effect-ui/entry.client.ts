@@ -18,6 +18,14 @@ import { ChatBackend } from "./services/ChatRuntime.ts";
 import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
 
+const fontPreload = document.querySelector<HTMLLinkElement>(
+  "link[data-ba-fonts]"
+);
+if (fontPreload && fontPreload.rel !== "stylesheet") {
+  fontPreload.removeAttribute("as");
+  fontPreload.rel = "stylesheet";
+}
+
 window.addEventListener("vite:preloadError", (event) => {
   const key = `ba-preload-reload:${window.location.pathname}`;
   try {

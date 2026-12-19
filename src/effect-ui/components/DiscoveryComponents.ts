@@ -198,27 +198,34 @@ export function DiscoveryShell<M, R>(
     .children(
       h.header
         .class(
-          "mx-auto max-w-[90rem] space-y-3 px-4 pt-10 pb-6 sm:px-8 lg:px-12"
+          "mx-auto max-w-[90rem] space-y-2 px-4 pt-4 pb-3 sm:space-y-3 sm:px-8 sm:pt-10 sm:pb-6 lg:px-12"
         )
         .children(
           h.h1
-            .class("font-display text-3xl font-bold sm:text-4xl")
+            .class("font-display text-2xl leading-tight font-bold sm:text-4xl")
             .children(heading),
-          updated && h.p.class("text-sm text-[#ccccd4]").children(updated),
-          alternate &&
-            h.a
-              .attrs({
-                lang: alternate.language,
-                href: alternate.href,
-              })
-              .class(
-                "inline-flex min-h-11 items-center text-sm text-[#d0ff36] underline underline-offset-4"
-              )
-              .children(alternate.label),
+          (updated || alternate) &&
+            h.div
+              .class("flex flex-wrap items-center gap-x-4 gap-y-1 text-sm")
+              .children(
+                updated && h.p.class("text-[#ccccd4]").children(updated),
+                alternate &&
+                  h.a
+                    .attrs({
+                      lang: alternate.language,
+                      href: alternate.href,
+                    })
+                    .class(
+                      "inline-flex min-h-11 items-center text-[#d0ff36] underline underline-offset-4"
+                    )
+                    .children(alternate.label)
+              ),
           agenda &&
             h.nav
               .attr("aria-label", navigation.label)
-              .class("flex flex-wrap items-center gap-x-2 text-sm")
+              .class(
+                "flex items-center gap-x-2 overflow-x-auto whitespace-nowrap text-sm sm:flex-wrap"
+              )
               .children(
                 navigation.links.flatMap((link, index) => [
                   ...(index > 0
@@ -226,6 +233,7 @@ export function DiscoveryShell<M, R>(
                         h.span
                           .key(`sep-${index}`)
                           .attr("aria-hidden", "true")
+                          .class("shrink-0")
                           .children("·"),
                       ]
                     : []),
@@ -233,12 +241,13 @@ export function DiscoveryShell<M, R>(
                     ? h.span
                         .key(link.href)
                         .attr("aria-current", "page")
+                        .class("shrink-0")
                         .children(link.label)
                     : h.a
                         .key(link.href)
                         .attr("href", link.href)
                         .class(
-                          "inline-flex min-h-11 items-center text-[#d0ff36] underline-offset-4 hover:underline"
+                          "inline-flex min-h-11 shrink-0 items-center text-[#d0ff36] underline-offset-4 hover:underline"
                         )
                         .children(link.label),
                 ])

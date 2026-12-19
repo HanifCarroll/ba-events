@@ -479,3 +479,16 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
       })
   );
 });
+
+it("loads Google Fonts non-blocking via preload with noscript fallback in index.html", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
+  expect(html).toContain('rel="preload"');
+  expect(html).toContain('as="style"');
+  expect(html).toContain("data-ba-fonts");
+  const withoutNoscript = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, "");
+  expect(withoutNoscript).not.toMatch(
+    /<link[^>]*rel="stylesheet"[^>]*fonts\.googleapis\.com/i
+  );
+});
