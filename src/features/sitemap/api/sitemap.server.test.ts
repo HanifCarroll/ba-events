@@ -469,6 +469,18 @@ describe("GET /sitemap.xml", () => {
         "Recoleta",
       ]);
       const barrio = await loadBarrioPage("almagro", () => {}, false);
+      expect(barrio.title).toBe(
+        "Qué hacer hoy en Almagro | Agenda | BA Eventos"
+      );
+      expect(barrio.description).toContain("BA Eventos reúne");
+      expect(barrio.description).toContain("Almagro");
+      const emptyBarrio = await loadBarrioPage("flores", () => {}, false);
+      expect(emptyBarrio.title).toBe(
+        "Qué hacer hoy en Flores | Agenda | BA Eventos"
+      );
+      expect(emptyBarrio.description).toBe(
+        "Agenda cultural en Flores, Buenos Aires: teatro, música en vivo, ferias y actividades gratis hoy y esta semana en BA Eventos."
+      );
       const recommendation =
         barrio.faq.find(
           (entry) => entry.question === "¿Hay eventos en otros barrios?"
