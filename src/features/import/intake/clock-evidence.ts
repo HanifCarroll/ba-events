@@ -100,9 +100,9 @@ const relativeDurationPrefix = /\b(?:de|en|con|hasta|las ultimas)$/u;
 const advanceNoticePrefix = /\b(?:anticipacion|antelacion)(?: minima)? de$/u;
 const relativeDurationSuffix =
   /^\.? *(?:antes\b|despues\b|de (?:anticipacion|antelacion)\b|previ[oa]s? a(?:l)?\b)/u;
-// After a period, require explicit duration wording rather than just "Después".
+// A period can abbreviate the unit. "Después" still needs context to distinguish a new sentence.
 const dottedDurationSuffix =
-  /^\. *(?:(?:antes|despues|previ[oa]s?)\b(?=$|[.!?)]|,? (?:del?|al?|en|con|para|por)\b)|de (?:anticipacion|antelacion)\b)/u;
+  /^\. *(?:(?:antes|previ[oa]s?)\b|despues\b(?=$|[.!?)]|,? (?:del?|al?|en|con|para|por)\b)|de (?:anticipacion|antelacion)\b)/u;
 const ageCutoff = /\b(?:mayor|menor)(?:es)? de$/u;
 
 const captionDecoration =

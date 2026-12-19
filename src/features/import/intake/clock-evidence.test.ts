@@ -61,6 +61,20 @@ describe("intake clock tokens", () => {
   });
 
   it.each([
+    ["2 hs. antes; sin excepción", "2 hs.", "02:00"],
+    ["Retirá tu entrada 1 h. antes y presentala en puerta", "1 h.", "01:00"],
+    ["2 hs antes", "2 hs", "02:00"],
+    ["2 horas antes de la función", "2 horas", "02:00"],
+    ["con 30 minutos de anticipación", "30 minutos", "00:30"],
+    ["12 hs de anticipación", "12 hs", "12:00"],
+  ])("does not read the lead time in %s as a clock", (source, quote, time) => {
+    for (const caption of [false, true]) {
+      expect(citesClock(source, time, source, 1, caption)).toBe(false);
+      expect(citesClock(quote, time, source, 1, caption)).toBe(false);
+    }
+  });
+
+  it.each([
     ["de 9 a 13 horas", "09:00", "13:00", "13 horas"],
     ["20:00–23:30", "20:00", "23:30", "23:30"],
     ["de 8 pm a 11 pm", "20:00", "23:00", "11 pm"],
