@@ -1,7 +1,7 @@
 {
   "/agenda/barrio/{slug}": {
-    "title": "Qué hacer en {{barrio}} hoy y esta semana | BA Eventos",
-    "description": "Teatro, música en vivo, ferias y poesía en {{barrio}}, Buenos Aires: lo que hay hoy y en los próximos 7 días, con horario, lugar y precio.",
+    "title": "Qué hacer hoy en {{barrio}} | Agenda | BA Eventos",
+    "description": "Hoy, {{hoy}}, BA Eventos reúne {{n_eventos}} en {{n_lugares}} de {{barrio}} hasta el {{ultimo_dia}}: teatro, música en vivo, ferias y planes gratis.",
     "heading": "Qué hacer en {{barrio}} hoy y esta semana",
     "updated": "Actualizado el {{fecha_actualizacion}}",
     "intro": "Hasta el {{ultimo_dia}}, BA Eventos tiene {{n_eventos}} en {{n_lugares}} de {{barrio}}. {{frase_hoy}}",
@@ -50,8 +50,8 @@
     ]
   },
   "/en/{barrio}": {
-    "title": "Things to do in {{barrio}}, Buenos Aires | BA Eventos",
-    "description": "Independent theater, live music, fairs, and exhibitions in {{barrio}}, Buenos Aires today and over the next 7 days, with times, venues, and prices.",
+    "title": "Things to Do in {{barrio}} Today | BA Eventos",
+    "description": "On {{today}}, BA Eventos lists {{n_events}} at {{n_venues}} in {{barrio}} through {{last_day}}: live music, indie theater, fairs, and free events.",
     "heading": "Things to do in {{barrio}} today and this week",
     "updated": "Updated {{updated_at}}",
     "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} at {{n_venues}} in {{barrio}} (most listings keep their Spanish titles). {{frase_hoy}}",

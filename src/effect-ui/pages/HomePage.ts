@@ -246,12 +246,12 @@ export const HomePageNoDeps = HomePageDef.make({
   head: ({ props }) => {
     const title =
       props.locale === "en"
-        ? "BA Eventos — Discover what to do in Buenos Aires"
-        : "BA Eventos — Descubrí qué hacer en Buenos Aires";
+        ? "Things to Do in Buenos Aires Today | BA Eventos"
+        : "Qué hacer hoy en Buenos Aires | BA Eventos";
     const description =
       props.locale === "en"
-        ? "Free Buenos Aires cultural events agenda: live music, independent theater, film, exhibitions, and fairs updated daily from 800+ local venues."
-        : "Agenda gratis de teatro independiente, música en vivo, cine, muestras y cultura en Buenos Aires. Actualizada todos los días desde más de 800 salas.";
+        ? "Live music, independent theater, jazz, markets, and free cultural events in Buenos Aires today and this week from 800+ local venues."
+        : "Qué hacer hoy y esta semana en Buenos Aires: teatro independiente, música en vivo, cine, muestras y planes gratis de más de 800 salas.";
     const canonical = resolveSiteUrl("/");
     const origin = new URL(canonical).origin;
     const ogImage = resolveSiteUrl("/og-image-2026.jpg");

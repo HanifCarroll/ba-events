@@ -67,7 +67,11 @@ export async function loadBarrioPage(
   );
   const page =
     lang === "en" ? copy["/en/{barrio}"] : copy["/agenda/barrio/{slug}"];
-  const adjusted = !links
+  const emptyDescription =
+    lang === "en"
+      ? "Live music, independent theater, fairs, and free cultural events in {{barrio}}, Buenos Aires today and this week on BA Eventos."
+      : "Agenda cultural en {{barrio}}, Buenos Aires: teatro, música en vivo, ferias y actividades gratis hoy y esta semana en BA Eventos.";
+  const adjustedBase = !links
     ? {
         ...page,
         empty:
@@ -82,6 +86,10 @@ export async function loadBarrioPage(
               ),
       }
     : page;
+  const adjusted =
+    cards.length === 0
+      ? { ...adjustedBase, description: emptyDescription }
+      : adjustedBase;
   const nearby =
     cards.length < 3
       ? selectNearbyBarrioEvents(
