@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { addAbortListener } from "node:events";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
@@ -21,6 +22,34 @@ const operations = [
 ];
 
 export default function (pi) {
+  // Each call boots the publisher CLI inside this investigator's memory cap.
+  let queue = Promise.resolve();
+
+  function run(command, signal) {
+    const { promise, resolve, reject } = Promise.withResolvers();
+    const abort =
+      signal && addAbortListener(signal, () => reject(new Error("Cancelled.")));
+    queue = queue
+      .then(() => {
+        if (signal?.aborted) return;
+        const execution = exec(
+          node,
+          [
+            "--no-warnings",
+            "--experimental-transform-types",
+            entry,
+            ...command,
+          ],
+          { signal, timeout: 110_000, maxBuffer: 10_000_000 }
+        );
+        resolve(execution);
+        // execFile can reject on abort before the child exits.
+        return new Promise((closed) => execution.child.once("close", closed));
+      })
+      .catch(reject);
+    return promise.finally(() => abort?.[Symbol.dispose]());
+  }
+
   pi.registerTool({
     name: "publisher_investigation",
     label: "Publisher Investigation",
@@ -71,16 +100,7 @@ export default function (pi) {
             ...(fix.allOccurrences === true ? ["--all-occurrences"] : []),
           ];
         }
-        const { stdout } = await exec(
-          node,
-          [
-            "--no-warnings",
-            "--experimental-transform-types",
-            entry,
-            ...command,
-          ],
-          { signal, timeout: 110_000, maxBuffer: 10_000_000 }
-        );
+        const { stdout } = await run(command, signal);
         const result = JSON.parse(stdout);
         if (result?.jpeg)
           return {
