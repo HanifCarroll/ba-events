@@ -32,10 +32,10 @@ describe("Hoy sticker frames", () => {
       LAYOUT_VERSION
     );
     expect(frames.map((frame) => frame.url)).toEqual([
-      "https://baeventos.com/?utm_source=instagram&utm_medium=story&utm_campaign=hoy-2026-11-30&utm_content=cover",
+      "https://baeventos.com/agenda/hoy?utm_source=instagram&utm_medium=story&utm_campaign=hoy-2026-11-30&utm_content=cover",
       "https://baeventos.com/events/first%2Fevent?utm_source=instagram&utm_medium=story&utm_campaign=hoy-2026-11-30&utm_content=event",
       "https://baeventos.com/events/second?utm_source=instagram&utm_medium=story&utm_campaign=hoy-2026-11-30&utm_content=event",
-      "https://baeventos.com/?utm_source=instagram&utm_medium=story&utm_campaign=hoy-2026-11-30&utm_content=closing",
+      "https://baeventos.com/agenda/hoy?utm_source=instagram&utm_medium=story&utm_campaign=hoy-2026-11-30&utm_content=closing",
     ]);
   });
 
@@ -57,13 +57,13 @@ describe("Hoy sticker frames", () => {
           return [path, text, pathname === "/" ? origin : origin + pathname];
         })
       ).toEqual([
-        [frames[0], "Ver la agenda", "https://baeventos.com"],
+        [frames[0], "Ver la agenda", "https://baeventos.com/agenda/hoy"],
         ...events.map(({ id }, i) => [
           frames[i + 1],
           "Ver evento",
           `https://baeventos.com/events/${id}`,
         ]),
-        [frames.at(-1), "Buscar planes", "https://baeventos.com"],
+        [frames.at(-1), "Buscar planes", "https://baeventos.com/agenda/hoy"],
       ]);
     }
   );

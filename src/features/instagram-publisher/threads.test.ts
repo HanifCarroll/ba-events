@@ -351,9 +351,13 @@ describe("Threads Graph requests", () => {
     }
   );
 
-  it.each(["hoy-2026-11-30", "finde-2026-11-28", "gratis-2026-11-30"])(
-    "sends a tagged link card for %s without changing its text (AC 3)",
-    async (draftId) => {
+  it.each([
+    ["hoy-2026-11-30", "/agenda/hoy"],
+    ["finde-2026-11-28", "/agenda/fin-de-semana"],
+    ["gratis-2026-11-30", "/agenda/gratis"],
+  ])(
+    "sends a tagged link card for %s to %s without changing its text (AC 3)",
+    async (draftId, expectedPath) => {
       const { format, from } = parseDraftId(draftId);
       if (!isThreadsFormat(format)) throw new Error("Not a Threads format");
       const window = threadsWindow(format, from);
@@ -401,7 +405,7 @@ describe("Threads Graph requests", () => {
         media_type: "TEXT",
         text,
         topic_tag: "Buenos Aires",
-        link_attachment: `https://baeventos.com/?utm_source=threads&utm_medium=social&utm_campaign=${draftId}`,
+        link_attachment: `https://baeventos.com${expectedPath}?utm_source=threads&utm_medium=social&utm_campaign=${draftId}`,
       });
     }
   );
@@ -450,7 +454,7 @@ describe("Threads Graph requests", () => {
     const { origin, pathname } = new URL(body.get("link_attachment")!);
     body.set("link_attachment", pathname === "/" ? origin : origin + pathname);
     expect(body.toString()).toBe(
-      "media_type=TEXT&text=Cine+en+Boedo&topic_tag=Buenos+Aires&link_attachment=https%3A%2F%2Fbaeventos.com"
+      "media_type=TEXT&text=Cine+en+Boedo&topic_tag=Buenos+Aires&link_attachment=https%3A%2F%2Fbaeventos.com%2Fagenda%2Fhoy"
     );
     expect(calls[4]![1]?.body?.toString()).toBe("creation_id=123");
     expect(calls[1]![1]?.headers).toEqual({
