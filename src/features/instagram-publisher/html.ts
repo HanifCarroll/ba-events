@@ -30,7 +30,7 @@ import {
   mosaic,
 } from "./look.ts";
 import type { Box } from "./look.ts";
-import type { PostEvent } from "./select.ts";
+import type { CatalogCounts, PostEvent } from "./select.ts";
 
 export const FRAME = {
   story: { width: 1080, height: 1920 },
@@ -299,7 +299,7 @@ function carouselFrames(
   events: PostEvent[],
   artwork: Artwork,
   layout: Layout,
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): string {
   const arts = artOf(events, artwork);
   const logo = logoImg(layout.logo, 72, 48, 56);
@@ -315,8 +315,8 @@ ${logo}
 <div style="position:absolute;left:80px;right:80px;top:300px">
 <div class="display" data-role="headline" data-fit-width="132,96,920" style="line-height:1;white-space:nowrap">${esc(CLOSING.headline)}</div>
 <div data-role="body" style="font-size:46px;line-height:1.3;margin-top:36px">${esc(CLOSING.body[format])}</div>
-<div data-role="lead" style="font-size:40px;line-height:1.3;margin-top:84px">${esc(closingLead(format, events.length, totalQualifying))}</div>
-<div style="margin-top:24px"><span class="btn" data-role="button" style="font-size:52px;padding:26px 44px">${esc(CLOSING.button)}</span></div>
+<div data-role="lead" style="font-size:40px;line-height:1.3;margin-top:84px">${esc(closingLead(format, events.length, catalog))}</div>
+<div style="margin-top:24px"><span class="btn" data-role="button" style="font-size:38px;padding:24px 36px">${esc(CLOSING.button[format])}</span></div>
 </div>
 <div class="foot" data-role="foot" style="bottom:56px;font-size:36px;line-height:1.2;color:${PAPER}"><span>${esc(CLOSING.footer)}</span></div>
 </div>`;
@@ -338,7 +338,7 @@ function storyFrames(
   events: PostEvent[],
   artwork: Artwork,
   layout: Layout,
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): string {
   const arts = artOf(events, artwork);
   const logo = logoImg(layout.logo, 72, STORY_SAFE.top + 8, 56);
@@ -359,7 +359,7 @@ ${site(c.footer!)}
 ${mosaic(arts, 1080, layout.height)}
 ${logo}
 <div style="position:absolute;left:80px;right:80px;top:520px">
-<div class="display" data-role="headline" data-fit="128,96,2" style="line-height:1;text-wrap:balance">${esc(hoyClosingHeadline(events.length, totalQualifying))}</div>
+<div class="display" data-role="headline" data-fit="128,96,2" style="line-height:1;text-wrap:balance">${esc(hoyClosingHeadline(events.length, catalog))}</div>
 <div data-role="body" style="font-size:48px;line-height:1.35;margin-top:40px">${esc(HOY_CLOSING.body)}</div>
 </div>
 ${site(HOY_CLOSING.footer)}
@@ -382,7 +382,7 @@ export function framesHtml(
   events: PostEvent[],
   assets: Assets,
   artwork: Artwork = {},
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): string {
   const kind = FORMATS[format].kind;
   if (kind === "reel")
@@ -395,14 +395,14 @@ export function framesHtml(
   const c = cover(format, window, events.length);
   const body =
     kind === "story"
-      ? storyFrames(format, c, events, artwork, layout, totalQualifying)
+      ? storyFrames(format, c, events, artwork, layout, catalog)
       : carouselFrames(
           format as "finde" | "gratis",
           c,
           events,
           artwork,
           layout,
-          totalQualifying
+          catalog
         );
   // The renderer waits for data-ready and fails on anything but "ok", so a missing font never renders in a fallback face.
   return `<!doctype html><html><head><meta charset="utf-8"><style>

@@ -217,13 +217,13 @@ it("writes no English in any caption", () => {
 
 it("renders the approved closing copy on the last carousel and Hoy frames", () => {
   const assets = { fontsDir: "/fonts", logo: "/logo.svg" };
-  for (const { format, day, events, heading, other, fields } of [
+  for (const { format, day, events, heading, skip, fields } of [
     {
       format: "finde",
       day: "2026-11-20",
       events: weekend,
       heading: "- **Closing slide** (carousels):",
-      other: "Body (Gratis)",
+      skip: ["Body (Gratis)", "Button (Gratis)"] as readonly string[],
       fields: 5,
     },
     {
@@ -231,7 +231,7 @@ it("renders the approved closing copy on the last carousel and Hoy frames", () =
       day: "2026-11-23",
       events: weekend,
       heading: "- **Closing slide** (carousels):",
-      other: "Body (Este finde)",
+      skip: ["Body (Este finde)", "Button (Este finde)"] as readonly string[],
       fields: 5,
     },
     {
@@ -239,14 +239,14 @@ it("renders the approved closing copy on the last carousel and Hoy frames", () =
       day: "2026-11-22",
       events: weekend.slice(-3),
       heading: "**Closing frame**",
-      other: "",
+      skip: [] as readonly string[],
       fields: 3,
     },
   ] as const) {
     const section =
       approved.split(`${heading}\n`)[1]?.split(/\n\n|\n- \*\*/)[0] ?? "";
     const lines = Array.from(section.matchAll(/^\s*- ([^:"]+): "(.+)"$/gm))
-      .filter(([, name]) => name !== other)
+      .filter(([, name]) => !skip.includes(name!))
       .map(([, , text]) => text);
     expect(lines, heading).toHaveLength(fields);
     const $ = load(framesHtml(format, runWindow(format, day), events, assets));
@@ -505,6 +505,19 @@ describe("Este finde Reel", () => {
     );
     expect(hoyClosingHeadline(4, 5)).toBe("Más planes para hoy");
     expect(hoyClosingHeadline(4, 6)).toBe("Hay 2 planes más para hoy");
+    // When a featured pick has no image (outside Agenda-visible set), use extra-only wording without N-of-M.
+    const mixedCaption = caption("finde", window, weekend, null, {
+      total: 8,
+      extra: 3,
+      allShownVisible: false,
+    })!;
+    expect(mixedCaption).toContain(
+      "Hay 3 planes más para este finde en baeventos.com/agenda/fin-de-semana (link en la bio)."
+    );
+    expect(mixedCaption).not.toContain("Elegimos 6 de los");
+    expect(
+      closingLead("finde", 6, { total: 8, extra: 3, allShownVisible: false })
+    ).toBe("Hay 3 planes más para este finde. Filtrá por barrio o precio:");
   });
 
   it("has its own cover headline and no footer", () => {

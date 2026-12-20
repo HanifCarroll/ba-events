@@ -143,7 +143,8 @@ import {
 import * as runtime from "./runtime.ts";
 import type { Config, EventNow, TokenCheck } from "./runtime.ts";
 import {
-  countQualifyingEvents,
+  catalogCounts,
+  type CatalogCounts,
   selectEvents,
   type CatalogEvent,
   type PostEvent,
@@ -273,7 +274,7 @@ export interface Services {
     track: ReadyTrack,
     outDir: string,
     artwork: Artwork,
-    totalQualifying?: number
+    catalog?: number | CatalogCounts
   ): Promise<string[]>;
   review: Reviewer;
   reviewResources(ids: string[]): Promise<Map<string, ReviewResources>>;
@@ -341,15 +342,7 @@ export const liveServices = (): Services => ({
   readEvents: runtime.readEvents,
   artwork: (events, dir) => fetchArtwork(events, dir, runtime.log),
   render: (html, outDir, height) => runtime.renderFrames(html, outDir, height),
-  renderReel: (
-    window,
-    events,
-    timing,
-    track,
-    outDir,
-    artwork,
-    totalQualifying
-  ) =>
+  renderReel: (window, events, timing, track, outDir, artwork, counts) =>
     runtime.renderReel(
       window,
       events,
@@ -359,7 +352,7 @@ export const liveServices = (): Services => ({
       artwork,
       undefined,
       undefined,
-      totalQualifying
+      counts
     ),
   review: runtime.reviewDraft,
   reviewResources: runtime.reviewResources,
@@ -529,13 +522,8 @@ export class Job {
           ]
         : exclude;
     const catalog = await this.s.readCatalog(window);
-    const totalQualifying = countQualifyingEvents(
-      catalog,
-      format,
-      window,
-      skip
-    );
     const events = selectEvents(catalog, format, window, skip);
+    const counts = catalogCounts(catalog, format, window, events, skip);
     if (events.length < FORMATS[format].min)
       return {
         window,
@@ -550,7 +538,7 @@ export class Job {
     try {
       if (format === "reel") {
         const track = readyTrack(this.s.config().reel.musicDir, trackId!);
-        const timing = reelTiming(window, events, track.bpm, totalQualifying);
+        const timing = reelTiming(window, events, track.bpm, counts);
         const frames = await this.s.renderReel(
           window,
           events,
@@ -558,7 +546,7 @@ export class Job {
           track,
           outDir,
           await this.s.artwork(events, artDir),
-          totalQualifying
+          counts
         );
         const saved: DraftTrack = {
           id: track.id,
@@ -569,13 +557,7 @@ export class Job {
         return {
           window,
           events,
-          caption: captionFor(
-            format,
-            window,
-            events,
-            track.credit,
-            totalQualifying
-          ),
+          caption: captionFor(format, window, events, track.credit, counts),
           frames,
           track: saved,
           timing,
@@ -587,7 +569,7 @@ export class Job {
         events,
         this.assets(),
         await this.s.artwork(events, artDir),
-        totalQualifying
+        counts
       );
       const frames = await this.s.render(
         html,
@@ -597,7 +579,7 @@ export class Job {
       return {
         window,
         events,
-        caption: captionFor(format, window, events, null, totalQualifying),
+        caption: captionFor(format, window, events, null, counts),
         frames,
         track: null,
         timing: null,

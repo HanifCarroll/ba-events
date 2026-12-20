@@ -58,8 +58,10 @@ describe("Reel timing", () => {
       title: `Ciclo extraordinario de teatro y música independiente edición ${i + 1} en vivo`,
       venue: `Centro Cultural Independiente Sala Número ${i + 1}`,
     }));
-    for (const bpm of [90, 100, 110, 120]) {
-      for (const picks of [six.slice(0, 4), six, longSix]) {
+    const tempos = [79.13, ...Array.from({ length: 52 }, (_, i) => 79 + i)];
+    for (const bpm of tempos) {
+      const beat = 60 / bpm;
+      for (const picks of [six.slice(0, 4), six.slice(0, 5), six, longSix]) {
         const timing = reelTiming(window, picks, bpm);
         expect(
           timing.total,
@@ -69,6 +71,13 @@ describe("Reel timing", () => {
           timing.total,
           `${bpm} BPM / ${picks.length} events`
         ).toBeLessThanOrEqual(18);
+        for (const card of timing.cards) {
+          const beats = card.start / beat;
+          expect(
+            Math.abs(beats - Math.round(beats)) * beat,
+            `${bpm} BPM / ${card.id}`
+          ).toBeLessThanOrEqual(1 / 60 + 0.001);
+        }
       }
     }
   });
@@ -145,6 +154,12 @@ describe("Reel project", () => {
       expect(html).not.toMatch(/https?:\/\//); // nothing is fetched at render time
     }
     expect(files["compositions/closing.html"]).toContain("Encontrá más planes");
+    expect(files["compositions/closing.html"]).toContain(
+      "baeventos.com/agenda/fin-de-semana"
+    );
+    expect(files["compositions/closing.html"]).toContain(
+      "Comentá tu barrio · Link en la bio"
+    );
     expect(files["index.html"]).toContain('src="assets/music.wav"');
     const withCatalogCount = reelProject(
       window,
@@ -214,7 +229,7 @@ describe("Reel project", () => {
     }
   });
 
-  it("moves only the flyer during the hold: a slow zoom, with every word landed within 0.5 s of the cut", () => {
+  it("moves only the flyer during the hold: a slow zoom, with every word landed within 0.25 s of the cut", () => {
     const artwork = {
       e2: {
         file: "assets/art/a.jpg",
@@ -246,9 +261,18 @@ describe("Reel project", () => {
     expect(card).toContain(
       'tl.fromTo("#e2-panel", { opacity: 0 }, { opacity: 1, duration: 0.16, ease: "power2.out" }, 0);'
     );
+    const landDuration = Number(
+      /var LAND = \{[^}]*duration:\s*([\d.]+)/.exec(card)![1]
+    );
+    expect(landDuration).toBeGreaterThan(0);
     for (const [, , duration, at] of entrances)
-      expect(Number(at) + Number(duration ?? 0.15)).toBeLessThanOrEqual(0.25);
+      expect(Number(at) + Number(duration ?? landDuration)).toBeLessThanOrEqual(
+        0.25
+      );
     const pricedCard = files["compositions/e3.html"]!;
+    const pricedLand = Number(
+      /var LAND = \{[^}]*duration:\s*([\d.]+)/.exec(pricedCard)![1]
+    );
     const pricedEntrances = Array.from(
       pricedCard.matchAll(
         /tl\.fromTo\("#e3-(kicker|title|venue|meta|pill|zone|panel)", .*?, (?:LAND|\{[^}]*duration: ([\d.]+)[^}]*\}), ([\d.]+)\);/g
@@ -257,10 +281,13 @@ describe("Reel project", () => {
     expect(pricedEntrances.map(([, id]) => id)).toContain("pill");
     for (const [, id, duration, at] of pricedEntrances)
       expect(
-        Number(at) + Number(duration ?? 0.15),
+        Number(at) + Number(duration ?? pricedLand),
         `e3-${id}`
       ).toBeLessThanOrEqual(0.25);
     const closingCard = files["compositions/closing.html"]!;
+    const closingLand = Number(
+      /var LAND = \{[^}]*duration:\s*([\d.]+)/.exec(closingCard)![1]
+    );
     const closingEntrances = Array.from(
       closingCard.matchAll(
         /tl\.fromTo\("#closing-(mosaic|rule|title|cta|link)", .*?, (?:LAND|\{[^}]*duration: ([\d.]+)[^}]*\}), ([\d.]+)\);/g
@@ -269,7 +296,7 @@ describe("Reel project", () => {
     expect(closingEntrances).toHaveLength(5);
     for (const [, id, duration, at] of closingEntrances)
       expect(
-        Number(at) + Number(duration ?? 0.15),
+        Number(at) + Number(duration ?? closingLand),
         `closing-${id}`
       ).toBeLessThanOrEqual(0.25);
     // The cover is the thumbnail: nothing enters, it only leaves.

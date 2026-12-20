@@ -5,6 +5,7 @@ import { FORMATS, runWindow } from "./formats.ts";
 import {
   qualifies,
   accountIsVenue,
+  catalogCounts,
   countQualifyingEvents,
   selectEvents,
   stripVenueSuffix,
@@ -686,5 +687,38 @@ describe("weekend appeal and Slide 1 lead highlight", () => {
     expect(reelPicked.map((e) => e.id)).not.toContain("sat-talk");
     expect(reelPicked.map((e) => e.id)).not.toContain("sat-guided");
     expect(reelPicked[0]!.id).toBe("reel-music-0");
+
+    // Image-less free pick + 5 visible picks + 3 extra visible events -> extra is 3 and allShownVisible is false.
+    const mixedPool = [
+      event({
+        id: "free-no-img",
+        startsAt: "2026-11-21T20:00:00-03:00",
+        venue: "Sala Libre",
+        barrio: "Almagro",
+        isFree: true,
+        imageUrl: null,
+        eventKind: null,
+        categories: ["music"],
+      }),
+      ...Array.from({ length: 8 }, (_, i) =>
+        event({
+          id: `vis-${i}`,
+          startsAt: `2026-11-2${1 + (i % 2)}T21:0${i}:00-03:00`,
+          venue: `Teatro ${i}`,
+          barrio: `Barrio ${i}`,
+          imageUrl: "https://imagenes.passline.com/eventos/a.jpg",
+          eventKind: null,
+          categories: ["music"],
+        })
+      ),
+    ];
+    const mixedPicked = selectEvents(mixedPool, "finde", finde);
+    expect(mixedPicked).toHaveLength(6);
+    expect(mixedPicked.map((e) => e.id)).toContain("free-no-img");
+    expect(catalogCounts(mixedPool, "finde", finde, mixedPicked)).toEqual({
+      total: 8,
+      extra: 3,
+      allShownVisible: false,
+    });
   });
 });

@@ -12,7 +12,7 @@ import {
   weekdayDay,
 } from "./format.ts";
 import { FORMATS, type FormatKey, type RunWindow } from "./formats.ts";
-import type { PostEvent } from "./select.ts";
+import type { CatalogCounts, PostEvent } from "./select.ts";
 import {
   threadsPreview,
   threadsPreviousRevision,
@@ -20,6 +20,23 @@ import {
 } from "./threads-copy.ts";
 
 /** The carousels' closing slide. The body names what the post is saved for. */
+function resolveCatalogCounts(
+  shown: number,
+  catalog?: number | CatalogCounts
+): CatalogCounts {
+  if (catalog === undefined) {
+    return { total: shown, extra: 0, allShownVisible: true };
+  }
+  if (typeof catalog === "number") {
+    return {
+      total: catalog,
+      extra: Math.max(0, catalog - shown),
+      allShownVisible: true,
+    };
+  }
+  return catalog;
+}
+
 export const CLOSING = {
   headline: "¿A cuál vas?",
   body: {
@@ -29,16 +46,19 @@ export const CLOSING = {
       "Comentá tu barrio y te pasamos más planes gratis, o guardá este post.",
   },
   lead: "Filtrá por barrio, día o precio, gratis y sin registrarte:",
-  button: "baeventos.com",
+  button: {
+    finde: "baeventos.com/agenda/fin-de-semana",
+    gratis: "baeventos.com/agenda/gratis",
+  },
   footer: "Link en la bio",
 } as const;
 
 export function closingLead(
   format: "finde" | "gratis",
   shown: number,
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): string {
-  const extra = totalQualifying !== undefined ? totalQualifying - shown : 0;
+  const { extra } = resolveCatalogCounts(shown, catalog);
   if (extra >= 3) {
     return format === "gratis"
       ? `Hay ${extra} planes más gratis esta semana. Filtrá por barrio o precio:`
@@ -49,29 +69,29 @@ export function closingLead(
 
 export const REEL_CLOSING = {
   headline: "Encontrá más planes",
-  button: "baeventos.com",
-  footer: "Link en la bio",
+  button: "baeventos.com/agenda/fin-de-semana",
+  footer: "Comentá tu barrio · Link en la bio",
 } as const;
 
 export function reelClosingHeadline(
   shown: number,
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): string {
-  const extra = totalQualifying !== undefined ? totalQualifying - shown : 0;
+  const { extra } = resolveCatalogCounts(shown, catalog);
   return extra >= 3 ? `${extra} planes más este finde` : REEL_CLOSING.headline;
 }
 
 export const HOY_CLOSING = {
   headline: "Más planes para hoy",
-  body: "Filtrá por barrio o precio, o pedile un plan al chat en baeventos.com. Gratis y sin registrarte.",
-  footer: "baeventos.com",
+  body: "Respondé con tu barrio y te pasamos más planes, o entrá gratis y sin registrarte.",
+  footer: "baeventos.com/agenda/hoy",
 } as const;
 
 export function hoyClosingHeadline(
   shown: number,
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): string {
-  const extra = totalQualifying !== undefined ? totalQualifying - shown : 0;
+  const { extra } = resolveCatalogCounts(shown, catalog);
   return extra >= 2 ? `Hay ${extra} planes más para hoy` : HOY_CLOSING.headline;
 }
 
@@ -149,18 +169,24 @@ export function caption(
   window: RunWindow,
   events: PostEvent[],
   credit: string | null = null,
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): string | null {
   if (format === "hoy") return null;
   const free = format === "gratis";
   const range = dateRange(window.from, window.to);
-  const extra =
-    totalQualifying !== undefined ? totalQualifying - events.length : 0;
+  const { total, extra, allShownVisible } = resolveCatalogCounts(
+    events.length,
+    catalog
+  );
   const agendaLink =
-    extra >= 3 && totalQualifying !== undefined
-      ? free
-        ? `Elegimos ${events.length} de los ${totalQualifying} planes gratis de esta semana. Mirá los otros ${extra} en baeventos.com/agenda/gratis (link en la bio).`
-        : `Elegimos ${events.length} de los ${totalQualifying} planes de este finde. Mirá los otros ${extra} en baeventos.com/agenda/fin-de-semana (link en la bio).`
+    extra >= 3
+      ? allShownVisible
+        ? free
+          ? `Elegimos ${events.length} de los ${total} planes gratis de esta semana. Mirá los otros ${extra} en baeventos.com/agenda/gratis (link en la bio).`
+          : `Elegimos ${events.length} de los ${total} planes de este finde. Mirá los otros ${extra} en baeventos.com/agenda/fin-de-semana (link en la bio).`
+        : free
+          ? `Hay ${extra} planes gratis más esta semana en baeventos.com/agenda/gratis (link en la bio).`
+          : `Hay ${extra} planes más para este finde en baeventos.com/agenda/fin-de-semana (link en la bio).`
       : free
         ? "Mirá la agenda gratis completa en baeventos.com/agenda/gratis (link en la bio)."
         : "Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).";

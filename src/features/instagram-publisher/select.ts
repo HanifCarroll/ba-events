@@ -225,8 +225,32 @@ function isDaytimeEducational(event: CatalogEvent): boolean {
   });
 }
 
+const LEGACY_OUTING_CATEGORIES = new Set([
+  "music",
+  "musica",
+  "theater",
+  "theatre",
+  "teatro",
+  "festival",
+  "dance",
+  "danza",
+  "film",
+  "cinema",
+  "cine",
+  "exhibition",
+  "muestra",
+  "arte",
+  "fair",
+  "feria",
+  "literature",
+  "literatura",
+]);
+
 function isOutingKind(event: CatalogEvent): boolean {
-  return Boolean(event.eventKind && OUTING_KINDS.has(event.eventKind));
+  if (event.eventKind) return OUTING_KINDS.has(event.eventKind);
+  return event.categories.some((category) =>
+    LEGACY_OUTING_CATEGORIES.has(normalize(category))
+  );
 }
 
 function appealAdjustment(event: CatalogEvent, format: FormatKey): number {
@@ -247,7 +271,16 @@ function leadScore(event: CatalogEvent, format: FormatKey): number {
   );
 }
 
-/** Total Agenda-visible qualifying events in the catalog window, used for "picked N of M" CTAs. */
+export interface CatalogCounts {
+  /** Total Agenda-visible (image-bearing) qualifying events in the window. */
+  readonly total: number;
+  /** Agenda-visible qualifying events in the window that are not among the featured picks. */
+  readonly extra: number;
+  /** True when every featured pick is also in the Agenda-visible set. */
+  readonly allShownVisible: boolean;
+}
+
+/** Total Agenda-visible qualifying events in the catalog window. */
 export function countQualifyingEvents(
   events: CatalogEvent[],
   format: FormatKey,
@@ -260,6 +293,33 @@ export function countQualifyingEvents(
       Boolean(event.imageUrl?.trim()) &&
       qualifies(event, format, window)
   ).length;
+}
+
+/** Exact Agenda-visible counts relative to the featured picks, avoiding mixed-basis subtraction. */
+export function catalogCounts(
+  events: CatalogEvent[],
+  format: FormatKey,
+  window: RunWindow,
+  shown: readonly Pick<PostEvent, "id">[],
+  exclude: readonly string[] = []
+): CatalogCounts {
+  const visibleIds = new Set(
+    events
+      .filter(
+        (event) =>
+          !exclude.includes(event.id) &&
+          Boolean(event.imageUrl?.trim()) &&
+          qualifies(event, format, window)
+      )
+      .map((event) => event.id)
+  );
+  const shownIds = new Set(shown.map((event) => event.id));
+  let extra = 0;
+  for (const id of visibleIds) {
+    if (!shownIds.has(id)) extra += 1;
+  }
+  const allShownVisible = shown.every((event) => visibleIds.has(event.id));
+  return { total: visibleIds.size, extra, allShownVisible };
 }
 
 /**

@@ -60,7 +60,7 @@ import {
   type ReviewConfig,
   type Reviewer,
 } from "./review.ts";
-import type { CatalogEvent, PostEvent } from "./select.ts";
+import type { CatalogCounts, CatalogEvent, PostEvent } from "./select.ts";
 import type { ThreadsFormat } from "./threads-copy.ts";
 
 const HOME = homedir();
@@ -613,7 +613,7 @@ export async function writeReelProject(
   timing: ReelTiming,
   track: ReadyTrack,
   artwork: Artwork = {},
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ) {
   rmSync(dir, { recursive: true, force: true });
   // The project can only load its own files, so each flyer is copied in and referred to by its path inside the project.
@@ -626,7 +626,7 @@ export async function writeReelProject(
     };
   }
   for (const [path, text] of Object.entries(
-    reelProject(window, events, timing, local, totalQualifying)
+    reelProject(window, events, timing, local, catalog)
   )) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
@@ -667,7 +667,7 @@ export async function renderReel(
   artwork: Artwork = {},
   runner: Runner = run,
   chromeRoot?: string,
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): Promise<string[]> {
   managedChrome(chromeRoot);
   rmSync(outDir, { recursive: true, force: true });
@@ -680,7 +680,7 @@ export async function renderReel(
       timing,
       track,
       artwork,
-      totalQualifying
+      catalog
     );
     const raw = join(outDir, "render.mp4");
     const command = [
