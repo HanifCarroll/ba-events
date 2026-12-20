@@ -20,7 +20,7 @@ Externally-managed Cloudflare Worker secrets are preserved automatically because
 
 ## Staging releases
 
-CI does not deploy staging. Build the web Worker with `bun run build`, then run `bun run alchemy:deploy:staging` from the repository root. It runs Wrangler against `baeventos-staging` before deploying the staging stack and stops if the migration step fails.
+CI does not deploy staging. Build the web Worker with `bun run build`, then run `bun run alchemy:deploy:staging` from the repository root. It runs Wrangler against `baeventos-staging` before deploying the staging stack and stops if the migration step fails. Release commands run without prompts because Wrangler exits successfully when an operator declines the migration prompt.
 
 ## Settings
 
