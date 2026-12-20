@@ -3902,6 +3902,10 @@ export class Job {
           const r2 = this.s.config().r2;
           const cardFrame = draft.frames[1];
           if (!r2 || !cardFrame || !existsSync(cardFrame)) return null;
+          const igPrefix = `instagram/${draft.id}/${draft.framesHash}`;
+          if (draft.r2Uploaded === igPrefix) {
+            return `${r2.publicBaseUrl}/${igPrefix}/frame-2.jpg`;
+          }
           const key = `threads/${draft.id}/${draft.framesHash.slice(0, 12)}/card-1.jpg`;
           await this.s.r2Put(r2.bucket, key, cardFrame);
           return `${r2.publicBaseUrl}/${key}`;
