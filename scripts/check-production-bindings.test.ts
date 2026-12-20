@@ -42,6 +42,15 @@ describe("production binding guard (synthetic configs)", () => {
       "alchemy.run.ts must not default Worker secrets to empty strings",
     ]);
   });
+
+  it("refuses to let Alchemy run migrations as well as Wrangler", () => {
+    expect(
+      unfilledProductionBindings(
+        CLOUDFLARE_STAGES.production,
+        'Cloudflare.D1.Database("DB", { name: CLOUDFLARE_STAGES.production.d1.name, migrations: "./migrations" })'
+      )
+    ).toEqual(["alchemy.run.ts must leave D1 migrations to Wrangler"]);
+  });
 });
 
 describe("checked-in production Alchemy manifest", () => {

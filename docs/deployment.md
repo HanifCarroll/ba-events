@@ -6,7 +6,7 @@ Cloudflare Workers Builds is disconnected and does not deploy on push; do not re
 
 ## Order
 
-The job builds the Effect UI web Worker. It then runs `bun scripts/check-production-bindings.ts`, which verifies the production resource manifest (`src/shared/config/cloudflare-resources.ts`) and `alchemy.run.ts` bind `baeventos-production` without staging drift or empty-string secret defaults. Next, `bun run migrate:production` applies pending D1 migrations to `baeventos-production` before any Worker runs code that needs them. A new migration must therefore work with the Workers still running the previous release. Finally, `bun run cloudflare:deploy` runs `alchemy deploy --stage production --no-input`, deploying the five Cloudflare Workers and their bindings as one Alchemy stack:
+The job builds the Effect UI web Worker. It then runs `bun scripts/check-production-bindings.ts`, which verifies the production resource manifest (`src/shared/config/cloudflare-resources.ts`) and `alchemy.run.ts` bind `baeventos-production` without staging drift or empty-string secret defaults. Next, `bun run migrate:production` applies pending D1 migrations to `baeventos-production` before any Worker runs code that needs them. A new migration must therefore work with the Workers still running the previous release. If Wrangler fails, the job stops before deploying. Finally, `bun run cloudflare:deploy` deploys the five Cloudflare Workers and their bindings as one Alchemy stack. This command does not apply migrations:
 
 1. `baeventos` (`Web`)
 2. `baeventos-chat-delivery` (`ChatDeliveryWorker`)
@@ -14,7 +14,13 @@ The job builds the Effect UI web Worker. It then runs `bun scripts/check-product
 4. `baeventos-mcp` (`McpWorker`)
 5. `baeventos-telegram` (`TelegramWorker`)
 
+Wrangler is the only migration runner for staging and production. It records applied files in `d1_migrations`. Alchemy still manages the existing D1 resource and Worker bindings but does not apply schema changes. Leave `__alchemy_migrations` in place as historical bookkeeping; do not add entries to it or restore Alchemy migrations on rollback. See [D1 schema migrations](d1.md#schema-migrations).
+
 Externally-managed Cloudflare Worker secrets are preserved automatically because `alchemy.run.ts` only attaches a secret binding when the deploy environment explicitly provides a non-empty value.
+
+## Staging releases
+
+CI does not deploy staging. Build the web Worker with `bun run build`, then run `bun run alchemy:deploy:staging` from the repository root. It runs Wrangler against `baeventos-staging` before deploying the staging stack and stops if the migration step fails.
 
 ## Settings
 
@@ -22,7 +28,7 @@ The job reads these GitHub repository settings:
 
 | Kind | Name | Use |
 | --- | --- | --- |
-| Secret | `CLOUDFLARE_API_TOKEN` | Wrangler deploys and D1 migrations. It must be allowed to deploy all five Workers, their Workflows and the jobs Worker's Browser Rendering binding, update the `baeventos.com` routes, and edit D1, Vectorize, and R2 (the bindings below). |
+| Secret | `CLOUDFLARE_API_TOKEN` | Alchemy deploys and Wrangler D1 migrations. It must be allowed to deploy all five Workers, their Workflows and the jobs Worker's Browser Rendering binding, update the `baeventos.com` routes, and edit D1, Vectorize, and R2 (the bindings below). |
 | Secret | `CLOUDFLARE_ACCOUNT_ID` | Wrangler account. |
 | Variable | `PUBLIC_POSTHOG_KEY`, `PUBLIC_POSTHOG_HOST` | Public values compiled into the web build. |
 
@@ -86,4 +92,4 @@ bun run alchemy:plan:staging
 bun run alchemy:plan:production
 ```
 
-Do not run a real deploy from local checks. `bun run cloudflare:deploy` and `bun run alchemy:deploy:production` are reserved for the `deploy` job or an explicitly approved operator run.
+Do not run a real deploy from local checks. `bun run cloudflare:deploy` is the CI deploy step that runs after migrations. For an explicitly approved production operator release, `bun run alchemy:deploy:production` (also `bun run deploy`) runs Wrangler first and stops if migrations fail.

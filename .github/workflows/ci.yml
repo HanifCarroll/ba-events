@@ -96,7 +96,7 @@ jobs:
       # The production configs carry a D1 id placeholder until Hermes creates the database (docs/ops/d1-cutover.md).
       - name: Check production bindings
         run: bun scripts/check-production-bindings.ts
-      # Before any Worker runs new code against the schema. Needs D1 Edit on the token.
+      # Wrangler is the only D1 migration runner. This must finish before any Worker deploys.
       - name: Apply D1 migrations
         run: bun run migrate:production
         env:

@@ -123,6 +123,7 @@ export default Alchemy.Stack(
         ? CLOUDFLARE_STAGES.staging
         : undefined;
 
+    // Wrangler applies D1 migrations before Alchemy deploys the Workers.
     const db = yield* Cloudflare.D1.Database("DB", {
       name:
         knownStage?.d1.name ??
@@ -132,7 +133,6 @@ export default Alchemy.Stack(
           CLOUDFLARE_STAGES.production.d1.name,
           CLOUDFLARE_STAGES.staging.d1.name
         ),
-      migrations: "./migrations",
     }).pipe(adoptExisting);
 
     const artworkBucket = yield* Cloudflare.R2.Bucket("ARTWORK", {
