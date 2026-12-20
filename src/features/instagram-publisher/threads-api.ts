@@ -1,4 +1,4 @@
-import { socialLink } from "./social-links.ts";
+import { agendaPathForDraft, socialLink } from "./social-links.ts";
 
 const GRAPH = "https://graph.threads.net";
 export const THREADS_ACCOUNT = "baeventos.app";
@@ -131,7 +131,11 @@ export async function threadsApi(
             media_type: "TEXT",
             text,
             topic_tag: "Buenos Aires",
-            link_attachment: socialLink("/", draftId, "threads"),
+            link_attachment: socialLink(
+              agendaPathForDraft(draftId),
+              draftId,
+              "threads"
+            ),
           },
           true
         )

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { FakeInstagram } from "./fake-instagram.ts";
 import { CARD, LAYOUT_VERSION } from "./html.ts";
@@ -6,6 +6,7 @@ import {
   InstagramError,
   emptyPublishState,
   footerTag,
+  instagramApi,
   publish,
   type InstagramApi,
   type PublishDeps,
@@ -360,5 +361,115 @@ describe("caption lookup after an unclear publish only adopts the same kind of p
       "CAROUSEL_ALBUM",
       "VIDEO",
     ]);
+  });
+});
+
+describe("Instagram error classification and rate-limit reconciliation", () => {
+  it.each([
+    [400, { message: "Application request limit reached", code: 4 }, false],
+    [
+      429,
+      { message: "Calls to this api have exceeded the rate limit", code: 613 },
+      false,
+    ],
+    [
+      400,
+      { message: "Transient OAuth error", code: 190, is_transient: true },
+      false,
+    ],
+    [400, { message: "Media error", code: 100, error_subcode: 2207026 }, false],
+    [400, { message: "Unexpected error", code: 2 }, false],
+    [400, { message: "Invalid OAuth access token", code: 190 }, true],
+    [401, { message: "Session key invalid", code: 102 }, true],
+    [400, { message: "Invalid parameter", code: 100 }, true],
+  ] as const)(
+    "classifies HTTP %i %j as definite=%s",
+    async (status, error, definite) => {
+      const fetcher = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json({ error }, { status }));
+      const client = instagramApi("synthetic-token", fetcher);
+      await expect(
+        client.post("17841/media_publish", { creation_id: "c1" })
+      ).rejects.toMatchObject({ definite });
+    }
+  );
+
+  it("reconciles instead of reposting when media_publish returns rate limit after publishing", async () => {
+    const api = new FakeInstagram();
+    const { deps, saved } = harness(api);
+    const rateLimited: InstagramApi = {
+      get: api.get.bind(api),
+      post: async (path, params) => {
+        if (path.endsWith("/media_publish")) {
+          // Simulate Meta publishing the post but answering with code 4 rate-limit error.
+          await api.post(path, params);
+          const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(
+            Response.json(
+              {
+                error: {
+                  message: "Application request limit reached",
+                  code: 4,
+                },
+              },
+              { status: 400 }
+            )
+          );
+          return instagramApi("synthetic", fetcher).post(path, params);
+        }
+        return api.post(path, params);
+      },
+    };
+    await expect(
+      publish(carousel, emptyPublishState(carousel), {
+        ...deps,
+        api: rateLimited,
+      })
+    ).rejects.toThrow(/Application request limit reached/);
+    const afterFailure = reload(saved);
+    expect(afterFailure.units[0]!.pendingSince).not.toBeNull();
+
+    api.calls = [];
+    const permalink = await publish(carousel, afterFailure, deps);
+    expect(api.published).toHaveLength(1);
+    expect(writes(api)).toEqual([]);
+    expect(permalink).toContain(api.media[0]!.id);
+  });
+
+  it("checks recent media before rebuilding when an unclear publish container later reads EXPIRED or ERROR", async () => {
+    const api = new FakeInstagram();
+    api.publishFault = "after";
+    const { deps, saved } = harness(api);
+    await expect(
+      publish(carousel, emptyPublishState(carousel), deps)
+    ).rejects.toThrow(/no response/);
+    api.containers.get("c4")!.status = "EXPIRED";
+
+    api.calls = [];
+    const permalink = await publish(carousel, reload(saved), deps);
+    expect(api.published).toHaveLength(1);
+    expect(writes(api)).toEqual([]);
+    expect(permalink).toContain(api.media[0]!.id);
+  });
+
+  it("holds instead of rebuilding when multiple matching posts already exist since pendingSince", async () => {
+    const api = new FakeInstagram();
+    api.publishFault = "after";
+    const { deps, saved } = harness(api);
+    await expect(
+      publish(carousel, emptyPublishState(carousel), deps)
+    ).rejects.toThrow(/no response/);
+    // Add a second matching post with the same caption & kind in the same window.
+    api.media.unshift({
+      ...api.media[0]!,
+      id: "m99",
+    });
+    api.containers.get("c4")!.status = "FINISHED";
+
+    api.calls = [];
+    await expect(publish(carousel, reload(saved), deps)).rejects.toThrow(
+      /multiple matching/
+    );
+    expect(writes(api)).toEqual([]);
   });
 });

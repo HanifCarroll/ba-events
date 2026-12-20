@@ -36,12 +36,33 @@ export interface InstagramMediaItem {
   readonly config?: { readonly quota_total?: number };
 }
 
+export interface InstagramGraphError {
+  readonly message?: string;
+  readonly code?: number;
+  readonly error_subcode?: number;
+  readonly is_transient?: boolean;
+}
+
 export interface InstagramGraphResponse {
   readonly id?: string;
   readonly status_code?: string;
   readonly permalink?: string;
   readonly data?: InstagramMediaItem[];
-  readonly error?: { readonly message?: string };
+  readonly error?: InstagramGraphError;
+}
+
+/** Only treat specific pre-dispatch Graph rejections as definite; rate limits and transient errors may still have published. */
+function rejectsWrite(
+  status: number,
+  error: InstagramGraphError | undefined
+): boolean {
+  if (![400, 401, 403].includes(status) || !error || error.is_transient)
+    return false;
+  return (
+    error.code === 190 ||
+    error.code === 102 ||
+    (error.code === 100 && !error.error_subcode)
+  );
 }
 
 /** The HTTP seam. `params` never reach a log: errors carry only Instagram's message. */
@@ -87,10 +108,9 @@ export function instagramApi(
       .catch(() => null)) as InstagramGraphResponse | null;
     if (response.ok && json && !json.error) return json;
     const message = json?.error?.message ?? `HTTP ${response.status}`;
-    // A 4xx with Instagram's error body means the request was refused; a 5xx or garbled body might have done something.
     throw new InstagramError(
       `${method} ${path}: ${message}`,
-      response.status >= 400 && response.status < 500 && Boolean(json?.error)
+      rejectsWrite(response.status, json?.error)
     );
   };
   return {
@@ -214,8 +234,13 @@ async function checkQuota(job: PublishJob, deps: PublishDeps) {
     );
 }
 
+type CarouselLookup =
+  | { readonly kind: "none" }
+  | { readonly kind: "one"; readonly id: string }
+  | { readonly kind: "multiple"; readonly count: number };
+
 /**
- * A published carousel's or Reel's media id: the one recent post of the same kind with exactly this caption, newer
+ * A published carousel's or Reel's media id: recent posts of the same kind with exactly this caption, newer
  * than the attempt. The kind matters: a Reel often has the carousel's caption word for word.
  */
 async function findCarousel(
@@ -223,7 +248,7 @@ async function findCarousel(
   unit: PublishUnit,
   state: PublishState,
   deps: PublishDeps
-): Promise<string | null> {
+): Promise<CarouselLookup> {
   const since = Date.parse(unit.pendingSince!) - 2 * 60_000;
   const { data = [] } = await deps.api.get(`${job.igUserId}/media`, {
     fields: "id,caption,timestamp,media_type,media_product_type",
@@ -254,7 +279,9 @@ async function findCarousel(
       Date.parse(media.timestamp) >= since &&
       (media.caption ?? "") === (job.caption ?? "")
   );
-  return matches.length === 1 ? matches[0]!.id : null;
+  if (matches.length === 1) return { kind: "one", id: matches[0]!.id };
+  if (matches.length > 1) return { kind: "multiple", count: matches.length };
+  return { kind: "none" };
 }
 
 async function createContainer(
@@ -339,10 +366,11 @@ async function publishUnit(
       : null;
     if (status === "PUBLISHED") {
       unit.published = true;
-      unit.mediaId =
+      const found =
         job.kind !== "story"
           ? await findCarousel(job, unit, state, deps)
-          : null;
+          : ({ kind: "none" } as const);
+      unit.mediaId = found.kind === "one" ? found.id : null;
       deps.log(
         `unit ${unitIndex + 1}: container ${unit.containerId} reads PUBLISHED after the unclear attempt at ${unit.pendingSince}`
       );
@@ -350,15 +378,24 @@ async function publishUnit(
       await deps.save(state);
       return;
     }
-    if (status === "FINISHED" && job.kind !== "story") {
-      // Belt and braces for a carousel or Reel: its exact caption among posts since the attempt means it did go out.
+    if (
+      job.kind !== "story" &&
+      (status === "FINISHED" || status === "EXPIRED" || status === "ERROR")
+    ) {
+      // Belt and braces for a carousel or Reel: check recent media before retrying or rebuilding a container.
       const found = await findCarousel(job, unit, state, deps);
-      if (found) {
-        unit.mediaId = found;
+      if (found.kind === "one") {
+        unit.mediaId = found.id;
         unit.published = true;
         unit.pendingSince = null;
         await deps.save(state);
         return;
+      }
+      if (found.kind === "multiple") {
+        throw new InstagramError(
+          `unit ${unitIndex + 1}: multiple matching posts (${found.count}) already exist since ${unit.pendingSince}; holding to avoid duplicates`,
+          false
+        );
       }
     }
     if (status === "EXPIRED" || status === "ERROR") {

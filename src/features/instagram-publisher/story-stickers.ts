@@ -69,7 +69,7 @@ export function stickerFrames(
     if (index === 0)
       return {
         path,
-        url: socialLink("/", draftId, "cover"),
+        url: socialLink("/agenda/hoy", draftId, "cover"),
         text: "Ver la agenda",
         centerY: y.cover,
         ...band("cover"),
@@ -77,7 +77,7 @@ export function stickerFrames(
     if (index === frames.length - 1)
       return {
         path,
-        url: socialLink("/", draftId, "closing"),
+        url: socialLink("/agenda/hoy", draftId, "closing"),
         text: "Buscar planes",
         centerY: y.closing,
         ...band("closing"),
