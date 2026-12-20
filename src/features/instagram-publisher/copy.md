@@ -26,11 +26,12 @@ Hermes wrote this text and Hanif's rules apply to it. Commit it word for word. C
   - Card and frame footer: "Vía @{handle}" instead of "@{handle}".
 - **Closing slide** (carousels):
   - Headline: "¿A cuál vas?"
-  - Body (Este finde): "Contanos en los comentarios y guardá el post para el finde."
-  - Body (Gratis): "Contanos en los comentarios y guardá el post para la semana."
-  - Line above the button: "Usá la agenda gratis y sin registrarte:"
+  - Body (Este finde): "Comentá tu barrio y te pasamos más planes, o guardá este post para el finde."
+  - Body (Gratis): "Comentá tu barrio y te pasamos más planes gratis, o guardá este post."
+  - Line above the button: "Filtrá por barrio, día o precio, gratis y sin registrarte:"
   - Button: "baeventos.com"
   - Footer: "Link en la bio"
+  When the catalog window has at least 3 more qualifying events (`{extra}`), the line above the button becomes `"Hay {extra} planes más para este finde. Filtrá por barrio o precio:"` (or `"Hay {extra} planes más gratis esta semana. Filtrá por barrio o precio:"` for Gratis).
 - **The English caption line is removed** from every format. Instagram is Spanish only.
 
 ## 1. Hoy (a story every day, 1080 × 1920 frames)
@@ -52,8 +53,10 @@ Hermes wrote this text and Hanif's rules apply to it. Commit it word for word. C
 
 **Closing frame**
 - Headline: "Más planes para hoy"
-- Body: "Buscá por día, barrio o presupuesto en baeventos.com. Gratis y sin registrarte."
+- Body: "Filtrá por barrio o precio, o pedile un plan al chat en baeventos.com. Gratis y sin registrarte."
 - Footer: "baeventos.com"
+
+When the catalog window has at least 2 more qualifying events (`{extra}`), the headline becomes `"Hay {extra} planes más para hoy"`.
 
 Stories have no caption.
 
@@ -75,12 +78,14 @@ Qué hacer este finde en Buenos Aires: {N} planes de cultura independiente, {dat
 
 {one line per event, with a blank line between events}
 
-Guardá este post para el finde y mandáselo a quien te acompañe.
+Guardá este post para el finde, mandáselo a quien te acompañe o comentá tu barrio para más planes.
 
-Más planes en baeventos.com (link en la bio).
+Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).
 
 #BuenosAires #CulturaIndependiente #AgendaCultural
 ```
+
+When the catalog window has at least 3 more qualifying events (`{extra}` out of `{M}`), the link line becomes `"Elegimos {N} de los {M} planes de este finde. Mirá los otros {extra} por barrio y precio en baeventos.com/agenda/fin-de-semana (link en la bio)."`.
 
 Event lines keep today's form, with " · {Tipo}" right after the time when the catalog has an event kind: "{Weekday} {d}, {time} · {Tipo}. {Title} en @{handle}, {Barrio}. {Price}." (or "{Weekday} {d}, {time}. ..." when unset). End it at the barrio when there's no price pill. When there's no handle, write the venue name instead of "@{handle}". Prices in the caption read like the pill ("Gratis.", "$15.000.", "Anticipada $15.000.", "A la gorra.").
 
@@ -102,12 +107,14 @@ Qué hacer gratis en Buenos Aires esta semana: {N} planes de cultura independien
 
 {one line per event, with a blank line between events}
 
-Guardá este post para la semana y mandáselo a quien te acompañe.
+Guardá este post para la semana, mandáselo a quien te acompañe o comentá tu barrio para más planes gratis.
 
-Más planes en baeventos.com (link en la bio).
+Mirá la agenda gratis completa en baeventos.com/agenda/gratis (link en la bio).
 
 #BuenosAires #CulturaIndependiente #EntradaGratis
 ```
+
+When the catalog window has at least 3 more qualifying events (`{extra}` out of `{M}`), the link line becomes `"Elegimos {N} de los {M} planes gratis de esta semana. Mirá los otros {extra} en baeventos.com/agenda/gratis (link en la bio)."`.
 
 Each event line reads "{Weekday} {d}, {time}. {Title} en @{handle}, {Barrio}." The price is left out, because every event in the post is free.
 
@@ -117,7 +124,7 @@ The Reel shows the same events as that weekend's Este finde carousel.
 
 **Cover card**
 - Kicker: "{date range Friday to Sunday}"
-- Headline: "{N} planes para este finde en Buenos Aires"
+- Headline: "{N} planes para este finde en CABA"
 
 **One card per event**
 - Kicker: "{Weekday} {d} · {time}"
@@ -130,9 +137,11 @@ The Reel shows the same events as that weekend's Este finde carousel.
 - Button: "baeventos.com"
 - Footer: "Link en la bio"
 
+When the catalog window has at least 3 more qualifying events (`{extra}`), the closing headline becomes `"{extra} planes más este finde"`.
+
 The event cards have no description line, no handle, and no "baeventos.com" footer. The caption carries the handles.
 
-**Caption:** the Este finde caption, word for word, with the track's credit line (when it has one) on its own line after "Más planes en baeventos.com (link en la bio).", before the hashtags, with a blank line on each side. Of the current tracks, only "Intención" by Sapajou (CC BY 3.0) needs a credit.
+**Caption:** the Este finde caption, word for word, with the track's credit line (when it has one) on its own line after the link line, before the hashtags, with a blank line on each side. Of the current tracks, only "Intención" by Sapajou (CC BY 3.0) needs a credit.
 
 ## Publisher Review in Slack
 

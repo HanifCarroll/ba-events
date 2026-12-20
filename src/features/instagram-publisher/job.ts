@@ -142,7 +142,12 @@ import {
 } from "./review.ts";
 import * as runtime from "./runtime.ts";
 import type { Config, EventNow, TokenCheck } from "./runtime.ts";
-import { selectEvents, type CatalogEvent, type PostEvent } from "./select.ts";
+import {
+  countQualifyingEvents,
+  selectEvents,
+  type CatalogEvent,
+  type PostEvent,
+} from "./select.ts";
 import {
   confirmsStory,
   liveStories,
@@ -267,7 +272,8 @@ export interface Services {
     timing: ReelTiming,
     track: ReadyTrack,
     outDir: string,
-    artwork: Artwork
+    artwork: Artwork,
+    totalQualifying?: number
   ): Promise<string[]>;
   review: Reviewer;
   reviewResources(ids: string[]): Promise<Map<string, ReviewResources>>;
@@ -335,8 +341,26 @@ export const liveServices = (): Services => ({
   readEvents: runtime.readEvents,
   artwork: (events, dir) => fetchArtwork(events, dir, runtime.log),
   render: (html, outDir, height) => runtime.renderFrames(html, outDir, height),
-  renderReel: (window, events, timing, track, outDir, artwork) =>
-    runtime.renderReel(window, events, timing, track, outDir, artwork),
+  renderReel: (
+    window,
+    events,
+    timing,
+    track,
+    outDir,
+    artwork,
+    totalQualifying
+  ) =>
+    runtime.renderReel(
+      window,
+      events,
+      timing,
+      track,
+      outDir,
+      artwork,
+      undefined,
+      undefined,
+      totalQualifying
+    ),
   review: runtime.reviewDraft,
   reviewResources: runtime.reviewResources,
   resolveQuestions: runtime.resolveQuestions,
@@ -504,12 +528,14 @@ export class Job {
             ...(this.loadDraft(draftId("finde", from))?.exclude ?? []),
           ]
         : exclude;
-    const events = selectEvents(
-      await this.s.readCatalog(window),
+    const catalog = await this.s.readCatalog(window);
+    const totalQualifying = countQualifyingEvents(
+      catalog,
       format,
       window,
       skip
     );
+    const events = selectEvents(catalog, format, window, skip);
     if (events.length < FORMATS[format].min)
       return {
         window,
@@ -524,14 +550,15 @@ export class Job {
     try {
       if (format === "reel") {
         const track = readyTrack(this.s.config().reel.musicDir, trackId!);
-        const timing = reelTiming(window, events, track.bpm);
+        const timing = reelTiming(window, events, track.bpm, totalQualifying);
         const frames = await this.s.renderReel(
           window,
           events,
           timing,
           track,
           outDir,
-          await this.s.artwork(events, artDir)
+          await this.s.artwork(events, artDir),
+          totalQualifying
         );
         const saved: DraftTrack = {
           id: track.id,
@@ -542,7 +569,13 @@ export class Job {
         return {
           window,
           events,
-          caption: captionFor(format, window, events, track.credit),
+          caption: captionFor(
+            format,
+            window,
+            events,
+            track.credit,
+            totalQualifying
+          ),
           frames,
           track: saved,
           timing,
@@ -553,7 +586,8 @@ export class Job {
         window,
         events,
         this.assets(),
-        await this.s.artwork(events, artDir)
+        await this.s.artwork(events, artDir),
+        totalQualifying
       );
       const frames = await this.s.render(
         html,
@@ -563,7 +597,7 @@ export class Job {
       return {
         window,
         events,
-        caption: captionFor(format, window, events),
+        caption: captionFor(format, window, events, null, totalQualifying),
         frames,
         track: null,
         timing: null,

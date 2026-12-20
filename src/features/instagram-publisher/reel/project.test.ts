@@ -38,21 +38,27 @@ const six = [
 ];
 
 describe("Reel timing", () => {
-  it("holds H = max(3 s, 0.35 s a word, C / 17) and rounds each card up to whole beats", () => {
-    // v2's cover at 90 BPM: W 12, C 59, H 4.2 s, 8 beats.
+  it("keeps cover, event, and closing cards snappy (12–18 s total) and rounds each card up to whole beats", () => {
     expect(
-      holdFor(
-        [
-          "BA Eventos",
-          "20 al 22 de noviembre",
-          "Este finde",
-          "en Buenos Aires",
-        ],
-        60 / 90
-      )
-    ).toMatchObject({ W: 12, C: 59, beats: 8 });
-    expect(holdFor(["a"], 0.5).H).toBe(3);
-    expect(holdFor(["a"], 0.5).beats).toBe(8); // 0.5 + 3 + 0.2 = 3.7 s → 7.4 → 8 beats
+      holdFor(["20 al 22 de noviembre", "6 planes"], 0.5, "cover")
+    ).toMatchObject({
+      H: 1.4,
+      beats: 4, // 0.25 + 1.4 + 0.15 = 1.8 s → 3.6 → 4 beats
+    });
+    expect(holdFor(["Encontrá más planes"], 0.5, "closing")).toMatchObject({
+      H: 1.8,
+      beats: 5, // 0.25 + 1.8 + 0.15 = 2.2 s → 4.4 → 5 beats
+    });
+    expect(holdFor(["a"], 0.5, "event")).toMatchObject({
+      H: 1.5,
+      beats: 4, // 0.25 + 1.5 + 0.15 = 1.9 s → 3.8 → 4 beats
+    });
+    const timing6 = reelTiming(window, six, 120);
+    expect(timing6.total).toBeGreaterThanOrEqual(15);
+    expect(timing6.total).toBeLessThanOrEqual(20);
+    const timing4 = reelTiming(window, six.slice(0, 4), 120);
+    expect(timing4.total).toBeGreaterThanOrEqual(11);
+    expect(timing4.total).toBeLessThanOrEqual(16);
   });
 
   it("cuts every card on a beat, rounded to a frame from its own beat index", () => {
@@ -104,7 +110,7 @@ describe("Reel project", () => {
     const cover = files["compositions/cover.html"];
     for (const text of [
       "20 al 22 de noviembre",
-      "6 planes para este finde en Buenos Aires",
+      "6 planes para este finde en CABA",
       'src="assets/logo.svg"',
     ]) {
       expect(cover).toContain(text);
@@ -128,6 +134,16 @@ describe("Reel project", () => {
     }
     expect(files["compositions/closing.html"]).toContain("Encontrá más planes");
     expect(files["index.html"]).toContain('src="assets/music.wav"');
+    const withCatalogCount = reelProject(
+      window,
+      six,
+      reelTiming(window, six, 120, 42),
+      {},
+      42
+    );
+    expect(withCatalogCount["compositions/closing.html"]).toContain(
+      "36 planes más este finde"
+    );
   });
 
   it("shows each flyer whole over its own blur, and a titled tile when an event has none", () => {
@@ -216,16 +232,16 @@ describe("Reel project", () => {
       "meta",
     ]);
     expect(card).toContain(
-      'tl.fromTo("#e2-panel", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, 0);'
+      'tl.fromTo("#e2-panel", { opacity: 0 }, { opacity: 1, duration: 0.16, ease: "power2.out" }, 0);'
     );
     for (const [, , duration, at] of entrances)
-      expect(Number(at) + Number(duration ?? 0.32)).toBeLessThanOrEqual(0.5);
+      expect(Number(at) + Number(duration ?? 0.22)).toBeLessThanOrEqual(0.35);
     // The cover is the thumbnail: nothing enters, it only leaves.
     expect(files["compositions/cover.html"]!.match(/tl\.fromTo/g)).toHaveLength(
       1
     );
     expect(files["compositions/cover.html"]).toContain(
-      `OUT, ${timing.cards[0]!.length - 0.2}`
+      `OUT, ${Math.round((timing.cards[0]!.length - 0.15) * 1000) / 1000}`
     );
   });
 });

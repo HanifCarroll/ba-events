@@ -23,13 +23,29 @@ import {
 export const CLOSING = {
   headline: "¿A cuál vas?",
   body: {
-    finde: "Contanos en los comentarios y guardá el post para el finde.",
-    gratis: "Contanos en los comentarios y guardá el post para la semana.",
+    finde:
+      "Comentá tu barrio y te pasamos más planes, o guardá este post para el finde.",
+    gratis:
+      "Comentá tu barrio y te pasamos más planes gratis, o guardá este post.",
   },
-  lead: "Usá la agenda gratis y sin registrarte:",
+  lead: "Filtrá por barrio, día o precio, gratis y sin registrarte:",
   button: "baeventos.com",
   footer: "Link en la bio",
 } as const;
+
+export function closingLead(
+  format: "finde" | "gratis",
+  shown: number,
+  totalQualifying?: number
+): string {
+  const extra = totalQualifying !== undefined ? totalQualifying - shown : 0;
+  if (extra >= 3) {
+    return format === "gratis"
+      ? `Hay ${extra} planes más gratis esta semana. Filtrá por barrio o precio:`
+      : `Hay ${extra} planes más para este finde. Filtrá por barrio o precio:`;
+  }
+  return CLOSING.lead;
+}
 
 export const REEL_CLOSING = {
   headline: "Encontrá más planes",
@@ -37,11 +53,27 @@ export const REEL_CLOSING = {
   footer: "Link en la bio",
 } as const;
 
+export function reelClosingHeadline(
+  shown: number,
+  totalQualifying?: number
+): string {
+  const extra = totalQualifying !== undefined ? totalQualifying - shown : 0;
+  return extra >= 3 ? `${extra} planes más este finde` : REEL_CLOSING.headline;
+}
+
 export const HOY_CLOSING = {
   headline: "Más planes para hoy",
-  body: "Buscá por día, barrio o presupuesto en baeventos.com. Gratis y sin registrarte.",
+  body: "Filtrá por barrio o precio, o pedile un plan al chat en baeventos.com. Gratis y sin registrarte.",
   footer: "baeventos.com",
 } as const;
+
+export function hoyClosingHeadline(
+  shown: number,
+  totalQualifying?: number
+): string {
+  const extra = totalQualifying !== undefined ? totalQualifying - shown : 0;
+  return extra >= 2 ? `Hay ${extra} planes más para hoy` : HOY_CLOSING.headline;
+}
 
 /** The site's address, on the right of a Hoy event frame's footer. */
 export const SITE = "baeventos.com";
@@ -81,7 +113,7 @@ export function cover(
     case "reel":
       return {
         kicker: range,
-        headline: [`${count} planes para este finde en Buenos Aires`],
+        headline: [`${count} planes para este finde en CABA`],
         footer: null,
       };
   }
@@ -116,16 +148,29 @@ export function caption(
   format: FormatKey,
   window: RunWindow,
   events: PostEvent[],
-  credit: string | null = null
+  credit: string | null = null,
+  totalQualifying?: number
 ): string | null {
   if (format === "hoy") return null;
   const free = format === "gratis";
   const range = dateRange(window.from, window.to);
+  const extra =
+    totalQualifying !== undefined ? totalQualifying - events.length : 0;
+  const agendaLink =
+    extra >= 3 && totalQualifying !== undefined
+      ? free
+        ? `Elegimos ${events.length} de los ${totalQualifying} planes gratis de esta semana. Mirá los otros ${extra} en baeventos.com/agenda/gratis (link en la bio).`
+        : `Elegimos ${events.length} de los ${totalQualifying} planes de este finde. Mirá los otros ${extra} por barrio y precio en baeventos.com/agenda/fin-de-semana (link en la bio).`
+      : free
+        ? "Mirá la agenda gratis completa en baeventos.com/agenda/gratis (link en la bio)."
+        : "Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).";
   return [
     `Qué hacer ${free ? "gratis en Buenos Aires esta semana" : "este finde en Buenos Aires"}: ${events.length} planes de cultura independiente, ${range}.`,
     ...events.map((event) => eventLine(format, event)),
-    `Guardá este post para ${free ? "la semana" : "el finde"} y mandáselo a quien te acompañe.`,
-    "Más planes en baeventos.com (link en la bio).",
+    free
+      ? "Guardá este post para la semana, mandáselo a quien te acompañe o comentá tu barrio para más planes gratis."
+      : "Guardá este post para el finde, mandáselo a quien te acompañe o comentá tu barrio para más planes.",
+    agendaLink,
     ...(format === "reel" && credit ? [credit] : []),
     `#BuenosAires #CulturaIndependiente ${free ? "#EntradaGratis" : "#AgendaCultural"}`,
   ].join("\n\n");

@@ -5,6 +5,7 @@ import { FORMATS, runWindow } from "./formats.ts";
 import {
   qualifies,
   accountIsVenue,
+  countQualifyingEvents,
   selectEvents,
   stripVenueSuffix,
   toPostEvent,
@@ -508,7 +509,7 @@ it.each([true, false])(
     });
     const pool = [free, flyer, plain, sharedVenue, otherVenue];
     const expected = alternate
-      ? [free, flyer, plain, otherVenue]
+      ? [flyer, free, plain, otherVenue]
       : [free, plain, otherVenue, sharedVenue];
     expect(selectEvents(pool, "finde", finde).map((p) => p.id)).toEqual(
       expected.map((e) => e.id)
@@ -518,3 +519,82 @@ it.each([true, false])(
     ).toEqual(expected.map((e) => e.id));
   }
 );
+
+describe("weekend appeal and Slide 1 lead highlight", () => {
+  it("deprioritizes daytime family workshops below evening outings and leads Slide 1 with the strongest highlight", () => {
+    const workshop = event({
+      id: "family-workshop",
+      name: "Postales y tarjetas navideñas",
+      startsAt: baInstant("2026-11-20", 16, 30).toISOString(),
+      isFree: true,
+      price: 0,
+      eventKind: "workshop",
+      summary: "Taller familiar para las familias.",
+      imageUrl: "https://imagenes.passline.com/eventos/workshop.jpg",
+      barrio: "Monserrat",
+      venue: "Museo Casa Rosada",
+    });
+    const concert = event({
+      id: "friday-concert",
+      name: "Ciclo Pop Emergente",
+      startsAt: baInstant("2026-11-20", 21, 0).toISOString(),
+      isFree: true,
+      price: 0,
+      eventKind: "music",
+      summary: "Tres bandas locales en vivo.",
+      imageUrl: "https://imagenes.passline.com/eventos/concert.jpg",
+      barrio: "Palermo",
+      venue: "Cultural Thames",
+    });
+    const saturday = event({
+      id: "saturday-theater",
+      name: "Obra Independiente",
+      startsAt: baInstant("2026-11-21", 20, 30).toISOString(),
+      isFree: false,
+      price: 10000,
+      eventKind: "theater",
+      summary: "Teatro independiente en Almagro.",
+      imageUrl: "https://imagenes.passline.com/eventos/theater.jpg",
+      barrio: "Almagro",
+      venue: "Sala Almagro",
+    });
+    const sunday = event({
+      id: "sunday-fair",
+      name: "Feria de Cultura Compartida",
+      startsAt: baInstant("2026-11-22", 16, 0).toISOString(),
+      isFree: true,
+      price: 0,
+      eventKind: "fair",
+      summary: "Feria independiente con música.",
+      imageUrl: "https://imagenes.passline.com/eventos/fair.jpg",
+      barrio: "Villa Crespo",
+      venue: "CC La Mensajera",
+    });
+    const extraMusic = Array.from({ length: 4 }, (_, i) =>
+      event({
+        id: `extra-${i}`,
+        name: `Show ${i}`,
+        startsAt: baInstant("2026-11-21", 21, i).toISOString(),
+        eventKind: "music",
+        summary: "Música en vivo.",
+        imageUrl: `https://imagenes.passline.com/eventos/e${i}.jpg`,
+        barrio: `Barrio ${i}`,
+        venue: `Club ${i}`,
+      })
+    );
+    const pool = [workshop, concert, saturday, sunday, ...extraMusic];
+    expect(countQualifyingEvents(pool, "finde", finde)).toBe(pool.length);
+    const picked = selectEvents(pool, "finde", finde);
+    expect(picked.map((p) => p.id)).not.toContain("family-workshop");
+    expect(picked[0]!.id).toBe("friday-concert");
+
+    // When a daytime workshop must still be included in a small pool, Slide 1 leads with the evening outing.
+    const small = selectEvents(
+      [workshop, concert, saturday, sunday],
+      "finde",
+      finde
+    );
+    expect(small[0]!.id).toBe("friday-concert");
+    expect(small.map((p) => p.id)).toContain("family-workshop");
+  });
+});

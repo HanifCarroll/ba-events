@@ -6,10 +6,13 @@ import { describe, expect, it } from "vitest";
 import {
   caption,
   cardKicker,
+  closingLead,
   cover,
   eventLine,
   footerHandle,
   heldText,
+  hoyClosingHeadline,
+  reelClosingHeadline,
   skipText,
   slackPreview,
   tooFewText,
@@ -457,10 +460,41 @@ describe("Este finde Reel", () => {
     )!;
     expect(credited).toBe(
       finde.replace(
-        "Más planes en baeventos.com (link en la bio).\n\n#",
-        'Más planes en baeventos.com (link en la bio).\n\nMúsica: "Intención" de Sapajou (auboutdufil.com), CC BY 3.0.\n\n#'
+        "Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).\n\n#",
+        'Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).\n\nMúsica: "Intención" de Sapajou (auboutdufil.com), CC BY 3.0.\n\n#'
       )
     );
+  });
+
+  it("includes live catalog counts in captions and closing cards when more events qualify", () => {
+    const findeCaption = caption(
+      "finde",
+      runWindow("finde", "2026-11-20"),
+      weekend,
+      null,
+      42
+    )!;
+    expect(findeCaption).toContain(
+      "Elegimos 6 de los 42 planes de este finde. Mirá los otros 36 por barrio y precio en baeventos.com/agenda/fin-de-semana (link en la bio)."
+    );
+    const gratisCaption = caption(
+      "gratis",
+      runWindow("gratis", "2026-11-23"),
+      weekend.slice(0, 5),
+      null,
+      20
+    )!;
+    expect(gratisCaption).toContain(
+      "Elegimos 5 de los 20 planes gratis de esta semana. Mirá los otros 15 en baeventos.com/agenda/gratis (link en la bio)."
+    );
+    expect(closingLead("finde", 6, 42)).toBe(
+      "Hay 36 planes más para este finde. Filtrá por barrio o precio:"
+    );
+    expect(closingLead("gratis", 5, 20)).toBe(
+      "Hay 15 planes más gratis esta semana. Filtrá por barrio o precio:"
+    );
+    expect(hoyClosingHeadline(4, 18)).toBe("Hay 14 planes más para hoy");
+    expect(reelClosingHeadline(6, 42)).toBe("36 planes más este finde");
   });
 
   it("has its own cover headline and no footer", () => {

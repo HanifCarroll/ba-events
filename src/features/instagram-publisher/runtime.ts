@@ -612,7 +612,8 @@ export async function writeReelProject(
   events: PostEvent[],
   timing: ReelTiming,
   track: ReadyTrack,
-  artwork: Artwork = {}
+  artwork: Artwork = {},
+  totalQualifying?: number
 ) {
   rmSync(dir, { recursive: true, force: true });
   // The project can only load its own files, so each flyer is copied in and referred to by its path inside the project.
@@ -625,7 +626,7 @@ export async function writeReelProject(
     };
   }
   for (const [path, text] of Object.entries(
-    reelProject(window, events, timing, local)
+    reelProject(window, events, timing, local, totalQualifying)
   )) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
@@ -665,13 +666,22 @@ export async function renderReel(
   outDir: string,
   artwork: Artwork = {},
   runner: Runner = run,
-  chromeRoot?: string
+  chromeRoot?: string,
+  totalQualifying?: number
 ): Promise<string[]> {
   managedChrome(chromeRoot);
   rmSync(outDir, { recursive: true, force: true });
   const project = join(outDir, "project");
   try {
-    await writeReelProject(project, window, events, timing, track, artwork);
+    await writeReelProject(
+      project,
+      window,
+      events,
+      timing,
+      track,
+      artwork,
+      totalQualifying
+    );
     const raw = join(outDir, "render.mp4");
     const command = [
       "npx",
