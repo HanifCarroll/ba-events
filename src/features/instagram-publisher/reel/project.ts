@@ -72,12 +72,22 @@ export function holdFor(
   const s = texts.join(" ");
   const W = s.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
   const C = s.length;
-  const H =
-    role === "cover"
-      ? 1.4
-      : role === "closing"
-        ? 1.8
-        : Math.min(2.2, Math.max(1.5, 1.2 + 0.08 * W));
+  let H: number;
+  switch (role) {
+    case "cover":
+      H = 1.45;
+      break;
+    case "closing":
+      H = 1.45;
+      break;
+    case "event":
+      H = Math.min(1.38, Math.max(1.25, 1.0 + 0.03 * W));
+      break;
+    default: {
+      const _never: never = role;
+      throw new Error(`Unhandled reel card role: ${String(_never)}`);
+    }
+  }
   const beats = Math.ceil((ENTER + H + EXIT) / beat - 1e-9);
   return { W, C, H, beats };
 }
@@ -208,7 +218,7 @@ ${LOOK_CSS}
 // In-page helpers: the text is fitted once, after the fonts load, before the timeline is built.
 const HELPERS = `${FIT_JS}
   var IN = { opacity: 0, y: 14, filter: "blur(6px)" };
-  var LAND = { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.22, ease: "expo.out" };
+  var LAND = { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.15, ease: "expo.out" };
   var OUT = { opacity: 0, filter: "blur(6px)", duration: ${EXIT}, ease: "power3.in" };`;
 
 const scene = (id: string, body: string, script: string) => `<template>
@@ -306,7 +316,7 @@ export function reelProject(
         </div>
       </div>
     </div>`,
-      `      tl.fromTo("#${id}-zone", { opacity: 0 }, { opacity: 1, duration: 0.22, ease: "power2.out" }, 0);
+      `      tl.fromTo("#${id}-zone", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, 0);
       tl.fromTo("#${id}-panel", { opacity: 0 }, { opacity: 1, duration: 0.16, ease: "power2.out" }, 0);${
         art
           ? `
@@ -314,12 +324,12 @@ export function reelProject(
           : ""
       }
       tl.fromTo("#${id}-kicker", IN, LAND, 0);
-      tl.fromTo("#${id}-title", IN, LAND, 0.04);
-      tl.fromTo("#${id}-venue", IN, LAND, 0.08);
-      tl.fromTo("#${id}-meta", IN, LAND, 0.12);${
+      tl.fromTo("#${id}-title", IN, LAND, 0.03);
+      tl.fromTo("#${id}-venue", IN, LAND, 0.06);
+      tl.fromTo("#${id}-meta", IN, LAND, 0.09);${
         pill
           ? `
-      tl.fromTo("#${id}-pill", { scale: 0.85 }, { scale: 1, duration: 0.22, ease: "expo.out" }, 0.12);`
+      tl.fromTo("#${id}-pill", { scale: 0.85 }, { scale: 1, duration: 0.15, ease: "expo.out" }, 0.09);`
           : ""
       }
       tl.fromTo("#${id}-out", { opacity: 1, filter: "blur(0px)" }, OUT, ${r3(D - EXIT)});`
@@ -343,11 +353,11 @@ export function reelProject(
         <div id="closing-link" class="link" data-role="foot">${esc(REEL_CLOSING.footer)}</div>
       </div>
     </div>`,
-      `      tl.fromTo("#closing-mosaic", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0);
+      `      tl.fromTo("#closing-mosaic", { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, 0);
       tl.fromTo("#closing-rule", IN, LAND, 0);
       tl.fromTo("#closing-title", IN, LAND, 0.03);
-      tl.fromTo("#closing-cta", IN, LAND, 0.1);
-      tl.fromTo("#closing-link", IN, LAND, 0.18);`
+      tl.fromTo("#closing-cta", IN, LAND, 0.06);
+      tl.fromTo("#closing-link", IN, LAND, 0.1);`
     );
   }
 

@@ -38,27 +38,39 @@ const six = [
 ];
 
 describe("Reel timing", () => {
-  it("keeps cover, event, and closing cards snappy (12–18 s total) and rounds each card up to whole beats", () => {
+  it("keeps cover, event, and closing cards snappy (12–18 s total across 90–120 BPM) and rounds each card up to whole beats", () => {
     expect(
       holdFor(["20 al 22 de noviembre", "6 planes"], 0.5, "cover")
     ).toMatchObject({
-      H: 1.4,
-      beats: 4, // 0.25 + 1.4 + 0.15 = 1.8 s → 3.6 → 4 beats
+      H: 1.45,
+      beats: 4, // 0.25 + 1.45 + 0.15 = 1.85 s → 3.7 → 4 beats
     });
     expect(holdFor(["Encontrá más planes"], 0.5, "closing")).toMatchObject({
-      H: 1.8,
-      beats: 5, // 0.25 + 1.8 + 0.15 = 2.2 s → 4.4 → 5 beats
+      H: 1.45,
+      beats: 4, // 0.25 + 1.45 + 0.15 = 1.85 s → 3.7 → 4 beats
     });
     expect(holdFor(["a"], 0.5, "event")).toMatchObject({
-      H: 1.5,
-      beats: 4, // 0.25 + 1.5 + 0.15 = 1.9 s → 3.8 → 4 beats
+      H: 1.25,
+      beats: 4, // 0.25 + 1.25 + 0.15 = 1.65 s → 3.3 → 4 beats
     });
-    const timing6 = reelTiming(window, six, 120);
-    expect(timing6.total).toBeGreaterThanOrEqual(15);
-    expect(timing6.total).toBeLessThanOrEqual(20);
-    const timing4 = reelTiming(window, six.slice(0, 4), 120);
-    expect(timing4.total).toBeGreaterThanOrEqual(11);
-    expect(timing4.total).toBeLessThanOrEqual(16);
+    const longSix = six.map((ev, i) => ({
+      ...ev,
+      title: `Ciclo extraordinario de teatro y música independiente edición ${i + 1} en vivo`,
+      venue: `Centro Cultural Independiente Sala Número ${i + 1}`,
+    }));
+    for (const bpm of [90, 100, 110, 120]) {
+      for (const picks of [six.slice(0, 4), six, longSix]) {
+        const timing = reelTiming(window, picks, bpm);
+        expect(
+          timing.total,
+          `${bpm} BPM / ${picks.length} events`
+        ).toBeGreaterThanOrEqual(12);
+        expect(
+          timing.total,
+          `${bpm} BPM / ${picks.length} events`
+        ).toBeLessThanOrEqual(18);
+      }
+    }
   });
 
   it("cuts every card on a beat, rounded to a frame from its own beat index", () => {
@@ -235,7 +247,31 @@ describe("Reel project", () => {
       'tl.fromTo("#e2-panel", { opacity: 0 }, { opacity: 1, duration: 0.16, ease: "power2.out" }, 0);'
     );
     for (const [, , duration, at] of entrances)
-      expect(Number(at) + Number(duration ?? 0.22)).toBeLessThanOrEqual(0.35);
+      expect(Number(at) + Number(duration ?? 0.15)).toBeLessThanOrEqual(0.25);
+    const pricedCard = files["compositions/e3.html"]!;
+    const pricedEntrances = Array.from(
+      pricedCard.matchAll(
+        /tl\.fromTo\("#e3-(kicker|title|venue|meta|pill|zone|panel)", .*?, (?:LAND|\{[^}]*duration: ([\d.]+)[^}]*\}), ([\d.]+)\);/g
+      )
+    );
+    expect(pricedEntrances.map(([, id]) => id)).toContain("pill");
+    for (const [, id, duration, at] of pricedEntrances)
+      expect(
+        Number(at) + Number(duration ?? 0.15),
+        `e3-${id}`
+      ).toBeLessThanOrEqual(0.25);
+    const closingCard = files["compositions/closing.html"]!;
+    const closingEntrances = Array.from(
+      closingCard.matchAll(
+        /tl\.fromTo\("#closing-(mosaic|rule|title|cta|link)", .*?, (?:LAND|\{[^}]*duration: ([\d.]+)[^}]*\}), ([\d.]+)\);/g
+      )
+    );
+    expect(closingEntrances).toHaveLength(5);
+    for (const [, id, duration, at] of closingEntrances)
+      expect(
+        Number(at) + Number(duration ?? 0.15),
+        `closing-${id}`
+      ).toBeLessThanOrEqual(0.25);
     // The cover is the thumbnail: nothing enters, it only leaves.
     expect(files["compositions/cover.html"]!.match(/tl\.fromTo/g)).toHaveLength(
       1

@@ -217,8 +217,10 @@ function isDaytimeEducational(event: CatalogEvent): boolean {
     return (
       key === "workshop" ||
       key === "talk" ||
+      key === "guidedvisit" ||
       key === "taller" ||
-      key === "charla"
+      key === "charla" ||
+      key === "visitaguiada"
     );
   });
 }
@@ -245,7 +247,7 @@ function leadScore(event: CatalogEvent, format: FormatKey): number {
   );
 }
 
-/** Total qualifying events in the catalog window, used for "picked N of M" CTAs. */
+/** Total Agenda-visible qualifying events in the catalog window, used for "picked N of M" CTAs. */
 export function countQualifyingEvents(
   events: CatalogEvent[],
   format: FormatKey,
@@ -253,7 +255,10 @@ export function countQualifyingEvents(
   exclude: readonly string[] = []
 ): number {
   return events.filter(
-    (event) => !exclude.includes(event.id) && qualifies(event, format, window)
+    (event) =>
+      !exclude.includes(event.id) &&
+      Boolean(event.imageUrl?.trim()) &&
+      qualifies(event, format, window)
   ).length;
 }
 

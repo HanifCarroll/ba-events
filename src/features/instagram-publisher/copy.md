@@ -85,7 +85,7 @@ Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).
 #BuenosAires #CulturaIndependiente #AgendaCultural
 ```
 
-When the catalog window has at least 3 more qualifying events (`{extra}` out of `{M}`), the link line becomes `"Elegimos {N} de los {M} planes de este finde. Mirá los otros {extra} por barrio y precio en baeventos.com/agenda/fin-de-semana (link en la bio)."`.
+When the catalog window has at least 3 more qualifying events (`{extra}` out of `{M}`), the link line becomes `"Elegimos {N} de los {M} planes de este finde. Mirá los otros {extra} en baeventos.com/agenda/fin-de-semana (link en la bio)."`.
 
 Event lines keep today's form, with " · {Tipo}" right after the time when the catalog has an event kind: "{Weekday} {d}, {time} · {Tipo}. {Title} en @{handle}, {Barrio}. {Price}." (or "{Weekday} {d}, {time}. ..." when unset). End it at the barrio when there's no price pill. When there's no handle, write the venue name instead of "@{handle}". Prices in the caption read like the pill ("Gratis.", "$15.000.", "Anticipada $15.000.", "A la gorra.").
 

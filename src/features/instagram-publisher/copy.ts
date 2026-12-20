@@ -160,7 +160,7 @@ export function caption(
     extra >= 3 && totalQualifying !== undefined
       ? free
         ? `Elegimos ${events.length} de los ${totalQualifying} planes gratis de esta semana. Mirá los otros ${extra} en baeventos.com/agenda/gratis (link en la bio).`
-        : `Elegimos ${events.length} de los ${totalQualifying} planes de este finde. Mirá los otros ${extra} por barrio y precio en baeventos.com/agenda/fin-de-semana (link en la bio).`
+        : `Elegimos ${events.length} de los ${totalQualifying} planes de este finde. Mirá los otros ${extra} en baeventos.com/agenda/fin-de-semana (link en la bio).`
       : free
         ? "Mirá la agenda gratis completa en baeventos.com/agenda/gratis (link en la bio)."
         : "Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).";

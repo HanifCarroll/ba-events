@@ -597,4 +597,94 @@ describe("weekend appeal and Slide 1 lead highlight", () => {
     expect(small[0]!.id).toBe("friday-concert");
     expect(small.map((p) => p.id)).toContain("family-workshop");
   });
+
+  it("keeps Hoy chronological when a later event has artwork, promotes Slide 1 on gratis/reel, penalizes daytime talks/guided visits, and counts only Agenda-visible events", () => {
+    const hoyWindow = runWindow("hoy", "2026-11-20");
+    const hoyEvents = [
+      event({
+        id: "early-no-art",
+        startsAt: "2026-11-20T18:00:00-03:00",
+        venue: "Sala Uno",
+        barrio: "Almagro",
+        imageUrl: null,
+        isFree: true,
+      }),
+      event({
+        id: "late-with-art",
+        startsAt: "2026-11-20T21:30:00-03:00",
+        venue: "Sala Dos",
+        barrio: "Palermo",
+        imageUrl: "https://imagenes.passline.com/eventos/a.jpg",
+        eventKind: "music",
+      }),
+    ];
+    const hoyPicked = selectEvents(hoyEvents, "hoy", hoyWindow);
+    expect(hoyPicked.map((e) => e.id)).toEqual([
+      "early-no-art",
+      "late-with-art",
+    ]);
+    expect(countQualifyingEvents(hoyEvents, "hoy", hoyWindow)).toBe(1);
+
+    const gratisWindow = runWindow("gratis", "2026-11-16");
+    const gratisPicked = selectEvents(
+      [
+        event({
+          id: "mon-plain",
+          startsAt: "2026-11-16T18:00:00-03:00",
+          venue: "Sala A",
+          barrio: "Boedo",
+          imageUrl: null,
+          isFree: true,
+        }),
+        event({
+          id: "wed-art",
+          startsAt: "2026-11-18T20:00:00-03:00",
+          venue: "Sala B",
+          barrio: "Chacarita",
+          imageUrl: "https://imagenes.passline.com/eventos/a.jpg",
+          isFree: true,
+        }),
+      ],
+      "gratis",
+      gratisWindow
+    );
+    expect(gratisPicked[0]!.id).toBe("wed-art");
+
+    const reelWindow = runWindow("reel", "2026-11-20");
+    const reelPool = [
+      event({
+        id: "sat-talk",
+        startsAt: "2026-11-21T15:00:00-03:00",
+        venue: "Centro Charla",
+        barrio: "Caballito",
+        imageUrl: "https://imagenes.passline.com/eventos/a.jpg",
+        eventKind: "talk",
+      }),
+      event({
+        id: "sat-guided",
+        startsAt: "2026-11-21T16:00:00-03:00",
+        venue: "Museo Recorrido",
+        barrio: "Recoleta",
+        imageUrl: "https://imagenes.passline.com/eventos/a.jpg",
+        categories: ["Visita guiada"],
+        eventKind: null,
+      }),
+      ...Array.from({ length: 6 }, (_, i) =>
+        event({
+          id: `reel-music-${i}`,
+          startsAt: `2026-11-2${1 + (i % 2)}T21:0${i}:00-03:00`,
+          venue: `Club ${i}`,
+          barrio: `Barrio ${i}`,
+          imageUrl: "https://imagenes.passline.com/eventos/a.jpg",
+          eventKind: "music",
+          isFree: i === 0,
+        })
+      ),
+    ];
+    const reelPicked = selectEvents(reelPool, "reel", reelWindow);
+    expect(reelPicked).toHaveLength(6);
+    expect(reelPicked.map((e) => e.id)).not.toContain("sat-talk");
+    expect(reelPicked.map((e) => e.id)).not.toContain("sat-guided");
+    expect(reelPicked[0]!.id).toBe("reel-music-0");
+  });
 });

@@ -475,7 +475,7 @@ describe("Este finde Reel", () => {
       42
     )!;
     expect(findeCaption).toContain(
-      "Elegimos 6 de los 42 planes de este finde. Mirá los otros 36 por barrio y precio en baeventos.com/agenda/fin-de-semana (link en la bio)."
+      "Elegimos 6 de los 42 planes de este finde. Mirá los otros 36 en baeventos.com/agenda/fin-de-semana (link en la bio)."
     );
     const gratisCaption = caption(
       "gratis",
@@ -495,6 +495,16 @@ describe("Este finde Reel", () => {
     );
     expect(hoyClosingHeadline(4, 18)).toBe("Hay 14 planes más para hoy");
     expect(reelClosingHeadline(6, 42)).toBe("36 planes más este finde");
+    expect(reelClosingHeadline(6, 8)).toBe("Encontrá más planes");
+    expect(reelClosingHeadline(6, 9)).toBe("3 planes más este finde");
+    expect(closingLead("finde", 6, 8)).toBe(
+      "Filtrá por barrio, día o precio, gratis y sin registrarte:"
+    );
+    expect(closingLead("finde", 6, 9)).toBe(
+      "Hay 3 planes más para este finde. Filtrá por barrio o precio:"
+    );
+    expect(hoyClosingHeadline(4, 5)).toBe("Más planes para hoy");
+    expect(hoyClosingHeadline(4, 6)).toBe("Hay 2 planes más para hoy");
   });
 
   it("has its own cover headline and no footer", () => {
