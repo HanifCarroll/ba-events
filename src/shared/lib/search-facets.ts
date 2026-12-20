@@ -57,6 +57,7 @@ export const ACTIVITY_VALUES = [
   "drinks",
   "workshop",
   "talk",
+  "guided-visit",
   "outdoor",
   "screening",
 ] as const;

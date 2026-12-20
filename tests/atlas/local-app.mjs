@@ -14,7 +14,7 @@ import { freshD1 } from "../support/d1.ts";
 const names = [
   "Jam de la Esquina",
   "La casa de las mareas",
-  "Feria de papel y tinta",
+  "Recorrido por el patio de las artes",
   "Cuerdas del Sur",
   "Cine bajo el patio",
   "Club de poesía",
@@ -158,6 +158,7 @@ async function seed(db, postersByKey, artwork, fixture) {
   for (let i = 0; i < all.length; i++) {
     const name = all[i];
     const music = [0, 3, 6, 9, 16, 18, 22, 28, 30, 33].includes(i);
+    const guided = i === 2;
     const limited = i === 32;
     const past = i === 33;
     const venue = limited
@@ -177,15 +178,19 @@ async function seed(db, postersByKey, artwork, fixture) {
     const es =
       i === 0
         ? "Una noche de música en vivo en una sala chica de Almagro. Hay una primera ronda con el ensamble de la casa y una segunda abierta a quienes quieran sumarse."
-        : limited
-          ? null
-          : "Una propuesta de cultura independiente en Buenos Aires. Consultá la programación y los detalles con la sala.";
+        : guided
+          ? "Un recorrido guiado por los talleres y la colección de grabados del patio."
+          : limited
+            ? null
+            : "Una propuesta de cultura independiente en Buenos Aires. Consultá la programación y los detalles con la sala.";
     const en =
       i === 0
         ? "An evening of live music in a small Almagro venue. The house ensemble plays first, then the floor opens to anyone who wants to join."
-        : limited
-          ? null
-          : "An independent arts event in Buenos Aires. Ask the venue about the programme and further details.";
+        : guided
+          ? "A guided visit through the courtyard workshops and print collection."
+          : limited
+            ? null
+            : "An independent arts event in Buenos Aires. Ask the venue about the programme and further details.";
     const key = createHash("sha256").update(artwork[i]).digest("hex") + ".png";
     postersByKey.set(key, artwork[i]);
     const image = limited
@@ -196,8 +201,8 @@ async function seed(db, postersByKey, artwork, fixture) {
       past || (i < 6 && fixture === "no-today") ? "past" : "scheduled";
     await db
       .prepare(`INSERT INTO events (id, name, starts_at, venue_id, description_es, description_display_es, description_en, description_display_en,
-      price, is_free, image_url, image_width, image_height, source, scope, event_kind, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?, ?)`)
+      price, is_free, image_url, image_width, image_height, source, scope, event_kind, extended_event_kind, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(
         known(i),
         name,
@@ -213,7 +218,8 @@ async function seed(db, postersByKey, artwork, fixture) {
         image ? 640 : null,
         image ? 800 : null,
         limited ? "luma" : i === 0 ? "passline" : "ba_tourism",
-        music ? "music" : "theater",
+        guided ? null : music ? "music" : "theater",
+        guided ? "guided_visit" : null,
         status,
         JSON.stringify(music ? { eventType: ["concert"] } : {}),
         JSON.stringify(music ? ["music"] : []),

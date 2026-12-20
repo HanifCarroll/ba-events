@@ -31,6 +31,7 @@ import { Schema } from "effect";
 
 import { isPayWhatYouCan } from "#shared/domain/admission.ts";
 import { baDayStartIso } from "#shared/domain/ba-time.ts";
+import { EVENT_KIND_SQL } from "#shared/lib/db/event-columns.ts";
 import {
   sqlPublicLocation,
   sqlScheduledInScope,
@@ -253,7 +254,7 @@ export function catalogSql(window: RunWindow): string {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`);
   const start = baDayStartIso(window.from);
   const end = baDayStartIso(addDays(window.to, 1));
-  return `SELECT e.id, e.name, e.starts_at, e.ends_at, e.price, e.is_free, e.status, e.time_tba, e.is_all_day, e.categories, e.event_kind, e.image_url,
+  return `SELECT e.id, e.name, e.starts_at, e.ends_at, e.price, e.is_free, e.status, e.time_tba, e.is_all_day, e.categories, ${EVENT_KIND_SQL} AS event_kind, e.image_url,
   e.description_summary_es AS summary, v.name AS venue, v.neighborhood AS barrio, v.instagram_handle AS venue_handle,
   (SELECT o.source_username FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id
     WHERE x.event_id = e.id ORDER BY o.observed_at LIMIT 1) AS source_account,

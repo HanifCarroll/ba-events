@@ -17,6 +17,7 @@ import {
   CURRENT_EMBEDDING_VERSION,
   generateEmbedding,
 } from "#shared/lib/ai/embeddings.ts";
+import { EVENT_KIND_SQL } from "#shared/lib/db/event-columns.ts";
 import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
 import { writeEvent } from "#shared/lib/db/event-write.ts";
 import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
@@ -332,7 +333,10 @@ export async function enrichSingleEventBackground(
   // Without a creator, scope work entity keys by venue (or skip cache when venue is unknown)
   // so generic titles never cross-contaminate unrelated venues.
   const needsVenueScope = target.kind === "work" && !target.creator;
-  const canLookupEntityCache = !needsVenueScope || Boolean(venueName);
+  // Visits belong to the listing rather than a reusable work; keep their context out of the entity cache.
+  const canUseEntityCache =
+    target.workType !== "guided_visit" &&
+    (!needsVenueScope || Boolean(venueName));
   const entityKey = buildCulturalEntityKey({
     entityKind: target.kind,
     workType: target.workType,
@@ -341,7 +345,7 @@ export async function enrichSingleEventBackground(
     venueScope: needsVenueScope ? venueName : null,
   });
 
-  const cachedEntity = canLookupEntityCache
+  const cachedEntity = canUseEntityCache
     ? await readCulturalEntity(db, entityKey, nowMs)
     : null;
   if (cachedEntity) {
@@ -585,7 +589,7 @@ export async function enrichSingleEventBackground(
     }));
     const searchText = buildBackgroundSearchText(synthesized);
     const cacheableEntity =
-      canLookupEntityCache &&
+      canUseEntityCache &&
       canCacheCanonicalEntity({
         kind: target.kind,
         creator: target.creator,
@@ -723,7 +727,7 @@ export async function enrichScheduledEventBackgrounds(
 
   const { results } = await db
     .prepare(
-      `SELECT e.id, e.name, e.event_kind, e.venue_id, v.name AS venue_name,
+      `SELECT e.id, e.name, ${EVENT_KIND_SQL} AS event_kind, e.venue_id, v.name AS venue_name,
               v.neighborhood AS venue_neighborhood, e.location_hidden, e.location_tba,
               e.ticket_url, e.organizer_name, e.performers, e.description_es, e.description_en,
               e.categories, e.facets, e.price, e.is_free, e.search_document, e.embedding_version

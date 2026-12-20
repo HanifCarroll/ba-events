@@ -62,6 +62,7 @@
   "event_kind_film": "Cine",
   "event_kind_dance": "Danza",
   "event_kind_talk": "Charla",
+  "event_kind_guided_visit": "Visita guiada",
   "event_kind_festival": "Festival",
   "event_category_music": "Música",
   "event_category_arts": "Arte y cultura",

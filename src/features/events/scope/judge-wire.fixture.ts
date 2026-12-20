@@ -18,8 +18,8 @@ const fetch: typeof globalThis.fetch = async (_url, init) => {
       {
         index: 0,
         scope: "in",
-        kind: "music",
-        reason: "It is a small-room live show.",
+        kind: "guided_visit",
+        reason: "It is a scheduled guided tour of an exhibition.",
       },
     ],
   });
@@ -39,7 +39,7 @@ const fetch: typeof globalThis.fetch = async (_url, init) => {
 };
 const model = createOpenAI({ apiKey: "synthetic", fetch }).chat(SCOPE_MODEL);
 const judgments = await judgeScopeBatch(
-  [{ name: "Metal en vivo" }],
+  [{ name: "Recorrido guiado por la muestra de grabados" }],
   requestScopeJudgments(model)
 );
 writeFileSync(process.argv[2], JSON.stringify({ body, calls, judgments }));

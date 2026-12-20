@@ -205,20 +205,21 @@ describe("homepage server-rendered agenda", () => {
   );
 
   it.effect.each([
-    ["es" as const, "Teatro"],
-    ["en" as const, "Theater"],
+    ["es", "theater", "Teatro"],
+    ["en", "theater", "Theater"],
+    ["es", "guided_visit", "Visita guiada"],
+    ["en", "guided_visit", "Guided visit"],
   ] as const)(
     "renders a quiet localized event_kind chip paired with the date/time row in %s",
-    ([locale, expectedLabel]) =>
+    ([locale, kind, expectedLabel]) =>
       Effect.gen(function* () {
-        const play = agendaEvent("ruth", "2026-11-19T20:00:00.000Z", {
-          name: "Ruth",
-          event_kind: "theater",
+        const event = agendaEvent("test", "2026-11-19T20:00:00.000Z", {
+          event_kind: kind,
         });
-        const body = yield* renderAgenda("/", [play], locale);
+        const body = yield* renderAgenda("/", [event], locale);
         const $ = load(body);
         const card = $('[data-section="event-card"]').first();
-        expect(card.find('[data-event-kind="theater"]').text().trim()).toBe(
+        expect(card.find(`[data-event-kind="${kind}"]`).text().trim()).toBe(
           expectedLabel
         );
       })

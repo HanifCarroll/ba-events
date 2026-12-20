@@ -139,7 +139,14 @@ describe("scope judgment", () => {
       store: false,
     });
     expect(body).not.toHaveProperty("tools");
-    expect(judgments).toEqual([inScope]);
+    expect(JSON.stringify(body)).toContain("- guided_visit:");
+    expect(judgments).toEqual([
+      {
+        scope: "in",
+        kind: "guided_visit",
+        reason: "It is a scheduled guided tour of an exhibition.",
+      },
+    ]);
     expect(calls).toBe(1);
   });
 });

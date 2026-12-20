@@ -27,38 +27,48 @@ const { values } = parseArgs({
     staging: { type: "boolean" },
     production: { type: "boolean" },
     "dry-run": { type: "boolean" },
+    "guided-visits": { type: "boolean" },
     apply: { type: "boolean" },
     report: { type: "string" },
     limit: { type: "string" },
   },
 });
+const guidedVisits = values["guided-visits"] === true;
+const listCandidates = guidedVisits && !values["dry-run"] && !values.apply;
 if (
   Boolean(values.staging) === Boolean(values.production) ||
-  Boolean(values["dry-run"]) === Boolean(values.apply) ||
+  (!listCandidates && Boolean(values["dry-run"]) === Boolean(values.apply)) ||
   !values.report
 ) {
   throw new Error(
-    "Usage: node scripts/event-scope.ts (--staging|--production) (--dry-run|--apply) --report new-report.json [--limit 60]"
+    "Usage: node scripts/event-scope.ts (--staging|--production) (--dry-run|--apply|--guided-visits) --report new-report.json [--limit 60]. Add --guided-visits to target likely visits; by itself it only lists candidates."
   );
 }
 if (values.apply && process.env.DB_READ_ONLY === "1")
   throw new Error("Refusing scope writes while DB_READ_ONLY is set");
-const limit = values.limit === undefined ? Infinity : Number(values.limit);
+const limit =
+  values.limit === undefined
+    ? guidedVisits
+      ? 60
+      : Infinity
+    : Number(values.limit);
 if (values.limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
   throw new Error("--limit must be a positive integer");
 const key = process.env.SCOPE_OPENAI_API_KEY;
-if (!key)
+if (!listCandidates && !key)
   throw new Error(
     "Set SCOPE_OPENAI_API_KEY for the chosen environment. The CLI never loads the app .env."
   );
 
 const resources = stageResources(values.staging ? "staging" : "production");
 const database = resources.d1.name;
-const request = requestScopeJudgments(
-  createOpenAI({ apiKey: key }).chat(SCOPE_MODEL)
-);
+const request =
+  !listCandidates && key
+    ? requestScopeJudgments(createOpenAI({ apiKey: key }).chat(SCOPE_MODEL))
+    : undefined;
 const from = scopeDayStart(new Date());
-const report: ScopeReportRow[] = [];
+const mode = values.apply ? "apply" : listCandidates ? "candidates" : "dry-run";
+const report: (ScopeReportRow & { starts_at?: string })[] = [];
 let failed = 0;
 let applied = 0;
 let complete = false;
@@ -98,9 +108,25 @@ try {
           proxy.env.DB,
           from,
           Math.min(SCOPE_BATCH_SIZE, limit - report.length),
-          { after }
+          { after, guidedVisitsOnly: guidedVisits }
         );
         if (!rows.length) break;
+        after = rows.at(-1);
+        if (!request) {
+          report.push(
+            ...rows.map(({ id, name, venue, source, starts_at, scope }) => ({
+              id,
+              name,
+              venue,
+              source,
+              starts_at,
+              scope,
+              kind: "talk" as const,
+              reason: "Possible guided visit; not rejudged.",
+            }))
+          );
+          continue;
+        }
         const batch = await processScopeBatch(proxy.env.DB, rows, {
           request,
           apply: values.apply === true,
@@ -108,7 +134,6 @@ try {
         report.push(...batch.report);
         failed += batch.failed;
         applied += batch.applied;
-        after = rows.at(-1);
       }
       complete = true;
     } finally {
@@ -126,14 +151,13 @@ try {
   };
   try {
     await file.writeFile(
-      `${JSON.stringify({ database, from, version: SCOPE_VERSION, mode: values.apply ? "apply" : "dry-run", complete, counts, events: report }, null, 2)}\n`
+      `${JSON.stringify({ database, from, version: SCOPE_VERSION, mode, complete, counts, events: report }, null, 2)}\n`
     );
   } finally {
     await file.close();
   }
-  console.log(
-    `[event-scope] ${database} ${values.apply ? "apply" : "dry-run"}`,
-    counts
-  );
+  if (listCandidates)
+    console.table(report, ["id", "name", "starts_at", "venue"]);
+  console.log(`[event-scope] ${database} ${mode}`, counts);
 }
 if (failed) process.exitCode = 1;

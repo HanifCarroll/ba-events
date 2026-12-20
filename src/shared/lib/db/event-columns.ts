@@ -364,7 +364,11 @@ export const EVENT_COLUMN_POLICY = {
   scope_version: { scope: "judgment" },
   scope_invalidated_at: { scope: "invalidation" },
   event_kind: { scope: "judgment", public: "card" },
+  extended_event_kind: { scope: "judgment" },
 } as const satisfies Record<string, EventColumnPolicy>;
+
+// Keep earlier Workers compatible with the original checked column during deploy and rollback.
+export const EVENT_KIND_SQL = "coalesce(e.event_kind, e.extended_event_kind)";
 
 export type EventColumn = keyof typeof EVENT_COLUMN_POLICY;
 export const EVENT_COLUMN_NAMES = Object.keys(

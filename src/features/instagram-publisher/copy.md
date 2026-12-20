@@ -199,7 +199,7 @@ Gratis esta semana en Buenos Aires: {n} planes.
 Lista completa: baeventos.com
 ```
 
-When the catalog has no `event_kind`, omit ` · {tipo}`.
+Use `Visita guiada` for a scheduled guided visit. When the catalog has no `event_kind`, omit ` · {tipo}`.
 
 In Slack show the exact Threads text once under `*Threads post*`. Use one verdict naming both destinations when they share a gate. Keep both deadlines if they differ. If only one destination needs approval, name it and its deadline first. Give the other destination's instruction separately in English. Keep the Instagram caption, labeled when Threads leads. If Instagram already has a preview, direct Hanif to the earlier preview to approve it. A ❌ on either preview still stops any unsent publication.
 

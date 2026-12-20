@@ -3,9 +3,11 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  applyD1Migration,
   freshD1,
   withTestIntakeContext,
 } from "../../../../tests/support/d1.ts";
+import { EVENT_KIND_SQL } from "./event-columns.ts";
 
 let db: D1Database;
 let dispose: () => Promise<void>;
@@ -15,6 +17,95 @@ beforeAll(async () => {
 afterAll(async () => {
   await dispose();
 });
+
+it("adds guided visits without rewriting existing rows, FTS, or dependent queues", async () => {
+  const { db: upgradeDb, dispose: close } = await freshD1(
+    "0022_scope_vector_metadata_sync.sql"
+  );
+  try {
+    await upgradeDb.batch([
+      upgradeDb.prepare(`INSERT INTO events (id, name, starts_at, source, scope, event_kind)
+        VALUES ('original', 'Charla sobre acuarelas', '2026-12-21T18:00:00.000Z', 'luma', 'in', 'talk')`),
+      upgradeDb.prepare(
+        "INSERT INTO vector_metadata_sync (event_id) VALUES ('original')"
+      ),
+    ]);
+    await applyD1Migration(upgradeDb, "0023_guided_visit_kind.sql");
+    expect(
+      await upgradeDb
+        .prepare(
+          `SELECT ${EVENT_KIND_SQL} AS event_kind FROM events e WHERE e.id = 'original'`
+        )
+        .first("event_kind")
+    ).toBe("talk");
+    expect(
+      await upgradeDb
+        .prepare(
+          "SELECT name FROM events_fts WHERE events_fts MATCH 'acuarelas'"
+        )
+        .first("name")
+    ).toBe("Charla sobre acuarelas");
+    const queued = (eventId: string) =>
+      upgradeDb
+        .prepare("SELECT event_id FROM vector_metadata_sync WHERE event_id = ?")
+        .bind(eventId)
+        .first("event_id");
+    expect(await queued("original")).toBe("original");
+
+    await upgradeDb.batch([
+      upgradeDb.prepare(`INSERT INTO events (id, name, starts_at, source, scope)
+        VALUES ('visit', 'Visita guiada al museo', '2026-12-21T18:00:00.000Z', 'luma', 'in')`),
+      upgradeDb.prepare(`INSERT INTO event_background
+        (event_id, status, source_fingerprint, enrichment_version, enriched_at, updated_at)
+        VALUES ('visit', 'completed', 'fixture-fingerprint', 'fixture-version',
+          '2026-12-20T18:00:00.000Z', '2026-12-20T18:00:00.000Z')`),
+    ]);
+    const visit = () =>
+      upgradeDb
+        .prepare(`SELECT e.scope, ${EVENT_KIND_SQL} AS event_kind, b.invalidated_at
+        FROM events e JOIN event_background b ON b.event_id = e.id WHERE e.id = 'visit'`)
+        .first();
+    expect(await visit()).toEqual({
+      scope: "in",
+      event_kind: null,
+      invalidated_at: null,
+    });
+    await upgradeDb
+      .prepare(
+        "UPDATE events SET extended_event_kind = 'guided_visit' WHERE id = 'visit'"
+      )
+      .run();
+    expect(await visit()).toEqual({
+      scope: "in",
+      event_kind: "guided_visit",
+      invalidated_at: expect.any(String),
+    });
+    await expect(
+      upgradeDb
+        .prepare(
+          "UPDATE events SET extended_event_kind = 'unknown' WHERE id = 'visit'"
+        )
+        .run()
+    ).rejects.toThrow(/CHECK constraint failed/);
+    expect(await queued("visit")).toBeNull();
+    await upgradeDb
+      .prepare(
+        "UPDATE events SET name = 'Recorrido guiado al museo' WHERE id = 'visit'"
+      )
+      .run();
+    expect(await visit()).toMatchObject({ scope: null, event_kind: null });
+    expect(await queued("visit")).toBe("visit");
+    expect(
+      await upgradeDb
+        .prepare(
+          "SELECT name FROM events_fts WHERE events_fts MATCH 'recorrido'"
+        )
+        .first("name")
+    ).toBe("Recorrido guiado al museo");
+  } finally {
+    await close();
+  }
+}, 60_000);
 
 let n = 0;
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;

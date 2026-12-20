@@ -11,6 +11,8 @@ const filter = (p, name) => link(p.locator('[data-section="filters"]'), name);
 const section = (p, name) => p.locator(`[data-section="${name}"]`);
 const main = (p) => p.getByRole("main");
 const firstCard = (p) => section(section(p, "agenda"), "event-card").first();
+const guidedVisit = (p) =>
+  section(p, "agenda").locator('[data-event-kind="guided_visit"]');
 const homeTitle = (p) =>
   heading(
     section(p, "intro"),
@@ -156,6 +158,7 @@ export const scenarios = [
         const card = firstCard(p);
         await visible(link(card, featured));
         await visible(card.getByText(/Anticipada \$10\.000$/));
+        await visible(guidedVisit(p).filter({ hasText: "Visita guiada" }));
         return homeTitle(p);
       },
       "home-glossary": async ({ p }) => {
@@ -177,7 +180,11 @@ export const scenarios = [
   },
   {
     steps: {
-      "home-gratis": matchingFilter("Gratis", "gratis"),
+      "home-gratis": async (env) => {
+        const proof = await matchingFilter("Gratis", "gratis")(env);
+        await visible(guidedVisit(env.p).filter({ hasText: "Visita guiada" }));
+        return proof;
+      },
     },
   },
   {
@@ -213,6 +220,7 @@ export const scenarios = [
         await waitForRouter(p);
         await button(homeNav(p), "EN: Ver en inglés").click();
         await visible(copy(firstCard(p), "Advance $10,000"));
+        await visible(guidedVisit(p).filter({ hasText: "Guided visit" }));
         return section(p.locator('html[lang="en"]'), "intro").getByRole(
           "heading",
           { level: 1 }

@@ -47,6 +47,10 @@ export function buildDdgQuery(ctx: BackgroundQueryContext): string {
   }
 
   if (ctx.kind === "work") {
+    if (ctx.workType === "guided_visit")
+      return isEs
+        ? `${subject} visita guiada Buenos Aires`
+        : `${subject} guided tour Buenos Aires`;
     switch (ctx.workType) {
       case "film":
         return isEs

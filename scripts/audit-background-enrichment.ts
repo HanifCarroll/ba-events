@@ -8,6 +8,7 @@
 
 import { selectBackgroundTarget } from "../src/shared/lib/background/enrich-event.ts";
 import { retrieveBackground } from "../src/shared/lib/background/retrieve.ts";
+import { EVENT_KIND_SQL } from "../src/shared/lib/db/event-columns.ts";
 import { sqlScheduledInScope } from "../src/shared/lib/db/event-visibility.ts";
 import { readD1, type ReadD1 } from "./read-d1.ts";
 
@@ -54,17 +55,17 @@ export async function renderStoredAuditReport(
   nowIso = new Date().toISOString()
 ): Promise<string> {
   const breakdown = await read<DbSummaryRow>(
-    `SELECT e.event_kind, coalesce(eb.status, 'pending') AS status, eb.match_confidence, COUNT(*) AS n
+    `SELECT ${EVENT_KIND_SQL} AS event_kind, coalesce(eb.status, 'pending') AS status, eb.match_confidence, COUNT(*) AS n
      FROM events e
      LEFT JOIN event_background eb ON eb.event_id = e.id
      WHERE ${sqlScheduledInScope("e")} AND e.starts_at >= ?
-     GROUP BY e.event_kind, coalesce(eb.status, 'pending'), eb.match_confidence
-     ORDER BY e.event_kind, n DESC`,
+     GROUP BY ${EVENT_KIND_SQL}, coalesce(eb.status, 'pending'), eb.match_confidence
+     ORDER BY event_kind, n DESC`,
     [nowIso]
   );
 
   const samples = await read<SampleRow>(
-    `SELECT e.id, e.name, e.event_kind, eb.match_confidence, eb.context_es, eb.context_en, eb.structured_facts, eb.sources
+    `SELECT e.id, e.name, ${EVENT_KIND_SQL} AS event_kind, eb.match_confidence, eb.context_es, eb.context_en, eb.structured_facts, eb.sources
      FROM event_background eb
      JOIN events e ON e.id = eb.event_id
      WHERE eb.status = 'completed' AND ${sqlScheduledInScope("e")} AND e.starts_at >= ?
@@ -125,7 +126,7 @@ export async function renderDryRunRetrievalReport(
   nowIso = new Date().toISOString()
 ): Promise<string> {
   const candidates = await read<DryRunCandidate>(
-    `SELECT e.id, e.name, e.event_kind, v.name AS venue_name, e.location_hidden, e.location_tba,
+    `SELECT e.id, e.name, ${EVENT_KIND_SQL} AS event_kind, v.name AS venue_name, e.location_hidden, e.location_tba,
             e.ticket_url, e.organizer_name, e.performers
      FROM events e
      LEFT JOIN venues v ON v.id = e.venue_id

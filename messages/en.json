@@ -62,6 +62,7 @@
   "event_kind_film": "Film",
   "event_kind_dance": "Dance",
   "event_kind_talk": "Talk",
+  "event_kind_guided_visit": "Guided visit",
   "event_kind_festival": "Festival",
   "event_category_music": "Music",
   "event_category_arts": "Arts",
