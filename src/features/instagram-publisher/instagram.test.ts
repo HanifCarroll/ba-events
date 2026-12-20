@@ -378,6 +378,12 @@ describe("Instagram error classification and rate-limit reconciliation", () => {
       false,
     ],
     [400, { message: "Media error", code: 100, error_subcode: 2207026 }, false],
+    [
+      400,
+      { message: "Expired OAuth token", code: 190, error_subcode: 463 },
+      false,
+    ],
+    [401, { message: "Session subcode", code: 102, error_subcode: 467 }, false],
     [400, { message: "Unexpected error", code: 2 }, false],
     [400, { message: "Invalid OAuth access token", code: 190 }, true],
     [401, { message: "Session key invalid", code: 102 }, true],
@@ -471,5 +477,69 @@ describe("Instagram error classification and rate-limit reconciliation", () => {
       /multiple matching/
     );
     expect(writes(api)).toEqual([]);
+  });
+
+  it("holds before marking published when container reads PUBLISHED and multiple matching posts exist", async () => {
+    const api = new FakeInstagram();
+    api.publishFault = "after";
+    const { deps, saved } = harness(api);
+    await expect(
+      publish(carousel, emptyPublishState(carousel), deps)
+    ).rejects.toThrow(/no response/);
+    api.media.unshift({
+      ...api.media[0]!,
+      id: "m99",
+    });
+    // Container status stays PUBLISHED (no override to FINISHED).
+    api.calls = [];
+    await expect(publish(carousel, reload(saved), deps)).rejects.toThrow(
+      /multiple matching/
+    );
+    const state = reload(saved);
+    expect(state.units[0]!.published).toBeUndefined();
+    expect(state.units[0]!.pendingSince).not.toBeNull();
+    expect(writes(api)).toEqual([]);
+  });
+
+  it("checks recent media before rebuilding for ERROR containers and EXPIRED Reel containers", async () => {
+    const apiErr = new FakeInstagram();
+    apiErr.publishFault = "after";
+    const errH = harness(apiErr);
+    await expect(
+      publish(carousel, emptyPublishState(carousel), errH.deps)
+    ).rejects.toThrow(/no response/);
+    apiErr.containers.get("c4")!.status = "ERROR";
+    apiErr.calls = [];
+    const errPermalink = await publish(carousel, reload(errH.saved), errH.deps);
+    expect(apiErr.published).toHaveLength(1);
+    expect(writes(apiErr)).toEqual([]);
+    expect(errPermalink).toContain(apiErr.media[0]!.id);
+
+    const reelJob: PublishJob = {
+      kind: "reel",
+      igUserId: "17841",
+      caption: "Seis planes",
+      slides: [],
+      video: {
+        url: "https://img.example/reel.mp4",
+        coverUrl: "https://img.example/cover.jpg",
+      },
+    };
+    const apiReel = new FakeInstagram();
+    apiReel.publishFault = "after";
+    const reelH = harness(apiReel);
+    await expect(
+      publish(reelJob, emptyPublishState(reelJob), reelH.deps)
+    ).rejects.toThrow(/no response/);
+    apiReel.containers.get("c1")!.status = "EXPIRED";
+    apiReel.calls = [];
+    const reelPermalink = await publish(
+      reelJob,
+      reload(reelH.saved),
+      reelH.deps
+    );
+    expect(apiReel.published).toHaveLength(1);
+    expect(writes(apiReel)).toEqual([]);
+    expect(reelPermalink).toContain(apiReel.media[0]!.id);
   });
 });

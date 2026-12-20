@@ -4,7 +4,7 @@
  * Every id is saved before the next step. A media_publish without a clear answer marks the unit `pendingSince`; the
  * next attempt reads that container's own `status_code` before anything else. PUBLISHED means this attempt went out;
  * FINISHED means it didn't, and the same container (which can only publish once) is retried; anything else holds.
- * Recent media is consulted only to find a published carousel's id by its exact caption, never to decide whether to post.
+ * For carousels and Reels, recent media is also checked during pendingSince reconciliation across PUBLISHED, FINISHED, EXPIRED, and ERROR states so already-live posts are never duplicated and multiple matches hold for operator review.
  * `beforeWrite` runs before every new write (container, carousel, media_publish), never before a reconciling read.
  */
 
@@ -51,18 +51,19 @@ export interface InstagramGraphResponse {
   readonly error?: InstagramGraphError;
 }
 
-/** Only treat specific pre-dispatch Graph rejections as definite; rate limits and transient errors may still have published. */
+/** Only treat specific pre-dispatch Graph rejections without an error_subcode as definite; rate limits, subcoded errors, and transient errors may still have published. */
 function rejectsWrite(
   status: number,
   error: InstagramGraphError | undefined
 ): boolean {
-  if (![400, 401, 403].includes(status) || !error || error.is_transient)
+  if (
+    ![400, 401, 403].includes(status) ||
+    !error ||
+    error.is_transient ||
+    error.error_subcode !== undefined
+  )
     return false;
-  return (
-    error.code === 190 ||
-    error.code === 102 ||
-    (error.code === 100 && !error.error_subcode)
-  );
+  return error.code === 190 || error.code === 102 || error.code === 100;
 }
 
 /** The HTTP seam. `params` never reach a log: errors carry only Instagram's message. */
@@ -365,11 +366,17 @@ async function publishUnit(
           .status_code
       : null;
     if (status === "PUBLISHED") {
-      unit.published = true;
       const found =
         job.kind !== "story"
           ? await findCarousel(job, unit, state, deps)
           : ({ kind: "none" } as const);
+      if (found.kind === "multiple") {
+        throw new InstagramError(
+          `unit ${unitIndex + 1}: multiple matching posts (${found.count}) already exist since ${unit.pendingSince}; holding to avoid duplicates`,
+          false
+        );
+      }
+      unit.published = true;
       unit.mediaId = found.kind === "one" ? found.id : null;
       deps.log(
         `unit ${unitIndex + 1}: container ${unit.containerId} reads PUBLISHED after the unclear attempt at ${unit.pendingSince}`
