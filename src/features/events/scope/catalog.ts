@@ -1,7 +1,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
 import { baCalendarDay, baDayStartIso } from "#shared/domain/ba-time.ts";
-import { eventColumnsWith } from "#shared/lib/db/event-columns.ts";
+import {
+  EVENT_KIND_SQL,
+  eventColumnsWith,
+} from "#shared/lib/db/event-columns.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 
 import {
@@ -60,7 +63,7 @@ export async function readScopePage(
       AND (?3 IS NULL OR (e.starts_at, e.id) > (?3, ?4))
       ${
         guidedVisitsOnly
-          ? `AND e.scope = 'in' AND e.event_kind = 'talk' AND EXISTS (
+          ? `AND e.scope = 'in' AND ${EVENT_KIND_SQL} = 'talk' AND EXISTS (
         SELECT 1 FROM json_each(?7) AS pattern
         WHERE (e.name || ' ' || coalesce(e.description_es, '') || ' ' || coalesce(e.description_en, '')) LIKE pattern.value
       )`

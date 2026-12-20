@@ -230,7 +230,7 @@ async function selectAgendaRows<T extends AgendaRow>(
       CASE WHEN ${sqlPublicLocation("e")} THEN v.name END AS venue_name,
       CASE WHEN ${sqlPublicLocation("e")} THEN v.neighborhood END AS venue_neighborhood,
       e.location_hidden, e.location_tba, e.price, e.is_free, ${EVENT_KIND_SQL} AS event_kind,
-      (e.event_kind = 'music'
+      (${EVENT_KIND_SQL} = 'music'
         OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.eventType') WHERE value = 'concert')
         OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.activities') WHERE value = 'live-music')) AS music,
       (SELECT o.post_url FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id

@@ -95,9 +95,9 @@ async function seedEvent(
     .prepare(
       `INSERT INTO events (
          id, name, starts_at, venue_id, categories, price, is_free, ticket_url,
-         source, status, scope, event_kind, organizer_name, performers,
+         source, status, scope, event_kind, extended_event_kind, organizer_name, performers,
          description_es, description_en, facets, search_document, embedding_version
-       ) VALUES (?, ?, '2030-02-10T23:00:00.000Z', ?, ?, ?, ?, ?, 'instagram', 'scheduled', 'in', ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, '2030-02-10T23:00:00.000Z', ?, ?, ?, ?, ?, 'instagram', 'scheduled', 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       row.id,
@@ -107,7 +107,8 @@ async function seedEvent(
       row.price,
       row.is_free,
       row.ticket_url,
-      row.event_kind,
+      row.event_kind === "guided_visit" ? null : row.event_kind,
+      row.event_kind === "guided_visit" ? row.event_kind : null,
       row.organizer_name,
       row.performers,
       row.description_es,
@@ -204,6 +205,54 @@ describe("enrichSingleEventBackground & enrichScheduledEventBackgrounds", () => 
     });
     expect(fetchFn).not.toHaveBeenCalled();
     expect(synthesize).not.toHaveBeenCalled();
+  });
+
+  it("completes guided visit enrichment with reusable source evidence without caching the visit as a work", async () => {
+    const event = await seedEvent("evt-guided-visit", {
+      name: "Recorrido entre grabados",
+      event_kind: "guided_visit",
+      venue_name: "Museo del Patio",
+      organizer_name: "Archivo del Patio",
+      description_es: "Un recorrido guiado por una colección de grabados.",
+    });
+    const outcome = await enrichScheduledEventBackgrounds(db, null, {
+      nowMs: Date.parse("2030-02-10T15:00:00.000Z"),
+      serperApiKey: "serper-test",
+      fetchFn: async (input) =>
+        String(input).includes("google.serper.dev")
+          ? Response.json({
+              organic: [
+                {
+                  title: "Recorrido entre grabados en el Museo del Patio",
+                  link: "https://arteinformado.com/agenda/recorrido-sintetico",
+                  snippet:
+                    "El Archivo del Patio guía un recorrido por los grabados del Museo del Patio en Buenos Aires.",
+                },
+              ],
+            })
+          : Response.json({}, { status: 404 }),
+      synthesize: async ({ workType }) => {
+        expect(workType).toBe("guided_visit");
+        return {
+          usable: true,
+          confirmed: true,
+          context_es: "Recorrido guiado por una colección de grabados.",
+          context_en: "A guided tour of a print collection.",
+          genres_es: [],
+          genres_en: [],
+          vibeTags: [],
+        };
+      },
+    });
+
+    expect(await readEventBackground(db, event.id)).toMatchObject({
+      status: "completed",
+      error: null,
+      entityKeys: [],
+      contextEn: "A guided tour of a print collection.",
+      sources: [expect.objectContaining({ domain: "arteinformado.com" })],
+    });
+    expect(outcome).toMatchObject({ selected: 1, completed: 1, failed: 0 });
   });
 
   it("keeps unverified_title matches out of search_document and Vectorize", async () => {

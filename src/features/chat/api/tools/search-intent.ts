@@ -259,6 +259,9 @@ function extractPreferFromQuery(normalizedQuery: string): EventSearchPrefer {
       blocked.add(i);
       if (i + 1 < tokens.length) blocked.add(i + 1);
     }
+    if (tokens[i] === "self" && tokens[i + 1] === "guided") {
+      blocked.add(i + 1);
+    }
   }
 
   const prefer: EventSearchPrefer = {};

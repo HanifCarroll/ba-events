@@ -333,7 +333,10 @@ export async function enrichSingleEventBackground(
   // Without a creator, scope work entity keys by venue (or skip cache when venue is unknown)
   // so generic titles never cross-contaminate unrelated venues.
   const needsVenueScope = target.kind === "work" && !target.creator;
-  const canLookupEntityCache = !needsVenueScope || Boolean(venueName);
+  // Visits belong to the listing rather than a reusable work; keep their context out of the entity cache.
+  const canUseEntityCache =
+    target.workType !== "guided_visit" &&
+    (!needsVenueScope || Boolean(venueName));
   const entityKey = buildCulturalEntityKey({
     entityKind: target.kind,
     workType: target.workType,
@@ -342,7 +345,7 @@ export async function enrichSingleEventBackground(
     venueScope: needsVenueScope ? venueName : null,
   });
 
-  const cachedEntity = canLookupEntityCache
+  const cachedEntity = canUseEntityCache
     ? await readCulturalEntity(db, entityKey, nowMs)
     : null;
   if (cachedEntity) {
@@ -586,7 +589,7 @@ export async function enrichSingleEventBackground(
     }));
     const searchText = buildBackgroundSearchText(synthesized);
     const cacheableEntity =
-      canLookupEntityCache &&
+      canUseEntityCache &&
       canCacheCanonicalEntity({
         kind: target.kind,
         creator: target.creator,

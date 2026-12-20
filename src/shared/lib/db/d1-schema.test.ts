@@ -7,6 +7,7 @@ import {
   freshD1,
   withTestIntakeContext,
 } from "../../../../tests/support/d1.ts";
+import { EVENT_KIND_SQL } from "./event-columns.ts";
 
 let db: D1Database;
 let dispose: () => Promise<void>;
@@ -32,7 +33,9 @@ it("adds guided visits without rewriting existing rows, FTS, or dependent queues
     await applyD1Migration(upgradeDb, "0023_guided_visit_kind.sql");
     expect(
       await upgradeDb
-        .prepare("SELECT event_kind FROM events WHERE id = 'original'")
+        .prepare(
+          `SELECT ${EVENT_KIND_SQL} AS event_kind FROM events e WHERE e.id = 'original'`
+        )
         .first("event_kind")
     ).toBe("talk");
     expect(
@@ -49,10 +52,34 @@ it("adds guided visits without rewriting existing rows, FTS, or dependent queues
         .first("event_id");
     expect(await queued("original")).toBe("original");
 
+    await upgradeDb.batch([
+      upgradeDb.prepare(`INSERT INTO events (id, name, starts_at, source, scope)
+        VALUES ('visit', 'Visita guiada al museo', '2026-12-21T18:00:00.000Z', 'luma', 'in')`),
+      upgradeDb.prepare(`INSERT INTO event_background
+        (event_id, status, source_fingerprint, enrichment_version, enriched_at, updated_at)
+        VALUES ('visit', 'completed', 'fixture-fingerprint', 'fixture-version',
+          '2026-12-20T18:00:00.000Z', '2026-12-20T18:00:00.000Z')`),
+    ]);
+    const visit = () =>
+      upgradeDb
+        .prepare(`SELECT e.scope, ${EVENT_KIND_SQL} AS event_kind, b.invalidated_at
+        FROM events e JOIN event_background b ON b.event_id = e.id WHERE e.id = 'visit'`)
+        .first();
+    expect(await visit()).toEqual({
+      scope: "in",
+      event_kind: null,
+      invalidated_at: null,
+    });
     await upgradeDb
-      .prepare(`INSERT INTO events (id, name, starts_at, source, scope, extended_event_kind)
-      VALUES ('visit', 'Visita guiada al museo', '2026-12-21T18:00:00.000Z', 'luma', 'in', 'guided_visit')`)
+      .prepare(
+        "UPDATE events SET extended_event_kind = 'guided_visit' WHERE id = 'visit'"
+      )
       .run();
+    expect(await visit()).toEqual({
+      scope: "in",
+      event_kind: "guided_visit",
+      invalidated_at: expect.any(String),
+    });
     await expect(
       upgradeDb
         .prepare(
@@ -66,13 +93,7 @@ it("adds guided visits without rewriting existing rows, FTS, or dependent queues
         "UPDATE events SET name = 'Recorrido guiado al museo' WHERE id = 'visit'"
       )
       .run();
-    expect(
-      await upgradeDb
-        .prepare(
-          "SELECT scope, extended_event_kind FROM events WHERE id = 'visit'"
-        )
-        .first()
-    ).toEqual({ scope: null, extended_event_kind: null });
+    expect(await visit()).toMatchObject({ scope: null, event_kind: null });
     expect(await queued("visit")).toBe("visit");
     expect(
       await upgradeDb

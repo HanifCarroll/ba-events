@@ -45,6 +45,19 @@ describe("canonicalizeSearchIntent — free language", () => {
     }
   );
 
+  it("does not treat a self-guided tour as a guided visit preference", async () => {
+    const selfGuided = await canonicalizeSearchIntent(
+      { query: "self-guided tour" },
+      WEDNESDAY_NOON
+    );
+    expect(selfGuided.prefer.activities ?? []).not.toContain("guided-visit");
+    const guided = await canonicalizeSearchIntent(
+      { query: "guided tour or a self-guided tour" },
+      WEDNESDAY_NOON
+    );
+    expect(guided.prefer.activities).toContain("guided-visit");
+  });
+
   it("routes generic bilingual city discovery to filters while retaining the full hard boundary", async () => {
     for (const query of [
       "events in Buenos Aires this week",
