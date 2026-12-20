@@ -2,7 +2,8 @@
  * Refuses a production deploy while the production Cloudflare resource manifest
  * or `alchemy.run.ts` still holds a D1 placeholder, binds a `-staging` resource,
  * or defaults Worker secrets to an empty string (which would overwrite
- * externally-managed Cloudflare Worker secrets).
+ * externally-managed Cloudflare Worker secrets), or lets Alchemy run D1
+ * migrations a second time.
  *
  * Run by the CI deploy job before deploying: `bun scripts/check-production-bindings.ts`.
  */
@@ -51,6 +52,10 @@ export function unfilledProductionBindings(
   }
 
   if (alchemySource !== undefined) {
+    // shortcut: checks direct properties, use a syntax check if the stack composes migration options.
+    if (/\bmigrations["']?\s*:/u.test(alchemySource)) {
+      problems.push("alchemy.run.ts must leave D1 migrations to Wrangler");
+    }
     if (alchemySource.includes('Redacted.make("")')) {
       problems.push(
         "alchemy.run.ts must not default Worker secrets to empty strings"
