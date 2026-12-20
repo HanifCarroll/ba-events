@@ -1,4 +1,4 @@
-import { EVENT_KIND_LABELS } from "#shared/lib/event-kind.ts";
+import { EVENT_KIND_LABELS, type EventKind } from "#shared/lib/event-kind.ts";
 
 import type { PreviewGate } from "./copy.ts";
 import { addDays, baInstant, baLocal, displayTitle, hhmm } from "./format.ts";
@@ -29,25 +29,33 @@ export function threadsWindow(format: ThreadsFormat, from: string) {
   }
 }
 
-const words = {
-  hoy: {
-    min: 2,
-    intro: (n: number) =>
-      `Hoy en Buenos Aires, ${n} planes de cultura independiente:`,
-    link: "Toda la agenda de hoy: baeventos.com",
+const HOY_VARIANTS = [
+  {
+    intro: "¿Sin plan para hoy en Buenos Aires?",
+    question: "¿Por qué barrio salís hoy? Comentá y te pasamos más planes.",
   },
-  finde: {
-    min: 3,
-    intro: (n: number) =>
-      `Este finde en Buenos Aires: ${n} planes de cultura independiente.`,
-    link: "Horarios, precios y direcciones: baeventos.com",
+  {
+    intro: "Si hoy salís por Buenos Aires, mirá estas fechas independientes:",
+    question: "¿A cuál te sumarías esta noche?",
   },
-  gratis: {
-    min: 3,
-    intro: (n: number) => `Gratis esta semana en Buenos Aires: ${n} planes.`,
-    link: "Lista completa: baeventos.com",
+  {
+    intro: "Planes independientes para esta noche en CABA:",
+    question: "¿Qué otro plan recomiendan hoy?",
   },
+] as const;
+
+const MAX_PICKS: Record<ThreadsFormat, number> = {
+  hoy: 2,
+  finde: 3,
+  gratis: 3,
 };
+
+const MIN_PICKS: Record<ThreadsFormat, number> = {
+  hoy: 2,
+  finde: 3,
+  gratis: 3,
+};
+
 const days = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const plain = (text: string) =>
   text
@@ -72,6 +80,24 @@ function withoutVenue(title: string, venue: string) {
   return title;
 }
 
+function framing(format: ThreadsFormat, events: PostEvent[]) {
+  if (format === "hoy") {
+    const day = Number(events[0]?.date.slice(-2) ?? "0") || 0;
+    return HOY_VARIANTS[day % HOY_VARIANTS.length]!;
+  }
+  if (format === "finde") {
+    return {
+      intro: "Planes independientes para este finde en Buenos Aires:",
+      question: "¿A cuál vas? Comentá tu barrio si buscás algo más cerca.",
+    };
+  }
+  return {
+    intro:
+      "Para salir sin gastar esta semana en Buenos Aires (entrada gratis):",
+    question: "¿Conocés otro plan gratis esta semana? Sumalo abajo.",
+  };
+}
+
 function eventLine(format: ThreadsFormat, event: PostEvent, shorten: boolean) {
   const local = baLocal(event.startsAt);
   const time = `${format === "hoy" ? "" : `${days[local.weekday]} `}${hhmm(local)}`;
@@ -83,43 +109,89 @@ function eventLine(format: ThreadsFormat, event: PostEvent, shorten: boolean) {
     shorten && chars.length > 40
       ? `${chars.slice(0, 39).join("").trimEnd()}…`
       : title;
-  const price = format !== "gratis" && event.price ? ` · ${event.price}` : "";
-  return `${time}${kind} · ${label} · ${venue}, ${plain(event.barrio)}${price}`;
+  const price = format !== "gratis" && event.price ? `, ${event.price}` : "";
+  return `• ${time}${kind} · ${label} — ${venue} (${plain(event.barrio)}${price})`;
 }
 
-/** Returns null if the minimum can't fit without cutting more than the copy rules allow. */
+/**
+ * Conversational root post without an external link (the link goes in the self-reply).
+ * Returns null if the minimum can't fit in 500 Unicode code points without cutting venue/barrio names.
+ */
 export function threadsText(
   format: ThreadsFormat,
   events: PostEvent[]
 ): string | null {
-  const { min, intro, link } = words[format];
+  const min = MIN_PICKS[format];
   if (events.length < min) return null;
-  const picks = [...events].sort(
-    (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)
-  );
+  const { intro, question } = framing(format, events);
+  // Keep the lead pick first (Slide 1 highlight) and fill distinct days up to MAX_PICKS.
+  const limit = MAX_PICKS[format];
+  const picks: PostEvent[] = [];
+  const seenDays = new Set<string>();
+  for (const event of events) {
+    if (picks.length >= limit) break;
+    if (format !== "hoy" && seenDays.has(event.date)) continue;
+    picks.push(event);
+    seenDays.add(event.date);
+  }
+  for (const event of events) {
+    if (picks.length >= limit) break;
+    if (!picks.includes(event)) picks.push(event);
+  }
   const build = (shorten: boolean) =>
-    `${intro(picks.length)}\n\n${picks.map((event) => eventLine(format, event, shorten)).join("\n\n")}\n\n${link}`;
+    `${intro}\n\n${picks.map((event) => eventLine(format, event, shorten)).join("\n")}\n\n${question}`;
   const fits = (text: string) => Array.from(text).length <= 500;
-  while (true) {
-    const text = build(false);
-    if (fits(text)) return text;
-    if (picks.length === min) break;
-    const byDay = new Map<string, number>();
-    for (const event of picks)
-      byDay.set(event.date, (byDay.get(event.date) ?? 0) + 1);
-    const most = Math.max(...byDay.values());
-    if (most === 1) break;
-    picks.splice(
-      picks.findLastIndex((event) => byDay.get(event.date) === most),
-      1
-    );
-  }
-  while (true) {
-    const text = build(true);
-    if (fits(text)) return text;
-    if (picks.length === min) return null;
+  if (fits(build(false))) return build(false);
+  if (fits(build(true))) return build(true);
+  while (picks.length > min) {
     picks.pop();
+    if (fits(build(true))) return build(true);
   }
+  return null;
+}
+
+/** Self-reply posted right under the root thread so links don't throttle root distribution. */
+export function threadsLinkReply(
+  format: ThreadsFormat,
+  shown: number,
+  totalQualifying?: number
+): string {
+  const extra = totalQualifying !== undefined ? totalQualifying - shown : 0;
+  switch (format) {
+    case "hoy":
+      return extra >= 2
+        ? `Hay ${extra} planes más para hoy filtrados por barrio y precio: baeventos.com/agenda/hoy`
+        : "Toda la agenda de hoy filtrada por barrio y precio: baeventos.com/agenda/hoy";
+    case "finde":
+      return extra >= 3
+        ? `Hay ${extra} planes más para este finde filtrados por barrio y precio: baeventos.com/agenda/fin-de-semana`
+        : "Toda la agenda del finde filtrada por barrio y precio: baeventos.com/agenda/fin-de-semana";
+    case "gratis":
+      return extra >= 3
+        ? `Hay ${extra} planes gratis más esta semana: baeventos.com/agenda/gratis`
+        : "Lista completa de planes gratis de esta semana: baeventos.com/agenda/gratis";
+  }
+}
+
+const KIND_TOPIC_TAGS: Partial<Record<EventKind, string>> = {
+  music: "Música en Vivo",
+  theater: "Teatro Independiente",
+  film: "Cine Independiente",
+  exhibition: "Arte Buenos Aires",
+  fair: "Ferias Buenos Aires",
+  literature: "Literatura",
+  dance: "Danza",
+  festival: "Cultura Buenos Aires",
+};
+
+/** Rotate Threads topic tags using the lead event's kind instead of repeating "Buenos Aires" every day. */
+export function threadsTopicTag(
+  format: ThreadsFormat,
+  events: PostEvent[]
+): string {
+  const leadKind = events[0]?.kind;
+  if (leadKind && KIND_TOPIC_TAGS[leadKind]) return KIND_TOPIC_TAGS[leadKind]!;
+  return format === "gratis" ? "Cultura Buenos Aires" : "Buenos Aires";
 }
 
 export interface ThreadsPreview {

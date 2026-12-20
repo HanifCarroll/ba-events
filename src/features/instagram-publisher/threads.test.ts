@@ -17,8 +17,10 @@ import type { PostEvent } from "./select.ts";
 import { threadsApi } from "./threads-api.ts";
 import {
   isThreadsFormat,
+  threadsLinkReply,
   threadsPreview,
   threadsText,
+  threadsTopicTag,
   threadsWindow,
 } from "./threads-copy.ts";
 import { advanceThreads, newThreadsDraft } from "./threads-publish.ts";
@@ -51,7 +53,7 @@ const pick = {
 } satisfies PostEvent;
 
 describe("Threads text fitting", () => {
-  it("uses the saved price labels, removes emoji and hashtag sigils, and gives only the start time", () => {
+  it("uses conversational framing without links, preserves price labels, removes emoji/hashtag sigils, and uses start time only", () => {
     const prices = [
       priceLabel({ isFree: true, price: 0, payWhatYouWant: false }),
       priceLabel({ isFree: false, price: 12000, payWhatYouWant: false }),
@@ -63,14 +65,16 @@ describe("Threads text fitting", () => {
       title: "Cine 🎞️ del #barrio",
       price,
     }));
-    const text = threadsText("hoy", events);
+    const text = threadsText("hoy", events)!;
+    // Day 20 -> 20 % 3 === 2
     expect(text).toBe(
-      `Hoy en Buenos Aires, 4 planes de cultura independiente:\n\n19:30 · Cine del barrio · La Linterna, Boedo · Gratis\n\n19:30 · Cine del barrio · La Linterna, Boedo · $12.000\n\n19:30 · Cine del barrio · La Linterna, Boedo · A la gorra\n\n19:30 · Cine del barrio · La Linterna, Boedo\n\nToda la agenda de hoy: baeventos.com`
+      `Planes independientes para esta noche en CABA:\n\n• 19:30 · Cine del barrio — La Linterna (Boedo, Gratis)\n• 19:30 · Cine del barrio — La Linterna (Boedo, $12.000)\n\n¿Qué otro plan recomiendan hoy?`
     );
-    expect(threadsText("gratis", events)).not.toContain(" · Gratis");
+    expect(text).not.toContain("baeventos.com");
+    expect(threadsText("gratis", events)).not.toContain("Gratis)");
   });
 
-  it("counts Unicode code points, not UTF-16 units, including the entire footer", () => {
+  it("counts Unicode code points, not UTF-16 units, including the question footer", () => {
     const sample = { ...pick, title: "Cine 𠮷" };
     const short = threadsText("hoy", [sample, sample])!;
     const atLimit = threadsText("hoy", [
@@ -83,10 +87,10 @@ describe("Threads text fitting", () => {
     expect(Array.from(atLimit)).toHaveLength(500);
     expect(atLimit.length).toBeGreaterThan(500);
     expect(atLimit).not.toContain("…");
-    expect(atLimit.endsWith("Toda la agenda de hoy: baeventos.com")).toBe(true);
+    expect(atLimit.endsWith("¿Qué otro plan recomiendan hoy?")).toBe(true);
   });
 
-  it("trims six weekend picks to four without losing a day or reordering the post", () => {
+  it("picks up to 3 weekend events across distinct days and keeps the post under 500 code points", () => {
     const picks = Array.from({ length: 6 }, (_, i) => {
       const date = addDays(pick.date, Math.floor(i / 2));
       return {
@@ -97,46 +101,35 @@ describe("Threads text fitting", () => {
       };
     });
     const text = threadsText("finde", picks)!;
-    expect(text).toContain("4 planes");
     expect(Array.from(text).length).toBeLessThanOrEqual(500);
-    expect(text.match(/^(Vie|Sáb|Dom) \d\d:\d\d · Muestra \d/gm)).toEqual([
-      "Vie 19:00 · Muestra 1",
-      "Vie 20:00 · Muestra 2",
-      "Sáb 19:00 · Muestra 3",
-      "Dom 19:00 · Muestra 5",
+    expect(text.match(/^• (Vie|Sáb|Dom) \d\d:\d\d · Muestra \d/gm)).toEqual([
+      "• Vie 19:00 · Muestra 1",
+      "• Sáb 19:00 · Muestra 3",
+      "• Dom 19:00 · Muestra 5",
     ]);
   });
 
-  it.each([
-    { venue: pick.venue, remaining: 5 },
-    { venue: "Patio Cultural del Barrio Sur", remaining: 4 },
-  ])(
-    "shortens titles before cutting any of five distinct days (keeps $remaining)",
-    ({ venue, remaining }) => {
-      const picks = Array.from({ length: 5 }, (_, i) => {
-        const date = addDays("2026-11-23", i);
-        return {
-          ...pick,
-          date,
-          startsAt: baInstant(date, 19).toISOString(),
-          venue,
-          title: `Muestra ${i + 1}: ${"Una noche de teatro, música y lecturas. ".repeat(3)}`,
-        };
-      });
-      const text = threadsText("gratis", picks)!;
-      expect(Array.from(text).length).toBeLessThanOrEqual(500);
-      expect(text).toContain(`${remaining} planes`);
-      const titles = Array.from(
-        text.matchAll(/^[^·]+ · (Muestra .*?…) · /gm),
-        (match) => match[1]!
-      );
-      expect(titles).toEqual(
-        picks
-          .slice(0, remaining)
-          .map(({ title }) => `${title.slice(0, 39).trimEnd()}…`)
-      );
-    }
-  );
+  it("shortens long titles cleanly to stay within 500 code points across 3 distinct days", () => {
+    const picks = Array.from({ length: 5 }, (_, i) => {
+      const date = addDays("2026-11-23", i);
+      return {
+        ...pick,
+        date,
+        startsAt: baInstant(date, 19).toISOString(),
+        venue: "Patio Cultural del Barrio Sur",
+        title: `Muestra ${i + 1}: ${"Una noche de teatro, música y lecturas. ".repeat(3)}`,
+      };
+    });
+    const text = threadsText("gratis", picks)!;
+    expect(Array.from(text).length).toBeLessThanOrEqual(500);
+    const titles = Array.from(
+      text.matchAll(/^• [^·]+ · (Muestra .*?…) — /gm),
+      (match) => match[1]!
+    );
+    expect(titles).toEqual(
+      picks.slice(0, 3).map(({ title }) => `${title.slice(0, 39).trimEnd()}…`)
+    );
+  });
 
   it("removes a matching dash suffix and title-cases an all-caps venue in Threads only", () => {
     const venue = "CAFE ROCK LA VE";
@@ -145,10 +138,10 @@ describe("Threads text fitting", () => {
       { ...pick, venue, title: "Lecturas – Café Rock La V.E." },
       { ...pick, venue, title: "Cine – Sala distinta" },
     ];
-    const text = threadsText("hoy", events);
-    expect(text).toContain("Bufosa · Cafe Rock la Ve, Boedo");
-    expect(text).toContain("Lecturas · Cafe Rock la Ve, Boedo");
-    expect(text).toContain("Cine – Sala distinta · Cafe Rock la Ve, Boedo");
+    const text = threadsText("finde", events)!;
+    expect(text).toContain("Bufosa — Cafe Rock la Ve (Boedo)");
+    expect(text).toContain("Lecturas — Cafe Rock la Ve (Boedo)");
+    expect(text).toContain("Cine – Sala distinta — Cafe Rock la Ve (Boedo)");
     expect(events[0]).toMatchObject({
       venue,
       title: "Bufosa - Cafe Rock la VE",
@@ -164,7 +157,7 @@ describe("Threads text fitting", () => {
     };
     const text = threadsText("hoy", [event, pick])!;
     expect(text).toContain(
-      "laba.arg invita a (vecinas) y cine · Club Laba, Boedo"
+      "laba.arg invita a (vecinas) y cine — Club Laba (Boedo)"
     );
     expect(text).not.toContain("@");
     expect(event.title).toBe("@laba.arg invita a (@vecinas) y @cine");
@@ -182,7 +175,7 @@ describe("Threads text fitting", () => {
     expect(threadsText("hoy", [hugeVenue, hugeVenue])).toBeNull();
   });
 
-  it("includes the Spanish event kind after the time when present", () => {
+  it("includes the Spanish event kind after the time when present and rotates topic tags + reply text", () => {
     const theater = {
       ...pick,
       title: "Ruth",
@@ -203,13 +196,27 @@ describe("Threads text fitting", () => {
       { ...pick, kind: "fair" as const },
     ])!;
     expect(text).toContain(
-      "Vie 19:30 · Teatro · Ruth · Dumont 4040, Chacarita · $15.000"
+      "• Vie 19:30 · Teatro · Ruth — Dumont 4040 (Chacarita, $15.000)"
     );
     expect(text).toContain(
-      "Vie 19:30 · Música · Trío · La Linterna, Boedo · Gratis"
+      "• Vie 19:30 · Música · Trío — La Linterna (Boedo, Gratis)"
     );
     expect(text).toContain(
-      "Vie 19:30 · Feria · Cine del barrio · La Linterna, Boedo"
+      "• Vie 19:30 · Feria · Cine del barrio — La Linterna (Boedo)"
+    );
+    expect(threadsTopicTag("finde", [theater, music])).toBe(
+      "Teatro Independiente"
+    );
+    expect(threadsTopicTag("hoy", [music])).toBe("Música en Vivo");
+    expect(threadsTopicTag("gratis", [pick])).toBe("Cultura Buenos Aires");
+    expect(threadsLinkReply("hoy", 2, 18)).toBe(
+      "Hay 16 planes más para hoy filtrados por barrio y precio: baeventos.com/agenda/hoy"
+    );
+    expect(threadsLinkReply("finde", 3, 30)).toBe(
+      "Hay 27 planes más para este finde filtrados por barrio y precio: baeventos.com/agenda/fin-de-semana"
+    );
+    expect(threadsLinkReply("gratis", 3)).toBe(
+      "Lista completa de planes gratis de esta semana: baeventos.com/agenda/gratis"
     );
   });
 });
@@ -352,17 +359,18 @@ describe("Threads Graph requests", () => {
   );
 
   it.each([
-    ["hoy-2026-11-30", "/agenda/hoy"],
-    ["finde-2026-11-28", "/agenda/fin-de-semana"],
-    ["gratis-2026-11-30", "/agenda/gratis"],
+    ["hoy-2026-11-30", "/agenda/hoy", "Música en Vivo"],
+    ["finde-2026-11-28", "/agenda/fin-de-semana", "Teatro Independiente"],
+    ["gratis-2026-11-30", "/agenda/gratis", "Cultura Buenos Aires"],
   ])(
-    "sends a tagged link card for %s to %s without changing its text (AC 3)",
-    async (draftId, expectedPath) => {
+    "publishes an IMAGE root post without a link and follows up with a self-reply link card to %s for %s",
+    async (draftId, expectedPath, topicTag) => {
       const { format, from } = parseDraftId(draftId);
       if (!isThreadsFormat(format)) throw new Error("Not a Threads format");
       const window = threadsWindow(format, from);
-      const text = "Cine en Boedo\n\nMás planes en baeventos.com";
-      const draft = newThreadsDraft(text, true);
+      const text = "Cine en Boedo\n\n¿Vas esta noche?";
+      const replyText = `Toda la agenda: baeventos.com${expectedPath}`;
+      const draft = newThreadsDraft(text, true, { topicTag, replyText });
       const limit = {
         data: [{ quota_usage: 1, config: { quota_total: 250 } }],
       };
@@ -381,7 +389,10 @@ describe("Threads Graph requests", () => {
           Response.json({
             permalink: "https://www.threads.net/@baeventos.app/post/456",
           })
-        );
+        )
+        .mockResolvedValueOnce(Response.json({ id: "789" }))
+        .mockResolvedValueOnce(Response.json({ status: "FINISHED" }))
+        .mockResolvedValueOnce(Response.json({ id: "999" }));
       await advanceThreads(draftId, draft, window, {
         api: () => threadsApi("synthetic", fetcher),
         now: () => window.publishAt,
@@ -391,26 +402,39 @@ describe("Threads Graph requests", () => {
         enabled: () => true,
         auto: () => true,
         checkEvents: async () => {},
+        imageUrl: async () =>
+          "https://ig-media.baeventos.com/threads/sample/card-1.jpg",
         log: () => {},
       });
       expect(draft.state).toBe("published");
-      const create = fetcher.mock.calls.find(
+      expect(draft.replyDone).toBe(true);
+      expect(draft.replyMediaId).toBe("999");
+      const posts = fetcher.mock.calls.filter(
         ([url, init]) =>
           new URL(String(url)).pathname === "/v1.0/42/threads" &&
           init?.method === "POST"
       );
+      expect(posts).toHaveLength(2);
       expect(
-        Object.fromEntries(new URLSearchParams(create?.[1]?.body?.toString()))
+        Object.fromEntries(new URLSearchParams(posts[0]![1]?.body?.toString()))
+      ).toEqual({
+        media_type: "IMAGE",
+        image_url: "https://ig-media.baeventos.com/threads/sample/card-1.jpg",
+        text,
+        topic_tag: topicTag,
+      });
+      expect(
+        Object.fromEntries(new URLSearchParams(posts[1]![1]?.body?.toString()))
       ).toEqual({
         media_type: "TEXT",
-        text,
-        topic_tag: "Buenos Aires",
+        text: replyText,
+        reply_to_id: "456",
         link_attachment: `https://baeventos.com${expectedPath}?utm_source=threads&utm_medium=social&utm_campaign=${draftId}`,
       });
     }
   );
 
-  it("uses the required text, topic, attachment, quota, publish, and insights endpoints", async () => {
+  it("uses the required text, topic, reply attachment, quota, publish, and insights endpoints", async () => {
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -424,6 +448,7 @@ describe("Threads Graph requests", () => {
         })
       )
       .mockResolvedValueOnce(Response.json({ id: "456" }))
+      .mockResolvedValueOnce(Response.json({ id: "789" }))
       .mockResolvedValueOnce(Response.json({ data: [] }))
       .mockResolvedValueOnce(Response.json({ data: [] }))
       .mockResolvedValueOnce(Response.json({ data: [] }));
@@ -432,6 +457,9 @@ describe("Threads Graph requests", () => {
     expect(await api.status("123")).toBe("FINISHED");
     await api.checkLimit();
     expect(await api.publish("123")).toBe("456");
+    expect(
+      await api.createReply("456", "Toda la agenda", "hoy-2026-11-30")
+    ).toBe("789");
     await api.recent();
     await api.mediaInsights("456");
     await api.accountInsights();
@@ -446,15 +474,22 @@ describe("Threads Graph requests", () => {
       "GET /v1.0/123",
       "GET /v1.0/me/threads_publishing_limit",
       "POST /v1.0/42/threads_publish",
+      "POST /v1.0/42/threads",
       "GET /v1.0/me/threads",
       "GET /v1.0/456/insights",
       "GET /v1.0/42/threads_insights",
     ]);
-    const body = new URLSearchParams(calls[1]![1]?.body?.toString());
-    const { origin, pathname } = new URL(body.get("link_attachment")!);
-    body.set("link_attachment", pathname === "/" ? origin : origin + pathname);
-    expect(body.toString()).toBe(
-      "media_type=TEXT&text=Cine+en+Boedo&topic_tag=Buenos+Aires&link_attachment=https%3A%2F%2Fbaeventos.com%2Fagenda%2Fhoy"
+    expect(calls[1]![1]?.body?.toString()).toBe(
+      "media_type=TEXT&text=Cine+en+Boedo&topic_tag=Buenos+Aires"
+    );
+    const replyBody = new URLSearchParams(calls[5]![1]?.body?.toString());
+    const { origin, pathname } = new URL(replyBody.get("link_attachment")!);
+    replyBody.set(
+      "link_attachment",
+      pathname === "/" ? origin : origin + pathname
+    );
+    expect(replyBody.toString()).toBe(
+      "media_type=TEXT&text=Toda+la+agenda&reply_to_id=456&link_attachment=https%3A%2F%2Fbaeventos.com%2Fagenda%2Fhoy"
     );
     expect(calls[4]![1]?.body?.toString()).toBe("creation_id=123");
     expect(calls[1]![1]?.headers).toEqual({
@@ -463,13 +498,13 @@ describe("Threads Graph requests", () => {
     expect(calls[2]![0].searchParams.get("fields")).toBe(
       "status,error_message"
     );
-    expect(calls[5]![0].searchParams.get("fields")).toBe(
+    expect(calls[6]![0].searchParams.get("fields")).toBe(
       "id,text,permalink,timestamp"
     );
-    expect(calls[6]![0].searchParams.get("metric")).toBe(
+    expect(calls[7]![0].searchParams.get("metric")).toBe(
       "views,likes,replies,reposts,quotes"
     );
-    expect(calls[7]![0].searchParams.get("metric")).toBe(
+    expect(calls[8]![0].searchParams.get("metric")).toBe(
       "views,followers_count"
     );
   });

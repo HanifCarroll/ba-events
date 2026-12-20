@@ -7397,7 +7397,15 @@ describe("Threads in the publisher tick", () => {
       "recent",
       "publish c1",
       "permalink m2",
+      "reply m2",
+      "status c3",
+      "publish-reply c3",
     ]);
+    expect(w.threads.replyPosts).toHaveLength(1);
+    expect(w.threads.replyPosts[0]?.parentId).toBe("m2");
+    expect(w.threads.replyPosts[0]?.text).toContain(
+      "baeventos.com/agenda/fin-de-semana"
+    );
     expect(w.draft()).toMatchObject({
       state: "published",
       threads: {
@@ -7581,7 +7589,7 @@ describe("Threads in the publisher tick", () => {
       await job.tick();
       expect(job.loadDraft(id)?.state).toBe("published");
       expect(
-        w.threads.calls.filter((call) => call.startsWith("publish"))
+        w.threads.calls.filter((call) => call.startsWith("publish "))
       ).toHaveLength(1);
     }
   );
@@ -7771,6 +7779,9 @@ describe("Threads in the publisher tick", () => {
       "recent",
       "publish c1",
       "permalink m2",
+      "reply m2",
+      "status c3",
+      "publish-reply c3",
     ]);
     expect(w.draft().threads).toMatchObject({
       state: "published",
@@ -8081,7 +8092,7 @@ describe("Threads fixture dry runs", () => {
       const text = readFileSync(join(out, "threads.txt"), "utf8");
       expect(Array.from(text).length).toBeLessThanOrEqual(500);
       if (format === "finde") {
-        expect(text).toContain("3 planes");
+        expect(text.match(/^• /gm)).toHaveLength(3);
         expect(text.match(/…/g)).toHaveLength(3);
       }
       await expect(text).toMatchFileSnapshot(

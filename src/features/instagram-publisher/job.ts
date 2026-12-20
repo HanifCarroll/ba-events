@@ -161,7 +161,9 @@ import {
 import { threadsApi, type ThreadsApi } from "./threads-api.ts";
 import {
   isThreadsFormat,
+  threadsLinkReply,
   threadsText,
+  threadsTopicTag,
   threadsWindow,
   type ThreadsPreview,
 } from "./threads-copy.ts";
@@ -694,7 +696,11 @@ export class Job {
         draft.threads = {
           ...newThreadsDraft(
             threadsText(format, draft.events),
-            config.threads.auto[format]
+            config.threads.auto[format],
+            {
+              topicTag: threadsTopicTag(format, draft.events),
+              replyText: threadsLinkReply(format, draft.events.length),
+            }
           ),
           revision: draft.revision,
         };
@@ -3892,6 +3898,14 @@ export class Job {
         enabled,
         auto: () => this.threadsAuto(draft),
         checkEvents: () => this.checkEvents(draft),
+        imageUrl: async () => {
+          const r2 = this.s.config().r2;
+          const cardFrame = draft.frames[1];
+          if (!r2 || !cardFrame || !existsSync(cardFrame)) return null;
+          const key = `threads/${draft.id}/${draft.framesHash.slice(0, 12)}/card-1.jpg`;
+          await this.s.r2Put(r2.bucket, key, cardFrame);
+          return `${r2.publicBaseUrl}/${key}`;
+        },
         reply: ts ? (text) => this.s.slackPost(text, ts, channel) : undefined,
         log: (text) => this.s.log(`${draft.id}: ${text}`),
       }).then(

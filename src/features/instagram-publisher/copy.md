@@ -182,34 +182,39 @@ If an event in the draft has already happened by the time the post would go out 
 
 ## Threads
 
-Hoy:
+Threads posts use a short conversational hook, 2–3 highlight lines (without an external link in the root post), and an open question to invite replies. When R2 is configured, the publisher attaches Slide 1's rendered event card (`IMAGE` post). Immediately after publishing the root post, it publishes a self-reply carrying the matching `baeventos.com/agenda/*` link card so links don't limit root distribution. Topic tags rotate using the lead event's kind (`Música en Vivo`, `Teatro Independiente`, `Cine Independiente`, `Arte Buenos Aires`, `Ferias Buenos Aires`, `Literatura`, `Danza`, `Cultura Buenos Aires`, or `Buenos Aires`).
+
+Hoy (rotates across 3 daily hooks by calendar day, 2 highlights):
 ```
-Hoy en Buenos Aires, {n} planes de cultura independiente:
+¿Sin plan para hoy en Buenos Aires?
 
-{HH:MM} · {tipo} · {título} · {venue}, {barrio} · {precio}
+• {HH:MM} · {tipo} · {título} — {venue} ({barrio}, {precio})
 
-Toda la agenda de hoy: baeventos.com
-```
-
-Este finde (`{día}` is Vie, Sáb, or Dom):
-```
-Este finde en Buenos Aires: {n} planes de cultura independiente.
-
-{día} {HH:MM} · {tipo} · {título} · {venue}, {barrio} · {precio}
-
-Horarios, precios y direcciones: baeventos.com
+¿Por qué barrio salís hoy? Comentá y te pasamos más planes.
 ```
 
-Gratis esta semana (`{día}` is Lun, Mar, Mié, Jue, Vie, Sáb, or Dom; no price column):
+Este finde (`{día}` is Vie, Sáb, or Dom, up to 3 highlights across distinct days):
 ```
-Gratis esta semana en Buenos Aires: {n} planes.
+Planes independientes para este finde en Buenos Aires:
 
-{día} {HH:MM} · {tipo} · {título} · {venue}, {barrio}
+• {día} {HH:MM} · {tipo} · {título} — {venue} ({barrio}, {precio})
 
-Lista completa: baeventos.com
+¿A cuál vas? Comentá tu barrio si buscás algo más cerca.
 ```
 
-Use `Visita guiada` for a scheduled guided visit. When the catalog has no `event_kind`, omit ` · {tipo}`.
+Gratis esta semana (`{día}` is Lun–Dom; no price label; up to 3 highlights):
+```
+Para salir sin gastar esta semana en Buenos Aires (entrada gratis):
+
+• {día} {HH:MM} · {tipo} · {título} — {venue} ({barrio})
+
+¿Conocés otro plan gratis esta semana? Sumalo abajo.
+```
+
+Use `Visita guiada` for a scheduled guided visit. When the catalog has no `event_kind`, omit ` · {tipo}`. Self-reply link text:
+- Hoy: `Toda la agenda de hoy filtrada por barrio y precio: baeventos.com/agenda/hoy` (or `Hay {extra} planes más para hoy filtrados por barrio y precio: baeventos.com/agenda/hoy`).
+- Este finde: `Toda la agenda del finde filtrada por barrio y precio: baeventos.com/agenda/fin-de-semana` (or `Hay {extra} planes más para este finde filtrados por barrio y precio: baeventos.com/agenda/fin-de-semana`).
+- Gratis: `Lista completa de planes gratis de esta semana: baeventos.com/agenda/gratis` (or `Hay {extra} planes gratis más esta semana: baeventos.com/agenda/gratis`).
 
 In Slack show the exact Threads text once under `*Threads post*`. Use one verdict naming both destinations when they share a gate. Keep both deadlines if they differ. If only one destination needs approval, name it and its deadline first. Give the other destination's instruction separately in English. Keep the Instagram caption, labeled when Threads leads. If Instagram already has a preview, direct Hanif to the earlier preview to approve it. A ❌ on either preview still stops any unsent publication.
 
