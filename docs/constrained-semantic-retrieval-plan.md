@@ -267,7 +267,7 @@ Closed vocabularies live in `src/shared/lib/search-facets.ts` (not invented per 
 
 - genres: `techno`, `house`, `jazz`, `tango`, `rock`, `folk`, `classical`, `reggaeton`, `hip-hop`, `indie`, `electronic` (extend only from eval failures)
 - vibes: `intimate`, `romantic`, `relaxed`, `energetic`, `underground`, `family`, `touristy`
-- activities: `live-music`, `dancing`, `dinner`, `drinks`, `workshop`, `talk`, `outdoor`, `screening`
+- activities: `live-music`, `dancing`, `dinner`, `drinks`, `workshop`, `talk`, `guided-visit`, `outdoor`, `screening`
 - audience: `couples`, `friends`, `families`, `solo`, `networking`
 - setting: `indoor`, `outdoor`, `seated`, `standing`
 - eventType: `concert`, `party`, `class`, `festival`, `exhibition`, `food`, `sports`, `meetup`

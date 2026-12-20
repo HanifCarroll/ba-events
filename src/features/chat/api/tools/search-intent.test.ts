@@ -37,6 +37,14 @@ afterEach(() => {
 });
 
 describe("canonicalizeSearchIntent — free language", () => {
+  it.each(["visitas guiadas", "recorrido guiado", "guided tours"])(
+    "recognizes %s as a guided visit preference",
+    async (query) => {
+      const intent = await canonicalizeSearchIntent({ query }, WEDNESDAY_NOON);
+      expect(intent.prefer.activities).toContain("guided-visit");
+    }
+  );
+
   it("routes generic bilingual city discovery to filters while retaining the full hard boundary", async () => {
     for (const query of [
       "events in Buenos Aires this week",

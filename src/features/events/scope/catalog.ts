@@ -27,6 +27,20 @@ export function scopeDayStart(now: Date) {
   return baDayStartIso(baCalendarDay(now));
 }
 
+// Candidate text only; the scope judge still decides from the full evidence.
+const GUIDED_VISIT_PATTERNS = [
+  "%visita guiada%",
+  "%visitas guiadas%",
+  "%visita abierta%",
+  "%visita comentada%",
+  "%recorrido guiado%",
+  "%recorridos guiados%",
+  "%recorrido mediado%",
+  "%guided tour%",
+  "%guided visit%",
+  "%guided walk%",
+];
+
 /** Cron prioritizes recently cleared judgments, then recent imports/edits. Backfill uses a stable start/id cursor. */
 export async function readScopePage(
   db: D1Database,
@@ -35,14 +49,23 @@ export async function readScopePage(
   options: {
     after?: Pick<ScopeRow, "starts_at" | "id"> | undefined;
     recentSince?: string | undefined;
+    guidedVisitsOnly?: boolean;
   } = {}
 ): Promise<ScopeRow[]> {
-  const { after, recentSince } = options;
+  const { after, recentSince, guidedVisitsOnly } = options;
   const { results } = await db
     .prepare(`SELECT e.id, e.name, v.name AS venue, e.source, e.starts_at, e.scope, s.input
     FROM events e LEFT JOIN venues v ON v.id = e.venue_id JOIN event_scope_inputs s ON s.id = e.id
     WHERE e.status = 'scheduled' AND e.starts_at >= ?1 AND (e.scope IS NULL OR e.scope_version IS NOT ?2)
       AND (?3 IS NULL OR (e.starts_at, e.id) > (?3, ?4))
+      ${
+        guidedVisitsOnly
+          ? `AND e.scope = 'in' AND e.event_kind = 'talk' AND EXISTS (
+        SELECT 1 FROM json_each(?7) AS pattern
+        WHERE (e.name || ' ' || coalesce(e.description_es, '') || ' ' || coalesce(e.description_en, '')) LIKE pattern.value
+      )`
+          : ""
+      }
     ORDER BY CASE WHEN e.scope_invalidated_at >= ?5 THEN e.scope_invalidated_at END DESC,
       (e.updated_at >= ?5) DESC, e.starts_at, e.id LIMIT ?6`)
     .bind(
@@ -51,7 +74,8 @@ export async function readScopePage(
       after?.starts_at ?? null,
       after?.id ?? null,
       recentSince ?? null,
-      limit
+      limit,
+      ...(guidedVisitsOnly ? [JSON.stringify(GUIDED_VISIT_PATTERNS)] : [])
     )
     .all<ScopeRow>();
   return results;
@@ -148,7 +172,8 @@ export async function processScopeBatch(
         scope_reason: reason,
         scope_judged_at: judgedAt,
         scope_version: SCOPE_VERSION,
-        event_kind: kind,
+        event_kind: kind === "guided_visit" ? null : kind,
+        extended_event_kind: kind === "guided_visit" ? kind : null,
       };
       return write.bind(
         ...judgmentColumns.map((column) => judgment[column]),

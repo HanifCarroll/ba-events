@@ -41,6 +41,7 @@ const CHILL_KINDS = new Set([
   "theater",
   "film",
   "talk",
+  "guided_visit",
   "workshop",
 ]);
 

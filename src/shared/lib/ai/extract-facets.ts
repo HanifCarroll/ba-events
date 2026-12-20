@@ -105,7 +105,8 @@ RULES
   when there is no evidence. Do not guess.
 - Arrays are multi-label: retain both a supported format and participant action.
   A class or workshop where participants dance can include both workshop and dancing;
-  do not replace the actual activity with the format alone.
+  do not replace the actual activity with the format alone. Use guided-visit for
+  a guided tour or recorrido guiado, not a self-guided visit or a talk.
 - Do NOT infer "romantic" from "dinner" alone — an event can be a dinner
   without being romantic. Only mark romantic if the text says it is.
 - Do NOT infer a music genre from the event category alone; require real genre

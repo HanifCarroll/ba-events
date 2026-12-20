@@ -65,13 +65,13 @@ describe("generateSuggestions", () => {
   );
 
   it("uses event_kind for single-recommendation vibe refinements", () => {
-    const theaterPick = generateSuggestions({
-      originalQuery: "teatro hoy",
+    const visitPick = generateSuggestions({
+      originalQuery: "visita guiada hoy",
       toolInput: { timeFilter: "today" },
       results: [
         {
           categories: [],
-          event_kind: "theater",
+          event_kind: "guided_visit",
           is_free: false,
           price: 12000,
           venue_neighborhood: "Almagro",
@@ -79,7 +79,7 @@ describe("generateSuggestions", () => {
       ],
       locale: "es",
     });
-    expect(theaterPick.map((s) => s.id)).toEqual([
+    expect(visitPick.map((s) => s.id)).toEqual([
       "more-energy",
       "different-area",
       "more-budget",

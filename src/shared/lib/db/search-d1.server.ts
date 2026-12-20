@@ -8,7 +8,7 @@ import { catalogArtworkUrl } from "../artwork-url.ts";
 import { EVENT_KINDS } from "../event-kind.ts";
 import { tsRankCd, websearchToFts5 } from "../search/websearch-fts5.ts";
 import type { ChatEventPayload, EventFilters, Venue } from "../types.ts";
-import { eventColumnsWith } from "./event-columns.ts";
+import { EVENT_KIND_SQL, eventColumnsWith } from "./event-columns.ts";
 import {
   sqlInScope,
   sqlPublicLocation,
@@ -23,8 +23,8 @@ export const SEMANTIC_MATCH_THRESHOLD = 0.2;
 
 /** Event fields and joined venue fields in the search projection. */
 export const EVENT_COLUMNS = [
-  ...eventColumnsWith("public", "card", "search").map(
-    (column) => `e.${column}`
+  ...eventColumnsWith("public", "card", "search").map((column) =>
+    column === "event_kind" ? `${EVENT_KIND_SQL} AS event_kind` : `e.${column}`
   ),
   "v.name AS venue_name",
   "v.neighborhood AS venue_neighborhood",

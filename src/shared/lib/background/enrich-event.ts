@@ -17,6 +17,7 @@ import {
   CURRENT_EMBEDDING_VERSION,
   generateEmbedding,
 } from "#shared/lib/ai/embeddings.ts";
+import { EVENT_KIND_SQL } from "#shared/lib/db/event-columns.ts";
 import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
 import { writeEvent } from "#shared/lib/db/event-write.ts";
 import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
@@ -723,7 +724,7 @@ export async function enrichScheduledEventBackgrounds(
 
   const { results } = await db
     .prepare(
-      `SELECT e.id, e.name, e.event_kind, e.venue_id, v.name AS venue_name,
+      `SELECT e.id, e.name, ${EVENT_KIND_SQL} AS event_kind, e.venue_id, v.name AS venue_name,
               v.neighborhood AS venue_neighborhood, e.location_hidden, e.location_tba,
               e.ticket_url, e.organizer_name, e.performers, e.description_es, e.description_en,
               e.categories, e.facets, e.price, e.is_free, e.search_document, e.embedding_version

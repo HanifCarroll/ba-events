@@ -8,6 +8,7 @@ export const EVENT_KINDS = [
   "film",
   "dance",
   "talk",
+  "guided_visit",
   "festival",
 ] as const;
 
@@ -31,6 +32,7 @@ export const EVENT_KIND_LABELS: Record<EventKind, { es: string; en: string }> =
     film: { es: "Cine", en: "Film" },
     dance: { es: "Danza", en: "Dance" },
     talk: { es: "Charla", en: "Talk" },
+    guided_visit: { es: "Visita guiada", en: "Guided visit" },
     festival: { es: "Festival", en: "Festival" },
   };
 

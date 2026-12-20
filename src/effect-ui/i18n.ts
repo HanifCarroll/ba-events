@@ -188,6 +188,7 @@ const KIND_KEYS: Record<EventKind, MessageKey> = {
   film: "event_kind_film",
   dance: "event_kind_dance",
   talk: "event_kind_talk",
+  guided_visit: "event_kind_guided_visit",
   festival: "event_kind_festival",
 };
 

@@ -247,6 +247,60 @@ it("reads linked D1 evidence and sends the 18 mundos contradiction with the actu
   }
 });
 
+it("asks Publisher Review to accept a source-supported Visita guiada", async () => {
+  const event = {
+    ...input.events[0]!,
+    title: "Recorrido por la colección",
+    kind: "guided_visit" as const,
+    description: null,
+  };
+  const file = new URL("./review-prompt.md", import.meta.url).pathname;
+  const review = await reviewWithOpenAI(
+    config,
+    "synthetic-token",
+    prompt,
+    {
+      ...input,
+      caption:
+        "Miércoles 25, 21:00 · Visita guiada. Recorrido por la colección.",
+      threads: null,
+      events: [event],
+    },
+    [file, file, file],
+    new Map([
+      [
+        id,
+        {
+          address: null,
+          observations: [],
+          officialPages: [
+            {
+              url: "https://museo.example.test/recorrido",
+              excerpt:
+                "Recorrido guiado por la colección de grabados a las 21:00.",
+              fields: ["description"],
+            },
+          ],
+        },
+      ],
+    ]),
+    async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      expect(body.instructions).toContain(
+        "Accept `Visita guiada` when the Source Evidence describes a scheduled guided visit"
+      );
+      expect(body.input[0].content).toContainEqual({
+        type: "input_text",
+        text: expect.stringMatching(
+          /"kind":"guided_visit".*Recorrido guiado por la colección/u
+        ),
+      });
+      return response([{ id, ...OK }]);
+    }
+  );
+  expect(review.events).toEqual([{ id, ...OK }]);
+});
+
 it("refuses missing, duplicate, invalid, or invented event verdicts", async () => {
   const file = new URL("./review-prompt.md", import.meta.url).pathname; // Fake bytes; the injected API never decodes them.
   for (const events of [

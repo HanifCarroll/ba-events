@@ -10,6 +10,10 @@ BA Eventos is an agenda for independent culture in the City of Buenos Aires, for
 One scheduled instance of a show, exhibition, or other activity; two separately scheduled performances of the same show are two **Events** (Spanish: “evento,” or “plan” in social recommendations).
 _Avoid_: Occurrence, slot, show as a name for every kind of event
 
+**Guided Visit**:
+A scheduled **Event** where someone leads attendees through a museum, exhibition, building, or **Barrio** (“Visita guiada”). The visit is distinct from the exhibition itself, its opening, or a talk about it.
+_Avoid_: Talk, exhibition, self-guided visit as a name for the guided Event
+
 **Event Listing**:
 BA Eventos’ record of one **Event**, distinct from the activity itself and from the **Source Post** that announced it.
 _Avoid_: Import, source page

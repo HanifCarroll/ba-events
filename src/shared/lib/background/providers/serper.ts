@@ -91,6 +91,10 @@ export function buildSerperQuery(ctx: BackgroundQueryContext): string {
   }
 
   if (ctx.kind === "work") {
+    if (ctx.workType === "guided_visit")
+      return isEs
+        ? `${subject}${venue} visita guiada Buenos Aires`
+        : `${subject}${venue} guided tour Buenos Aires`;
     switch (ctx.workType) {
       case "film":
         return isEs

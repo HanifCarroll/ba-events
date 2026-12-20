@@ -6,22 +6,11 @@
 import { Effect, Schema } from "effect";
 
 import { UrlStringSchema } from "#shared/lib/effect/schema.ts";
+import { EVENT_KINDS } from "#shared/lib/event-kind.ts";
 
 export type BackgroundKind = "work" | "artist" | "venue";
 
-export const BACKGROUND_WORK_TYPE_VALUES = [
-  "film",
-  "theater",
-  "music",
-  "exhibition",
-  "dance",
-  "literature",
-  "talk",
-  "festival",
-  "fair",
-  "workshop",
-  "other",
-] as const;
+export const BACKGROUND_WORK_TYPE_VALUES = [...EVENT_KINDS, "other"] as const;
 
 export type BackgroundWorkType = (typeof BACKGROUND_WORK_TYPE_VALUES)[number];
 

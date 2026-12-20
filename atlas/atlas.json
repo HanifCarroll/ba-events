@@ -40,7 +40,7 @@
       "id": "home",
       "title": "Home agenda",
       "route": "/",
-      "description": "Signed out, first visit, Spanish; the featured Agenda Card shows its advance price",
+      "description": "Signed out, first visit, Spanish; Agenda Cards show an advance price and a Visita guiada label",
       "notes": "",
       "viewport": "desktop",
       "area": "agenda",
@@ -49,6 +49,7 @@
       },
       "sources": [
         "atlas/capture.sh",
+        "src/shared/lib/db/event-columns.ts",
         "index.html",
         "messages/en.json",
         "messages/es.json",
@@ -236,7 +237,7 @@
       "id": "home-gratis",
       "title": "Free filter",
       "route": "/?f=gratis",
-      "description": "Filtered agenda with matching events",
+      "description": "Filtered agenda with free events, including a Visita guiada",
       "notes": "",
       "viewport": "desktop",
       "area": "agenda",
@@ -245,6 +246,7 @@
       },
       "sources": [
         "atlas/capture.sh",
+        "src/shared/lib/db/event-columns.ts",
         "index.html",
         "messages/en.json",
         "messages/es.json",
@@ -3153,7 +3155,7 @@
       "id": "home-english",
       "title": "Home in English",
       "route": "/",
-      "description": "English selected; catalog titles remain in Spanish",
+      "description": "English selected; Guided visit is translated while Catalog titles remain in Spanish",
       "notes": "",
       "viewport": "desktop",
       "area": "agenda",
@@ -3162,6 +3164,7 @@
       },
       "sources": [
         "atlas/capture.sh",
+        "src/shared/lib/db/event-columns.ts",
         "index.html",
         "messages/en.json",
         "messages/es.json",
@@ -4373,7 +4376,7 @@
         },
         {
           "from": "home-finde",
-          "action": "Taps Gratis to look for free events",
+          "action": "Taps Gratis to find free events, including a Visita guiada",
           "to": "home-gratis"
         },
         {
@@ -4737,7 +4740,7 @@
       "steps": [
         {
           "from": "home",
-          "action": "Selects EN in the header",
+          "action": "Selects EN to read Guided visit and the other labels in English",
           "to": "home-english"
         },
         {

@@ -184,6 +184,13 @@ const PREFER_ALIASES: Record<PreferFacetKey, PreferAlias[]> = {
   ],
   activities: [
     ...ACTIVITY_VALUES.map((v) => ({ phrase: normalizeText(v), value: v })),
+    { phrase: "visita guiada", value: "guided-visit" },
+    { phrase: "visitas guiadas", value: "guided-visit" },
+    { phrase: "recorrido guiado", value: "guided-visit" },
+    { phrase: "recorridos guiados", value: "guided-visit" },
+    { phrase: "guided visits", value: "guided-visit" },
+    { phrase: "guided tour", value: "guided-visit" },
+    { phrase: "guided tours", value: "guided-visit" },
     { phrase: "live", value: "live-music" },
     { phrase: "vivo", value: "live-music" },
     { phrase: "en vivo", value: "live-music" },

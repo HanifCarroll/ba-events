@@ -18,7 +18,7 @@ import { catalogArtworkUrl } from "../artwork-url.ts";
 import { isEventKind } from "../event-kind.ts";
 import { eventFacetsSchema, type EventFacets } from "../search-facets.ts";
 import type { ChatEventPayload, EventCredit, Venue } from "../types.ts";
-import { eventColumnsWith } from "./event-columns.ts";
+import { EVENT_KIND_SQL, eventColumnsWith } from "./event-columns.ts";
 import {
   sqlAgendaEligible,
   sqlDisplayableStatus,
@@ -229,7 +229,7 @@ async function selectAgendaRows<T extends AgendaRow>(
       CASE WHEN ${sqlPublicLocation("e")} THEN v.id END AS venue_id,
       CASE WHEN ${sqlPublicLocation("e")} THEN v.name END AS venue_name,
       CASE WHEN ${sqlPublicLocation("e")} THEN v.neighborhood END AS venue_neighborhood,
-      e.location_hidden, e.location_tba, e.price, e.is_free, e.event_kind,
+      e.location_hidden, e.location_tba, e.price, e.is_free, ${EVENT_KIND_SQL} AS event_kind,
       (e.event_kind = 'music'
         OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.eventType') WHERE value = 'concert')
         OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.activities') WHERE value = 'live-music')) AS music,

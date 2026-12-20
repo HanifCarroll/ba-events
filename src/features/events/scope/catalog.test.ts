@@ -13,8 +13,15 @@ import {
   NAME_FOLD_FROM,
   venueNameKey,
 } from "#features/import/core/venue-identity.ts";
+import { caption, cardKicker } from "#features/instagram-publisher/copy.ts";
 import { runWindow } from "#features/instagram-publisher/formats.ts";
-import { catalogSql } from "#features/instagram-publisher/runtime.ts";
+import {
+  catalogSql,
+  toCatalogEvent,
+} from "#features/instagram-publisher/runtime.ts";
+import { selectEvents } from "#features/instagram-publisher/select.ts";
+import { threadsText } from "#features/instagram-publisher/threads-copy.ts";
+import { eventByIdD1 } from "#shared/lib/db/event-reads-d1.server.ts";
 
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import {
@@ -351,6 +358,73 @@ describe("D1 scope judgments", () => {
     expect(
       (await readScopePage(db, scopeDayStart(now), 1)).map((row) => row.id)
     ).toEqual(["other"]);
+  });
+
+  it("rejudges likely guided visits and labels them in public reads and social drafts", async () => {
+    await db
+      .prepare(`INSERT INTO venues (id, name, neighborhood) VALUES
+      ('museum', 'Museo Ficticio', 'Almagro'), ('hall', 'Sala Ficticia', 'Boedo'),
+      ('library', 'Biblioteca Ficticia', 'Flores')`)
+      .run();
+    await seedEvidence();
+    await db
+      .prepare(`INSERT INTO events (id, name, description_en, venue_id, starts_at, source, scope, scope_version, event_kind) VALUES
+      ('visit', 'Visita abierta al museo', NULL, 'museum', ?1, 'luma', 'in', 'old-rule', 'talk'),
+      ('tour', 'Patrimonio del barrio', 'A guided tour of local buildings.', 'library', ?1, 'luma', 'in', 'old-rule', 'talk'),
+      ('old', 'Recorrido guiado por el teatro', NULL, NULL, '2026-11-18T17:00:00.000Z', 'luma', 'in', 'old-rule', 'talk'),
+      ('out', 'Visita guiada comercial', NULL, NULL, ?1, 'luma', 'out', 'old-rule', NULL),
+      ('talk', 'Charla sobre grabados', NULL, 'hall', ?1, 'luma', 'in', 'old-rule', 'talk')`)
+      .bind(start)
+      .run();
+    await insertEvidence("visit");
+    await insertEvidence("tour");
+    await insertEvidence("talk");
+    await db
+      .prepare(
+        "UPDATE events SET scope = 'in', scope_version = 'old-rule', event_kind = 'talk' WHERE id IN ('visit', 'tour', 'talk')"
+      )
+      .run();
+
+    const options = { guidedVisitsOnly: true };
+    const first = await readScopePage(db, scopeDayStart(now), 1, options);
+    expect(first.map((row) => row.id)).toEqual(["tour"]);
+    const rows = await readScopePage(db, scopeDayStart(now), 10, {
+      ...options,
+      after: first[0],
+    });
+    expect(rows.map((row) => row.id)).toEqual(["visit"]);
+    const result = await processScopeBatch(db, [...first, ...rows], {
+      apply: true,
+      request: async (inputs) => ({
+        judgments: inputs.map((_, index) => ({
+          index,
+          scope: "in",
+          kind: "guided_visit",
+          reason: "It is a scheduled guided visit.",
+        })),
+      }),
+    });
+    expect(result).toMatchObject({ applied: 2, failed: 0 });
+    expect(await readScopePage(db, scopeDayStart(now), 10, options)).toEqual(
+      []
+    );
+    expect(await eventByIdD1(db, "visit")).toMatchObject({
+      event_kind: "guided_visit",
+    });
+    const window = runWindow("finde", "2026-11-20");
+    const { results } = await db.prepare(catalogSql(window)).all();
+    const picks = selectEvents(results.map(toCatalogEvent), "finde", window);
+    expect(picks.map(({ id, kind }) => ({ id, kind }))).toEqual([
+      { id: "talk", kind: "talk" },
+      { id: "tour", kind: "guided_visit" },
+      { id: "visit", kind: "guided_visit" },
+    ]);
+    const visit = picks.find((pick) => pick.id === "visit")!;
+    expect(cardKicker("finde", visit)).toContain(" · Visita guiada");
+    expect(caption("finde", window, picks)).toContain(" · Visita guiada.");
+    expect(threadsText("finde", picks)).toContain(
+      " · Visita guiada · Visita abierta al museo"
+    );
   });
 
   it("filters the Instagram catalog selection before ranking, even with intake evidence for every event", async () => {
