@@ -363,6 +363,23 @@ test("a failed viewport is retried once independently without redoing successful
     ["desktop", ["home"]],
     ["phone", ["home", "home-glossary"]],
     ["phone", ["home-glossary"]],
+    ["phone", ["home-glossary"]],
   ]);
   expect([...failures]).toEqual([["home-glossary", "phone: test timeout"]]);
+});
+
+test("Atlas capture keeps a screen that passes on its second retry", async () => {
+  const { states } = requestedStates(manifest, "home");
+  let attempts = 0;
+  const failures = await captureStates(
+    states,
+    scenarios,
+    async (_scenario, viewport, wanted) => {
+      if (viewport !== "desktop") return new Map();
+      attempts += 1;
+      return attempts < 3 ? new Map([["home", "timed out"]]) : new Map();
+    }
+  );
+  expect(attempts).toBe(3);
+  expect([...failures]).toEqual([]);
 });
