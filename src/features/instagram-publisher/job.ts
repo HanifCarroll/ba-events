@@ -581,6 +581,7 @@ export class Job {
       return {
         window,
         events,
+        counts,
         caption: captionFor(format, window, events, null, counts),
         frames,
         track: null,
@@ -673,7 +674,11 @@ export class Job {
     }
     if (current) this.prepareCardChanges(current, draft);
     this.queueRebuiltReply(draft);
-    this.prepareRevision(draft, this.s.config());
+    this.prepareRevision(
+      draft,
+      this.s.config(),
+      "counts" in built ? built.counts : undefined
+    );
     await this.tryReview(
       draft,
       this.reviewSlot(draft, built.window, this.openThreadsWindow(draft))
@@ -683,7 +688,11 @@ export class Job {
     return this.loadDraft(id)!;
   }
 
-  private prepareRevision(draft: Draft, config: Config) {
+  private prepareRevision(
+    draft: Draft,
+    config: Config,
+    counts?: CatalogCounts
+  ) {
     if (draft.slack.auto !== undefined) return;
     this.verifyFrames(draft);
     const { format } = draft;
@@ -699,7 +708,7 @@ export class Job {
             config.threads.auto[format],
             {
               topicTag: threadsTopicTag(format, draft.events),
-              replyText: threadsLinkReply(format, draft.events.length),
+              replyText: threadsLinkReply(format, draft.events.length, counts),
             }
           ),
           revision: draft.revision,
@@ -3906,6 +3915,7 @@ export class Job {
           if (draft.r2Uploaded === igPrefix) {
             return `${r2.publicBaseUrl}/${igPrefix}/frame-2.jpg`;
           }
+          this.verifyFrames(draft);
           const key = `threads/${draft.id}/${draft.framesHash.slice(0, 12)}/card-1.jpg`;
           await this.s.r2Put(r2.bucket, key, cardFrame);
           return `${r2.publicBaseUrl}/${key}`;

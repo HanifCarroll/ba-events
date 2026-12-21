@@ -127,6 +127,7 @@ export async function advanceThreads(
     };
     const postLinkReply = async (api: ThreadsApi) => {
       if (!draft.mediaId || !draft.replyText || draft.replyDone) return;
+      if (!s.enabled() || s.now() >= window.cutoff) return;
       try {
         if (!draft.replyContainerId) {
           draft.replyContainerId = await api.createReply(
@@ -151,7 +152,7 @@ export async function advanceThreads(
           if (status !== "IN_PROGRESS") return;
           if (poll < 3) await s.sleep(5_000);
         }
-        if (!replyReady) return;
+        if (!replyReady || !s.enabled() || s.now() >= window.cutoff) return;
         draft.replyMediaId = await api.publish(draft.replyContainerId);
         draft.replyDone = true;
         s.save();
@@ -241,7 +242,14 @@ export async function advanceThreads(
           await api.checkLimit();
           await checkGate();
           if (!s.enabled()) return;
-          const imageUrl = (await s.imageUrl?.().catch(() => null)) ?? null;
+          const imageUrl =
+            (await s.imageUrl?.().catch((err) => {
+              const reason = err instanceof Error ? err.message : String(err);
+              s.log(
+                `Threads: imagen no disponible (${reason}); se publica como texto`
+              );
+              return null;
+            })) ?? null;
           draft.containerId = await api.create(draft.text!, draftId, {
             imageUrl,
             topicTag: draft.topicTag ?? null,

@@ -212,8 +212,8 @@ Para salir sin gastar esta semana en Buenos Aires (entrada gratis):
 ```
 
 Use `Visita guiada` for a scheduled guided visit. When the catalog has no `event_kind`, omit ` · {tipo}`. Self-reply link text:
-- Hoy: `Toda la agenda de hoy filtrada por barrio y precio: baeventos.com/agenda/hoy` (or `Hay {extra} planes más para hoy filtrados por barrio y precio: baeventos.com/agenda/hoy`).
-- Este finde: `Toda la agenda del finde filtrada por barrio y precio: baeventos.com/agenda/fin-de-semana` (or `Hay {extra} planes más para este finde filtrados por barrio y precio: baeventos.com/agenda/fin-de-semana`).
+- Hoy: `Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy` (or `Hay {extra} planes más para hoy en Buenos Aires: baeventos.com/agenda/hoy`).
+- Este finde: `Toda la agenda del finde en Buenos Aires: baeventos.com/agenda/fin-de-semana` (or `Hay {extra} planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana`).
 - Gratis: `Lista completa de planes gratis de esta semana: baeventos.com/agenda/gratis` (or `Hay {extra} planes gratis más esta semana: baeventos.com/agenda/gratis`).
 
 In Slack show the exact Threads text once under `*Threads post*`. Use one verdict naming both destinations when they share a gate. Keep both deadlines if they differ. If only one destination needs approval, name it and its deadline first. Give the other destination's instruction separately in English. Keep the Instagram caption, labeled when Threads leads. If Instagram already has a preview, direct Hanif to the earlier preview to approve it. A ❌ on either preview still stops any unsent publication.

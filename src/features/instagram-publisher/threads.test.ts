@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { FakeThreads } from "./fake-threads.ts";
 import { addDays, baInstant, priceLabel } from "./format.ts";
 import { parseDraftId } from "./formats.ts";
 import { readConfig } from "./runtime.ts";
@@ -210,10 +211,10 @@ describe("Threads text fitting", () => {
     expect(threadsTopicTag("hoy", [music])).toBe("Música en Vivo");
     expect(threadsTopicTag("gratis", [pick])).toBe("Cultura Buenos Aires");
     expect(threadsLinkReply("hoy", 2, 18)).toBe(
-      "Hay 16 planes más para hoy filtrados por barrio y precio: baeventos.com/agenda/hoy"
+      "Hay 16 planes más para hoy en Buenos Aires: baeventos.com/agenda/hoy"
     );
     expect(threadsLinkReply("finde", 3, 30)).toBe(
-      "Hay 27 planes más para este finde filtrados por barrio y precio: baeventos.com/agenda/fin-de-semana"
+      "Hay 27 planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana"
     );
     expect(threadsLinkReply("gratis", 3)).toBe(
       "Lista completa de planes gratis de esta semana: baeventos.com/agenda/gratis"
@@ -506,6 +507,51 @@ describe("Threads Graph requests", () => {
     );
     expect(calls[8]![0].searchParams.get("metric")).toBe(
       "views,followers_count"
+    );
+  });
+
+  it("logs and falls back to TEXT when imageUrl fails, and skips self-reply if disabled right after root publish", async () => {
+    const window = threadsWindow("hoy", "2026-11-30");
+    const draft = newThreadsDraft("Cine en Boedo\n\n¿Vas?", true, {
+      topicTag: "Cine Independiente",
+      replyText:
+        "Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy",
+    });
+    const logs: string[] = [];
+    let enabled = true;
+    const api = new FakeThreads();
+    const basePermalink = api.permalink.bind(api);
+    api.permalink = async (id: string) => {
+      enabled = false;
+      return basePermalink(id);
+    };
+    await advanceThreads("hoy-2026-11-30", draft, window, {
+      api: async () => api,
+      now: () => window.publishAt,
+      sleep: async () => {},
+      save: () => {},
+      reactions: async () => ({ approved: true, rejected: false }),
+      enabled: () => enabled,
+      auto: () => true,
+      checkEvents: async () => {},
+      imageUrl: async () => {
+        throw new Error("R2 down");
+      },
+      log: (line) => logs.push(line),
+    });
+    expect(draft.state).toBe("published");
+    expect(draft.replyDone).toBeUndefined();
+    expect(api.posts).toHaveLength(1);
+    expect(api.replyPosts).toHaveLength(0);
+    expect(logs.some((line) => line.includes("R2 down"))).toBe(true);
+    expect(
+      threadsLinkReply("finde", 6, {
+        total: 8,
+        extra: 3,
+        allShownVisible: false,
+      })
+    ).toBe(
+      "Hay 3 planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana"
     );
   });
 });

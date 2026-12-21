@@ -3,7 +3,7 @@ import { EVENT_KIND_LABELS, type EventKind } from "#shared/lib/event-kind.ts";
 import type { PreviewGate } from "./copy.ts";
 import { addDays, baInstant, baLocal, displayTitle, hhmm } from "./format.ts";
 import type { FormatKey } from "./formats.ts";
-import type { PostEvent } from "./select.ts";
+import type { CatalogCounts, PostEvent } from "./select.ts";
 
 export type ThreadsFormat = Exclude<FormatKey, "reel">;
 export const isThreadsFormat = (format: FormatKey): format is ThreadsFormat =>
@@ -143,10 +143,6 @@ export function threadsText(
   const fits = (text: string) => Array.from(text).length <= 500;
   if (fits(build(false))) return build(false);
   if (fits(build(true))) return build(true);
-  while (picks.length > min) {
-    picks.pop();
-    if (fits(build(true))) return build(true);
-  }
   return null;
 }
 
@@ -154,18 +150,23 @@ export function threadsText(
 export function threadsLinkReply(
   format: ThreadsFormat,
   shown: number,
-  totalQualifying?: number
+  catalog?: number | CatalogCounts
 ): string {
-  const extra = totalQualifying !== undefined ? totalQualifying - shown : 0;
+  const extra =
+    catalog === undefined
+      ? 0
+      : typeof catalog === "number"
+        ? Math.max(0, catalog - shown)
+        : catalog.extra;
   switch (format) {
     case "hoy":
       return extra >= 2
-        ? `Hay ${extra} planes más para hoy filtrados por barrio y precio: baeventos.com/agenda/hoy`
-        : "Toda la agenda de hoy filtrada por barrio y precio: baeventos.com/agenda/hoy";
+        ? `Hay ${extra} planes más para hoy en Buenos Aires: baeventos.com/agenda/hoy`
+        : "Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy";
     case "finde":
       return extra >= 3
-        ? `Hay ${extra} planes más para este finde filtrados por barrio y precio: baeventos.com/agenda/fin-de-semana`
-        : "Toda la agenda del finde filtrada por barrio y precio: baeventos.com/agenda/fin-de-semana";
+        ? `Hay ${extra} planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana`
+        : "Toda la agenda del finde en Buenos Aires: baeventos.com/agenda/fin-de-semana";
     case "gratis":
       return extra >= 3
         ? `Hay ${extra} planes gratis más esta semana: baeventos.com/agenda/gratis`
