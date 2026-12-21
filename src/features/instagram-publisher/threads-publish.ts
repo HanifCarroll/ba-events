@@ -7,6 +7,17 @@ export interface ThreadsDraft {
   state: "waiting" | "publishing" | "published" | "skipped" | "held" | "failed";
   /** Frozen before the preview is sent: this is also the exact recovery key. */
   text: string | null;
+  /** Topic tag for the root post (rotated by lead event kind). */
+  topicTag?: string | null;
+  /** Optional self-reply text carrying the BA Eventos Agenda deep link. */
+  replyText?: string | null;
+  /** Self-reply publication state (best-effort after root post publishes). */
+  replyContainerId?: string | null;
+  replyMediaId?: string | null;
+  replyDone?: boolean;
+  /** Tracks whether the current container attached an image and whether image creation failed. */
+  imageUsed?: boolean;
+  imageFallback?: boolean;
   /** Auto mode saved for the original revision; absent on older drafts means manual. */
   auto?: boolean;
   /** Revision that owns this attempt, even when it had no Slack preview. */
@@ -32,12 +43,15 @@ export interface ThreadsDraft {
 
 export function newThreadsDraft(
   text: string | null,
-  auto: boolean
+  auto: boolean,
+  options?: { topicTag?: string | null; replyText?: string | null }
 ): ThreadsDraft {
   const error = text === null ? "la lista no cabe en 500 caracteres" : null;
   return {
     state: error ? "failed" : "waiting",
     text,
+    ...(options?.topicTag ? { topicTag: options.topicTag } : {}),
+    ...(options?.replyText ? { replyText: options.replyText } : {}),
     auto,
     containerId: null,
     mediaId: null,
@@ -89,6 +103,8 @@ interface Services {
   enabled(): boolean;
   auto(): boolean;
   checkEvents(): Promise<void>;
+  /** Optional public URL of Slide 1's rendered event card to attach as an IMAGE root post. */
+  imageUrl?: (() => Promise<string | null>) | undefined;
   reply?: ((text: string) => Promise<unknown>) | undefined;
   log(text: string): void;
 }
@@ -112,12 +128,59 @@ export async function advanceThreads(
       draft.error = reason;
       settle(draft, "failed", threadsReplies.failed(reason));
     };
-    const confirm = async (api: ThreadsApi) => {
+    const canWriteReply = async (): Promise<boolean> => {
+      if (!s.enabled() || s.now() >= window.cutoff) return false;
+      const { approved, rejected } = await s.reactions();
+      if (!s.enabled() || s.now() >= window.cutoff) return false;
+      if (rejected) return false;
+      return approved || (draft.auto === true && s.auto());
+    };
+    const postLinkReply = async (api: ThreadsApi) => {
+      if (!draft.mediaId || !draft.replyText || draft.replyDone) return;
+      try {
+        if (!(await canWriteReply())) return;
+        if (!draft.replyContainerId) {
+          draft.replyContainerId = await api.createReply(
+            draft.mediaId,
+            draft.replyText,
+            draftId
+          );
+          s.save();
+        }
+        let replyReady = false;
+        for (let poll = 0; poll < 4; poll++) {
+          const status = await api.status(draft.replyContainerId);
+          if (status === "FINISHED") {
+            replyReady = true;
+            break;
+          }
+          if (status === "ERROR" || status === "EXPIRED") {
+            draft.replyContainerId = null;
+            s.save();
+            return;
+          }
+          if (status !== "IN_PROGRESS") return;
+          if (poll < 3) await s.sleep(5_000);
+        }
+        if (!replyReady || !(await canWriteReply())) return;
+        draft.replyMediaId = await api.publish(draft.replyContainerId);
+        draft.replyDone = true;
+        s.save();
+      } catch (error) {
+        const reason =
+          error instanceof ThreadsError ? error.message : "error en respuesta";
+        s.log(
+          `Threads: no se pudo publicar la respuesta con enlace (${reason})`
+        );
+      }
+    };
+    const confirm = async (api: ThreadsApi, allowReply: boolean) => {
       const permalink = await api.permalink(draft.mediaId!);
       draft.permalink = permalink;
       draft.error = null;
       settle(draft, "published", threadsReplies.published(permalink));
       s.save();
+      if (allowReply) await postLinkReply(api);
     };
     let eventsChecked = false;
     const checkGate = async () => {
@@ -150,7 +213,7 @@ export async function advanceThreads(
     };
     try {
       if (draft.mediaId) {
-        await confirm(await s.api());
+        await confirm(await s.api(), false);
       } else if (draft.attemptedAt) {
         const api = await s.api();
         const since = Date.parse(draft.attemptedAt);
@@ -172,7 +235,7 @@ export async function advanceThreads(
           draft.publishedAt = new Date(post.stamp).toISOString();
           draft.failures = 0;
           s.save();
-          await confirm(api);
+          await confirm(api, false);
         } else if (s.now().getTime() >= pendingUntil!) {
           fail(
             matches.length
@@ -189,7 +252,22 @@ export async function advanceThreads(
           await api.checkLimit();
           await checkGate();
           if (!s.enabled()) return;
-          draft.containerId = await api.create(draft.text!, draftId);
+          const imageUrl = draft.imageFallback
+            ? null
+            : ((await s.imageUrl?.().catch((err) => {
+                const reason = err instanceof Error ? err.message : String(err);
+                s.log(
+                  `Threads: imagen no disponible (${reason}); se publica como texto`
+                );
+                return null;
+              })) ?? null);
+          await checkGate();
+          if (!s.enabled()) return;
+          draft.containerId = await api.create(draft.text!, draftId, {
+            imageUrl,
+            topicTag: draft.topicTag ?? null,
+          });
+          draft.imageUsed = Boolean(imageUrl);
           draft.state = "publishing";
           s.save();
         }
@@ -204,7 +282,11 @@ export async function advanceThreads(
             break;
           }
           if (status === "ERROR" || status === "EXPIRED") {
+            if (status === "ERROR" && draft.imageUsed) {
+              draft.imageFallback = true;
+            }
             draft.containerId = null;
+            draft.imageUsed = false;
             throw new ThreadsError(
               `contenedor ${status === "EXPIRED" ? "vencido" : "con error"}`
             );
@@ -234,7 +316,7 @@ export async function advanceThreads(
         draft.publishedAt = s.now().toISOString();
         draft.failures = 0;
         s.save();
-        await confirm(api);
+        await confirm(api, true);
       }
     } catch (error) {
       if (error instanceof PublishStop) {

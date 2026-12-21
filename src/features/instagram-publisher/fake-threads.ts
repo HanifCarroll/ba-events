@@ -1,6 +1,7 @@
 import {
   ThreadsError,
   type ThreadsApi,
+  type ThreadsCreateOptions,
   type ThreadsPost,
 } from "./threads-api.ts";
 
@@ -8,6 +9,9 @@ import {
 export class FakeThreads implements ThreadsApi {
   calls: string[] = [];
   containers = new Map<string, string>();
+  createdOptions = new Map<string, ThreadsCreateOptions | undefined>();
+  replies = new Map<string, { parentId: string; text: string }>();
+  replyPosts: Array<{ id: string; parentId: string; text: string }> = [];
   posts: ThreadsPost[] = [];
   clock = Date.parse("2026-11-19T15:00:00.000Z");
   containerStatus = "FINISHED";
@@ -16,10 +20,23 @@ export class FakeThreads implements ThreadsApi {
   permalinkUnavailable = false;
   next = 1;
 
-  async create(text: string) {
+  async create(
+    text: string,
+    _draftId?: string,
+    options?: ThreadsCreateOptions
+  ) {
     this.calls.push("create");
     const id = `c${this.next++}`;
     this.containers.set(id, text);
+    this.createdOptions.set(id, options);
+    return id;
+  }
+
+  async createReply(parentMediaId: string, text: string) {
+    this.calls.push(`reply ${parentMediaId}`);
+    const id = `c${this.next++}`;
+    this.containers.set(id, text);
+    this.replies.set(id, { parentId: parentMediaId, text });
     return id;
   }
 
@@ -47,6 +64,17 @@ export class FakeThreads implements ThreadsApi {
   }
 
   async publish(id: string) {
+    const reply = this.replies.get(id);
+    if (reply) {
+      this.calls.push(`publish-reply ${id}`);
+      const mediaId = `r${this.next++}`;
+      this.replyPosts.unshift({
+        id: mediaId,
+        parentId: reply.parentId,
+        text: reply.text,
+      });
+      return mediaId;
+    }
     this.calls.push(`publish ${id}`);
     if (this.publishFault === "before")
       throw new ThreadsError("publicar: sin respuesta");

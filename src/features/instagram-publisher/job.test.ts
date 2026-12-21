@@ -144,6 +144,7 @@ class World {
   logs: string[] = [];
   recovery: Array<{ key: string; text: string }> = [];
   r2: string[] = [];
+  r2Files = new Map<string, string>();
   music = musicDir();
   config: Config = {
     auto: { hoy: false, finde: false, gratis: false, reel: false },
@@ -345,8 +346,9 @@ class World {
           ? this.reelReactions
           : this.reactions;
       },
-      r2Put: async (_bucket, key) => {
+      r2Put: async (_bucket, key, file) => {
         this.r2.push(key);
+        this.r2Files.set(key, file);
       },
       loadToken: async () => ({
         state: "ok",
@@ -7397,7 +7399,20 @@ describe("Threads in the publisher tick", () => {
       "recent",
       "publish c1",
       "permalink m2",
+      "reply m2",
+      "status c3",
+      "publish-reply c3",
     ]);
+    expect(w.threads.replyPosts).toHaveLength(1);
+    expect(w.threads.replyPosts[0]?.parentId).toBe("m2");
+    expect(w.threads.replyPosts[0]?.text).toBe(
+      "Hay 3 planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana"
+    );
+    const sharedDraft = w.draft();
+    expect(w.threads.createdOptions.get("c1")?.imageUrl).toBe(
+      `https://ig.example/instagram/${sharedDraft.id}/${sharedDraft.framesHash}/frame-2.jpg`
+    );
+    expect(w.r2.filter((key) => key.startsWith("threads/"))).toEqual([]);
     expect(w.draft()).toMatchObject({
       state: "published",
       threads: {
@@ -7506,10 +7521,60 @@ describe("Threads in the publisher tick", () => {
     await w.job().tick();
     expect(w.threads.posts).toHaveLength(1);
     expect(w.ig.published).toHaveLength(0);
-    expect(w.job().loadDraft("hoy-2026-11-17")).toMatchObject({
+    const hoyDraft = w.job().loadDraft("hoy-2026-11-17")!;
+    expect(hoyDraft).toMatchObject({
       state: "previewed",
       threads: { state: "published" },
     });
+    const expectedKey = `threads/${hoyDraft.id}/${hoyDraft.framesHash.slice(0, 12)}/card-1.jpg`;
+    expect(w.r2).toContain(expectedKey);
+    expect(w.r2Files.get(expectedKey)).toBe(hoyDraft.frames[1]);
+    expect(w.threads.createdOptions.get("c1")?.imageUrl).toBe(
+      `https://ig.example/${expectedKey}`
+    );
+  });
+
+  it("refuses to upload a tampered frame for Threads and falls back to TEXT cleanly, and falls back to TEXT when R2 is unset", async () => {
+    // Tampered Slide 1 frame: verifyFrames rejects before r2Put, so Threads posts as TEXT with no upload.
+    const tampered = new World();
+    tampered.config.threads.enabled = tampered.config.threads.auto.hoy = true;
+    tampered.catalog = weekend()
+      .slice(0, 2)
+      .map((event) => ({
+        ...event,
+        startsAt: baInstant("2026-11-17", 20).toISOString(),
+      }));
+    tampered.at("2026-11-17", 11, 20);
+    await tampered.job().tick();
+    const draft = tampered.job().loadDraft("hoy-2026-11-17")!;
+    writeFileSync(draft.frames[1]!, "tampered-bytes");
+    tampered.approve();
+    tampered.at("2026-11-17", 11, 30);
+    await tampered.job().tick();
+    expect(tampered.r2.filter((key) => key.startsWith("threads/"))).toEqual([]);
+    expect(tampered.threads.createdOptions.get("c1")?.imageUrl).toBeNull();
+    expect(tampered.threads.posts).toHaveLength(1);
+    expect(
+      tampered.logs.some((line) => line.includes("imagen no disponible"))
+    ).toBe(true);
+
+    // No R2 configured: no uploads attempted and Threads publishes cleanly as TEXT.
+    const noR2 = new World();
+    noR2.config.r2 = null;
+    noR2.config.threads.enabled = noR2.config.threads.auto.hoy = true;
+    noR2.catalog = weekend()
+      .slice(0, 2)
+      .map((event) => ({
+        ...event,
+        startsAt: baInstant("2026-11-17", 20).toISOString(),
+      }));
+    noR2.at("2026-11-17", 11, 20);
+    await noR2.job().tick();
+    noR2.at("2026-11-17", 11, 30);
+    await noR2.job().tick();
+    expect(noR2.r2).toEqual([]);
+    expect(noR2.threads.createdOptions.get("c1")?.imageUrl).toBeNull();
+    expect(noR2.threads.posts).toHaveLength(1);
   });
 
   it.each(["published", "unclear"])(
@@ -7581,7 +7646,7 @@ describe("Threads in the publisher tick", () => {
       await job.tick();
       expect(job.loadDraft(id)?.state).toBe("published");
       expect(
-        w.threads.calls.filter((call) => call.startsWith("publish"))
+        w.threads.calls.filter((call) => call.startsWith("publish "))
       ).toHaveLength(1);
     }
   );
@@ -7771,6 +7836,9 @@ describe("Threads in the publisher tick", () => {
       "recent",
       "publish c1",
       "permalink m2",
+      "reply m2",
+      "status c3",
+      "publish-reply c3",
     ]);
     expect(w.draft().threads).toMatchObject({
       state: "published",
@@ -8081,7 +8149,7 @@ describe("Threads fixture dry runs", () => {
       const text = readFileSync(join(out, "threads.txt"), "utf8");
       expect(Array.from(text).length).toBeLessThanOrEqual(500);
       if (format === "finde") {
-        expect(text).toContain("3 planes");
+        expect(text.match(/^• /gm)).toHaveLength(3);
         expect(text.match(/…/g)).toHaveLength(3);
       }
       await expect(text).toMatchFileSnapshot(

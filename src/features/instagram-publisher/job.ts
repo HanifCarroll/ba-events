@@ -161,7 +161,10 @@ import {
 import { threadsApi, type ThreadsApi } from "./threads-api.ts";
 import {
   isThreadsFormat,
+  threadsLinkReply,
+  threadsPicks,
   threadsText,
+  threadsTopicTag,
   threadsWindow,
   type ThreadsPreview,
 } from "./threads-copy.ts";
@@ -576,9 +579,20 @@ export class Job {
         outDir,
         FRAME[FORMATS[format].kind as "story" | "carousel"].height
       );
+      const threadsCounts = isThreadsFormat(format)
+        ? catalogCounts(
+            catalog,
+            format,
+            window,
+            threadsPicks(format, events),
+            skip
+          )
+        : undefined;
       return {
         window,
         events,
+        counts,
+        threadsCounts,
         caption: captionFor(format, window, events, null, counts),
         frames,
         track: null,
@@ -671,7 +685,11 @@ export class Job {
     }
     if (current) this.prepareCardChanges(current, draft);
     this.queueRebuiltReply(draft);
-    this.prepareRevision(draft, this.s.config());
+    this.prepareRevision(
+      draft,
+      this.s.config(),
+      "threadsCounts" in built ? built.threadsCounts : undefined
+    );
     await this.tryReview(
       draft,
       this.reviewSlot(draft, built.window, this.openThreadsWindow(draft))
@@ -681,7 +699,11 @@ export class Job {
     return this.loadDraft(id)!;
   }
 
-  private prepareRevision(draft: Draft, config: Config) {
+  private prepareRevision(
+    draft: Draft,
+    config: Config,
+    counts?: CatalogCounts
+  ) {
     if (draft.slack.auto !== undefined) return;
     this.verifyFrames(draft);
     const { format } = draft;
@@ -694,7 +716,15 @@ export class Job {
         draft.threads = {
           ...newThreadsDraft(
             threadsText(format, draft.events),
-            config.threads.auto[format]
+            config.threads.auto[format],
+            {
+              topicTag: threadsTopicTag(format, draft.events),
+              replyText: threadsLinkReply(
+                format,
+                threadsPicks(format, draft.events).length,
+                counts
+              ),
+            }
           ),
           revision: draft.revision,
         };
@@ -3892,6 +3922,19 @@ export class Job {
         enabled,
         auto: () => this.threadsAuto(draft),
         checkEvents: () => this.checkEvents(draft),
+        imageUrl: async () => {
+          const r2 = this.s.config().r2;
+          const cardFrame = draft.frames[1];
+          if (!r2 || !cardFrame || !existsSync(cardFrame)) return null;
+          const igPrefix = `instagram/${draft.id}/${draft.framesHash}`;
+          if (draft.r2Uploaded === igPrefix) {
+            return `${r2.publicBaseUrl}/${igPrefix}/frame-2.jpg`;
+          }
+          this.verifyFrames(draft);
+          const key = `threads/${draft.id}/${draft.framesHash.slice(0, 12)}/card-1.jpg`;
+          await this.s.r2Put(r2.bucket, key, cardFrame);
+          return `${r2.publicBaseUrl}/${key}`;
+        },
         reply: ts ? (text) => this.s.slackPost(text, ts, channel) : undefined,
         log: (text) => this.s.log(`${draft.id}: ${text}`),
       }).then(

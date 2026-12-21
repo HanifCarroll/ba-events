@@ -27,8 +27,22 @@ export interface ThreadsMetric {
   values?: Array<{ value?: number; end_time?: string }>;
 }
 
+export interface ThreadsCreateOptions {
+  readonly imageUrl?: string | null;
+  readonly topicTag?: string | null;
+}
+
 export interface ThreadsApi {
-  create(text: string, draftId: string): Promise<string>;
+  create(
+    text: string,
+    draftId: string,
+    options?: ThreadsCreateOptions
+  ): Promise<string>;
+  createReply(
+    parentMediaId: string,
+    text: string,
+    draftId: string
+  ): Promise<string>;
   status(containerId: string): Promise<string>;
   checkLimit(): Promise<void>;
   publish(containerId: string): Promise<string>;
@@ -122,15 +136,33 @@ export async function threadsApi(
     return body.data;
   };
   return {
-    create: async (text, draftId) =>
+    create: async (text, _draftId, options) => {
+      const topicTag = options?.topicTag?.trim() || "Buenos Aires";
+      const params: Record<string, string> = options?.imageUrl
+        ? {
+            media_type: "IMAGE",
+            image_url: options.imageUrl,
+            text,
+            topic_tag: topicTag,
+          }
+        : {
+            media_type: "TEXT",
+            text,
+            topic_tag: topicTag,
+          };
+      return requireId(
+        await request(`${user}/threads`, "crear contenedor", params, true)
+      );
+    },
+    createReply: async (parentMediaId, text, draftId) =>
       requireId(
         await request(
           `${user}/threads`,
-          "crear contenedor",
+          "crear respuesta",
           {
             media_type: "TEXT",
             text,
-            topic_tag: "Buenos Aires",
+            reply_to_id: parentMediaId,
             link_attachment: socialLink(
               agendaPathForDraft(draftId),
               draftId,
