@@ -2,13 +2,18 @@
  * The Este finde Reel as a HyperFrames 0.9.66 project, in the website's look (look.ts). Pure: it returns the files;
  * `runtime.ts` writes them next to the assets, the flyers, and the music and renders them.
  *
- * Timing: every card holds still for H = max(3.0 s, 0.35 s × W, C / 17) after its 0.5 s entrance and before its 0.2 s
- * exit, rounded up to a whole beat of the track, so every cut lands on a beat. Titles are fitted in the page after the
- * fonts load and before the timeline is built, and the flyer is sized into the space the words leave. During the hold
- * only the flyer moves (a slow 4% zoom); the text is still.
+ * Timing: snappy 12–18 s total runtime. Cover and closing cards target 1.45 s holds and event cards target
+ * clamp(1.25 s, 1.38 s, 1.0 + 0.03 × W) after a 0.25 s entrance and before a 0.15 s exit, rounded to whole beats
+ * and budgeted across the Reel so every cut lands on a beat and 4–6 event Reels stay strictly within 12–18 s.
+ * Full details and venue handles live in the caption.
  */
 import type { Artwork } from "../artwork.ts";
-import { REEL_CLOSING, cardKicker, cover } from "../copy.ts";
+import {
+  REEL_CLOSING,
+  cardKicker,
+  cover,
+  reelClosingHeadline,
+} from "../copy.ts";
 import type { RunWindow } from "../formats.ts";
 import {
   CORAL,
@@ -27,14 +32,14 @@ import {
   logoImg,
   mosaic,
 } from "../look.ts";
-import type { PostEvent } from "../select.ts";
+import type { CatalogCounts, PostEvent } from "../select.ts";
 
 export const FPS = 30;
 /** A card prints this to the browser console when it can't be laid out (a font file didn't load). */
 export const REEL_FAILURE = "BA_REEL_CARD_FAILED";
 export const REEL_SIZE = { width: 1080, height: 1920 } as const;
-const ENTER = 0.5;
-const EXIT = 0.2;
+const ENTER = 0.25;
+const EXIT = 0.15;
 
 /** Seconds rounded to a whole frame, then to the millisecond. */
 const fr = (t: number) => Math.round((Math.round(t * FPS) / FPS) * 1000) / 1000;
@@ -57,28 +62,46 @@ export interface ReelTiming {
   cards: CardTiming[];
 }
 
+export type ReelCardRole = "cover" | "event" | "closing";
+
+const ROLE_HOLD: Record<ReelCardRole, (words: number) => number> = {
+  cover: () => 1.45,
+  closing: () => 1.45,
+  event: (words) => Math.min(1.38, Math.max(1.25, 1.0 + 0.03 * words)),
+};
+
 /** W counts words and numbers ("·" and "—" are not words), C counts characters with the texts joined by spaces. */
-export function holdFor(texts: string[], beat: number) {
+export function holdFor(
+  texts: string[],
+  beat: number,
+  role: ReelCardRole = "event"
+) {
   const s = texts.join(" ");
   const W = s.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
   const C = s.length;
-  const H = Math.max(3, 0.35 * W, C / 17);
+  const H = ROLE_HOLD[role](W);
   const beats = Math.ceil((ENTER + H + EXIT) / beat - 1e-9);
   return { W, C, H, beats };
 }
 
 interface Card {
   id: string;
+  role: ReelCardRole;
   texts: string[];
   event?: PostEvent;
 }
 
-function cards(window: RunWindow, events: PostEvent[]): Card[] {
+function cards(
+  window: RunWindow,
+  events: PostEvent[],
+  catalog?: number | CatalogCounts
+): Card[] {
   const c = cover("reel", window, events.length);
   return [
-    { id: "cover", texts: [c.kicker, ...c.headline] },
+    { id: "cover", role: "cover", texts: [c.kicker, ...c.headline] },
     ...events.map((event, i) => ({
       id: `e${i + 1}`,
+      role: "event" as const,
       event,
       texts: [
         cardKicker("reel", event),
@@ -90,26 +113,97 @@ function cards(window: RunWindow, events: PostEvent[]): Card[] {
     })),
     {
       id: "closing",
-      texts: [REEL_CLOSING.headline, REEL_CLOSING.button, REEL_CLOSING.footer],
+      role: "closing",
+      texts: [
+        reelClosingHeadline(events.length, catalog),
+        REEL_CLOSING.button,
+        REEL_CLOSING.footer,
+      ],
     },
   ];
 }
 
+const MIN_REEL_SECONDS = 12;
+const MAX_REEL_SECONDS = 18;
+
 export function reelTiming(
   window: RunWindow,
   events: PostEvent[],
-  bpm: number
+  bpm: number,
+  catalog?: number | CatalogCounts
 ): ReelTiming {
   if (events.length < 4 || events.length > 6)
     throw new Error(`The Reel takes 4 to 6 events, got ${events.length}`);
   if (!(bpm >= 40 && bpm <= 220)) throw new Error(`Implausible BPM ${bpm}`);
   const beat = 60 / bpm;
+  const minBeats = Math.ceil(MIN_REEL_SECONDS / beat - 1e-9);
+  const maxBeats = Math.floor(MAX_REEL_SECONDS / beat + 1e-9);
+  const draft = cards(window, events, catalog).map((card) => ({
+    id: card.id,
+    role: card.role,
+    ...holdFor(card.texts, beat, card.role),
+  }));
+  let totalBeats = draft.reduce((sum, card) => sum + card.beats, 0);
+  // Keep every cut on a whole beat while fitting the whole Reel inside [12 s, 18 s].
+  while (
+    (totalBeats > maxBeats || fr(totalBeats * beat) > MAX_REEL_SECONDS) &&
+    draft.some((card) => card.beats > 2)
+  ) {
+    let pick = -1;
+    for (let i = draft.length - 1; i >= 0; i -= 1) {
+      const card = draft[i]!;
+      if (card.beats <= 2) continue;
+      if (pick === -1) {
+        pick = i;
+        continue;
+      }
+      const best = draft[pick]!;
+      const cardIsEvent = card.role === "event";
+      const bestIsEvent = best.role === "event";
+      if (
+        card.beats > best.beats ||
+        (card.beats === best.beats && cardIsEvent && !bestIsEvent) ||
+        (card.beats === best.beats &&
+          cardIsEvent === bestIsEvent &&
+          card.W < best.W)
+      ) {
+        pick = i;
+      }
+    }
+    if (pick === -1) break;
+    draft[pick]!.beats -= 1;
+    totalBeats -= 1;
+  }
+  while (totalBeats < minBeats || fr(totalBeats * beat) < MIN_REEL_SECONDS) {
+    let pick = -1;
+    for (let i = 0; i < draft.length; i += 1) {
+      const card = draft[i]!;
+      if (pick === -1) {
+        pick = i;
+        continue;
+      }
+      const best = draft[pick]!;
+      const cardIsBookend = card.role !== "event";
+      const bestIsBookend = best.role !== "event";
+      if (
+        card.beats < best.beats ||
+        (card.beats === best.beats && cardIsBookend && !bestIsBookend) ||
+        (card.beats === best.beats &&
+          cardIsBookend === bestIsBookend &&
+          card.W > best.W)
+      ) {
+        pick = i;
+      }
+    }
+    if (pick === -1) break;
+    draft[pick]!.beats += 1;
+    totalBeats += 1;
+  }
   let at = 0;
-  const list = cards(window, events).map((card) => {
-    const hold = holdFor(card.texts, beat);
+  const list = draft.map((card) => {
     const startBeat = at;
-    at += hold.beats;
-    return { id: card.id, ...hold, startBeat };
+    at += card.beats;
+    return { ...card, startBeat };
   });
   // Each cut is rounded to a frame once, from its own beat index, so errors never accumulate.
   const cuts = [
@@ -173,16 +267,16 @@ ${LOOK_CSS}
 .stack{position:absolute;left:${BAND.left - 20}px;width:${BAND.width + 20}px;display:flex;flex-direction:column;align-items:flex-start}
 .stack .chip{font-size:44px;padding:12px 20px;margin-bottom:10px}
 .stack .hbox{padding:22px 30px 28px}
-.btn{font-size:56px;padding:28px 46px}
+.btn{font-size:38px;padding:22px 34px}
 .link{font-size:44px;font-weight:600;line-height:1.2;margin-top:44px}
 .rule{width:120px;height:6px;background:${CORAL}}
 `;
 
 // In-page helpers: the text is fitted once, after the fonts load, before the timeline is built.
 const HELPERS = `${FIT_JS}
-  var IN = { opacity: 0, y: 18, filter: "blur(8px)" };
-  var LAND = { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.32, ease: "expo.out" };
-  var OUT = { opacity: 0, filter: "blur(8px)", duration: ${EXIT}, ease: "power3.in" };`;
+  var IN = { opacity: 0, y: 14, filter: "blur(6px)" };
+  var LAND = { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.15, ease: "expo.out" };
+  var OUT = { opacity: 0, filter: "blur(6px)", duration: ${EXIT}, ease: "power3.in" };`;
 
 const scene = (id: string, body: string, script: string) => `<template>
   <style>${CSS}</style>
@@ -220,7 +314,8 @@ export function reelProject(
   window: RunWindow,
   events: PostEvent[],
   timing: ReelTiming,
-  artwork: Artwork = {}
+  artwork: Artwork = {},
+  catalog?: number | CatalogCounts
 ): Record<string, string> {
   const files: Record<string, string> = {};
   const dur = (id: string) =>
@@ -278,20 +373,20 @@ export function reelProject(
         </div>
       </div>
     </div>`,
-      `      tl.fromTo("#${id}-zone", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0);
-      tl.fromTo("#${id}-panel", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, 0);${
+      `      tl.fromTo("#${id}-zone", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, 0);
+      tl.fromTo("#${id}-panel", { opacity: 0 }, { opacity: 1, duration: 0.16, ease: "power2.out" }, 0);${
         art
           ? `
       tl.fromTo("#${id}-fly", { scale: 1 }, { scale: ${ZOOM}, duration: ${r3(D)}, ease: "none" }, 0);`
           : ""
       }
       tl.fromTo("#${id}-kicker", IN, LAND, 0);
-      tl.fromTo("#${id}-title", IN, LAND, 0.06);
-      tl.fromTo("#${id}-venue", IN, LAND, 0.12);
-      tl.fromTo("#${id}-meta", IN, LAND, 0.18);${
+      tl.fromTo("#${id}-title", IN, LAND, 0.03);
+      tl.fromTo("#${id}-venue", IN, LAND, 0.06);
+      tl.fromTo("#${id}-meta", IN, LAND, 0.09);${
         pill
           ? `
-      tl.fromTo("#${id}-pill", { scale: 0.85 }, { scale: 1, duration: 0.32, ease: "expo.out" }, 0.18);`
+      tl.fromTo("#${id}-pill", { scale: 0.85 }, { scale: 1, duration: 0.15, ease: "expo.out" }, 0.09);`
           : ""
       }
       tl.fromTo("#${id}-out", { opacity: 1, filter: "blur(0px)" }, OUT, ${r3(D - EXIT)});`
@@ -310,16 +405,16 @@ export function reelProject(
       ${LOGO}
       <div class="text" style="bottom:${1920 - BAND.bottom}px" data-hold>
         <div id="closing-rule" class="rule"></div>
-        <div id="closing-title" class="display" data-role="headline" data-fit="124,92,2" style="line-height:1.02;margin-top:36px;text-wrap:balance">${esc(REEL_CLOSING.headline)}</div>
+        <div id="closing-title" class="display" data-role="headline" data-fit="124,92,2" style="line-height:1.02;margin-top:36px;text-wrap:balance">${esc(reelClosingHeadline(events.length, catalog))}</div>
         <div id="closing-cta" style="margin-top:56px"><span class="btn" data-role="button">${esc(REEL_CLOSING.button)}</span></div>
         <div id="closing-link" class="link" data-role="foot">${esc(REEL_CLOSING.footer)}</div>
       </div>
     </div>`,
-      `      tl.fromTo("#closing-mosaic", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0);
+      `      tl.fromTo("#closing-mosaic", { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, 0);
       tl.fromTo("#closing-rule", IN, LAND, 0);
       tl.fromTo("#closing-title", IN, LAND, 0.03);
-      tl.fromTo("#closing-cta", IN, LAND, 0.1);
-      tl.fromTo("#closing-link", IN, LAND, 0.18);`
+      tl.fromTo("#closing-cta", IN, LAND, 0.06);
+      tl.fromTo("#closing-link", IN, LAND, 0.1);`
     );
   }
 

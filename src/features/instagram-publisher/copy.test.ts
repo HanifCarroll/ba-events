@@ -6,10 +6,13 @@ import { describe, expect, it } from "vitest";
 import {
   caption,
   cardKicker,
+  closingLead,
   cover,
   eventLine,
   footerHandle,
   heldText,
+  hoyClosingHeadline,
+  reelClosingHeadline,
   skipText,
   slackPreview,
   tooFewText,
@@ -214,13 +217,13 @@ it("writes no English in any caption", () => {
 
 it("renders the approved closing copy on the last carousel and Hoy frames", () => {
   const assets = { fontsDir: "/fonts", logo: "/logo.svg" };
-  for (const { format, day, events, heading, other, fields } of [
+  for (const { format, day, events, heading, skip, fields } of [
     {
       format: "finde",
       day: "2026-11-20",
       events: weekend,
       heading: "- **Closing slide** (carousels):",
-      other: "Body (Gratis)",
+      skip: ["Body (Gratis)", "Button (Gratis)"] as readonly string[],
       fields: 5,
     },
     {
@@ -228,7 +231,7 @@ it("renders the approved closing copy on the last carousel and Hoy frames", () =
       day: "2026-11-23",
       events: weekend,
       heading: "- **Closing slide** (carousels):",
-      other: "Body (Este finde)",
+      skip: ["Body (Este finde)", "Button (Este finde)"] as readonly string[],
       fields: 5,
     },
     {
@@ -236,14 +239,14 @@ it("renders the approved closing copy on the last carousel and Hoy frames", () =
       day: "2026-11-22",
       events: weekend.slice(-3),
       heading: "**Closing frame**",
-      other: "",
+      skip: [] as readonly string[],
       fields: 3,
     },
   ] as const) {
     const section =
       approved.split(`${heading}\n`)[1]?.split(/\n\n|\n- \*\*/)[0] ?? "";
     const lines = Array.from(section.matchAll(/^\s*- ([^:"]+): "(.+)"$/gm))
-      .filter(([, name]) => name !== other)
+      .filter(([, name]) => !skip.includes(name!))
       .map(([, , text]) => text);
     expect(lines, heading).toHaveLength(fields);
     const $ = load(framesHtml(format, runWindow(format, day), events, assets));
@@ -457,10 +460,64 @@ describe("Este finde Reel", () => {
     )!;
     expect(credited).toBe(
       finde.replace(
-        "Más planes en baeventos.com (link en la bio).\n\n#",
-        'Más planes en baeventos.com (link en la bio).\n\nMúsica: "Intención" de Sapajou (auboutdufil.com), CC BY 3.0.\n\n#'
+        "Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).\n\n#",
+        'Mirá la agenda completa en baeventos.com/agenda/fin-de-semana (link en la bio).\n\nMúsica: "Intención" de Sapajou (auboutdufil.com), CC BY 3.0.\n\n#'
       )
     );
+  });
+
+  it("includes live catalog counts in captions and closing cards when more events qualify", () => {
+    const findeCaption = caption(
+      "finde",
+      runWindow("finde", "2026-11-20"),
+      weekend,
+      null,
+      42
+    )!;
+    expect(findeCaption).toContain(
+      "Elegimos 6 de los 42 planes de este finde. Mirá los otros 36 en baeventos.com/agenda/fin-de-semana (link en la bio)."
+    );
+    const gratisCaption = caption(
+      "gratis",
+      runWindow("gratis", "2026-11-23"),
+      weekend.slice(0, 5),
+      null,
+      20
+    )!;
+    expect(gratisCaption).toContain(
+      "Elegimos 5 de los 20 planes gratis de esta semana. Mirá los otros 15 en baeventos.com/agenda/gratis (link en la bio)."
+    );
+    expect(closingLead("finde", 6, 42)).toBe(
+      "Hay 36 planes más para este finde. Filtrá por barrio o precio:"
+    );
+    expect(closingLead("gratis", 5, 20)).toBe(
+      "Hay 15 planes más gratis esta semana. Filtrá por barrio o precio:"
+    );
+    expect(hoyClosingHeadline(4, 18)).toBe("Hay 14 planes más para hoy");
+    expect(reelClosingHeadline(6, 42)).toBe("36 planes más este finde");
+    expect(reelClosingHeadline(6, 8)).toBe("Encontrá más planes");
+    expect(reelClosingHeadline(6, 9)).toBe("3 planes más este finde");
+    expect(closingLead("finde", 6, 8)).toBe(
+      "Filtrá por barrio, día o precio, gratis y sin registrarte:"
+    );
+    expect(closingLead("finde", 6, 9)).toBe(
+      "Hay 3 planes más para este finde. Filtrá por barrio o precio:"
+    );
+    expect(hoyClosingHeadline(4, 5)).toBe("Más planes para hoy");
+    expect(hoyClosingHeadline(4, 6)).toBe("Hay 2 planes más para hoy");
+    // When a featured pick has no image (outside Agenda-visible set), use extra-only wording without N-of-M.
+    const mixedCaption = caption("finde", window, weekend, null, {
+      total: 8,
+      extra: 3,
+      allShownVisible: false,
+    })!;
+    expect(mixedCaption).toContain(
+      "Hay 3 planes más para este finde en baeventos.com/agenda/fin-de-semana (link en la bio)."
+    );
+    expect(mixedCaption).not.toContain("Elegimos 6 de los");
+    expect(
+      closingLead("finde", 6, { total: 8, extra: 3, allShownVisible: false })
+    ).toBe("Hay 3 planes más para este finde. Filtrá por barrio o precio:");
   });
 
   it("has its own cover headline and no footer", () => {

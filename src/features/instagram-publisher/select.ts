@@ -173,10 +173,160 @@ export function toPostEvent(event: CatalogEvent): PostEvent {
 
 const venueKey = (event: CatalogEvent) => normalize(event.venue!);
 
+const OUTING_KINDS = new Set<EventKind>([
+  "music",
+  "theater",
+  "festival",
+  "dance",
+  "film",
+  "exhibition",
+  "fair",
+  "literature",
+]);
+
+const EDUCATIONAL_KINDS = new Set<EventKind>([
+  "workshop",
+  "talk",
+  "guided_visit",
+]);
+
+const FAMILY_KIDS_PATTERN =
+  /\b(para las familias|actividad(?:es)? familiar(?:es)?|taller(?:es)? familiar(?:es)?|para chicos|infantil(?:es)?|ninos|ninas|nineces|chicos y chicas)\b/;
+
+function normalizedProse(text: string | null | undefined): string {
+  if (!text) return "";
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function isFamilyKidsActivity(event: CatalogEvent): boolean {
+  return FAMILY_KIDS_PATTERN.test(
+    `${normalizedProse(event.name)} ${normalizedProse(event.summary)}`
+  );
+}
+
+function isDaytimeEducational(event: CatalogEvent): boolean {
+  if (baLocal(event.startsAt).hour >= 18) return false;
+  if (event.eventKind) return EDUCATIONAL_KINDS.has(event.eventKind);
+  return event.categories.some((category) => {
+    const key = normalize(category);
+    return (
+      key === "workshop" ||
+      key === "talk" ||
+      key === "guidedvisit" ||
+      key === "taller" ||
+      key === "charla" ||
+      key === "visitaguiada"
+    );
+  });
+}
+
+const LEGACY_OUTING_CATEGORIES = new Set([
+  "music",
+  "musica",
+  "theater",
+  "theatre",
+  "teatro",
+  "festival",
+  "dance",
+  "danza",
+  "film",
+  "cinema",
+  "cine",
+  "exhibition",
+  "muestra",
+  "arte",
+  "fair",
+  "feria",
+  "literature",
+  "literatura",
+]);
+
+function isOutingKind(event: CatalogEvent): boolean {
+  if (event.eventKind) return OUTING_KINDS.has(event.eventKind);
+  return event.categories.some((category) =>
+    LEGACY_OUTING_CATEGORIES.has(normalize(category))
+  );
+}
+
+function appealAdjustment(event: CatalogEvent, format: FormatKey): number {
+  if (format !== "finde" && format !== "reel") return 0;
+  return (
+    (isOutingKind(event) ? 4 : 0) -
+    (isDaytimeEducational(event) ? 6 : 0) -
+    (isFamilyKidsActivity(event) ? 8 : 0)
+  );
+}
+
+function leadScore(event: CatalogEvent, format: FormatKey): number {
+  return (
+    (publisherArtworkRef(event) !== null ? 16 : 0) +
+    appealAdjustment(event, format) +
+    (descriptionLine(event.summary) ? 2 : 0) +
+    (baLocal(event.startsAt).hour >= 18 ? 1 : 0)
+  );
+}
+
+export interface CatalogCounts {
+  /** Total Agenda-visible (image-bearing) qualifying events in the window. */
+  readonly total: number;
+  /** Agenda-visible qualifying events in the window that are not among the featured picks. */
+  readonly extra: number;
+  /** True when every featured pick is also in the Agenda-visible set. */
+  readonly allShownVisible: boolean;
+}
+
+/** Total Agenda-visible qualifying events in the catalog window. */
+export function countQualifyingEvents(
+  events: CatalogEvent[],
+  format: FormatKey,
+  window: RunWindow,
+  exclude: readonly string[] = []
+): number {
+  return events.filter(
+    (event) =>
+      !exclude.includes(event.id) &&
+      Boolean(event.imageUrl?.trim()) &&
+      qualifies(event, format, window)
+  ).length;
+}
+
+/** Exact Agenda-visible counts relative to the featured picks, avoiding mixed-basis subtraction. */
+export function catalogCounts(
+  events: CatalogEvent[],
+  format: FormatKey,
+  window: RunWindow,
+  shown: readonly Pick<PostEvent, "id">[],
+  exclude: readonly string[] = []
+): CatalogCounts {
+  const visibleIds = new Set(
+    events
+      .filter(
+        (event) =>
+          !exclude.includes(event.id) &&
+          Boolean(event.imageUrl?.trim()) &&
+          qualifies(event, format, window)
+      )
+      .map((event) => event.id)
+  );
+  const shownIds = new Set(shown.map((event) => event.id));
+  let extra = 0;
+  for (const id of visibleIds) {
+    if (!shownIds.has(id)) extra += 1;
+  }
+  const allShownVisible = shown.every((event) => visibleIds.has(event.id));
+  return { total: visibleIds.size, extra, allShownVisible };
+}
+
 /**
  * One event per venue, including a free event when the format wants one. Multi-day picks cover as many local dates
- * as possible under those constraints. Among candidates that preserve coverage, prefer artwork, then score variety
- * and a description line. Break ties by start time and ID, and list the result in that same order.
+ * as possible under those constraints. Among candidates that preserve coverage, prefer artwork, outing appeal for
+ * weekend formats, variety, and a description line. Break ties by start time and ID; multi-day formats promote the
+ * strongest highlight to Slide 1 and keep the rest in start order.
  */
 export function selectEvents(
   events: CatalogEvent[],
@@ -255,9 +405,10 @@ function pick(pool: CatalogEvent[], spec: FormatSpec): CatalogEvent[] {
     }
     return matched.size;
   };
-  // Artwork outweighs the other preferences together (at most 9).
+  // Artwork outweighs variety and description together (at most 9); weekend formats also prefer outings over daytime workshops or kids crafts.
   const score = ({ event, artwork }: Candidate) =>
     (artwork ? 16 : 0) +
+    appealAdjustment(event, spec.key) +
     (barrios.has(event.barrio!) ? 0 : 4) +
     (varietyKeys(event).some((key) => !categories.has(key)) ? 2 : 0) +
     (descriptionLine(event.summary) ? 3 : 0);
@@ -299,7 +450,23 @@ function pick(pool: CatalogEvent[], spec: FormatSpec): CatalogEvent[] {
     if (!best) break;
     take(best);
   }
-  return picked.sort(
+  const chronological = picked.sort(
     (a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id)
   );
+  if (spec.key === "hoy" || chronological.length < 2) return chronological;
+  let bestIndex = 0;
+  let bestLead = leadScore(chronological[0]!, spec.key);
+  for (let index = 1; index < chronological.length; index++) {
+    const scoreHere = leadScore(chronological[index]!, spec.key);
+    if (scoreHere > bestLead) {
+      bestLead = scoreHere;
+      bestIndex = index;
+    }
+  }
+  if (bestIndex === 0) return chronological;
+  return [
+    chronological[bestIndex]!,
+    ...chronological.slice(0, bestIndex),
+    ...chronological.slice(bestIndex + 1),
+  ];
 }

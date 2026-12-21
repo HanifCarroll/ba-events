@@ -38,21 +38,48 @@ const six = [
 ];
 
 describe("Reel timing", () => {
-  it("holds H = max(3 s, 0.35 s a word, C / 17) and rounds each card up to whole beats", () => {
-    // v2's cover at 90 BPM: W 12, C 59, H 4.2 s, 8 beats.
+  it("keeps cover, event, and closing cards snappy (12–18 s total across 90–120 BPM) and rounds each card up to whole beats", () => {
     expect(
-      holdFor(
-        [
-          "BA Eventos",
-          "20 al 22 de noviembre",
-          "Este finde",
-          "en Buenos Aires",
-        ],
-        60 / 90
-      )
-    ).toMatchObject({ W: 12, C: 59, beats: 8 });
-    expect(holdFor(["a"], 0.5).H).toBe(3);
-    expect(holdFor(["a"], 0.5).beats).toBe(8); // 0.5 + 3 + 0.2 = 3.7 s → 7.4 → 8 beats
+      holdFor(["20 al 22 de noviembre", "6 planes"], 0.5, "cover")
+    ).toMatchObject({
+      H: 1.45,
+      beats: 4, // 0.25 + 1.45 + 0.15 = 1.85 s → 3.7 → 4 beats
+    });
+    expect(holdFor(["Encontrá más planes"], 0.5, "closing")).toMatchObject({
+      H: 1.45,
+      beats: 4, // 0.25 + 1.45 + 0.15 = 1.85 s → 3.7 → 4 beats
+    });
+    expect(holdFor(["a"], 0.5, "event")).toMatchObject({
+      H: 1.25,
+      beats: 4, // 0.25 + 1.25 + 0.15 = 1.65 s → 3.3 → 4 beats
+    });
+    const longSix = six.map((ev, i) => ({
+      ...ev,
+      title: `Ciclo extraordinario de teatro y música independiente edición ${i + 1} en vivo`,
+      venue: `Centro Cultural Independiente Sala Número ${i + 1}`,
+    }));
+    const tempos = [79.13, ...Array.from({ length: 52 }, (_, i) => 79 + i)];
+    for (const bpm of tempos) {
+      const beat = 60 / bpm;
+      for (const picks of [six.slice(0, 4), six.slice(0, 5), six, longSix]) {
+        const timing = reelTiming(window, picks, bpm);
+        expect(
+          timing.total,
+          `${bpm} BPM / ${picks.length} events`
+        ).toBeGreaterThanOrEqual(12);
+        expect(
+          timing.total,
+          `${bpm} BPM / ${picks.length} events`
+        ).toBeLessThanOrEqual(18);
+        for (const card of timing.cards) {
+          const beats = card.start / beat;
+          expect(
+            Math.abs(beats - Math.round(beats)) * beat,
+            `${bpm} BPM / ${card.id}`
+          ).toBeLessThanOrEqual(1 / 60 + 0.001);
+        }
+      }
+    }
   });
 
   it("cuts every card on a beat, rounded to a frame from its own beat index", () => {
@@ -104,7 +131,7 @@ describe("Reel project", () => {
     const cover = files["compositions/cover.html"];
     for (const text of [
       "20 al 22 de noviembre",
-      "6 planes para este finde en Buenos Aires",
+      "6 planes para este finde en CABA",
       'src="assets/logo.svg"',
     ]) {
       expect(cover).toContain(text);
@@ -127,7 +154,23 @@ describe("Reel project", () => {
       expect(html).not.toMatch(/https?:\/\//); // nothing is fetched at render time
     }
     expect(files["compositions/closing.html"]).toContain("Encontrá más planes");
+    expect(files["compositions/closing.html"]).toContain(
+      "baeventos.com/agenda/fin-de-semana"
+    );
+    expect(files["compositions/closing.html"]).toContain(
+      "Comentá tu barrio · Link en la bio"
+    );
     expect(files["index.html"]).toContain('src="assets/music.wav"');
+    const withCatalogCount = reelProject(
+      window,
+      six,
+      reelTiming(window, six, 120, 42),
+      {},
+      42
+    );
+    expect(withCatalogCount["compositions/closing.html"]).toContain(
+      "36 planes más este finde"
+    );
   });
 
   it("shows each flyer whole over its own blur, and a titled tile when an event has none", () => {
@@ -186,7 +229,7 @@ describe("Reel project", () => {
     }
   });
 
-  it("moves only the flyer during the hold: a slow zoom, with every word landed within 0.5 s of the cut", () => {
+  it("moves only the flyer during the hold: a slow zoom, with every word landed within 0.25 s of the cut", () => {
     const artwork = {
       e2: {
         file: "assets/art/a.jpg",
@@ -216,16 +259,52 @@ describe("Reel project", () => {
       "meta",
     ]);
     expect(card).toContain(
-      'tl.fromTo("#e2-panel", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, 0);'
+      'tl.fromTo("#e2-panel", { opacity: 0 }, { opacity: 1, duration: 0.16, ease: "power2.out" }, 0);'
     );
+    const landDuration = Number(
+      /var LAND = \{[^}]*duration:\s*([\d.]+)/.exec(card)![1]
+    );
+    expect(landDuration).toBeGreaterThan(0);
     for (const [, , duration, at] of entrances)
-      expect(Number(at) + Number(duration ?? 0.32)).toBeLessThanOrEqual(0.5);
+      expect(Number(at) + Number(duration ?? landDuration)).toBeLessThanOrEqual(
+        0.25
+      );
+    const pricedCard = files["compositions/e3.html"]!;
+    const pricedLand = Number(
+      /var LAND = \{[^}]*duration:\s*([\d.]+)/.exec(pricedCard)![1]
+    );
+    const pricedEntrances = Array.from(
+      pricedCard.matchAll(
+        /tl\.fromTo\("#e3-(kicker|title|venue|meta|pill|zone|panel)", .*?, (?:LAND|\{[^}]*duration: ([\d.]+)[^}]*\}), ([\d.]+)\);/g
+      )
+    );
+    expect(pricedEntrances.map(([, id]) => id)).toContain("pill");
+    for (const [, id, duration, at] of pricedEntrances)
+      expect(
+        Number(at) + Number(duration ?? pricedLand),
+        `e3-${id}`
+      ).toBeLessThanOrEqual(0.25);
+    const closingCard = files["compositions/closing.html"]!;
+    const closingLand = Number(
+      /var LAND = \{[^}]*duration:\s*([\d.]+)/.exec(closingCard)![1]
+    );
+    const closingEntrances = Array.from(
+      closingCard.matchAll(
+        /tl\.fromTo\("#closing-(mosaic|rule|title|cta|link)", .*?, (?:LAND|\{[^}]*duration: ([\d.]+)[^}]*\}), ([\d.]+)\);/g
+      )
+    );
+    expect(closingEntrances).toHaveLength(5);
+    for (const [, id, duration, at] of closingEntrances)
+      expect(
+        Number(at) + Number(duration ?? closingLand),
+        `closing-${id}`
+      ).toBeLessThanOrEqual(0.25);
     // The cover is the thumbnail: nothing enters, it only leaves.
     expect(files["compositions/cover.html"]!.match(/tl\.fromTo/g)).toHaveLength(
       1
     );
     expect(files["compositions/cover.html"]).toContain(
-      `OUT, ${timing.cards[0]!.length - 0.2}`
+      `OUT, ${Math.round((timing.cards[0]!.length - 0.15) * 1000) / 1000}`
     );
   });
 });
