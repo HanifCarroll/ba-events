@@ -117,14 +117,11 @@ function eventLine(format: ThreadsFormat, event: PostEvent, shorten: boolean) {
  * Conversational root post without an external link (the link goes in the self-reply).
  * Returns null if the minimum can't fit in 500 Unicode code points without cutting venue/barrio names.
  */
-export function threadsText(
+/** Keep the lead pick first (Slide 1 highlight) and fill distinct days up to MAX_PICKS. */
+export function threadsPicks(
   format: ThreadsFormat,
   events: PostEvent[]
-): string | null {
-  const min = MIN_PICKS[format];
-  if (events.length < min) return null;
-  const { intro, question } = framing(format, events);
-  // Keep the lead pick first (Slide 1 highlight) and fill distinct days up to MAX_PICKS.
+): PostEvent[] {
   const limit = MAX_PICKS[format];
   const picks: PostEvent[] = [];
   const seenDays = new Set<string>();
@@ -138,6 +135,17 @@ export function threadsText(
     if (picks.length >= limit) break;
     if (!picks.includes(event)) picks.push(event);
   }
+  return picks;
+}
+
+export function threadsText(
+  format: ThreadsFormat,
+  events: PostEvent[]
+): string | null {
+  const min = MIN_PICKS[format];
+  if (events.length < min) return null;
+  const { intro, question } = framing(format, events);
+  const picks = threadsPicks(format, events);
   const build = (shorten: boolean) =>
     `${intro}\n\n${picks.map((event) => eventLine(format, event, shorten)).join("\n")}\n\n${question}`;
   const fits = (text: string) => Array.from(text).length <= 500;
@@ -145,6 +153,21 @@ export function threadsText(
   if (fits(build(true))) return build(true);
   return null;
 }
+
+const LINK_REPLY: Record<ThreadsFormat, (extra: number) => string> = {
+  hoy: (extra) =>
+    extra >= 2
+      ? `Hay ${extra} planes más para hoy en Buenos Aires: baeventos.com/agenda/hoy`
+      : "Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy",
+  finde: (extra) =>
+    extra >= 3
+      ? `Hay ${extra} planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana`
+      : "Toda la agenda del finde en Buenos Aires: baeventos.com/agenda/fin-de-semana",
+  gratis: (extra) =>
+    extra >= 3
+      ? `Hay ${extra} planes gratis más esta semana: baeventos.com/agenda/gratis`
+      : "Lista completa de planes gratis de esta semana: baeventos.com/agenda/gratis",
+};
 
 /** Self-reply posted right under the root thread so links don't throttle root distribution. */
 export function threadsLinkReply(
@@ -158,20 +181,7 @@ export function threadsLinkReply(
       : typeof catalog === "number"
         ? Math.max(0, catalog - shown)
         : catalog.extra;
-  switch (format) {
-    case "hoy":
-      return extra >= 2
-        ? `Hay ${extra} planes más para hoy en Buenos Aires: baeventos.com/agenda/hoy`
-        : "Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy";
-    case "finde":
-      return extra >= 3
-        ? `Hay ${extra} planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana`
-        : "Toda la agenda del finde en Buenos Aires: baeventos.com/agenda/fin-de-semana";
-    case "gratis":
-      return extra >= 3
-        ? `Hay ${extra} planes gratis más esta semana: baeventos.com/agenda/gratis`
-        : "Lista completa de planes gratis de esta semana: baeventos.com/agenda/gratis";
-  }
+  return LINK_REPLY[format](extra);
 }
 
 const KIND_TOPIC_TAGS: Partial<Record<EventKind, string>> = {

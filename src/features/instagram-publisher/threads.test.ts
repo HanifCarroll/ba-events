@@ -554,4 +554,105 @@ describe("Threads Graph requests", () => {
       "Hay 3 planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana"
     );
   });
+
+  it("abandons only the self-reply when Hanif vetoes during permalink or reply polling, leaving the root published", async () => {
+    // Case 1: veto arrives while permalink() is pending -> createReply is never called.
+    const w1 = threadsWindow("hoy", "2026-11-30");
+    const d1 = newThreadsDraft("Cine en Boedo\n\n¿Vas?", true, {
+      topicTag: "Cine Independiente",
+      replyText:
+        "Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy",
+    });
+    let rejected1 = false;
+    const api1 = new FakeThreads();
+    const basePermalink1 = api1.permalink.bind(api1);
+    api1.permalink = async (id: string) => {
+      rejected1 = true;
+      return basePermalink1(id);
+    };
+    await advanceThreads("hoy-2026-11-30", d1, w1, {
+      api: async () => api1,
+      now: () => w1.publishAt,
+      sleep: async () => {},
+      save: () => {},
+      reactions: async () => ({ approved: true, rejected: rejected1 }),
+      enabled: () => true,
+      auto: () => true,
+      checkEvents: async () => {},
+      log: () => {},
+    });
+    expect(d1.state).toBe("published");
+    expect(d1.replyContainerId).toBeUndefined();
+    expect(api1.replyPosts).toHaveLength(0);
+
+    // Case 2: veto arrives while reply container polls -> reply publish is never called.
+    const w2 = threadsWindow("hoy", "2026-11-30");
+    const d2 = newThreadsDraft("Teatro en Almagro\n\n¿Vas?", true, {
+      topicTag: "Teatro Independiente",
+      replyText:
+        "Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy",
+    });
+    let rejected2 = false;
+    const api2 = new FakeThreads();
+    const baseStatus2 = api2.status.bind(api2);
+    api2.status = async (id: string) => {
+      const st = await baseStatus2(id);
+      if (d2.replyContainerId === id) rejected2 = true;
+      return st;
+    };
+    await advanceThreads("hoy-2026-11-30", d2, w2, {
+      api: async () => api2,
+      now: () => w2.publishAt,
+      sleep: async () => {},
+      save: () => {},
+      reactions: async () => ({ approved: true, rejected: rejected2 }),
+      enabled: () => true,
+      auto: () => true,
+      checkEvents: async () => {},
+      log: () => {},
+    });
+    expect(d2.state).toBe("published");
+    expect(d2.replyContainerId).toBeTruthy();
+    expect(d2.replyDone).toBeUndefined();
+    expect(api2.replyPosts).toHaveLength(0);
+  });
+
+  it("falls back to TEXT on retry after an IMAGE container reports ERROR", async () => {
+    const window = threadsWindow("hoy", "2026-11-30");
+    const draft = newThreadsDraft("Música en Palermo\n\n¿Vas?", true, {
+      topicTag: "Música en Vivo",
+    });
+    const api = new FakeThreads();
+    let firstStatus = true;
+    const baseStatus = api.status.bind(api);
+    api.status = async (id: string) => {
+      if (firstStatus) {
+        firstStatus = false;
+        return "ERROR";
+      }
+      return baseStatus(id);
+    };
+    const services = {
+      api: async () => api,
+      now: () => window.publishAt,
+      sleep: async () => {},
+      save: () => {},
+      reactions: async () => ({ approved: true, rejected: false }),
+      enabled: () => true,
+      auto: () => true,
+      checkEvents: async () => {},
+      imageUrl: async () =>
+        "https://ig-media.baeventos.com/threads/sample/card-1.jpg",
+      log: () => {},
+    };
+    await advanceThreads("hoy-2026-11-30", draft, window, services);
+    expect(draft.imageFallback).toBe(true);
+    expect(draft.state).toBe("publishing");
+    await advanceThreads("hoy-2026-11-30", draft, window, services);
+    expect(draft.state).toBe("published");
+    expect(api.createdOptions.get("c1")?.imageUrl).toBe(
+      "https://ig-media.baeventos.com/threads/sample/card-1.jpg"
+    );
+    expect(api.createdOptions.get("c2")?.imageUrl).toBeNull();
+  });
 });

@@ -162,6 +162,7 @@ import { threadsApi, type ThreadsApi } from "./threads-api.ts";
 import {
   isThreadsFormat,
   threadsLinkReply,
+  threadsPicks,
   threadsText,
   threadsTopicTag,
   threadsWindow,
@@ -578,10 +579,20 @@ export class Job {
         outDir,
         FRAME[FORMATS[format].kind as "story" | "carousel"].height
       );
+      const threadsCounts = isThreadsFormat(format)
+        ? catalogCounts(
+            catalog,
+            format,
+            window,
+            threadsPicks(format, events),
+            skip
+          )
+        : undefined;
       return {
         window,
         events,
         counts,
+        threadsCounts,
         caption: captionFor(format, window, events, null, counts),
         frames,
         track: null,
@@ -677,7 +688,7 @@ export class Job {
     this.prepareRevision(
       draft,
       this.s.config(),
-      "counts" in built ? built.counts : undefined
+      "threadsCounts" in built ? built.threadsCounts : undefined
     );
     await this.tryReview(
       draft,
@@ -708,7 +719,11 @@ export class Job {
             config.threads.auto[format],
             {
               topicTag: threadsTopicTag(format, draft.events),
-              replyText: threadsLinkReply(format, draft.events.length, counts),
+              replyText: threadsLinkReply(
+                format,
+                threadsPicks(format, draft.events).length,
+                counts
+              ),
             }
           ),
           revision: draft.revision,
