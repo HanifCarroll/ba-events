@@ -655,4 +655,68 @@ describe("Threads Graph requests", () => {
     );
     expect(api.createdOptions.get("c2")?.imageUrl).toBeNull();
   });
+
+  it("abandons the self-reply when cutoff passes or Threads is disabled during the reply approval read", async () => {
+    // Case 1: clock crosses cutoff while reactions() resolves before createReply.
+    const w1 = threadsWindow("hoy", "2026-11-30");
+    const d1 = newThreadsDraft("Cine en Boedo\n\n¿Vas?", true, {
+      topicTag: "Cine Independiente",
+      replyText:
+        "Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy",
+    });
+    const api1 = new FakeThreads();
+    let now1 = new Date(w1.cutoff.getTime() - 1_000);
+    let rootPublished1 = false;
+    const basePublish1 = api1.publish.bind(api1);
+    api1.publish = async (id: string) => {
+      const res = await basePublish1(id);
+      rootPublished1 = true;
+      return res;
+    };
+    await advanceThreads("hoy-2026-11-30", d1, w1, {
+      api: async () => api1,
+      now: () => now1,
+      sleep: async () => {},
+      save: () => {},
+      reactions: async () => {
+        if (rootPublished1) now1 = new Date(w1.cutoff);
+        return { approved: true, rejected: false };
+      },
+      enabled: () => true,
+      auto: () => true,
+      checkEvents: async () => {},
+      log: () => {},
+    });
+    expect(d1.state).toBe("published");
+    expect(d1.replyContainerId).toBeUndefined();
+    expect(api1.replyPosts).toHaveLength(0);
+
+    // Case 2: Threads is disabled while reactions() resolves before reply publish.
+    const w2 = threadsWindow("hoy", "2026-11-30");
+    const d2 = newThreadsDraft("Teatro en Almagro\n\n¿Vas?", true, {
+      topicTag: "Teatro Independiente",
+      replyText:
+        "Toda la agenda de hoy en Buenos Aires: baeventos.com/agenda/hoy",
+    });
+    const api2 = new FakeThreads();
+    let enabled2 = true;
+    await advanceThreads("hoy-2026-11-30", d2, w2, {
+      api: async () => api2,
+      now: () => w2.publishAt,
+      sleep: async () => {},
+      save: () => {},
+      reactions: async () => {
+        if (d2.replyContainerId) enabled2 = false;
+        return { approved: true, rejected: false };
+      },
+      enabled: () => enabled2,
+      auto: () => true,
+      checkEvents: async () => {},
+      log: () => {},
+    });
+    expect(d2.state).toBe("published");
+    expect(d2.replyContainerId).toBeTruthy();
+    expect(d2.replyDone).toBeUndefined();
+    expect(api2.replyPosts).toHaveLength(0);
+  });
 });

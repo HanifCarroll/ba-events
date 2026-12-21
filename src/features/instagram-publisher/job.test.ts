@@ -7405,8 +7405,8 @@ describe("Threads in the publisher tick", () => {
     ]);
     expect(w.threads.replyPosts).toHaveLength(1);
     expect(w.threads.replyPosts[0]?.parentId).toBe("m2");
-    expect(w.threads.replyPosts[0]?.text).toContain(
-      "baeventos.com/agenda/fin-de-semana"
+    expect(w.threads.replyPosts[0]?.text).toBe(
+      "Hay 3 planes más para este finde en Buenos Aires: baeventos.com/agenda/fin-de-semana"
     );
     const sharedDraft = w.draft();
     expect(w.threads.createdOptions.get("c1")?.imageUrl).toBe(

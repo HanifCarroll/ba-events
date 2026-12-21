@@ -131,6 +131,7 @@ export async function advanceThreads(
     const canWriteReply = async (): Promise<boolean> => {
       if (!s.enabled() || s.now() >= window.cutoff) return false;
       const { approved, rejected } = await s.reactions();
+      if (!s.enabled() || s.now() >= window.cutoff) return false;
       if (rejected) return false;
       return approved || (draft.auto === true && s.auto());
     };
