@@ -115,14 +115,15 @@ describe.each([
     expect(card.find('[data-role="title"]').text()).toBe("Evento 4");
   });
 
-  it("fits titles to two lines with a size floor, and sets no essential text under 32 px", () => {
+  it("fits titles to two lines, allows a third at the size floor, and sets no essential text under 32 px", () => {
     cards.each((_, card) => {
-      const [, floor, lines] = $(card)
+      const [, floor, lines, last] = $(card)
         .find('[data-role="title"]')
         .attr("data-fit")!
         .split(",")
         .map(Number);
       expect(lines).toBe(2);
+      expect(last).toBe(3); // a long title wraps once more before it is cut
       expect(floor).toBeGreaterThanOrEqual(40);
     });
     const sizes = Array.from(

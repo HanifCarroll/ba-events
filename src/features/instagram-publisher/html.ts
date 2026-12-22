@@ -148,6 +148,8 @@ body{width:1080px;background:#000}
 .kicker{color:${LIME};font-weight:700;line-height:1.1;letter-spacing:.06em;text-transform:uppercase}
 .title{line-height:1.05;overflow-wrap:anywhere;margin-top:10px}
 .desc{color:${SOFT};line-height:1.28;margin-top:10px;-webkit-line-clamp:2}
+/* A title that needs its third line takes the description's second one, so the panel keeps its room. */
+.title[data-fit-lines="3"]+.desc{-webkit-line-clamp:1}
 .where{position:absolute;left:80px;right:80px}
 .venue{font-weight:600;line-height:1.15}
 .meta{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:4px}
@@ -186,7 +188,7 @@ interface Layout {
 const SIZES = {
   top: 28,
   kicker: 40,
-  title: "60,46,2",
+  title: "60,46,2,3",
   tile: [84, 44],
   desc: 36,
   venue: 42,
@@ -242,7 +244,7 @@ ${logoImg(layout.logo, 72, top, 48)}
 <div class="count" data-role="counter" style="top:${top}px">${index + 1}/${total}</div>
 <div id="${id}-panel" class="spanel">
 <div class="kicker" data-role="kicker" style="font-size:48px">${esc(cardKicker(format, event))}</div>
-<div class="display title" data-role="title" data-fit="66,48,2">${esc(event.title)}</div>
+<div class="display title" data-role="title" data-fit="66,48,2,3">${esc(event.title)}</div>
 ${event.description ? `<div class="desc clamp" data-role="desc" style="font-size:38px">${esc(event.description)}</div>` : ""}
 <div class="venue one" data-role="venue" data-fit-width="46,34">${esc(event.venue)}</div>
 <div class="meta" style="min-height:62px"><span class="barrio one" data-role="barrio" style="font-size:40px">${esc(event.barrio)}</span>${pricePill(event, 40)}</div>
