@@ -34,6 +34,17 @@ Cloudflare platform primitives remain the durability authority:
 | `src/shared/lib/effect/http.ts`, `src/shared/runtime/{background,concierge,do-runtime,worker-runtime}.ts`, `src/features/telegram/effect-client.ts` | `effect/http` (`HttpClient`, `FetchHttpClient`) | Adapter boundary routing all server HTTP through Effect `HttpClient` with Fiber cancellation and `testHttpClientLayer` injection. |
 | `src/effect-ui/**`, `tests/effect-ui/**`, `alchemy.run.ts` | `@effect/ui`, `@effect/ui-kit`, `@effect/ui-devtools`, `effect/http-api`, `effect/rpc`, `alchemy` | Wave 4+ Effect UI shell, SSR/hydration, HTTP API, RPC boundary, and Alchemy Cloudflare IaC stack (allowlisted in `oxlint.config.ts`). |
 
+
+## Layered module boundaries
+
+Production modules under `src/` form a strict 5-layer DAG enforced in CI by `baeventos/no-layer-inversion` (in `scripts/oxlint-plugin-baeventos.mjs` and `oxlint.config.ts`):
+
+- **Layer 0 (Foundations & Contracts):** `src/shared/domain/` (zero internal dependencies) <- `src/shared/lib/*` core utilities & `src/shared/config/` <- `src/shared/contracts/` (`primitives.ts`, `agenda.ts`, `canonical-chat.ts`, `chat-delivery.ts`, `public-catalog.ts`, `venue.ts`, `search-filters.ts`, `intake.ts`, `user.ts`, `channels.ts`).
+- **Layer 1 (Infrastructure, Persistence & Runtime):** `src/shared/lib/{effect,feedback,client-db}/` <- `src/shared/lib/{search,ai}/` <- `src/shared/lib/db/` (server-only D1) <- `src/shared/lib/background/` <- `src/shared/runtime/` (Worker and Durable Object live layer composition). Browser UI is blocked from importing `src/shared/lib/db/` by `baeventos/no-browser-server-imports`; client IndexedDB/Dexie stores live in `src/shared/lib/client-db/`.
+- **Layer 2 (Domain Features & Pipelines):** `src/features/{auth,events,import/scrapers}/` <- `src/features/{discovery,import/core}/` <- `src/features/{sitemap,chat,import/intake}/`.
+- **Layer 3 (Channel Surfaces & Web Presentation):** `src/effect-ui/api/` <- `src/effect-ui/{App,pages,components,services,routes,i18n}/`, `src/features/telegram/`, and `src/features/instagram-publisher/`.
+- **Layer 4 (Workers & Production Entrypoints):** `src/effect-ui/{worker,entry.server,server}/`, `src/chat-delivery-worker/`, `src/jobs-worker/`, `src/mcp-worker/`, and `src/telegram-worker/`.
+
 ## Verification commands
 
 ```sh

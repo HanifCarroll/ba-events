@@ -18,6 +18,7 @@ export default defineConfig({
   },
   rules: {
     // ── BA Eventos custom architecture & fence rules ─────────────────────────
+    "baeventos/no-layer-inversion": "error",
     "baeventos/no-browser-server-imports": "error",
     "baeventos/no-vendor-in-core": "error",
     "baeventos/no-test-landmines": "error",

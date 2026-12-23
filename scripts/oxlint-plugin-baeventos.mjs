@@ -1,7 +1,9 @@
 /**
  * Custom Oxlint JS plugin enforcing BA Eventos architecture boundaries,
- * override hygiene, and test discipline.
+ * layer direction, override hygiene, and test discipline.
  */
+
+import path from "node:path";
 
 const BROWSER_UI_SEGMENTS = [
   "/src/effect-ui/pages/",
@@ -24,6 +26,13 @@ const GLOBAL_DB_HELPERS = new Set([
   "requireD1",
 ]);
 
+const ALIAS_TO_SRC = [
+  ["#shared/", "src/shared/"],
+  ["#features/", "src/features/"],
+  ["#effect-ui/", "src/effect-ui/"],
+  ["#lib/", "src/lib/"],
+];
+
 function normalizeFilename(context) {
   const raw =
     typeof context.filename === "string"
@@ -35,7 +44,181 @@ function normalizeFilename(context) {
 }
 
 function isTestFile(filename) {
-  return /\.(test|spec)\.[cm]?[jt]sx?$/.test(filename);
+  return /\.(test|spec|test-d|spec-d)\.[cm]?[jt]sx?$/.test(filename);
+}
+
+function isNonProductionFile(relFromRepo) {
+  if (isTestFile(relFromRepo)) return true;
+  if (relFromRepo.startsWith("src/lib/paraglide/")) return true;
+  if (relFromRepo.startsWith("src/effect-ui/stories/")) return true;
+  if (relFromRepo.includes("/fixtures/") || relFromRepo.includes("/__tests__/"))
+    return true;
+  const base = path.posix.basename(relFromRepo);
+  if (base.startsWith("fake-")) return true;
+  if (
+    relFromRepo.endsWith(".fixture.ts") ||
+    relFromRepo.endsWith("-fixture.ts") ||
+    relFromRepo.endsWith(".fixture.mjs") ||
+    relFromRepo.endsWith(".d.ts")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function extractSrcRelPath(filename) {
+  const idx = filename.lastIndexOf("/src/");
+  if (idx !== -1) return filename.slice(idx + 1);
+  if (filename.startsWith("src/")) return filename;
+  return null;
+}
+
+function resolveImportToSrcRelPath(fromSrcRel, sourceValue) {
+  if (typeof sourceValue !== "string") return null;
+  if (sourceValue === "#lib") return "src/lib/index.ts";
+  if (sourceValue === "#effect-ui-server")
+    return "src/effect-ui/server/index.ts";
+  if (sourceValue.startsWith("#paraglide/")) return null;
+
+  for (const [alias, target] of ALIAS_TO_SRC) {
+    if (sourceValue.startsWith(alias)) {
+      return path.posix.normalize(target + sourceValue.slice(alias.length));
+    }
+  }
+
+  if (sourceValue.startsWith(".")) {
+    const resolved = path.posix.normalize(
+      path.posix.join(path.posix.dirname(fromSrcRel), sourceValue)
+    );
+    return resolved.startsWith("src/") ? resolved : null;
+  }
+
+  return null;
+}
+
+/**
+ * Classifies a production `src/...` path into its architectural module,
+ * layer (0..4), and strict intra-layer DAG rank.
+ *
+ * Cross-module imports must satisfy:
+ *   from.layer > to.layer || (from.layer === to.layer && from.rank > to.rank)
+ */
+function classifySrcModule(rel) {
+  if (!rel || !rel.startsWith("src/")) return null;
+  if (isNonProductionFile(rel)) return null;
+
+  const parts = rel.split("/");
+  const top = parts[1];
+
+  if (
+    top === "chat-delivery-worker" ||
+    top === "jobs-worker" ||
+    top === "mcp-worker" ||
+    top === "telegram-worker"
+  ) {
+    return { id: top, layer: 4, rank: 0 };
+  }
+
+  if (top === "lib") {
+    return { id: "shared-core", layer: 0, rank: 1 };
+  }
+
+  if (top === "shared") {
+    const sub = parts[2];
+    if (sub === "domain") return { id: "shared-domain", layer: 0, rank: 0 };
+    if (sub === "config") return { id: "shared-core", layer: 0, rank: 1 };
+    if (sub === "contracts")
+      return { id: "shared-contracts", layer: 0, rank: 2 };
+    if (sub === "runtime") return { id: "shared-runtime", layer: 1, rank: 4 };
+    if (sub === "lib") {
+      if (parts.length === 4) return { id: "shared-core", layer: 0, rank: 1 };
+      const sub2 = parts[3];
+      if (
+        sub2 === "utils" ||
+        sub2 === "pwa" ||
+        sub2 === "http" ||
+        sub2 === "browser"
+      ) {
+        return { id: "shared-core", layer: 0, rank: 1 };
+      }
+      if (sub2 === "effect" || sub2 === "feedback") {
+        return { id: "shared-effect", layer: 1, rank: 0 };
+      }
+      if (sub2 === "client-db") {
+        return { id: "shared-client-db", layer: 1, rank: 0 };
+      }
+      if (sub2 === "search") return { id: "shared-search", layer: 1, rank: 1 };
+      if (sub2 === "ai") return { id: "shared-ai", layer: 1, rank: 1 };
+      if (sub2 === "db") return { id: "shared-db", layer: 1, rank: 2 };
+      if (sub2 === "background") {
+        return { id: "shared-background", layer: 1, rank: 3 };
+      }
+    }
+    return null;
+  }
+
+  if (top === "features") {
+    const feat = parts[2];
+    if (feat === "auth") return { id: "feature-auth", layer: 2, rank: 0 };
+    if (feat === "events") return { id: "feature-events", layer: 2, rank: 0 };
+    if (feat === "discovery") {
+      return { id: "feature-discovery", layer: 2, rank: 1 };
+    }
+    if (feat === "sitemap") return { id: "feature-sitemap", layer: 2, rank: 2 };
+    if (feat === "chat") return { id: "feature-chat", layer: 2, rank: 2 };
+    if (feat === "telegram") {
+      return { id: "feature-telegram", layer: 3, rank: 1 };
+    }
+    if (feat === "instagram-publisher") {
+      return { id: "feature-instagram-publisher", layer: 3, rank: 1 };
+    }
+    if (feat === "import") {
+      const sub = parts[3];
+      if (sub === "scrapers") {
+        return { id: "feature-import-scrapers", layer: 2, rank: 0 };
+      }
+      if (sub === "intake") {
+        return { id: "feature-import-intake", layer: 2, rank: 2 };
+      }
+      if (
+        sub === "core" ||
+        sub === "config" ||
+        sub === "adapters" ||
+        sub === "api"
+      ) {
+        return { id: "feature-import-core", layer: 2, rank: 1 };
+      }
+    }
+    return null;
+  }
+
+  if (top === "effect-ui") {
+    const sub = parts[2];
+    if (sub === "api") return { id: "web-contracts", layer: 3, rank: 0 };
+    if (
+      sub === "worker.ts" ||
+      sub === "worker-env.ts" ||
+      sub === "entry.server.ts" ||
+      sub === "server"
+    ) {
+      return { id: "web-worker", layer: 4, rank: 0 };
+    }
+    if (
+      sub === "App.ts" ||
+      sub === "entry.client.ts" ||
+      sub === "service-worker.ts" ||
+      sub === "routes.ts" ||
+      sub === "i18n.ts" ||
+      sub === "services" ||
+      sub === "components" ||
+      sub === "pages"
+    ) {
+      return { id: "web-ui", layer: 3, rank: 1 };
+    }
+    return null;
+  }
+
+  return null;
 }
 
 function isBrowserUiFile(filename) {
@@ -58,12 +241,68 @@ const plugin = {
     name: "baeventos",
   },
   rules: {
+    "no-layer-inversion": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Enforce strictly downward layered architecture (L4 -> L3 -> L2 -> L1 -> L0) and acyclic intra-layer module direction.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const filename = normalizeFilename(context);
+        const fromRel = extractSrcRelPath(filename);
+        const fromMod = classifySrcModule(fromRel);
+        if (!fromRel || !fromMod) return {};
+
+        const checkSource = (node, sourceValue) => {
+          const toRel = resolveImportToSrcRelPath(fromRel, sourceValue);
+          const toMod = classifySrcModule(toRel);
+          if (!toMod || toMod.id === fromMod.id) return;
+
+          if (fromMod.layer < toMod.layer) {
+            context.report({
+              node,
+              message: `Layer inversion: "${fromMod.id}" (L${fromMod.layer}) must not import "${toMod.id}" (L${toMod.layer}) via "${sourceValue}". Promote shared contracts/domain logic downward instead.`,
+            });
+            return;
+          }
+
+          if (fromMod.layer === toMod.layer && fromMod.rank <= toMod.rank) {
+            context.report({
+              node,
+              message: `Intra-layer cycle/direction violation: "${fromMod.id}" (L${fromMod.layer}) must not import "${toMod.id}" (L${toMod.layer}) via "${sourceValue}".`,
+            });
+          }
+        };
+
+        return {
+          ImportDeclaration(node) {
+            checkSource(node.source, node.source?.value);
+          },
+          ExportNamedDeclaration(node) {
+            if (!node.source) return;
+            checkSource(node.source, node.source?.value);
+          },
+          ExportAllDeclaration(node) {
+            checkSource(node.source, node.source?.value);
+          },
+          ImportExpression(node) {
+            if (node.source?.type === "Literal") {
+              checkSource(node.source, node.source.value);
+            }
+          },
+        };
+      },
+    },
+
     "no-browser-server-imports": {
       meta: {
         type: "problem",
         docs: {
           description:
-            "Browser UI modules must not import server-only modules (*.server.ts or src/effect-ui/server/*).",
+            "Browser UI modules must not import server-only modules (*.server.ts, src/shared/lib/db/*, or src/effect-ui/server/*).",
         },
         schema: [],
       },
@@ -77,11 +316,13 @@ const plugin = {
             /\.server(\.[cm]?[jt]s)?$/.test(sourceValue) ||
             sourceValue.includes("/effect-ui/server/") ||
             sourceValue.includes("/server/BaEventosServerLive") ||
-            sourceValue.includes("#effect-ui-server")
+            sourceValue.includes("#effect-ui-server") ||
+            sourceValue.includes("#shared/lib/db/") ||
+            sourceValue.includes("/shared/lib/db/")
           ) {
             context.report({
               node,
-              message: `Browser UI module must not import server-only module "${sourceValue}". Use a shared contract or RPC/HTTP client instead.`,
+              message: `Browser UI module must not import server-only module "${sourceValue}". Use a shared contract, client-db store, or RPC/HTTP client instead.`,
             });
           }
         };
