@@ -98,13 +98,15 @@ const nonClockPrefix = new RegExp(
   String.raw`(?:${currency}|\b(?:precios?|costos?|tarifas?|duran?|duracion)(?: (?:estimad[ao]|aproximad[ao]|aproximadamente))? *[:=]?(?: (?:de|desde|entre)(?: las?)?)?)$`,
   "u"
 );
-const currencySuffix = new RegExp(
-  String.raw`^(?:\( *)?(?:en )?(?:${currency})`,
+const currencyTail = String.raw`^(?:\( *)?(?:en )?(?:${currency})`;
+const currencySuffix = new RegExp(currencyTail, "u");
+const currencyWithoutAmount = new RegExp(
+  String.raw`${currencyTail}(?! *\d)`,
   "u"
 );
-const dottedDateOrAgePrefix = new RegExp(
-  String.raw`(?:\b(?:${clockDateMonths})\.|\d */|\b\d{4}-\d{1,2}-|\+)$`,
-  "u"
+const dottedNumberPrefix = new RegExp(
+  String.raw`(?:\b(?:${clockDateMonths})\.|\d,|\d${horizontal}*/${horizontal}*|\b\d{4}-\d{1,2}-|\+${horizontal}*)$`,
+  "iu"
 );
 const durationSuffix = /^\.? *de duracion\b/u;
 const relativeDurationPrefix = /\b(?:de|en|con|hasta|las ultimas)$/u;
@@ -168,13 +170,18 @@ function clockLexemes(
     const stripDecoration = (text: string) =>
       caption ? text.replace(captionDecoration, "") : text;
     const prefix = normalizeEvidenceText(stripDecoration(linePrefix));
+    const beforeWords = normalizeEvidenceText(stripDecoration(before));
     const opener = /(?<![\p{L}\p{N}_])(?:de|desde)(?: (las?))?$/u.exec(
-      normalizeEvidenceText(stripDecoration(before))
+      beforeWords
     );
+    const dottedClosingClock =
+      dottedUnit && /\bhasta(?: las?)?(?: *:)?$/u.test(beforeWords);
     const after = source.slice(end);
     const afterListMarker = listHrs ? after.slice(listHrs.length) : after;
     const tail = normalizeEvidenceText(
-      after.slice(0, 80).split(/[\r\n]/u, 1)[0]
+      dottedUnit
+        ? after.replace(/^(\.)?\s+/u, "$1 ").slice(0, 80)
+        : after.slice(0, 80).split(/[\r\n]/u, 1)[0]
     );
     const listDuration =
       listHrs &&
@@ -195,11 +202,12 @@ function clockLexemes(
           dottedDurationSuffix.test(tail) ||
           ((compactCaptionHrs || !tail.startsWith(".")) &&
             relativeDurationSuffix.test(tail)))) ||
-      (compactCaptionHrs && relativeDurationPrefix.test(prefix)) ||
+      ((compactCaptionHrs || (dottedUnit && !dottedClosingClock)) &&
+        relativeDurationPrefix.test(prefix)) ||
       (!!dottedUnit &&
         (hour === "24" ||
-          dottedDateOrAgePrefix.test(prefix) ||
-          currencySuffix.test(tail))) ||
+          dottedNumberPrefix.test(linePrefix) ||
+          currencyWithoutAmount.test(tail))) ||
       (!separator && !suffix && ageCutoff.test(prefix)) ||
       (!hourUnit &&
         !meridiem &&
@@ -221,7 +229,6 @@ function clockLexemes(
       /^[ \t\u00a0\u202f]*(?:$|[\r\n.,;|/!?()])/u.test(after);
     const hours = Number(hour);
     const validStart = hours < 24 && (!meridiem || (hours >= 1 && hours <= 12));
-    const dottedClosingClock = dottedUnit && /\bhasta(?: las?)?$/u.test(prefix);
     const localHour = meridiem
       ? (hours % 12) + (period === "p" ? 12 : 0)
       : hours;

@@ -78,12 +78,25 @@ describe("intake clock tokens", () => {
       }
     );
 
+    it.each(["Sábado 23.hs $5000", "26 DIC. 23.HS"])(
+      "keeps the stated clock alongside another fact in %s",
+      (source) => {
+        expect(citesClock(source, "23:00", source, 1, "caption")).toBe(true);
+        expect(citesClock(source, "23:00", source, 1, "flyer")).toBe(true);
+      }
+    );
+
     it.each([
       ["2.hs antes", "2.hs", "02:00"],
       ["2.hs. antes de la función", "2.hs.", "02:00"],
+      ["2.hs.\nantes de la función", "2.hs.", "02:00"],
       ["12.hs de anticipación", "12.hs", "12:00"],
       ["3.hs de duración", "3.hs", "03:00"],
+      ["Taller de 3.hs", "3.hs", "03:00"],
+      ["Empezamos en 2.hs", "2.hs", "02:00"],
       ["Hasta las 23.hs", "23.hs", "23:00"],
+      ["Hasta las\n23.hs", "23.hs", "23:00"],
+      ["Desde: 21.hs\nHasta: 23.hs", "23.hs", "23:00"],
       ["21 a 23.hs", "23.hs", "23:00"],
       ["Precio: $23.hs", "23.hs", "23:00"],
       ["23.hs pesos", "23.hs", "23:00"],
@@ -93,6 +106,7 @@ describe("intake clock tokens", () => {
       ["2026-12-23.hs", "23.hs", "23:00"],
       ["23.5", "23.5", "23:00"],
       ["1.23.hs", "23.hs", "23:00"],
+      ["1,5.hs", "5.hs", "05:00"],
       ["Sábado 23 .hs", "23 .hs", "23:00"],
       ["Sábado 23.horas", "23.horas", "23:00"],
       ["Sábado 24.hs", "24.hs", "24:00"],

@@ -527,7 +527,8 @@ describe("Instagram candidate publication rules", () => {
       excerpt = line,
       onFlyer = false,
       date = "2027-01-05",
-      dateEvidence: "separate" | "schedule" | "duplicate" = "separate"
+      dateEvidence: "separate" | "schedule" | "duplicate" = "separate",
+      dateExcerpt = excerpt
     ) => {
       const flyer: Media = {
         id: eventId,
@@ -562,7 +563,13 @@ describe("Instagram candidate publication rules", () => {
               fields: dateEvidence === "schedule" ? ["time", "date"] : ["time"],
             },
             ...(dateEvidence === "duplicate"
-              ? [{ ...schedule, fields: ["date"] as const }]
+              ? [
+                  {
+                    ...schedule,
+                    excerpt: dateExcerpt,
+                    fields: ["date"] as const,
+                  },
+                ]
               : []),
           ],
         },
@@ -604,6 +611,7 @@ describe("Instagram candidate publication rules", () => {
       ["Lunes a miércoles de 14 a 18 (hora Arg.)", "2027-04-19", "18:00"],
       ["Lunes a miércoles de 18 a 14 (hora Arg.)", "2027-04-19", "18:00"],
       ["Miércoles a lunes de 14 a 18", "2027-04-19", "14:00"],
+      ["Lunes a viernes 14 a 18", "2027-04-19", "14:00"],
       ["Lunes a miércoles de 14 a 18 (hora Chile)", "2027-04-19", "14:00"],
       ["Lunes a miércoles de 14 a 18 hora Arg.", "2027-04-19", "14:00"],
       [
@@ -680,6 +688,38 @@ describe("Instagram candidate publication rules", () => {
             ).toEqual(["Missing evidence for date"]);
       }
     );
+
+    it.each([
+      ["+ 40 jueves 18 a 19", "40 jueves 18 a 19", "18:00", "2027-01-14"],
+      [
+        "Lunes a miércoles de 14 a 18 (hora Arg.)",
+        "Lunes a miércoles de 14 a 18 (hora",
+        "14:00",
+        "2027-04-19",
+      ],
+    ])(
+      "does not use a partial quote of %s as the calendar date",
+      (line, quote, time, date) => {
+        expect(verify(line, time, quote, false, date, "schedule")).toEqual([
+          "Missing evidence for date",
+        ]);
+      }
+    );
+
+    it("rejects a date-only quote of the weekday and opening hour", () => {
+      const schedule = "+40 jueves 18 a 19";
+      expect(
+        verify(
+          schedule,
+          "18:00",
+          schedule,
+          false,
+          "2027-02-18",
+          "duplicate",
+          "jueves 18"
+        )
+      ).toEqual(["Missing evidence for date"]);
+    });
 
     it("does not require a leading caption decoration in the exact quote", () => {
       expect(verify("📌 Martes 10 a 12", "10:00", "Martes 10 a 12")).toEqual(
