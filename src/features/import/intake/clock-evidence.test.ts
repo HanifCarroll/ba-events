@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { citesClock, citesDateAndClock } from "./clock-evidence.ts";
+import {
+  citesClock,
+  citesDateAndClock,
+  clockTokens,
+} from "./clock-evidence.ts";
 import { clockPairs } from "./clock-pairs.fixture.ts";
 
 describe("paired Spanish clock citations", () => {
@@ -60,6 +64,77 @@ describe("intake clock tokens", () => {
     expect(citesClock(excerpt, "20:00")).toBe(false);
   });
 
+  describe("dotted whole-hour units in retained posts", () => {
+    it.each(["23.HS", "23.hs", "23.h", "23.hrs"])(
+      "requires the complete dotted clock %s",
+      (quote) => {
+        const source = `DIC.26 SABADO ${quote}`;
+        expect(citesClock(source, "23:00", source, 1, "flyer")).toBe(true);
+        expect(citesClock(quote, "23:00", source, 1, "caption")).toBe(true);
+        expect(citesClock("23", "23:00", source, 1, "caption")).toBe(false);
+        expect(
+          citesClock(quote.slice(0, -1), "23:00", source, 1, "caption")
+        ).toBe(false);
+      }
+    );
+
+    it.each(["Sábado 23.hs $5000", "26 DIC. 23.HS"])(
+      "keeps the stated clock alongside another fact in %s",
+      (source) => {
+        expect(citesClock(source, "23:00", source, 1, "caption")).toBe(true);
+        expect(citesClock(source, "23:00", source, 1, "flyer")).toBe(true);
+      }
+    );
+
+    it.each([
+      ["2.hs antes", "2.hs", "02:00"],
+      ["2.hs. antes de la función", "2.hs.", "02:00"],
+      ["2.hs.\nantes de la función", "2.hs.", "02:00"],
+      ["12.hs de anticipación", "12.hs", "12:00"],
+      ["3.hs de duración", "3.hs", "03:00"],
+      ["Taller de 3.hs", "3.hs", "03:00"],
+      ["Empezamos en 2.hs", "2.hs", "02:00"],
+      ["Hasta las 23.hs", "23.hs", "23:00"],
+      ["Hasta las\n23.hs", "23.hs", "23:00"],
+      ["Desde: 21.hs\nHasta: 23.hs", "23.hs", "23:00"],
+      ["21 a 23.hs", "23.hs", "23:00"],
+      ["Precio: $23.hs", "23.hs", "23:00"],
+      ["23.hs pesos", "23.hs", "23:00"],
+      ["DIC.26", "26", "26:00"],
+      ["DIC.23.HS", "23.HS", "23:00"],
+      ["26/12.hs", "12.hs", "12:00"],
+      ["2026-12-23.hs", "23.hs", "23:00"],
+      ["23.5", "23.5", "23:00"],
+      ["1.23.hs", "23.hs", "23:00"],
+      ["1,5.hs", "5.hs", "05:00"],
+      ["Sábado 23 .hs", "23 .hs", "23:00"],
+      ["Sábado 23.horas", "23.horas", "23:00"],
+      ["Sábado 24.hs", "24.hs", "24:00"],
+    ])(
+      "rejects %s as %s even if the caption quote is cropped",
+      (source, quote, time) => {
+        expect(citesClock(source, time, source, 1, "flyer")).toBe(false);
+        expect(citesClock(source, time, source, 1, "caption")).toBe(false);
+        expect(citesClock(quote, time, source, 1, "caption")).toBe(false);
+      }
+    );
+
+    it.each(["21 a 23.hs", "de 21 hasta las 23.hs"])(
+      "can use the opening hour of %s without citing its closing hour as a start",
+      (source) => {
+        expect(citesClock(source, "21:00", source, 1, "caption")).toBe(true);
+        expect(citesClock(source, "23:00", source, 1, "caption")).toBe(false);
+      }
+    );
+
+    it("does not add dotted clocks to official pages or ticket-sale dates", () => {
+      expect([...clockTokens("SABADO 23.HS")]).toEqual([]);
+      expect(citesDateAndClock("26/12 23.hs", "2026-12-26", "23:00")).toBe(
+        false
+      );
+    });
+  });
+
   it.each([
     ["2 hs. antes; sin excepción", "2 hs.", "02:00"],
     ["Retirá tu entrada 1 h. antes y presentala en puerta", "1 h.", "01:00"],
@@ -68,9 +143,9 @@ describe("intake clock tokens", () => {
     ["con 30 minutos de anticipación", "30 minutos", "00:30"],
     ["12 hs de anticipación", "12 hs", "12:00"],
   ])("does not read the lead time in %s as a clock", (source, quote, time) => {
-    for (const caption of [false, true]) {
-      expect(citesClock(source, time, source, 1, caption)).toBe(false);
-      expect(citesClock(quote, time, source, 1, caption)).toBe(false);
+    for (const kind of ["plain", "caption"] as const) {
+      expect(citesClock(source, time, source, 1, kind)).toBe(false);
+      expect(citesClock(quote, time, source, 1, kind)).toBe(false);
     }
   });
 
@@ -288,13 +363,17 @@ describe("intake clock tokens", () => {
         ["Apertura 14HRS", "14:00"],
         ["Puertas 18HRS en punto", "18:00"],
       ] as const) {
-        expect(citesClock(excerpt, expected, excerpt, 1, true)).toBe(true);
+        expect(citesClock(excerpt, expected, excerpt, 1, "caption")).toBe(true);
       }
-      expect(citesClock("21", "21:00", "Sábado 21hrs", 1, true)).toBe(false);
-      expect(citesClock("2hrs de duracion", "02:00", undefined, 1, true)).toBe(
+      expect(citesClock("21", "21:00", "Sábado 21hrs", 1, "caption")).toBe(
         false
       );
-      expect(citesClock("2hrs antes", "02:00", undefined, 1, true)).toBe(false);
+      expect(
+        citesClock("2hrs de duracion", "02:00", undefined, 1, "caption")
+      ).toBe(false);
+      expect(citesClock("2hrs antes", "02:00", undefined, 1, "caption")).toBe(
+        false
+      );
     });
 
     it("does not use hrs to establish an ordinary range or extend its quote", () => {
@@ -378,13 +457,13 @@ describe("intake clock tokens", () => {
 
   it("requires the entire compact slash range and never uses its end as a start", () => {
     const excerpt = "INAUGURACIÓN 10 DE DICIEMBRE 18/20 h";
-    expect(citesClock(excerpt, "18:00", excerpt, 1, true)).toBe(true);
-    expect(citesClock(excerpt, "20:00", excerpt, 1, true)).toBe(false);
-    expect(citesClock("20 h", "20:00", excerpt, 1, true)).toBe(false);
-    expect(citesClock("18/20", "18:00", excerpt, 1, true)).toBe(false);
-    expect(citesClock("Inauguración 18/12", "18:00", undefined, 1, true)).toBe(
-      false
-    );
+    expect(citesClock(excerpt, "18:00", excerpt, 1, "caption")).toBe(true);
+    expect(citesClock(excerpt, "20:00", excerpt, 1, "caption")).toBe(false);
+    expect(citesClock("20 h", "20:00", excerpt, 1, "caption")).toBe(false);
+    expect(citesClock("18/20", "18:00", excerpt, 1, "caption")).toBe(false);
+    expect(
+      citesClock("Inauguración 18/12", "18:00", undefined, 1, "caption")
+    ).toBe(false);
     expect(citesClock("Funciones 16/18/20 hs", "20:00")).toBe(true);
   });
 

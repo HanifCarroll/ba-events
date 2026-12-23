@@ -394,29 +394,41 @@ export function isWholeCaptionExcerpt(
 // The full source line must be a weekday schedule, not a date range, price, or duration.
 const RANGE_SPACE = String.raw`[ \t\u00a0\u202f]`;
 const RANGE_WEEKDAYS = [
-  "domingo",
   "lunes",
   "martes",
   "miercoles",
   "jueves",
   "viernes",
   "sabado",
+  "domingo",
 ];
 const RANGE_WEEKDAY = RANGE_WEEKDAYS.join("|")
   .replace("mie", String.raw`mi(?:é|e\u0301?)`)
   .replace("sa", String.raw`s(?:á|a\u0301?)`);
 const WEEKDAY_HOUR_RANGE = new RegExp(
   String.raw`^[ \t\u00a0\u202f\p{P}\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]*` +
-    String.raw`((${RANGE_WEEKDAY})` +
-    String.raw`(?:${RANGE_SPACE}*:${RANGE_SPACE}*|${RANGE_SPACE}+)(?:de${RANGE_SPACE}+)?` +
-    String.raw`(\d{1,2})(?:${RANGE_SPACE}+a${RANGE_SPACE}+|${RANGE_SPACE}*[-–]${RANGE_SPACE}*)(\d{1,2}))[ .!?\t\u00a0\u202f]*$`,
+    String.raw`(?:\+${RANGE_SPACE}*\d{2}${RANGE_SPACE}+)?` +
+    String.raw`((${RANGE_WEEKDAY})(?:${RANGE_SPACE}+a${RANGE_SPACE}+(${RANGE_WEEKDAY}))?` +
+    String.raw`(?:${RANGE_SPACE}*:${RANGE_SPACE}*|${RANGE_SPACE}+)(de${RANGE_SPACE}+)?` +
+    String.raw`(\d{1,2})(?:${RANGE_SPACE}+a${RANGE_SPACE}+|${RANGE_SPACE}*[-–]${RANGE_SPACE}*)(\d{1,2}))` +
+    String.raw`(?:${RANGE_SPACE}+\(hora${RANGE_SPACE}+arg(?:\.|entina)\))?[ .!?\t\u00a0\u202f]*$`,
   "gimu"
 );
 
-function isWeekdaySchedule(excerpt: string) {
-  return captionLines(excerpt).every(
-    (line) => !line || line.match(WEEKDAY_HOUR_RANGE)?.[0] === line
+function citesOutsideWeekdaySchedule(excerpt: string, source = excerpt) {
+  if (!excerpt.replace(WEEKDAY_HOUR_RANGE, "").trim()) return false;
+  // Mask whole schedules without shifting offsets: a cropped quote still cannot claim their date.
+  const otherText = source.replace(WEEKDAY_HOUR_RANGE, (line) =>
+    " ".repeat(line.length)
   );
+  for (
+    let start = source.indexOf(excerpt);
+    start >= 0;
+    start = source.indexOf(excerpt, start + 1)
+  ) {
+    if (otherText.slice(start, start + excerpt.length).trim()) return true;
+  }
+  return false;
 }
 
 function citesWeekdayHourRange(
@@ -425,17 +437,24 @@ function citesWeekdayHourRange(
   time: string,
   source = excerpt
 ) {
-  const day = RANGE_WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  const day = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
   for (const {
     0: line,
     1: range,
     2: weekday,
-    3: hour,
-    4: end,
+    3: lastWeekday,
+    4: rangeOpener,
+    5: hour,
+    6: end,
     index,
   } of source.matchAll(WEEKDAY_HOUR_RANGE)) {
+    const first = RANGE_WEEKDAYS.indexOf(normalizeEvidenceText(weekday));
+    const last = lastWeekday
+      ? RANGE_WEEKDAYS.indexOf(normalizeEvidenceText(lastWeekday))
+      : first;
     if (
-      normalizeEvidenceText(weekday) !== day ||
+      (lastWeekday && !rangeOpener) ||
+      !(first <= day && day <= last) ||
       Number(hour) >= Number(end) ||
       Number(end) > 24 ||
       `${hour.padStart(2, "0")}:00` !== time
@@ -459,16 +478,17 @@ export function citesIntakeClock(
   wholeLines: boolean,
   count = 1
 ): boolean {
-  if (caption === undefined) return citesClock(excerpt, time, undefined, count);
+  if (caption === undefined)
+    return citesClock(excerpt, time, undefined, count, "flyer");
   if (wholeLines)
     return citesClock(
       captionLines(excerpt).join("\n"),
       time,
       captionLines(caption).join("\n"),
       count,
-      true
+      "caption"
     );
-  return citesClock(excerpt, time, caption, count, true);
+  return citesClock(excerpt, time, caption, count, "caption");
 }
 
 export const SAME_CLOCK_RETAINED_REASON =
@@ -493,7 +513,8 @@ export function separatelyCitedDoors(
         undefined,
         2
       );
-    if (item.media_id) return citesClock(item.excerpt, time, undefined, 2);
+    if (item.media_id)
+      return citesIntakeClock(item.excerpt, time, undefined, false, 2);
     const post = observations.find((post) => post.id === item.observation_id);
     return (
       post &&
@@ -623,6 +644,13 @@ export function validateEvidence(
     } else if (!post.caption.includes(evidence.excerpt))
       reasons.push("Caption evidence must be an exact excerpt");
     const caption = evidence.media_id ? undefined : post.caption;
+    const scheduleExcerpt = wholeLines
+      ? captionLines(evidence.excerpt).join("\n")
+      : evidence.excerpt;
+    const scheduleSource =
+      wholeLines && caption !== undefined
+        ? captionLines(caption).join("\n")
+        : caption;
     if (
       candidate.time &&
       !keptFacts.has("time") &&
@@ -636,14 +664,10 @@ export function validateEvidence(
           wholeLines
         ) &&
         !citesWeekdayHourRange(
-          wholeLines
-            ? captionLines(evidence.excerpt).join("\n")
-            : evidence.excerpt,
+          scheduleExcerpt,
           candidate.date,
           candidate.time,
-          wholeLines && caption !== undefined
-            ? captionLines(caption).join("\n")
-            : caption
+          scheduleSource
         )
       )
         reasons.push("Start time must appear in the cited excerpt");
@@ -661,7 +685,10 @@ export function validateEvidence(
       reasons.push("Door time must appear in the cited excerpt");
     }
     for (const field of evidence.fields)
-      if (field !== "date" || !isWeekdaySchedule(evidence.excerpt))
+      if (
+        field !== "date" ||
+        citesOutsideWeekdaySchedule(scheduleExcerpt, scheduleSource)
+      )
         supported.add(field);
   }
   const postEvidence = candidate.evidence.filter(
