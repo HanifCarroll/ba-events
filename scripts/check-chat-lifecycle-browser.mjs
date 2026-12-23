@@ -83,7 +83,7 @@ const script = await output.outputs[0].text();
 await Bun.write(`${temp}/bundle.js`, script);
 
 const { adaptStoredMessageToCanonical } = await import(
-  `${root}/src/features/chat/lib/canonical.ts`
+  `${root}/src/shared/contracts/canonical-chat.ts`
 );
 const canonical = adaptStoredMessageToCanonical({
   id: "reply",

@@ -3,7 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 
 import { Schema } from "effect";
 
-import { toStrictJsonSchema } from "#shared/lib/effect/schema.ts";
+import { toStrictJsonSchema } from "#shared/contracts/primitives.ts";
 
 import type { FormatKey } from "./formats.ts";
 import type { Investigation } from "./investigation.ts";

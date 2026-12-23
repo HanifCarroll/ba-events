@@ -6,6 +6,7 @@
  */
 import { Effect, Schema } from "effect";
 
+import { isAddressLikeVenueName } from "#shared/domain/ba-geo.ts";
 import {
   effectFetchOrDefault,
   httpErrorCause,
@@ -485,38 +486,7 @@ export async function lookupNeighborhoodTiered(input: {
   return Effect.runPromise(lookupNeighborhoodTieredEffect(input));
 }
 
-// ============================================================================
-// ADDRESS-LIKE VENUE DETECTION & RESOLUTION
-// ============================================================================
-
-/**
- * Patterns that indicate a venue name is actually a street address.
- * These are common Buenos Aires address formats.
- */
-const ADDRESS_PATTERNS = [
-  /^Av\.?\s+/i, // Av. Corrientes, Av Santa Fe
-  /^Avenida\s+/i, // Avenida de Mayo
-  /^Calle\s+/i, // Calle Florida
-  /^Pasaje\s+/i, // Pasaje Something
-  /^Cnel\.?\s+/i, // Cnel. Niceto Vega
-  /^\d+\s+[A-Za-z]/, // 1234 Thames (number first)
-  /[A-Za-z]+\s+\d{2,5}$/, // Thames 1234 (street + number at end)
-  /[A-Za-z]+\s+\d{2,5}\s*,/, // Thames 1234, CABA
-  /\s+(y|&)\s+/i, // Corrientes y Callao (intersection)
-  /\s+esq\.?\s+/i, // Corrientes esq. Callao
-  /\s+entre\s+/i, // Maure 3955 entre Fraga y Guevara
-  /,\s*(piso|local|of|depto|dto)/i, // ..., Piso 5
-  /^(Piso|Local|Oficina|Depto)\s+/i, // Piso 5 (starts with floor/unit)
-];
-
-/**
- * Check if a venue name looks like a street address rather than a business name.
- */
-export function isAddressLikeVenueName(name: string): boolean {
-  if (!name) return false;
-  const trimmed = name.trim();
-  return ADDRESS_PATTERNS.some((pattern) => pattern.test(trimmed));
-}
+export { isAddressLikeVenueName };
 
 /**
  * Look up a business/venue at a given address using Nominatim.

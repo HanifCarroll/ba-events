@@ -10,11 +10,11 @@
 import { Data, Effect } from "effect";
 
 import {
-  NEIGHBORHOODS,
-  type Venue,
-  type Neighborhood,
-  type VenueInsert,
-} from "#shared/lib/types.ts";
+  areaOnlyVenueName,
+  isGarbageVenueName,
+  isPlaceholderVenue,
+} from "#shared/domain/ba-geo.ts";
+import type { Neighborhood, Venue, VenueInsert } from "#shared/lib/types.ts";
 
 import {
   findSameNameVenuesEffect,
@@ -50,116 +50,7 @@ export const AUTO_USE_THRESHOLD = 0.85;
  */
 export const REVIEW_QUEUE_THRESHOLD = 0.6;
 
-/**
- * Patterns that indicate a placeholder address rather than a real venue.
- * These are shown by event platforms when the host hides the address until registration.
- */
-const PLACEHOLDER_PATTERNS = [
-  /register\s*(to\s*)?see\s*address/i,
-  /address\s*(to\s*be\s*)?(confirmed|tba|tbd)/i,
-  /location\s*(to\s*be\s*)?(confirmed|tba|tbd|announced)/i,
-  /^tba$/i,
-  /^tbd$/i,
-  /^to\s*be\s*(announced|confirmed|determined)$/i,
-];
-
-/**
- * Patterns that indicate garbage/invalid venue names.
- * These catch AI-generated explanatory text that slipped through extraction.
- */
-const GARBAGE_VENUE_PATTERNS = [
-  /^null\b/i, // Starts with "null" (AI saying no venue)
-  /no\s*(specific\s*)?(physical\s*)?venue/i, // "no venue", "no specific venue", etc.
-  /needs\s*a\s*location/i, // "Needs a location"
-  /location\s*(field|section)/i, // "location field", "location section"
-  /the\s*event\s*page/i, // "The event page shows..."
-  /not\s*been\s*(specified|designated|assigned)/i, // "has not been specified"
-  /n\/a/i, // "N/A"
-  /^online\s*event$/i, // "Online event"
-  /^virtual$/i, // "Virtual"
-];
-
-/**
- * Check if a venue name or address is a placeholder (not a real location).
- * Returns true for text like "Register to See Address", "TBA", etc.
- */
-export function isPlaceholderVenue(text: string | null | undefined): boolean {
-  if (!text) return false;
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  return PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(trimmed));
-}
-
-const fold = (value: string) =>
-  value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-// Barrios named after a real park: "Parque Chacabuco" is also a place you can hold an event in.
-const PLACE_BARRIOS = new Set([
-  "parque avellaneda",
-  "parque chacabuco",
-  "parque patricios",
-]);
-const BARRIO_WORDS = [
-  ...NEIGHBORHOODS.map(fold).filter((name) => !PLACE_BARRIOS.has(name)),
-  "microcentro",
-];
-const CITY_WORDS = [
-  "ciudad autonoma de buenos aires",
-  "cdad autonoma de buenos aires",
-  "provincia de buenos aires",
-  "capital federal",
-  "buenos aires",
-  "caba",
-  "argentina",
-  "comuna \\d+",
-];
-const words = (list: string[]) =>
-  new RegExp(
-    `\\b(?:${[...list].sort((a, b) => b.length - a.length).join("|")})\\b`,
-    "g"
-  );
-const BARRIO_PATTERN = words(BARRIO_WORDS);
-const CITY_PATTERN = new RegExp(
-  `${words(CITY_WORDS).source}|\\b[a-z]\\d{4}[a-z]{0,3}\\b`,
-  "g"
-);
-
-/**
- * What a "venue" name is when it names only an area: `'city'` for a city, region,
- * or postal code ("Buenos Aires, Argentina", "C1437EFA C1437EFA, Argentina", "CABA"),
- * `'barrio'` when a barrio is in it ("Caballito", "Palermo, Buenos Aires"), and null
- * for anything else. Sources fill these in when the real address is hidden or unknown.
- */
-export function areaOnlyVenueName(
-  text: string | null | undefined
-): "city" | "barrio" | null {
-  if (!text) return null;
-  const folded = fold(text)
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-  if (!folded) return null;
-  const withoutCity = folded.replace(CITY_PATTERN, " ").trim();
-  if (!withoutCity) return "city";
-  return withoutCity.replace(BARRIO_PATTERN, " ").trim() ? null : "barrio";
-}
-
-/**
- * Check if a venue name is garbage/invalid (AI-generated explanation, not a real venue).
- * Returns true for text like "null The event page...", "No specific venue", etc.
- */
-export function isGarbageVenueName(text: string | null | undefined): boolean {
-  if (!text) return true; // Empty is garbage
-  const trimmed = text.trim();
-  if (!trimmed) return true;
-
-  // Too short to be a real venue name
-  if (trimmed.length < 3) return true;
-
-  // Too long - real venue names are rarely over 100 chars
-  if (trimmed.length > 150) return true;
-
-  // Check garbage patterns
-  return GARBAGE_VENUE_PATTERNS.some((pattern) => pattern.test(trimmed));
-}
+export { areaOnlyVenueName, isGarbageVenueName, isPlaceholderVenue };
 
 // ============================================================================
 // TYPES

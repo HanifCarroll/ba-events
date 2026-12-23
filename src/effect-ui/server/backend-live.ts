@@ -22,10 +22,6 @@ import {
   bootstrapChatTurnEffect,
   getConversationTurnsEffect,
 } from "#features/chat/api/turns.server.ts";
-import {
-  parseDeliveryIdentity,
-  verifyChatExecution,
-} from "#features/chat/lib/delivery-protocol.ts";
 import { loadAboutPage } from "#features/discovery/api/about-page.server.ts";
 import { loadAgendaPage } from "#features/discovery/api/agenda-page.server.ts";
 import {
@@ -56,6 +52,11 @@ import {
 } from "#features/events/lib/home-feed.ts";
 import { readSitemapUrls } from "#features/sitemap/api/sitemap-urls.server.ts";
 import { renderSitemapXml } from "#features/sitemap/lib/sitemap-xml.ts";
+import {
+  parseDeliveryIdentity,
+  verifyChatExecution,
+} from "#shared/contracts/chat-delivery.ts";
+import { isUuid } from "#shared/contracts/primitives.ts";
 import { toPublicRichEvent } from "#shared/contracts/public-catalog.ts";
 import { redactEventLocation } from "#shared/domain/public-location.ts";
 import {
@@ -65,7 +66,6 @@ import {
 } from "#shared/lib/db/client.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 import { readAppConfig } from "#shared/lib/effect/config.ts";
-import { isUuid } from "#shared/lib/effect/schema.ts";
 import {
   feedbackAlertConfig,
   sendFeedbackAlert,

@@ -6,11 +6,6 @@ import {
   redactEventLocation,
 } from "#shared/domain/public-location.ts";
 import {
-  toStandardToolSchema,
-  UrlStringSchema,
-  UuidSchema,
-} from "#shared/lib/effect/schema.ts";
-import {
   CATEGORIES,
   EVENT_STATUSES,
   NEIGHBORHOODS,
@@ -18,6 +13,11 @@ import {
   type PublicEventRecord,
 } from "#shared/lib/types.ts";
 
+import {
+  toStandardToolSchema,
+  UrlStringSchema,
+  UuidSchema,
+} from "./primitives.ts";
 import { SEARCH_TIME_FILTERS } from "./search-filters.ts";
 
 export const PUBLIC_APP_URL = SITE_ORIGIN;

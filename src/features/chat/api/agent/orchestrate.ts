@@ -10,6 +10,7 @@ import type {
 } from "ai";
 import { Data, Effect, Schema } from "effect";
 
+import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
 import { Admission, resolveAdmission } from "#shared/domain/admission.ts";
 import { baCalendarDay, baClockTime } from "#shared/domain/ba-time.ts";
 import {
@@ -27,7 +28,6 @@ import {
 } from "#shared/lib/background/store.server.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
-import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import { logger } from "#shared/lib/logger.ts";
 import {
   extractRecommendationFraming,

@@ -6,8 +6,8 @@ import { searchEventsInputSchema } from "#features/chat/api/tools/search-events.
 import { investigatorErrorMessage } from "#features/instagram-publisher/investigator-error.ts";
 import { eventFacetsModelSchema } from "#shared/lib/ai/extract-facets.ts";
 
-import { publicSearchInputSchema } from "../../../mcp-worker/public.ts";
-import { toStandardToolSchema, toStrictJsonSchema } from "./schema.ts";
+import { publicSearchInputSchema } from "../../mcp-worker/public.ts";
+import { toStandardToolSchema, toStrictJsonSchema } from "./primitives.ts";
 
 describe("Effect Schema Standard Schema & JSON Schema parity", () => {
   it("supports AI SDK v7 asSchema/tool validation and JSON Schema generation", async () => {

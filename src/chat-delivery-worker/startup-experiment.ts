@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { UUID_RE } from "#shared/lib/effect/schema.ts";
+import { UUID_RE } from "#shared/contracts/primitives.ts";
 
 const campaign = Schema.fromJsonString(
   Schema.Struct({

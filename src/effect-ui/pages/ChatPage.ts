@@ -11,11 +11,11 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
+import { sortMessagesByTurnOrderAsc } from "#features/chat/lib/message-order.ts";
 import {
   adaptStoredMessageToCanonical,
   canonicalToRender,
-} from "#features/chat/lib/canonical.ts";
-import { sortMessagesByTurnOrderAsc } from "#features/chat/lib/message-order.ts";
+} from "#shared/contracts/canonical-chat.ts";
 import { track } from "#shared/lib/analytics.ts";
 import type { GuestConversationWithMessages } from "#shared/lib/db/guest-conversations.ts";
 import { warmRecommendationFallback } from "#shared/lib/recommendation-framing.ts";

@@ -1,7 +1,7 @@
 /** Validates and runs operator commands for the jobs Worker intake API. */
 import { Effect, Schema } from "effect";
 
-import { UuidSchema } from "#shared/lib/effect/schema.ts";
+import { UuidSchema } from "#shared/contracts/primitives.ts";
 
 import { ImportOperationError } from "../core/effect-utils.ts";
 import { SourceSchema } from "./schema.ts";

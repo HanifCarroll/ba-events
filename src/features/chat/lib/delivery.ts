@@ -14,7 +14,7 @@ import {
   eventOffset,
   parseDeliveryIdentity,
   type DeliveryIdentity,
-} from "./delivery-protocol.ts";
+} from "#shared/contracts/chat-delivery.ts";
 
 export interface ClientTurn {
   readonly conversationId: string;

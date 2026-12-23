@@ -5,7 +5,7 @@
 
 import { Effect, Schema } from "effect";
 
-import { UrlStringSchema } from "#shared/lib/effect/schema.ts";
+import { UrlStringSchema } from "#shared/contracts/primitives.ts";
 import { EVENT_KINDS } from "#shared/lib/event-kind.ts";
 
 export type BackgroundKind = "work" | "artist" | "venue";

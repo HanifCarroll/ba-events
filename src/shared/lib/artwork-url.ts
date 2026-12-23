@@ -1,9 +1,10 @@
+import { isUuid } from "#shared/domain/ids.ts";
+
 import {
   decodeArtworkRef,
   isStoredArtworkKey,
   type ArtworkRef,
 } from "./artwork-ref.ts";
-import { isUuid } from "./effect/schema.ts";
 
 export const ARTWORK_PUBLIC_ORIGIN = "https://baeventos.com";
 

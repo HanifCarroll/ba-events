@@ -2,8 +2,8 @@ import { generateObject } from "ai";
 import { load } from "cheerio/slim";
 import { Schema } from "effect";
 
+import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
 import { openai } from "#shared/lib/ai/providers.ts";
-import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import { EVENT_KINDS } from "#shared/lib/event-kind.ts";
 
 export const SCOPE_MODEL = "gpt-6-luna";

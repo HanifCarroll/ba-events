@@ -1,4 +1,12 @@
-import type { EventStatus } from "#shared/lib/types.ts";
+export const EVENT_STATUSES = [
+  "scheduled",
+  "canceled",
+  "postponed",
+  "past",
+  "pending_review",
+] as const;
+
+export type EventStatus = (typeof EVENT_STATUSES)[number];
 
 /**
  * Canonical public event status, Schema.org status normalization, and default

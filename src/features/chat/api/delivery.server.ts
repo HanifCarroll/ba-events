@@ -1,5 +1,6 @@
 import { Data, Effect } from "effect";
 
+import { requestChatTiming } from "#features/chat/lib/timing.ts";
 import {
   DELIVERY_AUTH_HEADER,
   DELIVERY_CLIENT_IP_HEADER,
@@ -16,8 +17,7 @@ import {
   type ChatDeliveryNamespace,
   type DeliveryIdentity,
   type RecoveryCheckpoint,
-} from "#features/chat/lib/delivery-protocol.ts";
-import { requestChatTiming } from "#features/chat/lib/timing.ts";
+} from "#shared/contracts/chat-delivery.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
 import { failChatTurnEffect } from "./turns.server.ts";

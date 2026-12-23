@@ -8,7 +8,7 @@ import { expect, it } from "vitest";
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const worker = "chat-delivery-worker";
 const web = ["features/chat/api"];
-const protocol = "features/chat/lib/delivery-protocol.ts";
+const protocol = "shared/contracts/chat-delivery.ts";
 const aliases = {
   "#features/": "features/",
   "#shared/": "shared/",

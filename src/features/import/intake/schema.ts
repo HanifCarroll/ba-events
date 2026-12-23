@@ -1,6 +1,6 @@
 import { Schema, SchemaIssue } from "effect";
 
-import { UuidSchema } from "#shared/lib/effect/schema.ts";
+import { UuidSchema } from "#shared/contracts/primitives.ts";
 import { CATEGORIES } from "#shared/lib/types.ts";
 
 const text = (max: number) =>

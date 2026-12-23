@@ -1,11 +1,10 @@
-import { UUID_RE } from "#shared/lib/effect/schema.ts";
-import { logger } from "#shared/lib/logger.ts";
-
 import {
   CHAT_EXECUTION_PATH,
   DELIVERY_ATTEMPT_HEADER,
   EXECUTION_STAGE_HEADER,
-} from "./delivery-protocol.ts";
+} from "#shared/contracts/chat-delivery.ts";
+import { UUID_RE } from "#shared/contracts/primitives.ts";
+import { logger } from "#shared/lib/logger.ts";
 
 export type ChatTimingPhase =
   | "ingress"

@@ -1,5 +1,6 @@
 import { Clock, Data, Effect, Layer, Schema } from "effect";
 
+import { createChatTiming } from "#features/chat/lib/timing.ts";
 import {
   ChatEventDecoder,
   CHAT_DONE,
@@ -31,8 +32,7 @@ import {
   type ChatDeliveryNamespace,
   type ExecutionStage,
   type RecoveryCheckpoint,
-} from "#features/chat/lib/delivery-protocol.ts";
-import { createChatTiming } from "#features/chat/lib/timing.ts";
+} from "#shared/contracts/chat-delivery.ts";
 import {
   createDoCoreLayer,
   createDoManagedRuntime,

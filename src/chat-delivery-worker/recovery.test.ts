@@ -8,7 +8,7 @@ import {
   verifyChatExecution,
   verifyWorkflowRequest,
   workflowRequest,
-} from "#features/chat/lib/delivery-protocol.ts";
+} from "#shared/contracts/chat-delivery.ts";
 
 import { openEnvelope, sealEnvelope } from "./recovery.ts";
 

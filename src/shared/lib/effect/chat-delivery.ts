@@ -9,7 +9,7 @@ import {
   type ChatDeliveryNamespace,
   type DeliveryIdentity,
   type RecoveryCheckpoint,
-} from "#features/chat/lib/delivery-protocol.ts";
+} from "#shared/contracts/chat-delivery.ts";
 
 export class ChatDeliveryClientError extends Schema.TaggedError<
   ChatDeliveryClientError,

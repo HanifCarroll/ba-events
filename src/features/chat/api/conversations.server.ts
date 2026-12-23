@@ -4,9 +4,9 @@ import {
   compareMessagesByTurnOrderAsc,
   sortMessagesByTurnOrderAsc,
 } from "#features/chat/lib/message-order.ts";
+import { isUuidV1To5 } from "#shared/contracts/primitives.ts";
 import { withReadSignal } from "#shared/lib/db/read-signal.ts";
 import { requireRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
-import { isUuidV1To5 } from "#shared/lib/effect/schema.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   Conversation,

@@ -16,6 +16,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { Schema } from "effect";
 
+import { UrlStringSchema } from "#shared/contracts/primitives.ts";
 import {
   buildBackgroundCacheKey,
   readBackgroundCache,
@@ -35,7 +36,6 @@ import {
 } from "#shared/lib/background/types.ts";
 import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
 import { readAppConfig } from "#shared/lib/effect/config.ts";
-import { UrlStringSchema } from "#shared/lib/effect/schema.ts";
 
 import { defineTool } from "./types.ts";
 

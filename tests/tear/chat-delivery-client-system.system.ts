@@ -3,7 +3,8 @@ import { effect, effectHost } from "@anomaly/tear/host/effect";
 import { assert, choice, expect, test, type Choice } from "@anomaly/tear/mbt";
 import { Context, Effect, Layer } from "effect";
 
-import { adaptStoredMessageToCanonical } from "../../src/features/chat/lib/canonical.ts";
+import { createDeliveryFetch } from "../../src/features/chat/lib/delivery.ts";
+import { adaptStoredMessageToCanonical } from "../../src/shared/contracts/canonical-chat.ts";
 import {
   ChatEventDecoder,
   CHAT_DONE,
@@ -17,8 +18,7 @@ import {
   deliveryHeaders,
   encodeCheckpoint,
   eventData,
-} from "../../src/features/chat/lib/delivery-protocol.ts";
-import { createDeliveryFetch } from "../../src/features/chat/lib/delivery.ts";
+} from "../../src/shared/contracts/chat-delivery.ts";
 import { chatDeliveryDurableObject } from "./chat-delivery-host.ts";
 
 const TURN_ID = "11111111-1111-4111-8111-111111111111";

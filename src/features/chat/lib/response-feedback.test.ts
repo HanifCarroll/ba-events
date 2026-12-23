@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { adaptStoredMessageToCanonical } from "./canonical.ts";
+import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
+
 import {
   createResponseFeedback,
   responseFeedbackContext,

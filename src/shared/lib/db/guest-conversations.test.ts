@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import Dexie from "dexie";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { adaptStoredMessageToCanonical } from "#features/chat/lib/canonical.ts";
+import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
 import { CHAT_CONTRACT_VERSION } from "#shared/lib/types.ts";
 
 import {

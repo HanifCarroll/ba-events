@@ -2,7 +2,7 @@
 import type { R2Bucket, VectorizeIndex } from "@cloudflare/workers-types";
 import { Effect, Layer } from "effect";
 
-import type { ChatDeliveryNamespace } from "#features/chat/lib/delivery-protocol.ts";
+import type { ChatDeliveryNamespace } from "#shared/contracts/chat-delivery.ts";
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
 
 import {

@@ -15,7 +15,7 @@ import {
   DELIVERY_TOKEN_HEADER,
   DELIVERY_TURN_HEADER,
   workflowRequest,
-} from "../../src/features/chat/lib/delivery-protocol.ts";
+} from "../../src/shared/contracts/chat-delivery.ts";
 
 export { ChatDelivery };
 

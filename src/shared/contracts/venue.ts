@@ -1,8 +1,10 @@
 import { Effect, Schema, SchemaGetter } from "effect";
 
-import { UrlStringSchema, UuidSchema } from "#shared/lib/effect/schema.ts";
-import { NEIGHBORHOODS } from "#shared/lib/types.ts";
+import { NEIGHBORHOODS } from "#shared/domain/ba-geo.ts";
+import type { Venue } from "#shared/lib/types.ts";
 import { normalizeInstagramHandle } from "#shared/lib/utils/instagram.ts";
+
+import { UrlStringSchema, UuidSchema } from "./primitives.ts";
 
 const optionalNullableString = Schema.NullOr(Schema.String).pipe(
   Schema.decodeTo(Schema.NullOr(Schema.String), {
@@ -45,3 +47,14 @@ export const venueSchema = Schema.Struct({
 export type VenueInput = typeof venueSchema.Type;
 export const createVenueSchema = venueSchema;
 export type CreateVenueInput = typeof createVenueSchema.Type;
+
+export type DiscoveryVenue = Pick<
+  Venue,
+  | "id"
+  | "name"
+  | "created_at"
+  | "address"
+  | "neighborhood"
+  | "website"
+  | "instagram_handle"
+>;

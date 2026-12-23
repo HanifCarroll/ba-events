@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { UuidV1To5Schema } from "#shared/lib/effect/schema.ts";
+import { UuidV1To5Schema } from "#shared/contracts/primitives.ts";
 
 const telegramId = Schema.String.pipe(
   Schema.check(

@@ -6,7 +6,7 @@ import {
   ChatDelivery,
   type ChatDeliveryEnv,
 } from "../src/chat-delivery-worker/index.ts";
-import { adaptStoredMessageToCanonical } from "../src/features/chat/lib/canonical.ts";
+import { adaptStoredMessageToCanonical } from "../src/shared/contracts/canonical-chat.ts";
 import {
   DELIVERY_OWNER_HEADER,
   DELIVERY_TURN_HEADER,
@@ -14,7 +14,7 @@ import {
   deliveryHeaders,
   verifyChatExecution,
   workflowRequest,
-} from "../src/features/chat/lib/delivery-protocol.ts";
+} from "../src/shared/contracts/chat-delivery.ts";
 
 const injected = { admissionMs: 10, workflowDispatchMs: 60, generationMs: 120 };
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

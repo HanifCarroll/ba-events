@@ -73,9 +73,9 @@ import {
   IntakeSourcePollsBodySchema,
   IntakeTriageBodySchema,
 } from "#shared/contracts/intake.ts";
+import { UuidSchema } from "#shared/contracts/primitives.ts";
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
-import { UuidSchema } from "#shared/lib/effect/schema.ts";
 import {
   makeRequestLayer,
   type WorkerEnvLike,

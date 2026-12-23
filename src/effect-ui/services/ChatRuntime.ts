@@ -5,7 +5,9 @@ import { Context, Effect, Layer, Queue, Schema, Stream } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { RpcClient } from "effect/rpc";
 
-import { canonicalFromDataResponse } from "#features/chat/lib/canonical.ts";
+import { applyProgressText } from "#features/chat/lib/progress.ts";
+import { getFallbackConversationTitle } from "#features/chat/lib/title.ts";
+import { canonicalFromDataResponse } from "#shared/contracts/canonical-chat.ts";
 import {
   CHAT_DONE,
   ChatEventDecoder,
@@ -16,9 +18,7 @@ import {
   eventData,
   eventOffset,
   type DeliveryIdentity,
-} from "#features/chat/lib/delivery-protocol.ts";
-import { applyProgressText } from "#features/chat/lib/progress.ts";
-import { getFallbackConversationTitle } from "#features/chat/lib/title.ts";
+} from "#shared/contracts/chat-delivery.ts";
 import {
   CHAT_CONTRACT_VERSION,
   type CanonicalChatResponse,

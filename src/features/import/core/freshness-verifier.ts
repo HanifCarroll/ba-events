@@ -12,6 +12,7 @@ import type { D1Database, Vectorize } from "@cloudflare/workers-types";
 import { generateObject } from "ai";
 import { Schema } from "effect";
 
+import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
 import { AI_MODEL } from "#shared/lib/ai/constants.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
 import {
@@ -22,7 +23,6 @@ import {
 } from "#shared/lib/background/http.ts";
 import { applyVerifiedLivenessStatus } from "#shared/lib/db/event-write.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
-import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import { isBotChallengeSnapshot } from "#shared/lib/html-parsing.ts";
 
 import {

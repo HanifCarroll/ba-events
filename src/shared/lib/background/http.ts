@@ -1,3 +1,7 @@
+import {
+  domainOf,
+  parseSafePublicHttpsUrl,
+} from "#shared/domain/source-domains.ts";
 /**
  * SSRF-safe HTTP helpers, bounded readers, HTML/JSON-LD extraction,
  * text normalization, and ticket-boilerplate filtering for background lookups.
@@ -36,34 +40,7 @@ const BOILERPLATE_PATTERNS = [
   /\bticketek\b.*\beventos en vivo\b/i,
 ];
 
-/** Allow only public HTTPS URLs (blocks SSRF to loopback, private IPv4/IPv6, link-local, or non-https schemes). */
-export function parseSafePublicHttpsUrl(
-  raw: string | null | undefined
-): URL | null {
-  if (!raw) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(raw.trim());
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:") return null;
-  if (parsed.username || parsed.password) return null;
-  const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
-  if (!host || !host.includes(".")) return null;
-  if (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    host.endsWith(".localdomain") ||
-    host.endsWith(".arpa")
-  ) {
-    return null;
-  }
-  if (host.startsWith("[") || /^[\d.]+$/.test(host)) return null;
-  return parsed;
-}
+export { domainOf, parseSafePublicHttpsUrl };
 
 export function cleanText(raw: string, maxChars = MAX_SNIPPET_CHARS): string {
   const collapsed = decodeHtmlEntities(raw).replace(/\s+/g, " ").trim();
@@ -260,10 +237,6 @@ export function isBoilerplateDescription(text: string): boolean {
   return BOILERPLATE_PATTERNS.some(
     (pattern) => pattern.test(text) || pattern.test(normalized)
   );
-}
-
-export function domainOf(url: URL): string {
-  return url.hostname.replace(/^www\./i, "").toLowerCase();
 }
 
 export function combineSignals(
