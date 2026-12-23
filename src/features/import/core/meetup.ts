@@ -19,11 +19,11 @@ import { hasRefusedPublisherSearchInput } from "#shared/lib/db/publisher-field-a
 import { logger } from "#shared/lib/logger.ts";
 import type { EventInsert, ImportBlocklistEntry } from "#shared/lib/types.ts";
 
-import type { OpenBrowser } from "../acquisition/run.ts";
 import {
   checkDuplicateEventsWithDataEffect,
   type ExistingEventData,
 } from "../api/duplicate-detection.ts";
+import type { OpenBrowser } from "../scrapers/acquisition/run.ts";
 import { categorizeEventsBatchWithStats } from "../scrapers/ai-categorizer.ts";
 import {
   scrapeMeetupCatalog,

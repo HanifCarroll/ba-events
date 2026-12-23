@@ -29,7 +29,6 @@ import {
   closeScrapeRun,
   openScrapeRun,
 } from "../../../jobs-worker/daily-scrape.ts";
-import { matchVenueEffect } from "../scrapers/venue-matcher.ts";
 import { d1Catalog } from "./catalog-store-d1.ts";
 import { catalogStoreFor } from "./catalog-store-for.ts";
 import {
@@ -37,6 +36,7 @@ import {
   getEventsNeedingEnrichment,
   RETIRED_SOURCES,
 } from "./event-enrichment.ts";
+import { matchVenueEffect } from "./venue-matcher.ts";
 import { approveVenueReview } from "./venue-review.ts";
 import {
   settleVenue,

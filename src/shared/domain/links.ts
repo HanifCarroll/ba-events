@@ -1,3 +1,6 @@
+import { NEIGHBORHOODS, type Neighborhood } from "./ba-geo.ts";
+import { normalizeText } from "./text.ts";
+
 /** Canonical site origin, discovery route slugs, and external map links. */
 
 export const SITE_ORIGIN = "https://baeventos.com";
@@ -34,3 +37,21 @@ export function buildGoogleMapsDirectionsUrl(
   }
   return `https://www.google.com/maps/dir/?api=1&destination=${encodedDestination}`;
 }
+
+export const placeSlug = (name: string) =>
+  normalizeText(name).replaceAll(" ", "-");
+
+export const barriosBySlug: ReadonlyMap<string, Neighborhood> = new Map(
+  NEIGHBORHOODS.map((name) => [placeSlug(name), name])
+);
+
+export const barrioPaths: ReadonlyMap<string, string> = new Map(
+  NEIGHBORHOODS.map((name) => [name, `/agenda/barrio/${placeSlug(name)}`])
+);
+
+export const englishBarrioPaths: ReadonlyMap<string, string> = new Map(
+  ENGLISH_BARRIO_SLUGS.flatMap((slug) => {
+    const barrio = barriosBySlug.get(slug);
+    return barrio ? [[barrio, `/en/${slug}`]] : [];
+  })
+);

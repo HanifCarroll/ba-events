@@ -19,30 +19,32 @@ import {
   normalizeSchemaOrgToken,
 } from "#shared/domain/event-status.ts";
 import {
+  resolveLivenessTarget,
+  UNCHECKABLE_DOMAINS,
+  type LivenessTarget,
+} from "#shared/domain/source-domains.ts";
+import {
   USER_AGENT,
   cleanText,
   combineSignals,
   decodeHtmlEntities,
-  domainOf,
   fetchSafePublicUrl,
-  parseSafePublicHttpsUrl,
   readBoundedText,
 } from "#shared/lib/background/http.ts";
 import type { FetchLike } from "#shared/lib/background/types.ts";
 import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
 import { writeEvent } from "#shared/lib/db/event-write.ts";
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
-import { extractJsonLd, isBotChallengeHtml } from "#shared/lib/html-parsing.ts";
-
-import { lumaSlug } from "../scrapers/luma/detail.ts";
-import { LUMA_API } from "../scrapers/luma/http.ts";
-import { extractMeetupDetailFromHtml } from "../scrapers/meetup/detail.ts";
 import {
   clearFreshnessQueueItem,
   enqueueFreshnessCheck,
   type FreshnessPriority,
   type FreshnessReason,
-} from "./freshness-queue.ts";
+} from "#shared/lib/db/freshness-queue.server.ts";
+import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { extractJsonLd, isBotChallengeHtml } from "#shared/lib/html-parsing.ts";
+
+import { LUMA_API } from "../scrapers/luma/http.ts";
+import { extractMeetupDetailFromHtml } from "../scrapers/meetup/detail.ts";
 
 export const DEFAULT_LIVENESS_WINDOW_HOURS = 48;
 export const DEFAULT_LIVENESS_LIMIT = 10;
@@ -51,28 +53,7 @@ export const LIVENESS_RECHECK_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 export const LIVENESS_NOT_FOUND_RECHECK_MS = 2 * 60 * 60 * 1000;
 export const MAX_LIVENESS_HTML_BYTES = 131_072;
 
-export const UNCHECKABLE_DOMAINS = new Set([
-  "instagram.com",
-  "facebook.com",
-  "fb.me",
-  "x.com",
-  "twitter.com",
-  "tiktok.com",
-  "wa.me",
-  "whatsapp.com",
-  "t.me",
-  "telegram.me",
-  "linktr.ee",
-  "linktree.com",
-  "forms.gle",
-  "docs.google.com",
-  "youtube.com",
-  "youtu.be",
-  "spotify.com",
-  "maps.google.com",
-  "maps.app.goo.gl",
-  "goo.gl",
-]);
+export { resolveLivenessTarget, UNCHECKABLE_DOMAINS, type LivenessTarget };
 
 export type LivenessCheckKind = (typeof INTAKE_LIVENESS_CHECK_KINDS)[number];
 
@@ -88,12 +69,6 @@ export interface ImminentLivenessCandidate {
   prior_consecutive_not_found: number;
   prior_content_hash: string | null;
   queue_priority: FreshnessPriority | null;
-}
-
-export interface LivenessTarget {
-  url: string;
-  kind: LivenessCheckKind;
-  lumaSlug?: string;
 }
 
 export interface LivenessProbeResult {
@@ -145,64 +120,6 @@ export interface CheckImminentEventLivenessOptions {
   fetchFn?: FetchLike;
   nowMs?: number;
   abortSignal?: AbortSignal;
-}
-
-function isUncheckableDomain(domain: string): boolean {
-  if (UNCHECKABLE_DOMAINS.has(domain)) return true;
-  for (const blocked of UNCHECKABLE_DOMAINS) {
-    if (domain.endsWith(`.${blocked}`)) return true;
-  }
-  return false;
-}
-
-function isLumaHost(domain: string): boolean {
-  return (
-    domain === "luma.com" || domain === "lu.ma" || domain.endsWith(".luma.com")
-  );
-}
-
-function isMeetupHost(domain: string): boolean {
-  return domain === "meetup.com" || domain.endsWith(".meetup.com");
-}
-
-export function resolveLivenessTarget(event: {
-  source?: string | null;
-  ticket_url?: string | null;
-  link?: string | null;
-}): LivenessTarget | null {
-  const candidates = [event.ticket_url, event.link];
-  for (const raw of candidates) {
-    const parsed = parseSafePublicHttpsUrl(raw);
-    if (!parsed) continue;
-    const domain = domainOf(parsed);
-    if (isUncheckableDomain(domain)) continue;
-
-    if (isLumaHost(domain) || (event.source === "luma" && raw === event.link)) {
-      const slug = lumaSlug(parsed.toString());
-      if (!slug) continue;
-      return {
-        url: parsed.toString(),
-        kind: "luma_api",
-        lumaSlug: slug,
-      };
-    }
-
-    if (
-      isMeetupHost(domain) ||
-      (event.source === "meetup" && raw === event.link)
-    ) {
-      return {
-        url: parsed.toString(),
-        kind: "meetup_page",
-      };
-    }
-
-    return {
-      url: parsed.toString(),
-      kind: "ticket_or_event_page",
-    };
-  }
-  return null;
 }
 
 function normalizeEventStatusToken(

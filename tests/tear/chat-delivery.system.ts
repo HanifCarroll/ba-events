@@ -2,7 +2,7 @@ import { cloudflare } from "@anomaly/tear-cloudflare";
 import { effect } from "@anomaly/tear/host/effect";
 import { assert, choice, expect, test, type Choice } from "@anomaly/tear/mbt";
 
-import { adaptStoredMessageToCanonical } from "../../src/features/chat/lib/canonical.ts";
+import { adaptStoredMessageToCanonical } from "../../src/shared/contracts/canonical-chat.ts";
 import {
   CHAT_RESPONSE_CHUNK,
   DELIVERY_ATTEMPT_HEADER,
@@ -12,7 +12,7 @@ import {
   EXECUTION_FENCE_HEADER,
   EXECUTION_STAGE_HEADER,
   encodeCheckpoint,
-} from "../../src/features/chat/lib/delivery-protocol.ts";
+} from "../../src/shared/contracts/chat-delivery.ts";
 import { chatDeliveryDurableObject } from "./chat-delivery-host.ts";
 
 const TURN_ID = "11111111-1111-4111-8111-111111111111";

@@ -15,6 +15,7 @@ function runOxlint(filePath: string, extraRules: Record<string, string> = {}) {
     JSON.stringify({
       jsPlugins: [path.join(repoRoot, "scripts/oxlint-plugin-baeventos.mjs")],
       rules: {
+        "baeventos/no-layer-inversion": "error",
         "baeventos/no-browser-server-imports": "error",
         "baeventos/no-vendor-in-core": "error",
         "baeventos/no-global-db-bindings": "error",
@@ -98,6 +99,121 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
       );
       const cleanRes = runOxlint(cleanFile);
       expect(cleanRes.exitCode).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("enforces strictly downward layers and acyclic intra-layer boundaries via no-layer-inversion", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ba-oxlint-layers-"));
+    try {
+      const checkCase = (
+        relPath: string,
+        code: string,
+        expectedRule: string | null
+      ) => {
+        const full = path.join(root, relPath);
+        mkdirSync(path.dirname(full), { recursive: true });
+        writeFileSync(full, code);
+        const res = runOxlint(full);
+        if (expectedRule) {
+          expect(res.exitCode, `Expected failure for ${relPath}`).not.toBe(0);
+          expect(res.output).toContain(expectedRule);
+        } else {
+          expect(
+            res.exitCode,
+            `Expected pass for ${relPath}: ${res.output}`
+          ).toBe(0);
+        }
+      };
+
+      // Upward layer inversions (including type-only and relative imports)
+      checkCase(
+        "src/shared/contracts/bad.ts",
+        `import { readAppConfig } from "#shared/lib/effect/config.ts";\nexport const x = readAppConfig;\n`,
+        "no-layer-inversion"
+      );
+      checkCase(
+        "src/shared/lib/ai/bad.ts",
+        `import type { ChatTiming } from "#features/chat/lib/timing.ts";\nexport type T = ChatTiming;\n`,
+        "no-layer-inversion"
+      );
+      checkCase(
+        "src/shared/lib/effect/bad.ts",
+        `import { createTelegramClient } from "#features/telegram/client.ts";\nexport const x = createTelegramClient;\n`,
+        "no-layer-inversion"
+      );
+      checkCase(
+        "src/features/events/bad.ts",
+        `import { makeRequestLayer } from "#effect-ui/server/backend-live.ts";\nexport const x = makeRequestLayer;\n`,
+        "no-layer-inversion"
+      );
+
+      // Intra-layer back-edges (alias and relative)
+      checkCase(
+        "src/shared/domain/bad.ts",
+        `import type { Venue } from "../lib/types.ts";\nexport type V = Venue;\n`,
+        "no-layer-inversion"
+      );
+      checkCase(
+        "src/shared/lib/effect/bad-runtime.ts",
+        `import { makeRequestLayer } from "#shared/runtime/worker-runtime.ts";\nexport const x = makeRequestLayer;\n`,
+        "no-layer-inversion"
+      );
+      checkCase(
+        "src/features/auth/api/bad.ts",
+        `import { listConversations } from "#features/chat/api/chat-d1.server.ts";\nexport const x = listConversations;\n`,
+        "no-layer-inversion"
+      );
+      checkCase(
+        "src/features/events/api/bad.ts",
+        `import { readDiscoveryAgenda } from "#features/discovery/api/read-agenda.server.ts";\nexport const x = readDiscoveryAgenda;\n`,
+        "no-layer-inversion"
+      );
+      checkCase(
+        "src/features/import/scrapers/bad.ts",
+        `import { matchVenueEffect } from "../core/venue-matcher.ts";\nexport const x = matchVenueEffect;\n`,
+        "no-layer-inversion"
+      );
+
+      // Browser UI importing server D1 directory (non-.server helper) is blocked
+      checkCase(
+        "src/effect-ui/pages/BadDbImport.ts",
+        `import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";\nexport const x = sqlDisplayableStatus;\n`,
+        "no-browser-server-imports"
+      );
+      checkCase(
+        "src/effect-ui/entry.client.ts",
+        `import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";\nexport const x = sqlDisplayableStatus;\n`,
+        "no-browser-server-imports"
+      );
+      checkCase(
+        "src/effect-ui/pages/BadDbReexport.ts",
+        `export * from "#shared/lib/db/event-visibility.ts";\n`,
+        "no-browser-server-imports"
+      );
+      checkCase(
+        "src/shared/lib/db/bad-inline-type.ts",
+        `export type W = import("#features/events/lib/home-feed.ts").HomeWindow;\n`,
+        "no-layer-inversion"
+      );
+
+      // Valid downward and acyclic same-layer imports pass
+      checkCase(
+        "src/shared/contracts/good.ts",
+        `import { BA_TIMEZONE } from "#shared/domain/ba-time.ts";\nexport const tz = BA_TIMEZONE;\n`,
+        null
+      );
+      checkCase(
+        "src/features/chat/api/good.ts",
+        `import { d1UserStore } from "#features/auth/api/user-store.server.ts";\nexport const x = d1UserStore;\n`,
+        null
+      );
+      checkCase(
+        "src/effect-ui/pages/GoodClientDb.ts",
+        `import { listGuestConversations } from "#shared/lib/client-db/guest-conversations.ts";\nexport const x = listGuestConversations;\n`,
+        null
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

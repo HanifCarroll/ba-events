@@ -7,8 +7,7 @@ import {
   type RetrievedBackgroundResult,
 } from "#shared/lib/background/retrieve.ts";
 import type { BackgroundQueryContext } from "#shared/lib/background/types.ts";
-
-import { fetchFromHttpClient, HttpClient } from "./http.ts";
+import { fetchFromHttpClient, HttpClient } from "#shared/lib/effect/http.ts";
 
 export class BackgroundProviderError extends Schema.TaggedError<
   BackgroundProviderError,

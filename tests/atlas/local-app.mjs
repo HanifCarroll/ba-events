@@ -5,8 +5,8 @@ import { createServer } from "node:https";
 import { extname, join } from "node:path";
 
 import { handler } from "../../dist/server/index.js";
-import { adaptStoredMessageToCanonical } from "../../src/features/chat/lib/canonical.ts";
 import { homeWindow } from "../../src/features/events/lib/home-feed.ts";
+import { adaptStoredMessageToCanonical } from "../../src/shared/contracts/canonical-chat.ts";
 import { encodeArtworkRef } from "../../src/shared/lib/artwork-ref.ts";
 import { eventByIdD1 } from "../../src/shared/lib/db/event-reads-d1.server.ts";
 import { freshD1 } from "../support/d1.ts";

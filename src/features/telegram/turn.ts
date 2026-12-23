@@ -24,7 +24,7 @@ import {
   updateExternalConversationMetadataEffect,
   type ExternalConversation,
 } from "#features/chat/api/external-conversations.server.ts";
-import { adaptStoredMessageToCanonical } from "#features/chat/lib/canonical.ts";
+import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
 import { logger } from "#shared/lib/logger.ts";
 import type { CanonicalChatResponse, Message } from "#shared/lib/types.ts";
 

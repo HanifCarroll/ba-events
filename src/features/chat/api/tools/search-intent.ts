@@ -1,3 +1,4 @@
+import { getDay, addDays, startOfDay, setHours } from "date-fns";
 /**
  * search_events intent canonicalization.
  *
@@ -13,9 +14,8 @@
  * never awards quality points. Those are retrieval/rerank concerns.
  */
 
-import { getDay, addDays, startOfDay, setHours } from "date-fns";
-
 import { ADJACENT_BARRIOS } from "#features/discovery/lib/place-pages.ts";
+import type { EventSearchPrefer } from "#shared/contracts/search-filters.ts";
 import { searchVenuesByName } from "#shared/lib/db/client.server.ts";
 import {
   GENRE_VALUES,
@@ -60,13 +60,7 @@ export interface EventSearchMust {
   attendeeAge?: number;
 }
 
-export interface EventSearchPrefer {
-  genres?: string[];
-  vibes?: string[];
-  activities?: string[];
-  audience?: string[];
-  setting?: string[];
-}
+export type { EventSearchPrefer };
 
 export interface EventSearchAvoid {
   genres?: string[];

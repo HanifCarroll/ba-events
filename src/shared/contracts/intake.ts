@@ -1,15 +1,13 @@
 import { Schema } from "effect";
 
-import { UuidSchema } from "#shared/lib/effect/schema.ts";
+import { LIVENESS_CHECK_KINDS } from "#shared/domain/source-domains.ts";
+
+import { UuidSchema } from "./primitives.ts";
 
 export const MAX_INTAKE_TRIAGE_LIMIT = 100;
 export const MAX_INTAKE_TIER1_CLAIM_LIMIT = 30;
 
-export const INTAKE_LIVENESS_CHECK_KINDS = [
-  "luma_api",
-  "meetup_page",
-  "ticket_or_event_page",
-] as const;
+export const INTAKE_LIVENESS_CHECK_KINDS = LIVENESS_CHECK_KINDS;
 
 export const INTAKE_LIVENESS_OUTCOMES = [
   "ok",

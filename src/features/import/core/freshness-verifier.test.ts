@@ -6,9 +6,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { enqueueFreshnessCheck } from "#shared/lib/db/freshness-queue.server.ts";
+
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import { fakeVectorize } from "../../../../tests/support/vectorize.ts";
-import { enqueueFreshnessCheck } from "./freshness-queue.ts";
 import {
   TIER1_CLAIM_TTL_MS,
   claimPendingTier1Checks,

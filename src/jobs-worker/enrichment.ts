@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 
-import { withAcquisitionRun } from "#features/import/acquisition/run.ts";
 /**
  * Enrichment batches.
  *
@@ -23,10 +22,11 @@ import {
   type EnrichmentStats,
   type EventEnrichmentResult,
 } from "#features/import/core/event-enrichment.ts";
+import { withAcquisitionRun } from "#features/import/scrapers/acquisition/run.ts";
 import {
   makeRequestLayer,
   type WorkerEnvLike,
-} from "#shared/lib/effect/worker-runtime.ts";
+} from "#shared/runtime/worker-runtime.ts";
 
 import {
   recordEnrichmentAudit,

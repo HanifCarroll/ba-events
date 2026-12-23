@@ -1,73 +1,16 @@
-import type { ConversationChannel } from "#shared/contracts/channels.ts";
+import { NEIGHBORHOODS, type Neighborhood } from "#shared/domain/ba-geo.ts";
+import type { ConversationChannel } from "#shared/domain/channels.ts";
+import {
+  EVENT_STATUSES,
+  type EventStatus,
+} from "#shared/domain/event-status.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 import type { EventFacets } from "#shared/lib/search-facets.ts";
 
 import type { RecommendationFraming } from "./recommendation-framing.ts";
 
-// All 48 official CABA neighborhoods
-export const NEIGHBORHOODS = [
-  "Agronomía",
-  "Almagro",
-  "Balvanera",
-  "Barracas",
-  "Belgrano",
-  "Boedo",
-  "Caballito",
-  "Chacarita",
-  "Coghlan",
-  "Colegiales",
-  "Constitución",
-  "Flores",
-  "Floresta",
-  "La Boca",
-  "La Paternal",
-  "Liniers",
-  "Mataderos",
-  "Monte Castro",
-  "Monserrat",
-  "Nueva Pompeya",
-  "Núñez",
-  "Palermo",
-  "Parque Avellaneda",
-  "Parque Chacabuco",
-  "Parque Chas",
-  "Parque Patricios",
-  "Puerto Madero",
-  "Recoleta",
-  "Retiro",
-  "Saavedra",
-  "San Cristóbal",
-  "San Nicolás",
-  "San Telmo",
-  "Vélez Sársfield",
-  "Versalles",
-  "Villa Crespo",
-  "Villa del Parque",
-  "Villa Devoto",
-  "Villa General Mitre",
-  "Villa Lugano",
-  "Villa Luro",
-  "Villa Ortúzar",
-  "Villa Pueyrredón",
-  "Villa Real",
-  "Villa Riachuelo",
-  "Villa Santa Rita",
-  "Villa Soldati",
-  "Villa Urquiza",
-] as const;
-
-export type Neighborhood = (typeof NEIGHBORHOODS)[number];
-
-// Event status
-export const EVENT_STATUSES = [
-  "scheduled",
-  "canceled",
-  "postponed",
-  "past",
-  "pending_review",
-] as const;
-
-export type EventStatus = (typeof EVENT_STATUSES)[number];
+export { NEIGHBORHOODS, type Neighborhood };
+export { EVENT_STATUSES, type EventStatus };
 
 // Enrichment status (for both events and venues)
 export const ENRICHMENT_STATUSES = [

@@ -2,7 +2,7 @@ import type { UIMessageChunk } from "ai";
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 
-import { adaptStoredMessageToCanonical } from "./canonical.ts";
+import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
 import {
   ChatEventDecoder,
   deliveryHeaders,
@@ -10,7 +10,8 @@ import {
   DELIVERY_TURN_HEADER,
   signChatExecution,
   verifyChatExecution,
-} from "./delivery-protocol.ts";
+} from "#shared/contracts/chat-delivery.ts";
+
 import {
   createDeliveryFetch,
   createClientDelivery,

@@ -10,8 +10,8 @@ import { generateObject } from "ai";
 import { Effect, Schema } from "effect";
 
 import { MAX_INTAKE_TRIAGE_LIMIT } from "#shared/contracts/intake.ts";
+import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
-import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import {
   ALTERNATIVA_HOSTS,
   ENTRADAS_BA_HOST,

@@ -76,6 +76,9 @@ import {
   type ChatTurn,
 } from "#features/chat/api/turns.server.ts";
 import { getUserToolContextEffect } from "#features/chat/api/user-tools.server.ts";
+import { getLastUserQuery } from "#features/chat/lib/extract-visible-text.ts";
+import { requestChatTiming } from "#features/chat/lib/timing.ts";
+import * as m from "#paraglide/messages.js";
 import {
   CHAT_RESPONSE_CHUNK,
   DELIVERY_CLIENT_IP_HEADER,
@@ -84,18 +87,10 @@ import {
   EXECUTION_FENCE_HEADER,
   EXECUTION_STAGE_HEADER,
   parseDeliveryIdentity,
-} from "#features/chat/lib/delivery-protocol.ts";
-import { getLastUserQuery } from "#features/chat/lib/extract-visible-text.ts";
-import { requestChatTiming } from "#features/chat/lib/timing.ts";
-import * as m from "#paraglide/messages.js";
+} from "#shared/contracts/chat-delivery.ts";
+import { isUuid } from "#shared/contracts/primitives.ts";
 import { getPinnedEventById } from "#shared/lib/db/client.server.ts";
 import { withRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
-import { isUuid } from "#shared/lib/effect/schema.ts";
-import {
-  makeRequestLayer,
-  platformEnvFromEvent,
-  type WorkerServices,
-} from "#shared/lib/effect/worker-runtime.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   CanonicalChatResponse,
@@ -106,6 +101,11 @@ import type {
   PinResolution,
 } from "#shared/lib/types.ts";
 import { formatTime } from "#shared/lib/utils/formatting.ts";
+import {
+  makeRequestLayer,
+  platformEnvFromEvent,
+  type WorkerServices,
+} from "#shared/runtime/worker-runtime.ts";
 
 import {
   beginChatDeliveryCommitEffect,

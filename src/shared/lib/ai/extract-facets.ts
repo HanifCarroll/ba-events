@@ -17,7 +17,7 @@
 import { generateObject, type LanguageModel } from "ai";
 import { Schema } from "effect";
 
-import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
+import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
 import { logger } from "#shared/lib/logger.ts";
 import {
   EVENT_TYPE_VALUES,

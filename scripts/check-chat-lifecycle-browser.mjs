@@ -19,7 +19,7 @@ import { CatalogFeed } from "${root}/src/effect-ui/services/CatalogFeed.ts";
 import { ChatBackend, streamSseDelivery } from "${root}/src/effect-ui/services/ChatRuntime.ts";
 import { GuestChatStore } from "${root}/src/effect-ui/services/GuestChatStore.ts";
 import { PwaController } from "${root}/src/effect-ui/services/PwaInstall.ts";
-import { getGuestConversationWithMessages } from "${root}/src/shared/lib/db/guest-conversations.ts";
+import { getGuestConversationWithMessages } from "${root}/src/shared/lib/client-db/guest-conversations.ts";
 
 (window as any).analytics = [];
 (window as any).getStored = getGuestConversationWithMessages;
@@ -83,7 +83,7 @@ const script = await output.outputs[0].text();
 await Bun.write(`${temp}/bundle.js`, script);
 
 const { adaptStoredMessageToCanonical } = await import(
-  `${root}/src/features/chat/lib/canonical.ts`
+  `${root}/src/shared/contracts/canonical-chat.ts`
 );
 const canonical = adaptStoredMessageToCanonical({
   id: "reply",

@@ -1,13 +1,13 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- uses effect/http HttpClient */
 import { Context, Effect, Layer, Schema } from "effect";
 
+import { fetchFromHttpClient, HttpClient } from "#shared/lib/effect/http.ts";
+
 import {
   createTelegramClient,
   TelegramApiError,
   type TelegramReplyMarkup,
-} from "#features/telegram/client.ts";
-
-import { fetchFromHttpClient, HttpClient } from "./http.ts";
+} from "./client.ts";
 
 export class TelegramClientEffectError extends Schema.TaggedError<
   TelegramClientEffectError,

@@ -7,8 +7,8 @@
 
 import type { D1Database } from "@cloudflare/workers-types";
 
-import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { sqlScheduledInScope } from "./event-visibility.ts";
+import { isReadOnly } from "./read-only.ts";
 
 export type FreshnessPriority = "urgent" | "high" | "normal";
 

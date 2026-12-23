@@ -18,7 +18,7 @@ export async function dogfoodChatDelivery({
     await import(Bun.resolveSync("workerd", root))
   ).default;
   const { adaptStoredMessageToCanonical } = await import(
-    `${root}/src/features/chat/lib/canonical.ts`
+    `${root}/src/shared/contracts/canonical-chat.ts`
   );
   const { createUIMessageStream, createUIMessageStreamResponse } = await import(
     Bun.resolveSync("ai", root)
@@ -27,7 +27,7 @@ export async function dogfoodChatDelivery({
     `${root}/src/effect-ui/server/BaEventosServerLive.ts`
   );
   const { ChatEventDecoder, eventData, workflowRequest } = await import(
-    `${root}/src/features/chat/lib/delivery-protocol.ts`
+    `${root}/src/shared/contracts/chat-delivery.ts`
   );
   const { openDogfoodCatalog } =
     await import("../tests/support/dogfood-chat-catalog.ts");

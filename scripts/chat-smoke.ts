@@ -20,7 +20,7 @@ import { randomUUID } from "node:crypto";
 import {
   DELIVERY_ATTEMPT_HEADER,
   DELIVERY_TOKEN_HEADER,
-} from "../src/features/chat/lib/delivery-protocol.ts";
+} from "../src/shared/contracts/chat-delivery.ts";
 
 /** A guest turn as the browser starts one: client-made ids and a random delivery capability (delivery.ts). */
 export function guestChatRequest(prompt: string, locale: "en" | "es") {

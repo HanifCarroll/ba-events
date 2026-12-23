@@ -4,8 +4,8 @@ import {
   getOutboxItemByClientMessageId,
   listDueOutboxItems,
   updateOutboxItem,
-} from "#shared/lib/db/local-outbox.ts";
-import type { LocalOutboxItem } from "#shared/lib/db/local-outbox.ts";
+} from "#shared/lib/client-db/local-outbox.ts";
+import type { LocalOutboxItem } from "#shared/lib/client-db/local-outbox.ts";
 import { CHAT_CONTRACT_VERSION } from "#shared/lib/types.ts";
 import type {
   MessageAttachedData,

@@ -2,11 +2,11 @@ import { runInNewContext } from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
+import { isUuid, isUuidV1To5, isUuidV4 } from "#shared/contracts/primitives.ts";
 import {
   buildReadVisibleTextIife,
   buildVisibleTextHelperSource,
 } from "#shared/lib/browser/visible-text-script.ts";
-import { isUuid, isUuidV1To5, isUuidV4 } from "#shared/lib/effect/schema.ts";
 
 import {
   SOCIAL_AND_LINK_SHELL_DOMAINS,

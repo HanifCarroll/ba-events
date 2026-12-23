@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { Schema } from "effect";
 
-import { UuidSchema } from "#shared/lib/effect/schema.ts";
+import { UuidSchema } from "#shared/contracts/primitives.ts";
 
 import { line, type FixReceipt } from "./catalog-fix.ts";
 import type { Draft } from "./job.ts";

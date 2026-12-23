@@ -2,9 +2,9 @@ import { createDeepSeek } from "@ai-sdk/deepseek";
 import { generateObject } from "ai";
 import { Schema } from "effect";
 
+import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
 import { AI_BASE_URL } from "#shared/lib/ai/constants.ts";
 import { NO_THINKING } from "#shared/lib/ai/providers.ts";
-import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 
 import {
   QUALITY_SYSTEM,

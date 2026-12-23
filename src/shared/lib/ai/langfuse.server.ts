@@ -1,6 +1,8 @@
 import type { TelemetryOptions } from "ai";
 
-import type { ChatTiming } from "#features/chat/lib/timing.ts";
+export interface TimingSink {
+  mark(label: string): void;
+}
 import { readAppConfig } from "#shared/lib/effect/config.ts";
 
 import { redactingSpanProcessor } from "./trace-redaction.ts";
@@ -12,7 +14,7 @@ export interface ConciergeTraceContext {
   promptVersion?: string | undefined;
   configurationId?: string | undefined;
   retainTask?: ((task: Promise<unknown>) => void) | undefined;
-  timing?: ChatTiming | undefined;
+  timing?: TimingSink | undefined;
 }
 
 type Runtime = {

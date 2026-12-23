@@ -6,11 +6,11 @@ import {
 } from "cloudflare:workers";
 import { Schema } from "effect";
 
+import { createChatTiming } from "#features/chat/lib/timing.ts";
 import {
   workflowRequest,
   type ExecutionStage,
-} from "#features/chat/lib/delivery-protocol.ts";
-import { createChatTiming } from "#features/chat/lib/timing.ts";
+} from "#shared/contracts/chat-delivery.ts";
 
 import type { ChatDeliveryEnv } from "./index.ts";
 

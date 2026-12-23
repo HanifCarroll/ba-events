@@ -13,7 +13,7 @@ import { Schema } from "effect";
 import {
   adaptStoredMessageToCanonical,
   canonicalFromDataResponse,
-} from "#features/chat/lib/canonical.ts";
+} from "#shared/contracts/canonical-chat.ts";
 import { baCalendarDay } from "#shared/domain/ba-time.ts";
 import type { CanonicalChatResponse, Message } from "#shared/lib/types.ts";
 

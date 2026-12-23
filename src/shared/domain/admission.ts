@@ -1,6 +1,6 @@
 import { Data } from "effect";
 
-import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
+import { normalizeText } from "./text.ts";
 
 /**
  * Canonical admission domain model (GLOSSARY.md: Admission, Free Admission, Pay What You Can).

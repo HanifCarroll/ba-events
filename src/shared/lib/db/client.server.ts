@@ -1,4 +1,4 @@
-import type { HomeWindow } from "#features/events/lib/home-feed.ts";
+import type { HomeWindow } from "#shared/contracts/agenda.ts";
 
 import { isPublicLocation } from "../../domain/public-location.ts";
 import { generateEmbedding } from "../ai/embeddings.ts";

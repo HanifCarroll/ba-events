@@ -1,12 +1,12 @@
 import { Schema } from "effect";
 
-import { UuidV4Schema } from "#shared/lib/effect/schema.ts";
 import type {
   CanonicalChatResponse,
   MessageExecutionStep,
 } from "#shared/lib/types.ts";
 
-import { canonicalFromDataResponse } from "./canonical.ts";
+import { canonicalFromDataResponse } from "./canonical-chat.ts";
+import { UuidV4Schema } from "./primitives.ts";
 
 export const DELIVERY_ATTEMPT_HEADER = "x-chat-attempt";
 export const DELIVERY_TOKEN_HEADER = "x-chat-token";

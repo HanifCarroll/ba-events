@@ -9,7 +9,7 @@ import type { EventStatus } from "#shared/lib/types.ts";
 import {
   fetchRevalidatedHtmlObservation,
   type HttpAcquisitionDependencies,
-} from "../../acquisition/http.ts";
+} from "../acquisition/http.ts";
 import type { MeetupEvent, MeetupVenue } from "./types.ts";
 
 export interface MeetupDetail {

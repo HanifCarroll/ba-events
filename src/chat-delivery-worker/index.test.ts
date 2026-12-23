@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { adaptStoredMessageToCanonical } from "#features/chat/lib/canonical.ts";
+import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
 import {
   DELIVERY_OWNER_HEADER,
   DELIVERY_TURN_HEADER,
@@ -10,7 +10,7 @@ import {
   verifyChatExecution,
   workflowRequest,
   type RecoveryCheckpoint,
-} from "#features/chat/lib/delivery-protocol.ts";
+} from "#shared/contracts/chat-delivery.ts";
 
 import {
   ChatDelivery,

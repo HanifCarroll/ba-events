@@ -13,10 +13,10 @@
 import { generateObject, generateText, NoObjectGeneratedError } from "ai";
 import { Effect, Schema } from "effect";
 
-import { preserveExactTextGuard } from "#features/events/lib/description-presentation.ts";
+import { preserveExactTextGuard } from "#shared/domain/text.ts";
 
+import { toStandardToolSchema } from "../../contracts/primitives.ts";
 import { effectFetchOrDefault, httpErrorMessage } from "../effect/http.ts";
-import { toStandardToolSchema } from "../effect/schema.ts";
 import { HttpError } from "../errors.ts";
 import { textModel, NO_THINKING } from "./providers.ts";
 

@@ -6,8 +6,7 @@ import {
   textModelForRequest,
   embeddingModel,
 } from "#shared/lib/ai/providers.ts";
-
-import { readAppConfig } from "./config.ts";
+import { readAppConfig } from "#shared/lib/effect/config.ts";
 
 export class ConciergeModelError extends Schema.TaggedError<
   ConciergeModelError,

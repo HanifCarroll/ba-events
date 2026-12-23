@@ -15,7 +15,7 @@
 
 import { Effect, Schema } from "effect";
 
-import type { EventSearchPrefer } from "#features/chat/api/tools/search-intent.ts";
+import type { EventSearchPrefer } from "#shared/contracts/search-filters.ts";
 import {
   isPublicLocation,
   type LocationVisibilityFlags,

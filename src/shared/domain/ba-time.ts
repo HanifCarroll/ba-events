@@ -1,6 +1,4 @@
-import { BA_TIMEZONE } from "#shared/lib/constants.ts";
-
-export { BA_TIMEZONE };
+export const BA_TIMEZONE = "America/Argentina/Buenos_Aires";
 
 /** Buenos Aires has observed UTC-03:00 year-round since 2009. */
 export const BA_UTC_OFFSET = "-03:00";

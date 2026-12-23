@@ -8,11 +8,6 @@
  * serverless compatibility.
  */
 
-import { Effect } from "effect";
-
-import { effectFetchOrDefault, httpErrorMessage } from "./effect/http.ts";
-import { HttpError } from "./errors.ts";
-
 /**
  * Extract all JSON-LD structured data from HTML
  * Returns array of parsed JSON objects from <script type="application/ld+json"> tags
@@ -299,46 +294,3 @@ export const browserHeaders = {
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
   "Accept-Language": "en-US,en;q=0.5",
 };
-
-/**
- * Fetch HTML content from a URL with browser-like headers.
- * Throws HttpError for HTTP errors (404, 500, etc.) to allow callers to distinguish error types.
- * Returns null only for network errors (no response received).
- */
-class HtmlFetchError extends Error {
-  readonly _tag = "HtmlFetchError";
-}
-
-export async function fetchHtml(url: string): Promise<string | null> {
-  const program = Effect.gen(function* () {
-    const response = yield* effectFetchOrDefault(url, {
-      headers: browserHeaders,
-    }).pipe(
-      Effect.mapError((error) => new HtmlFetchError(httpErrorMessage(error)))
-    );
-
-    if (!response.ok) {
-      return yield* Effect.fail(
-        new HttpError(response.status, response.statusText, url)
-      );
-    }
-
-    return yield* Effect.tryPromise({
-      try: () => response.text(),
-      catch: (error) =>
-        new HtmlFetchError(
-          error instanceof Error ? error.message : String(error)
-        ),
-    });
-  });
-
-  try {
-    return await Effect.runPromise(program);
-  } catch (error) {
-    // Re-throw HttpError as-is for upstream handling; network errors, timeouts,
-    // and body-read failures preserve the historical null fallback.
-    if (error instanceof HttpError) throw error;
-    console.log(`[HTML Fetch] Failed to fetch ${url}:`, error);
-    return null;
-  }
-}

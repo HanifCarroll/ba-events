@@ -10,3 +10,11 @@ export const SEARCH_TIME_FILTERS = [
 ] as const;
 
 export type SearchTimeFilter = (typeof SEARCH_TIME_FILTERS)[number];
+
+export interface EventSearchPrefer {
+  genres?: string[];
+  vibes?: string[];
+  activities?: string[];
+  audience?: string[];
+  setting?: string[];
+}

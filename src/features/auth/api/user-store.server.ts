@@ -2,9 +2,9 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { Schema } from "effect";
 
-import { prepareUserHistoryErasure } from "#features/chat/api/chat-d1.server.ts";
 import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";
 import { EVENT_COLUMNS, toPayload } from "#shared/lib/db/search-d1.server.ts";
+import { prepareUserHistoryErasure } from "#shared/lib/db/user-history-erasure.server.ts";
 import type {
   Locale,
   Profile,

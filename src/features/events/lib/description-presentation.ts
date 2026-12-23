@@ -1,3 +1,4 @@
+import { preserveExactTextGuard } from "#shared/domain/text.ts";
 import { decodeHtmlEntities } from "#shared/lib/html-parsing.ts";
 import type { Locale } from "#shared/lib/types.ts";
 
@@ -178,37 +179,7 @@ export function needsParagraphFormatting(
   return false;
 }
 
-/**
- * Verify a paragraph-formatted string preserves the original text verbatim
- * (allowing only whitespace/blank-line adjustments) and caps paragraph count.
- */
-export function preserveExactTextGuard(
-  original: string,
-  formatted: string
-): string | null {
-  if (!original || !formatted) return null;
-  const paragraphs = formatted
-    .replace(/\r/g, "")
-    .replace(/\u00a0/g, " ")
-    .split(/\n\s*\n/g)
-    .map((paragraph) =>
-      paragraph
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .join(" ")
-        .replace(/[ \t]+/g, " ")
-        .trim()
-    )
-    .filter(Boolean);
-
-  if (paragraphs.length === 0 || paragraphs.length > 5) return null;
-  const normalized = paragraphs.join("\n\n");
-  if (normalized.replace(/\s+/g, "") !== original.replace(/\s+/g, "")) {
-    return null;
-  }
-  return normalized;
-}
+export { preserveExactTextGuard };
 
 type SentenceKind = "narrative" | "credit" | "logistics";
 

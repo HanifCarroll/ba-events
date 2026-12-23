@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { toStrictJsonSchema } from "#shared/lib/effect/schema.ts";
+import { toStrictJsonSchema } from "#shared/contracts/primitives.ts";
 
 import { line } from "./catalog-fix.ts";
 import { recordedEvidenceNotes, type RecordedCheck } from "./investigation.ts";

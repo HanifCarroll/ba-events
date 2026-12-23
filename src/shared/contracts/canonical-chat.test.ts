@@ -22,7 +22,7 @@ import {
   deriveLegacyKind,
   isV5Canonical,
   isV4Canonical,
-} from "./canonical.ts";
+} from "./canonical-chat.ts";
 
 function event(id: string, name: string): ChatEventPayload {
   return {

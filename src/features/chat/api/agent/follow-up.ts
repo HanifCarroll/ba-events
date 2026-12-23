@@ -23,8 +23,8 @@
 import type { UIMessage } from "ai";
 import { Data, Effect, Schema } from "effect";
 
-import { adaptStoredMessageToCanonical } from "#features/chat/lib/canonical.ts";
-import { isUuid, UuidSchema } from "#shared/lib/effect/schema.ts";
+import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
+import { isUuid, UuidSchema } from "#shared/contracts/primitives.ts";
 import type {
   EventStatus,
   Message,

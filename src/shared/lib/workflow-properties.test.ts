@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
+
 import {
   canonicalizeSearchIntent,
   applyPreferAvoid,
@@ -12,7 +14,6 @@ import {
   searchRetryBoundary,
   widenedSearchConstraints,
 } from "../../features/chat/api/tools/search-retry.ts";
-import { adaptStoredMessageToCanonical } from "../../features/chat/lib/canonical.ts";
 import {
   candidateStart,
   canonicalTicket,
@@ -36,7 +37,7 @@ import {
   failGuestTurn,
   getGuestConversationWithMessages,
   deleteGuestConversation,
-} from "./db/guest-conversations.ts";
+} from "./client-db/guest-conversations.ts";
 
 const options = { numRuns: 120, seed: Number(process.env.FC_SEED ?? 20261031) };
 const id = "10000000-0000-4000-8000-000000000001";

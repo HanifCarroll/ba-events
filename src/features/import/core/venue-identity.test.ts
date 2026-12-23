@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { matchVenueEffect } from "../scrapers/venue-matcher.ts";
 import type { CatalogStore } from "./catalog-store.ts";
 import {
   addressKey,
@@ -10,6 +9,7 @@ import {
   venueNameKey,
   type VenueCopy,
 } from "./venue-identity.ts";
+import { matchVenueEffect } from "./venue-matcher.ts";
 
 describe("venueNameKey", () => {
   it("folds case, accents, doubled and non-breaking spaces, punctuation, and city suffixes", () => {

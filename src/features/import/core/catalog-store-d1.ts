@@ -14,6 +14,7 @@ import {
   setEventVenues,
   writeEvent,
 } from "#shared/lib/db/event-write.ts";
+import { reconcileMissingCatalogEvents } from "#shared/lib/db/freshness-queue.server.ts";
 import { publisherFields } from "#shared/lib/db/publisher-field-authority.ts";
 import { removeEventVectors } from "#shared/lib/db/vector-sync.ts";
 import { trigramSimilarity } from "#shared/lib/search/trigram.ts";
@@ -29,7 +30,6 @@ import type {
   EnrichmentRow,
   ScrapeRunPatch,
 } from "./catalog-store.ts";
-import { reconcileMissingCatalogEvents } from "./freshness-queue.ts";
 import { venueNameKey } from "./venue-identity.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------

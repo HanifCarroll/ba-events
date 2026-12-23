@@ -9,8 +9,8 @@
 import { generateObject, NoObjectGeneratedError } from "ai";
 import { Schema } from "effect";
 
+import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
-import { toStandardToolSchema } from "#shared/lib/effect/schema.ts";
 import type { Category } from "#shared/lib/types.ts";
 
 // The 6 simplified categories

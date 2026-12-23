@@ -5,7 +5,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 
 import { createBaEventosWebHandler } from "#effect-ui/server/BaEventosServerLive.ts";
-import { parseDeliveryIdentity } from "#features/chat/lib/delivery-protocol.ts";
+import { parseDeliveryIdentity } from "#shared/contracts/chat-delivery.ts";
 
 import { guestChatRequest } from "../../../../scripts/chat-smoke.ts";
 import { parseMainChatRequest } from "./main-request.ts";

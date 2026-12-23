@@ -1,7 +1,5 @@
 import { Effect } from "effect";
 
-import { readDiscoveryAgenda } from "#features/discovery/api/read-agenda.server.ts";
-import { selectRelatedEventCards } from "#features/discovery/lib/place-pages.ts";
 import {
   deduplicateEventBackground,
   toPublicEventBackground,
@@ -80,7 +78,7 @@ export function getEventDetailDataEffect(id: string) {
   );
 }
 
-export function getStandaloneEventDetailDataEffect(id: string) {
+export function getStandaloneEventDetailBaseEffect(id: string) {
   return Effect.flatMap(
     Effect.all(
       [
@@ -93,15 +91,9 @@ export function getStandaloneEventDetailDataEffect(id: string) {
     ),
     ([event, bgRow]) => {
       const base = buildStandaloneEventDetailData(event);
-      return Effect.promise(async () => {
-        const relatedAgenda = await readDiscoveryAgenda()
-          .then((snapshot) => selectRelatedEventCards(snapshot, base.event, 4))
-          .catch(() => null);
-        return {
-          ...base,
-          relatedAgenda,
-          background: presentEventBackground(bgRow, event),
-        };
+      return Effect.succeed({
+        ...base,
+        background: presentEventBackground(bgRow, event),
       });
     }
   );

@@ -9,8 +9,13 @@ import {
   type HomeAgendaCardEvent,
   type HomeAgendaEvent,
 } from "#features/events/lib/home-feed.ts";
+import type { DiscoveryVenue } from "#shared/contracts/venue.ts";
 import {
+  barrioPaths,
+  barriosBySlug,
   ENGLISH_BARRIO_SLUGS,
+  englishBarrioPaths,
+  placeSlug,
   type EnglishBarrioSlug,
 } from "#shared/domain/links.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
@@ -21,42 +26,20 @@ import {
   isEventKind,
   type EventKind,
 } from "#shared/lib/event-kind.ts";
-import {
-  NEIGHBORHOODS,
-  type Neighborhood,
-  type Venue,
-} from "#shared/lib/types.ts";
+import { NEIGHBORHOODS, type Neighborhood } from "#shared/lib/types.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 
 import { ranked, type DiscoverySnapshot } from "./agenda-pages.ts";
 
-export type DiscoveryVenue = Pick<
-  Venue,
-  | "id"
-  | "name"
-  | "created_at"
-  | "address"
-  | "neighborhood"
-  | "website"
-  | "instagram_handle"
->;
-export const placeSlug = (name: string) =>
-  normalizeText(name).replaceAll(" ", "-");
-
-export const barriosBySlug: ReadonlyMap<string, Neighborhood> = new Map(
-  NEIGHBORHOODS.map((name) => [placeSlug(name), name])
-);
-export const barrioPaths: ReadonlyMap<string, string> = new Map(
-  NEIGHBORHOODS.map((name) => [name, `/agenda/barrio/${placeSlug(name)}`])
-);
 export const englishBarrioSlugs = ENGLISH_BARRIO_SLUGS;
-export type { EnglishBarrioSlug };
-export const englishBarrioPaths: ReadonlyMap<string, string> = new Map(
-  englishBarrioSlugs.flatMap((slug) => {
-    const barrio = barriosBySlug.get(slug);
-    return barrio ? [[barrio, `/en/${slug}`]] : [];
-  })
-);
+export {
+  barrioPaths,
+  barriosBySlug,
+  englishBarrioPaths,
+  placeSlug,
+  type DiscoveryVenue,
+  type EnglishBarrioSlug,
+};
 
 /** Collisions are resolved against the venue catalog, not the currently eligible page set. */
 export function venuesBySlug(

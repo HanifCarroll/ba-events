@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { adaptStoredMessageToCanonical } from "#features/chat/lib/canonical.ts";
+import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
 
 import {
   parseThinkingOptions,

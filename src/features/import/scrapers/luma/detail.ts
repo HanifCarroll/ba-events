@@ -1,3 +1,4 @@
+import { lumaSlug } from "#shared/domain/source-domains.ts";
 /**
  * Luma event detail (description and venue) from Luma's JSON API.
  *
@@ -55,17 +56,7 @@ export function prosemirrorText(content: ProsemirrorNode[]): string {
     .trim();
 }
 
-export function lumaSlug(eventUrl: string): string | null {
-  try {
-    const slug = new URL(eventUrl, "https://luma.com").pathname.replace(
-      /^\/+|\/+$/g,
-      ""
-    );
-    return slug && !slug.includes("/") ? slug : null;
-  } catch {
-    return null;
-  }
-}
+export { lumaSlug };
 
 /** Description and public venue. Obfuscated (guests-only) locations are hidden and have no venue. */
 export function parseLumaEventDetail(body: unknown): LumaEventDetail | null {
