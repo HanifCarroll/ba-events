@@ -7,12 +7,12 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { generateObject } from "ai";
 import { Schema } from "effect";
 
-import { isAddressLikeVenueName } from "#features/import/core/nominatim.ts";
+import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
 import {
   areaOnlyVenueName,
+  isAddressLikeVenueName,
   isGarbageVenueName,
-} from "#features/import/core/venue-settlement.ts";
-import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
+} from "#shared/domain/ba-geo.ts";
 import { NO_THINKING, textModel } from "#shared/lib/ai/providers.ts";
 import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";

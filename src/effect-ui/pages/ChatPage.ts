@@ -17,7 +17,7 @@ import {
   canonicalToRender,
 } from "#shared/contracts/canonical-chat.ts";
 import { track } from "#shared/lib/analytics.ts";
-import type { GuestConversationWithMessages } from "#shared/lib/db/guest-conversations.ts";
+import type { GuestConversationWithMessages } from "#shared/lib/client-db/guest-conversations.ts";
 import { warmRecommendationFallback } from "#shared/lib/recommendation-framing.ts";
 import type {
   CanonicalChatResponse,

@@ -11,8 +11,8 @@ import {
 import type {
   GuestConversationWithMessages,
   GuestTurn,
-} from "#shared/lib/db/guest-conversations.ts";
-import type { LocalOutboxItem } from "#shared/lib/db/local-outbox.ts";
+} from "#shared/lib/client-db/guest-conversations.ts";
+import type { LocalOutboxItem } from "#shared/lib/client-db/local-outbox.ts";
 import {
   CHAT_CONTRACT_VERSION,
   type CanonicalChatResponse,
@@ -525,15 +525,16 @@ export class GuestChatStore extends Context.Service<
       let flushing = false;
       let disposed = false;
       let guestDbPromise:
-        | Promise<typeof import("#shared/lib/db/guest-conversations.ts")>
+        | Promise<typeof import("#shared/lib/client-db/guest-conversations.ts")>
         | undefined;
       let outboxDbPromise:
-        | Promise<typeof import("#shared/lib/db/local-outbox.ts")>
+        | Promise<typeof import("#shared/lib/client-db/local-outbox.ts")>
         | undefined;
       const loadGuestDb = () =>
-        (guestDbPromise ??= import("#shared/lib/db/guest-conversations.ts"));
+        (guestDbPromise ??=
+          import("#shared/lib/client-db/guest-conversations.ts"));
       const loadOutboxDb = () =>
-        (outboxDbPromise ??= import("#shared/lib/db/local-outbox.ts"));
+        (outboxDbPromise ??= import("#shared/lib/client-db/local-outbox.ts"));
       return Effect.acquireRelease(
         Effect.sync(() =>
           GuestChatStore.of({

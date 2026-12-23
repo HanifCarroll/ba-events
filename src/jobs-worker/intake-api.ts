@@ -79,7 +79,7 @@ import { isReadOnly } from "#shared/lib/db/read-only.ts";
 import {
   makeRequestLayer,
   type WorkerEnvLike,
-} from "#shared/lib/effect/worker-runtime.ts";
+} from "#shared/runtime/worker-runtime.ts";
 
 export interface IntakeApiEnv {
   DB?: D1Database | undefined;

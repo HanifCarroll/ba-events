@@ -2,14 +2,14 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 
-import type { LocalOutboxItem } from "#shared/lib/db/local-outbox.ts";
+import type { LocalOutboxItem } from "#shared/lib/client-db/local-outbox.ts";
 import {
   addOutboxItem,
   deleteOutboxItem,
   getOutboxItemByClientMessageId,
   listDueOutboxItems,
   updateOutboxItem,
-} from "#shared/lib/db/local-outbox.ts";
+} from "#shared/lib/client-db/local-outbox.ts";
 import { CHAT_CONTRACT_VERSION } from "#shared/lib/types.ts";
 
 import {
@@ -19,7 +19,7 @@ import {
   persistMessageWithOutbox,
 } from "./persistence-outbox.ts";
 
-vi.mock("#shared/lib/db/local-outbox.ts", () => ({
+vi.mock("#shared/lib/client-db/local-outbox.ts", () => ({
   addOutboxItem: vi.fn(),
   deleteOutboxItem: vi.fn(),
   getOutboxItemByClientMessageId: vi.fn(),

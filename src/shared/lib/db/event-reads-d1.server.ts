@@ -2,7 +2,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { Schema } from "effect";
 
-import type { DiscoveryVenue } from "#features/discovery/lib/place-pages.ts";
 import {
   HOME_DOORS_ONLY_DURATION_MS,
   HOME_EVENT_DEFAULT_DURATION_MS,
@@ -11,7 +10,8 @@ import {
   occurrenceEnd,
   type HomeAgendaEvent,
   type HomeWindow,
-} from "#features/events/lib/home-feed.ts";
+} from "#shared/contracts/agenda.ts";
+import type { DiscoveryVenue } from "#shared/contracts/venue.ts";
 import { isPayWhatYouCan } from "#shared/domain/admission.ts";
 
 import { catalogArtworkUrl } from "../artwork-url.ts";

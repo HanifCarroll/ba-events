@@ -38,7 +38,7 @@ import {
   createDoManagedRuntime,
   type DoCoreServices,
   type DoStateLike,
-} from "#shared/lib/effect/do-runtime.ts";
+} from "#shared/runtime/do-runtime.ts";
 
 import {
   canTransitionDelivery,

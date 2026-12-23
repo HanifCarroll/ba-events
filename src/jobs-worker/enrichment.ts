@@ -26,7 +26,7 @@ import {
 import {
   makeRequestLayer,
   type WorkerEnvLike,
-} from "#shared/lib/effect/worker-runtime.ts";
+} from "#shared/runtime/worker-runtime.ts";
 
 import {
   recordEnrichmentAudit,

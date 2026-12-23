@@ -1,7 +1,8 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http DO layer boundary */
 import { Context, Effect, Layer, ManagedRuntime } from "effect";
 
-import { httpLayer, type HttpClient } from "./http.ts";
+import { httpLayer, type HttpClient } from "#shared/lib/effect/http.ts";
+
 import { Telemetry } from "./telemetry.ts";
 
 export interface DoStorageLike {

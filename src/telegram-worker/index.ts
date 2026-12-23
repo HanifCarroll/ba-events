@@ -4,6 +4,10 @@ import {
   createTelegramClient,
   TelegramApiError,
 } from "#features/telegram/client.ts";
+import {
+  TelegramBotClient,
+  TelegramClientEffectError,
+} from "#features/telegram/effect-client.ts";
 import { runTelegramHealthCheckEffect } from "#features/telegram/health.ts";
 import { purgeTelegramRetentionEffect } from "#features/telegram/retention.ts";
 import {
@@ -27,15 +31,11 @@ import {
   createDoManagedRuntime,
   DoContext,
   type DoStateLike,
-} from "#shared/lib/effect/do-runtime.ts";
-import {
-  TelegramBotClient,
-  TelegramClientEffectError,
-} from "#shared/lib/effect/telegram.ts";
+} from "#shared/runtime/do-runtime.ts";
 import {
   makeRequestLayer,
   type WorkerServices,
-} from "#shared/lib/effect/worker-runtime.ts";
+} from "#shared/runtime/worker-runtime.ts";
 
 import { createInboxLifecycle } from "./inbox-lifecycle.ts";
 

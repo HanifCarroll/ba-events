@@ -31,7 +31,7 @@ Cloudflare platform primitives remain the durability authority:
 | File / scope | Allowlisted module | Rationale |
 | --- | --- | --- |
 | `src/shared/lib/effect/db.ts` | `@effect/sql-d1` (`D1Client`) | Adapter boundary wrapping Cloudflare D1 bindings into the `Db` service + `batch` helper. |
-| `src/shared/lib/effect/{http,background,telegram,concierge,do-runtime,worker-runtime}.ts` | `effect/http` (`HttpClient`, `FetchHttpClient`) | Adapter boundary routing all server HTTP through Effect `HttpClient` with Fiber cancellation and `testHttpClientLayer` injection. |
+| `src/shared/lib/effect/http.ts`, `src/shared/runtime/{background,concierge,do-runtime,worker-runtime}.ts`, `src/features/telegram/effect-client.ts` | `effect/http` (`HttpClient`, `FetchHttpClient`) | Adapter boundary routing all server HTTP through Effect `HttpClient` with Fiber cancellation and `testHttpClientLayer` injection. |
 | `src/effect-ui/**`, `tests/effect-ui/**`, `alchemy.run.ts` | `@effect/ui`, `@effect/ui-kit`, `@effect/ui-devtools`, `effect/http-api`, `effect/rpc`, `alchemy` | Wave 4+ Effect UI shell, SSR/hydration, HTTP API, RPC boundary, and Alchemy Cloudflare IaC stack (allowlisted in `oxlint.config.ts`). |
 
 ## Verification commands

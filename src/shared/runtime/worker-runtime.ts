@@ -4,6 +4,14 @@ import { Effect, Layer } from "effect";
 
 import type { ChatDeliveryNamespace } from "#shared/contracts/chat-delivery.ts";
 import { boundD1Database } from "#shared/lib/db/d1.server.ts";
+import { AppConfig } from "#shared/lib/effect/config.ts";
+import { Db, DbError } from "#shared/lib/effect/db.ts";
+import { httpLayer, type HttpClient } from "#shared/lib/effect/http.ts";
+import {
+  ArtworkR2,
+  IntakeEvidenceR2,
+  Vectorize,
+} from "#shared/lib/effect/storage.ts";
 
 import {
   BackgroundProviders,
@@ -11,10 +19,6 @@ import {
 } from "./background.ts";
 import { ChatDeliveryClient } from "./chat-delivery.ts";
 import { ConciergeModel } from "./concierge.ts";
-import { AppConfig } from "./config.ts";
-import { Db, DbError } from "./db.ts";
-import { httpLayer, type HttpClient } from "./http.ts";
-import { ArtworkR2, IntakeEvidenceR2, Vectorize } from "./storage.ts";
 import { Telemetry } from "./telemetry.ts";
 
 export interface WorkerEnvLike extends BackgroundProvidersEnv {

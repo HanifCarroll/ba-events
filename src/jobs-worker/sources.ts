@@ -22,7 +22,7 @@ import { scrapeMeetupCatalog } from "#features/import/scrapers/meetup/browser-sc
 import {
   makeRequestLayer,
   type WorkerEnvLike,
-} from "#shared/lib/effect/worker-runtime.ts";
+} from "#shared/runtime/worker-runtime.ts";
 
 import { cloudflareBrowser } from "./browser.ts";
 import type { SourceId } from "./source-health.ts";

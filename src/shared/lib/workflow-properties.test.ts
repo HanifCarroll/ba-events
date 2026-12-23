@@ -37,7 +37,7 @@ import {
   failGuestTurn,
   getGuestConversationWithMessages,
   deleteGuestConversation,
-} from "./db/guest-conversations.ts";
+} from "./client-db/guest-conversations.ts";
 
 const options = { numRuns: 120, seed: Number(process.env.FC_SEED ?? 20261031) };
 const id = "10000000-0000-4000-8000-000000000001";

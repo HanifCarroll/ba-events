@@ -91,11 +91,6 @@ import {
 import { isUuid } from "#shared/contracts/primitives.ts";
 import { getPinnedEventById } from "#shared/lib/db/client.server.ts";
 import { withRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
-import {
-  makeRequestLayer,
-  platformEnvFromEvent,
-  type WorkerServices,
-} from "#shared/lib/effect/worker-runtime.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 import type {
   CanonicalChatResponse,
@@ -106,6 +101,11 @@ import type {
   PinResolution,
 } from "#shared/lib/types.ts";
 import { formatTime } from "#shared/lib/utils/formatting.ts";
+import {
+  makeRequestLayer,
+  platformEnvFromEvent,
+  type WorkerServices,
+} from "#shared/runtime/worker-runtime.ts";
 
 import {
   beginChatDeliveryCommitEffect,
