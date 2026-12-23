@@ -35,11 +35,6 @@ import { Schema } from "effect";
 
 import { parseChatTurnBootstrapInput } from "../../src/features/chat/api/turn-authority";
 import {
-  ChatEventDecoder,
-  eventData,
-  eventOffset,
-} from "../../src/features/chat/lib/delivery-protocol";
-import {
   candidateStart,
   validateEvidence,
 } from "../../src/features/import/intake/planning";
@@ -52,6 +47,11 @@ import {
   parseTelegramUpdate,
   parseTelegramText,
 } from "../../src/features/telegram/update";
+import {
+  ChatEventDecoder,
+  eventData,
+  eventOffset,
+} from "../../src/shared/contracts/chat-delivery";
 
 function fuzzWorkflowBoundaries(data: Buffer, text: string) {
   // Fragmentation must not corrupt canonical response frames or replay offsets,

@@ -221,9 +221,17 @@ function classifySrcModule(rel) {
   return null;
 }
 
+const BROWSER_UI_FILES = [
+  "/src/effect-ui/App.ts",
+  "/src/effect-ui/entry.client.ts",
+  "/src/effect-ui/service-worker.ts",
+  "/src/effect-ui/routes.ts",
+  "/src/effect-ui/i18n.ts",
+];
+
 function isBrowserUiFile(filename) {
   if (isTestFile(filename)) return false;
-  if (filename.endsWith("/src/effect-ui/App.ts")) return true;
+  if (BROWSER_UI_FILES.some((suffix) => filename.endsWith(suffix))) return true;
   return BROWSER_UI_SEGMENTS.some((segment) => filename.includes(segment));
 }
 
@@ -293,6 +301,15 @@ const plugin = {
               checkSource(node.source, node.source.value);
             }
           },
+          TSImportType(node) {
+            const lit =
+              node.argument?.type === "TSLiteralType"
+                ? node.argument.literal
+                : node.source;
+            if (lit?.type === "Literal" && typeof lit.value === "string") {
+              checkSource(lit, lit.value);
+            }
+          },
         };
       },
     },
@@ -333,6 +350,10 @@ const plugin = {
             checkSource(node.source, node.source?.value);
           },
           ExportNamedDeclaration(node) {
+            if (node.exportKind === "type" || !node.source) return;
+            checkSource(node.source, node.source?.value);
+          },
+          ExportAllDeclaration(node) {
             if (node.exportKind === "type" || !node.source) return;
             checkSource(node.source, node.source?.value);
           },

@@ -24,7 +24,7 @@ write default everywhere; v2/v3 rows are read-adapted, never rewritten.
 
 ## v2/v3 read adapters to v4 (no row rewrites)
 
-`src/features/chat/lib/canonical.ts` exposes version-aware adapters that produce
+`src/shared/contracts/canonical-chat.ts` exposes version-aware adapters that produce
 one strict v4 render shape. Historical rows are never rewritten:
 
 - **v2** (`adaptV2ToCanonical`): reconstructs from `visible_content`/`content`

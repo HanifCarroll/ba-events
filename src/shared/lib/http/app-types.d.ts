@@ -1,4 +1,4 @@
-import type { ChatTiming } from "../../../features/chat/api/chat-timing.ts";
+import type { ChatTiming } from "../../contracts/chat-timing.ts";
 
 declare global {
   namespace App {

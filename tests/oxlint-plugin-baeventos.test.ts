@@ -182,6 +182,21 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
         `import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";\nexport const x = sqlDisplayableStatus;\n`,
         "no-browser-server-imports"
       );
+      checkCase(
+        "src/effect-ui/entry.client.ts",
+        `import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";\nexport const x = sqlDisplayableStatus;\n`,
+        "no-browser-server-imports"
+      );
+      checkCase(
+        "src/effect-ui/pages/BadDbReexport.ts",
+        `export * from "#shared/lib/db/event-visibility.ts";\n`,
+        "no-browser-server-imports"
+      );
+      checkCase(
+        "src/shared/lib/db/bad-inline-type.ts",
+        `export type W = import("#features/events/lib/home-feed.ts").HomeWindow;\n`,
+        "no-layer-inversion"
+      );
 
       // Valid downward and acyclic same-layer imports pass
       checkCase(
