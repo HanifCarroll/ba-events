@@ -71,12 +71,19 @@ const afterCalendarCue = String.raw`(?<!(?<!\p{L})(?:el|d[ií]a|al|del|${weekday
 const afterDatePart = String.raw`(?<!\d${horizontal}*[./-]${horizontal}*\d{1,2})`;
 const unitMinutes = String.raw`(?=[0-5]\d${horizontal}*h(?:s|rs)?\b${clockEnd})`;
 const spacedMinutes = String.raw`${afterCalendarCue}${afterDatePart}(?<spaced>${horizontal}+)${unitMinutes}`;
-const clock = new RegExp(
-  String.raw`(?:(?<introduced>(?<![\p{L}\d])(?:a las? |(?<from>desde|a${horizontal}+partir${horizontal}+de)${horizontal}+las${horizontal}+))|` +
-    String.raw`(?<delimiter>(?<=\p{L})${horizontal}*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])` +
-    String.raw`(?:(?<separator>[:.]|(?<=\d{2}),${unitMinutes}|${spacedMinutes})(?<minute>[0-5]\d))?` +
-    String.raw`(?:${horizontal}*(?<suffix>[ap]\.?${horizontal}*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>${horizontal}*hrs\b))?${clockEnd}`,
-  "giu"
+const clockMinutes = String.raw`(?:(?<separator>[:.]|(?<=\d{2}),${unitMinutes}|${spacedMinutes})(?<minute>[0-5]\d))?`;
+const clockSuffix = String.raw`(?:${horizontal}*(?<suffix>[ap]\.?${horizontal}*m\b\.?|(?:horas|hs?)\b)|(?<listHrs>${horizontal}*hrs\b))?`;
+const makeClock = (hourTail: string) =>
+  new RegExp(
+    String.raw`(?:(?<introduced>(?<![\p{L}\d])(?:a las? |(?<from>desde|a${horizontal}+partir${horizontal}+de)${horizontal}+las${horizontal}+))|` +
+      String.raw`(?<delimiter>(?<=\p{L})${horizontal}*:[ \t\r\n\u00a0\u202f]*))?(?<![\p{L}\d])(?<!\d[.:])(?<hour>[01]?\d|2[0-4])` +
+      hourTail +
+      clockEnd,
+    "giu"
+  );
+const plainClock = makeClock(clockMinutes + clockSuffix);
+const clockWithDottedUnit = makeClock(
+  String.raw`(?:\.(?<dottedUnit>h(?:rs|s)?)\b|${clockMinutes}${clockSuffix})`
 );
 const numberAfterHour = new RegExp(
   String.raw`^(?:${horizontal}*/${horizontal}*|${horizontal}+)\d`,
@@ -95,6 +102,10 @@ const currencySuffix = new RegExp(
   String.raw`^(?:\( *)?(?:en )?(?:${currency})`,
   "u"
 );
+const dottedDateOrAgePrefix = new RegExp(
+  String.raw`(?:\b(?:${clockDateMonths})\.|\d */|\b\d{4}-\d{1,2}-|\+)$`,
+  "u"
+);
 const durationSuffix = /^\.? *de duracion\b/u;
 const relativeDurationPrefix = /\b(?:de|en|con|hasta|las ultimas)$/u;
 const advanceNoticePrefix = /\b(?:anticipacion|antelacion)(?: minima)? de$/u;
@@ -111,12 +122,22 @@ const captionDecoration =
 function clockLexemes(
   source: string,
   caption: boolean,
-  allowPrintedMidnight: boolean
+  allowPrintedMidnight: boolean,
+  allowDottedHourUnit: boolean
 ) {
+  const clock = allowDottedHourUnit ? clockWithDottedUnit : plainClock;
   return [...source.matchAll(clock)].flatMap(({ 0: token, index, groups }) => {
     if (!groups) return [];
-    const { introduced, from, delimiter, hour, separator, minute, spaced } =
-      groups;
+    const {
+      introduced,
+      from,
+      delimiter,
+      hour,
+      separator,
+      minute,
+      spaced,
+      dottedUnit,
+    } = groups;
     const start = index + (introduced ?? delimiter ?? "").length;
     const markedMinutes = spaced || separator === ",";
     const rawBefore = source.slice(Math.max(0, start - 80), start);
@@ -133,6 +154,7 @@ function clockLexemes(
       !/^\s/u.test(groups.listHrs) &&
       !/(?:\+|\d *[.–—/-])$/u.test(rawLineBefore);
     const suffix =
+      dottedUnit ??
       groups.suffix ??
       (markedMinutes || compactCaptionHrs ? groups.listHrs?.trim() : undefined);
     // Without a required unit, `hrs` on its own only marks a list or caption range.
@@ -174,6 +196,10 @@ function clockLexemes(
           ((compactCaptionHrs || !tail.startsWith(".")) &&
             relativeDurationSuffix.test(tail)))) ||
       (compactCaptionHrs && relativeDurationPrefix.test(prefix)) ||
+      (!!dottedUnit &&
+        (hour === "24" ||
+          dottedDateOrAgePrefix.test(prefix) ||
+          currencySuffix.test(tail))) ||
       (!separator && !suffix && ageCutoff.test(prefix)) ||
       (!hourUnit &&
         !meridiem &&
@@ -195,6 +221,7 @@ function clockLexemes(
       /^[ \t\u00a0\u202f]*(?:$|[\r\n.,;|/!?()])/u.test(after);
     const hours = Number(hour);
     const validStart = hours < 24 && (!meridiem || (hours >= 1 && hours <= 12));
+    const dottedClosingClock = dottedUnit && /\bhasta(?: las?)?$/u.test(prefix);
     const localHour = meridiem
       ? (hours % 12) + (period === "p" ? 12 : 0)
       : hours;
@@ -227,6 +254,7 @@ function clockLexemes(
         standalone:
           printedMidnight ||
           (validStart &&
+            !dottedClosingClock &&
             Boolean(
               suffix ||
               (introduced && !from) ||
@@ -264,9 +292,15 @@ function clockLexemes(
 export function* clockTokens(
   source: string,
   caption = false,
-  allowPrintedMidnight = caption
+  allowPrintedMidnight = caption,
+  allowDottedHourUnit = false
 ) {
-  const tokens = clockLexemes(source, caption, allowPrintedMidnight);
+  const tokens = clockLexemes(
+    source,
+    caption,
+    allowPrintedMidnight,
+    allowDottedHourUnit
+  );
   const gaps = tokens
     .slice(1)
     .map((right, index) =>
@@ -441,9 +475,10 @@ export function citesClock(
   time: string,
   source = excerpt,
   count = 1,
-  caption = false
+  sourceKind: "plain" | "caption" | "flyer" = "plain"
 ): boolean {
   if (!excerpt) return false;
+  const caption = sourceKind === "caption";
   const text = caption ? normalizeEvidenceSpelling(source) : source;
   const quote = !caption
     ? excerpt
@@ -451,9 +486,9 @@ export function citesClock(
       ? text
       : normalizeEvidenceSpelling(excerpt);
   const value = caption ? normalizeEvidenceSpelling(time) : time;
-  const matching = [...clockTokens(text, caption)].filter(
-    (token) => token.time === value && !token.closesRange
-  );
+  const matching = [
+    ...clockTokens(text, caption, caption, sourceKind !== "plain"),
+  ].filter((token) => token.time === value && !token.closesRange);
   // Find the exact quote before mapping its position into the normalized text.
   for (
     let index = source.indexOf(excerpt);
