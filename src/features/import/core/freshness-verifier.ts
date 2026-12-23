@@ -22,6 +22,11 @@ import {
   significantTokens,
 } from "#shared/lib/background/http.ts";
 import { applyVerifiedLivenessStatus } from "#shared/lib/db/event-write.ts";
+import {
+  clearFreshnessQueueItem,
+  type FreshnessPriority,
+  type FreshnessReason,
+} from "#shared/lib/db/freshness-queue.server.ts";
 import { isReadOnly } from "#shared/lib/db/read-only.ts";
 import { isBotChallengeSnapshot } from "#shared/lib/html-parsing.ts";
 
@@ -31,11 +36,6 @@ import {
   type LivenessCheckKind,
   type LivenessOutcome,
 } from "./event-liveness.ts";
-import {
-  clearFreshnessQueueItem,
-  type FreshnessPriority,
-  type FreshnessReason,
-} from "./freshness-queue.ts";
 
 export const DEFAULT_TIER1_CLAIM_LIMIT = 15;
 export const MAX_TIER1_CLAIM_LIMIT = 30;

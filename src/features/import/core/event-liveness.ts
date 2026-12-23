@@ -34,17 +34,17 @@ import {
 import type { FetchLike } from "#shared/lib/background/types.ts";
 import { sqlScheduledInScope } from "#shared/lib/db/event-visibility.ts";
 import { writeEvent } from "#shared/lib/db/event-write.ts";
-import { isReadOnly } from "#shared/lib/db/read-only.ts";
-import { extractJsonLd, isBotChallengeHtml } from "#shared/lib/html-parsing.ts";
-
-import { LUMA_API } from "../scrapers/luma/http.ts";
-import { extractMeetupDetailFromHtml } from "../scrapers/meetup/detail.ts";
 import {
   clearFreshnessQueueItem,
   enqueueFreshnessCheck,
   type FreshnessPriority,
   type FreshnessReason,
-} from "./freshness-queue.ts";
+} from "#shared/lib/db/freshness-queue.server.ts";
+import { isReadOnly } from "#shared/lib/db/read-only.ts";
+import { extractJsonLd, isBotChallengeHtml } from "#shared/lib/html-parsing.ts";
+
+import { LUMA_API } from "../scrapers/luma/http.ts";
+import { extractMeetupDetailFromHtml } from "../scrapers/meetup/detail.ts";
 
 export const DEFAULT_LIVENESS_WINDOW_HOURS = 48;
 export const DEFAULT_LIVENESS_LIMIT = 10;

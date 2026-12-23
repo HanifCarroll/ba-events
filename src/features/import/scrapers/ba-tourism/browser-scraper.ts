@@ -13,7 +13,7 @@ import type { Browser } from "@cloudflare/playwright";
 
 import { logger } from "#shared/lib/logger.ts";
 
-import { withOwnedBrowser, type OpenBrowser } from "../../acquisition/run.ts";
+import { withOwnedBrowser, type OpenBrowser } from "../acquisition/run.ts";
 import { parseWeekContext } from "./date-parser.ts";
 import type { BATourismEvent, WeekContext } from "./types.ts";
 

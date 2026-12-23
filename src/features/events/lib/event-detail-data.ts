@@ -1,4 +1,4 @@
-import { barrioPaths } from "#features/discovery/lib/place-pages.ts";
+import { barrioPaths } from "#shared/domain/links.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import { getEventUrl, resolveSiteUrl } from "#shared/lib/utils/url.ts";

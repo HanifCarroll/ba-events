@@ -31,12 +31,10 @@ import {
   loadVenueIndex,
   loadVenuePage,
 } from "#features/discovery/api/place-page.server.ts";
+import { getStandaloneEventDetailDataEffect } from "#features/discovery/api/standalone-event-detail.server.ts";
 import type { EnglishBarrioSlug } from "#features/discovery/lib/place-pages.ts";
 import { serveArtwork } from "#features/events/api/artwork.server.ts";
-import {
-  getEventDetailDataEffect,
-  getStandaloneEventDetailDataEffect,
-} from "#features/events/api/detail.server.ts";
+import { getEventDetailDataEffect } from "#features/events/api/detail.server.ts";
 import {
   homeFeedOptions,
   readHomeFeed,

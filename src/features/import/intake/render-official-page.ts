@@ -1,6 +1,6 @@
 import { buildVisibleTextHelperSource } from "#shared/lib/browser/visible-text-script.ts";
 
-import type { OpenBrowser, OwnedBrowser } from "../acquisition/run.ts";
+import type { OpenBrowser, OwnedBrowser } from "../scrapers/acquisition/run.ts";
 import {
   FANZ_SINGLE_DATE,
   publicPageUrl,

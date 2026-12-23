@@ -10,9 +10,9 @@ import { Data, Effect } from "effect";
 
 import type { Venue } from "#shared/lib/types.ts";
 
-import type { CatalogStore } from "../core/catalog-store.ts";
-import { importTry } from "../core/effect-utils.ts";
-import { pickVenue, venueNameKey } from "../core/venue-identity.ts";
+import type { CatalogStore } from "./catalog-store.ts";
+import { importTry } from "./effect-utils.ts";
+import { pickVenue, venueNameKey } from "./venue-identity.ts";
 
 export interface VenueMatchResult {
   venue: Venue | null;

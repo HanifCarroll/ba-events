@@ -7,8 +7,6 @@ import { createHash } from "node:crypto";
 import type { D1Database } from "@cloudflare/workers-types";
 import { Schema } from "effect";
 
-import { resolveLivenessTarget } from "#features/import/core/event-liveness.ts";
-import { enqueueFreshnessCheck } from "#features/import/core/freshness-queue.ts";
 import {
   MAX_REPORT_NOTE_LENGTH,
   REPORT_ISSUE_TYPES,
@@ -16,6 +14,8 @@ import {
   type ReportEventIssueResponse,
   type ReportIssueType,
 } from "#shared/contracts/public-catalog.ts";
+import { resolveLivenessTarget } from "#shared/domain/source-domains.ts";
+import { enqueueFreshnessCheck } from "#shared/lib/db/freshness-queue.server.ts";
 import { isProcessReadOnly } from "#shared/lib/db/read-only.ts";
 import {
   sendFeedbackAlert,

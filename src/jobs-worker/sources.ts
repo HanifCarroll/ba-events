@@ -1,7 +1,6 @@
 import type { BrowserWorker } from "@cloudflare/playwright";
 import { Effect } from "effect";
 
-import { withAcquisitionRun } from "#features/import/acquisition/run.ts";
 import {
   processBATourismImportEffect,
   type BATourismImportResult,
@@ -15,6 +14,7 @@ import {
   processMeetupImportEffect,
   type MeetupImportResult,
 } from "#features/import/core/meetup.ts";
+import { withAcquisitionRun } from "#features/import/scrapers/acquisition/run.ts";
 import { scrapeBATourismEventsWithBrowser } from "#features/import/scrapers/ba-tourism/browser-scraper.ts";
 import { fetchLumaEvents } from "#features/import/scrapers/luma/api.ts";
 import { fetchLumaEventDetail } from "#features/import/scrapers/luma/detail.ts";

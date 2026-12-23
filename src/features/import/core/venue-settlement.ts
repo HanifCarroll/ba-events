@@ -16,11 +16,6 @@ import {
 } from "#shared/domain/ba-geo.ts";
 import type { Neighborhood, Venue, VenueInsert } from "#shared/lib/types.ts";
 
-import {
-  findSameNameVenuesEffect,
-  matchVenueEffect,
-  type VenueMatchResult,
-} from "../scrapers/venue-matcher.ts";
 import type { CatalogStore } from "./catalog-store.ts";
 import { importTry } from "./effect-utils.ts";
 import {
@@ -30,6 +25,11 @@ import {
   lookupBusinessAtAddressEffect,
 } from "./nominatim.ts";
 import { addressKey, pickVenue, trimVenueName } from "./venue-identity.ts";
+import {
+  findSameNameVenuesEffect,
+  matchVenueEffect,
+  type VenueMatchResult,
+} from "./venue-matcher.ts";
 
 export { addressKey };
 

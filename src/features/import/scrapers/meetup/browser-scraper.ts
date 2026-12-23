@@ -20,7 +20,7 @@ import {
   withOwnedBrowser,
   type CatalogAcquisition,
   type OpenBrowser,
-} from "../../acquisition/run.ts";
+} from "../acquisition/run.ts";
 import { extractRecurrencePattern, isRecurringEvent } from "./date-parser.ts";
 import type { MeetupEvent, MeetupGraphQLEvent } from "./types.ts";
 

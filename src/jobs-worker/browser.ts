@@ -1,6 +1,6 @@
 import { launch, type BrowserWorker } from "@cloudflare/playwright";
 
-import type { OpenBrowser } from "#features/import/acquisition/run.ts";
+import type { OpenBrowser } from "#features/import/scrapers/acquisition/run.ts";
 import { createBrowserRelease } from "#shared/lib/browser/release.ts";
 
 /** Browser Rendering session owned by one acquisition run; release closes it exactly once. */

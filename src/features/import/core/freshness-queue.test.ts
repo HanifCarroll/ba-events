@@ -12,15 +12,15 @@ import {
 } from "vitest";
 
 import { CURRENT_EMBEDDING_VERSION } from "#shared/lib/ai/embeddings.ts";
-
-import { freshD1 } from "../../../../tests/support/d1.ts";
-import { fakeVectorize } from "../../../../tests/support/vectorize.ts";
-import { checkImminentEventLiveness } from "./event-liveness.ts";
 import {
   clearFreshnessQueueItem,
   enqueueFreshnessCheck,
   reconcileMissingCatalogEvents,
-} from "./freshness-queue.ts";
+} from "#shared/lib/db/freshness-queue.server.ts";
+
+import { freshD1 } from "../../../../tests/support/d1.ts";
+import { fakeVectorize } from "../../../../tests/support/vectorize.ts";
+import { checkImminentEventLiveness } from "./event-liveness.ts";
 
 let db: D1Database;
 let dispose: () => Promise<void>;
