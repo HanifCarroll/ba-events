@@ -387,7 +387,6 @@ function calendarPerformances(
 }
 
 function staticHeadings($: CheerioAPI, page: URL): Heading[] {
-  revealStreamedSegments($);
   const base =
     URL.parse($("base[href]").first().attr("href") ?? "", page) ?? page;
   // Inspect the original children before visibility cleanup can remove siblings of the link.
@@ -885,10 +884,10 @@ export async function readOfficialPage(
       $ && !$("h1").length
         ? $('meta[property="og:title"]').first().attr("content")
         : undefined;
-    const styles = $ && {
-      sheets: !!$('style, link[rel~="stylesheet"], link[as="style"]').length,
-      inline: !!$("[style] h1, h1[style], h1 [style]").length,
-    };
+    const sheets = !!$?.('style, link[rel~="stylesheet"], link[as="style"]')
+      .length;
+    if ($) revealStreamedSegments($);
+    const inline = !!$?.("[style] h1, h1[style], h1 [style]").length;
     const final = new URL(current);
     const headings = $ ? staticHeadings($, final) : [];
     const visible = $ ? $.root().text() : text;
@@ -935,7 +934,7 @@ export async function readOfficialPage(
       ogTitle,
       linkedFanzHosts,
       cinema,
-      ...identity(current, title, headings, site, styles ?? undefined),
+      ...identity(current, title, headings, site, { sheets, inline }),
       ...(selected !== undefined ? { selected } : {}),
       ...(calendar ? { calendar } : {}),
     };

@@ -2378,14 +2378,18 @@ describe("official-page evidence", () => {
   it.live("uses the event heading after a home-link H1", () =>
     Effect.gen(function* () {
       const html = homeLinkPage();
-      expect(yield* verifyShow(homeLinkTitle, html)).toEqual([]);
+      const staticReasons = yield* verifyShow(homeLinkTitle, html);
       const styled = `<style>.menu { display: none }</style>${homeLinkPage(
         homeLinkHeader,
         `<h1 class="menu">Cartelera</h1>${homeLinkEvent}`
       )}`;
-      expect(
-        yield* verifyRenderedHomeLink(homeLinkTitle, styled, styled)
-      ).toEqual([]);
+      const renderedReasons = yield* verifyRenderedHomeLink(
+        homeLinkTitle,
+        styled,
+        styled
+      );
+      expect(staticReasons).toEqual([]);
+      expect(renderedReasons).toEqual([]);
     })
   );
 
@@ -2432,10 +2436,14 @@ describe("official-page evidence", () => {
       const rejection = [
         expect.stringContaining('H1: "Universidad de Ejemplo'),
       ];
-      expect(yield* verifyShow(homeLinkTitle, html)).toEqual(rejection);
-      expect(yield* verifyRenderedHomeLink(homeLinkTitle, html, "")).toEqual(
-        rejection
+      const staticReasons = yield* verifyShow(homeLinkTitle, html);
+      const renderedReasons = yield* verifyRenderedHomeLink(
+        homeLinkTitle,
+        html,
+        ""
       );
+      expect(staticReasons).toEqual(rejection);
+      expect(renderedReasons).toEqual(rejection);
     })
   );
 
@@ -2444,8 +2452,10 @@ describe("official-page evidence", () => {
       const name = "Danza de madera";
       const html = homeLinkPage();
       const rejection = [expect.stringContaining(`H1: "${homeLinkTitle}"`)];
-      expect(yield* verifyShow(name, html)).toEqual(rejection);
-      expect(yield* verifyRenderedHomeLink(name, html, "")).toEqual(rejection);
+      const staticReasons = yield* verifyShow(name, html);
+      const renderedReasons = yield* verifyRenderedHomeLink(name, html, "");
+      expect(staticReasons).toEqual(rejection);
+      expect(renderedReasons).toEqual(rejection);
     })
   );
 
@@ -2454,23 +2464,39 @@ describe("official-page evidence", () => {
     () =>
       Effect.gen(function* () {
         const hiddenEvent = `<style>.event { display: none }</style>${homeLinkPage()}`;
-        expect(yield* verifyShow(homeLinkTitle, hiddenEvent)).toEqual([
+        const unconfirmed = [
           expect.stringContaining("needs its rendered heading"),
+        ];
+        const styledReasons = yield* verifyShow(homeLinkTitle, hiddenEvent);
+        const hiddenEventReasons = yield* verifyRenderedHomeLink(
+          homeLinkTitle,
+          hiddenEvent,
+          hiddenEvent
+        );
+        expect(styledReasons).toEqual(unconfirmed);
+        expect(hiddenEventReasons).toEqual([
+          expect.stringContaining('H1: "Universidad de Ejemplo"'),
         ]);
-        expect(
-          yield* verifyRenderedHomeLink(homeLinkTitle, hiddenEvent, hiddenEvent)
-        ).toEqual([expect.stringContaining('H1: "Universidad de Ejemplo"')]);
         const inlineHidden = homeLinkPage(
           homeLinkHeader,
           homeLinkEvent.replace('class="event"', 'style="visibility:collapse"')
         );
-        expect(yield* verifyShow(homeLinkTitle, inlineHidden)).toEqual([
-          expect.stringContaining("needs its rendered heading"),
-        ]);
+        const inlineReasons = yield* verifyShow(homeLinkTitle, inlineHidden);
+        expect(inlineReasons).toEqual(unconfirmed);
+        const streamed = homeLinkPage(
+          homeLinkHeader,
+          `<div style="visibility: collapse"><div id="P:0"></div></div>
+          <div hidden id="S:0">${homeLinkEvent}</div><script>$RS("S:0","P:0")</script>`
+        );
+        const streamedReasons = yield* verifyShow(homeLinkTitle, streamed);
+        expect(streamedReasons).toEqual(unconfirmed);
         const bothHidden = `<style>h1 { display: none }</style>${homeLinkPage()}`;
-        expect(
-          yield* verifyRenderedHomeLink(homeLinkTitle, bothHidden, bothHidden)
-        ).toEqual([expect.stringContaining("needs its rendered heading")]);
+        const bothHiddenReasons = yield* verifyRenderedHomeLink(
+          homeLinkTitle,
+          bothHidden,
+          bothHidden
+        );
+        expect(bothHiddenReasons).toEqual(unconfirmed);
       })
   );
 
