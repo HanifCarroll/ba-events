@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
+import type { Browser } from "@cloudflare/playwright";
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import { Effect } from "effect";
+import { Window } from "happy-dom";
 
 import {
   normalizePageText,
@@ -14,6 +17,7 @@ import {
   visibleText,
   type PageFacts,
 } from "./official-page.ts";
+import { officialPageRenderer } from "./render-official-page.ts";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/${name}.html`, import.meta.url), "utf8");
@@ -1155,7 +1159,7 @@ describe("official-page evidence", () => {
           renderedPageRead(officialUrl, {
             url: officialUrl,
             title: facts.name,
-            headings: [facts.name],
+            headings: [{ text: facts.name }],
             hasH1: true,
             ogTitle: null,
             siteName: null,
@@ -1287,7 +1291,11 @@ describe("official-page evidence", () => {
           renderedPageRead(url, {
             url,
             title: "🐴 Dancing Mood",
-            headings: ["Dancing Mood", "Ingresar en tu cuenta", "Crear cuenta"],
+            headings: [
+              "Dancing Mood",
+              "Ingresar en tu cuenta",
+              "Crear cuenta",
+            ].map((text) => ({ text })),
             hasH1: true,
             visible,
             ogTitle: null,
@@ -1620,7 +1628,7 @@ describe("official-page evidence", () => {
         renderedPageRead(url, {
           url,
           title,
-          headings: [h1],
+          headings: [{ text: h1 }],
           hasH1: true,
           ogTitle: title,
           siteName: null,
@@ -1852,7 +1860,7 @@ describe("official-page evidence", () => {
               renderedPageRead(url, {
                 url,
                 title: "Compra entradas para La Tangente",
-                headings,
+                headings: headings.map((text) => ({ text })),
                 hasH1: headings.length > 0,
                 visible: `${facts.name}\n${officialQuote}`,
                 ogTitle: null,
@@ -2093,7 +2101,7 @@ describe("official-page evidence", () => {
             url: officialUrl,
             visible: `${heading}\n${officialQuote}`,
             title: "",
-            headings: [heading],
+            headings: [{ text: heading }],
             hasH1: true,
             ogTitle: null,
             siteName: null,
@@ -2223,7 +2231,7 @@ describe("official-page evidence", () => {
                 url: officialUrl,
                 visible: officialQuote,
                 title,
-                headings,
+                headings: headings.map((text) => ({ text })),
                 hasH1,
                 ogTitle: facts.name,
                 siteName: null,
@@ -2303,6 +2311,166 @@ describe("official-page evidence", () => {
             `${logo}<h1>Sol y Luna</h1><p>${officialQuote}</p>`
           )
         ).toEqual([]);
+      })
+  );
+
+  const homeLinkTitle = "Danza de papel";
+  const homeLinkHeader = `<nav><h1><img src="/logo.svg" alt="UE"></h1></nav>
+    <h1 id="logo"><a href="/">Universidad de Ejemplo</a></h1>`;
+  const homeLinkEvent = `<h1 class="event">${homeLinkTitle}</h1>`;
+  const homeLinkPage = (header = homeLinkHeader, event = homeLinkEvent) =>
+    `<title>${homeLinkTitle}</title>${header}${event}<p>${officialQuote}</p>
+    <footer><h1><a href="/"><img src="/logo.svg" alt="UE"></a></h1></footer>`;
+
+  // Run the production snapshot code against a synthetic DOM, without any browser traffic.
+  const renderHomeLinkPage = (html: string) =>
+    officialPageRenderer(async () => {
+      const window = new Window({ url: officialUrl });
+      window.document.write(html);
+      const browserPage = {
+        context: () => ({
+          route: async () => {},
+          newCDPSession: async () => ({
+            on: () => {},
+            send: async () => ({ frameTree: { frame: { id: "main" } } }),
+          }),
+        }),
+        goto: async () => ({
+          ok: () => true,
+          request: () => ({
+            url: () => officialUrl,
+            redirectedFrom: () => null,
+          }),
+        }),
+        waitForFunction: async () => {},
+        evaluate: async (expression: string) =>
+          runInNewContext(expression, {
+            document: window.document,
+            location: window.location,
+            NodeFilter: window.NodeFilter,
+            getComputedStyle: (
+              element: Parameters<typeof window.getComputedStyle>[0]
+            ) => {
+              const { display, opacity } = window.getComputedStyle(element);
+              return { display, opacity: opacity || "1" };
+            },
+          }),
+      };
+      return {
+        browser: { newPage: async () => browserPage } as unknown as Browser,
+        close: () => window.happyDOM.close(),
+        openedAt: 0,
+        pagesUsed: 0,
+      };
+    });
+  const verifyRenderedHomeLink = (
+    name: string,
+    html: string,
+    initial: string
+  ) =>
+    verifyOfficialPagesEffect(
+      [evidence(officialUrl, officialQuote)],
+      { ...facts, name },
+      readHtml(initial),
+      renderHomeLinkPage(html)
+    );
+
+  it.live("uses the event heading after a home-link H1", () =>
+    Effect.gen(function* () {
+      const html = homeLinkPage();
+      expect(yield* verifyShow(homeLinkTitle, html)).toEqual([]);
+      const styled = `<style>.menu { display: none }</style>${homeLinkPage(
+        homeLinkHeader,
+        `<h1 class="menu">Cartelera</h1>${homeLinkEvent}`
+      )}`;
+      expect(
+        yield* verifyRenderedHomeLink(homeLinkTitle, styled, styled)
+      ).toEqual([]);
+    })
+  );
+
+  it.live.each([
+    [
+      "no link",
+      homeLinkPage(
+        homeLinkHeader.replace('<a href="/">', "").replace("</a>", "")
+      ),
+    ],
+    [
+      "non-root link",
+      homeLinkPage(homeLinkHeader.replace('href="/"', 'href="/cursos"')),
+    ],
+    [
+      "another host on the same domain",
+      homeLinkPage(
+        homeLinkHeader.replace('href="/"', 'href="https://www.example.org/"')
+      ),
+    ],
+    [
+      "an external base URL",
+      `<base href="https://www.example.org/">${homeLinkPage()}`,
+    ],
+    [
+      "text beside the link",
+      homeLinkPage(homeLinkHeader.replace("</a>", "</a> Agenda")),
+    ],
+    ["no following heading", homeLinkPage(homeLinkHeader, "")],
+    [
+      "a different following heading",
+      homeLinkPage(homeLinkHeader, "<h1>Danza de papel - Segunda función</h1>"),
+    ],
+    [
+      "a matching heading that also links home",
+      homeLinkPage(homeLinkHeader, `<h1><a href="/">${homeLinkTitle}</a></h1>`),
+    ],
+    [
+      "an intervening visible heading",
+      homeLinkPage(homeLinkHeader, `<h1>Cartelera</h1>${homeLinkEvent}`),
+    ],
+  ])("does not skip the first H1 with %s", ([, html]) =>
+    Effect.gen(function* () {
+      const rejection = [
+        expect.stringContaining('H1: "Universidad de Ejemplo'),
+      ];
+      expect(yield* verifyShow(homeLinkTitle, html)).toEqual(rejection);
+      expect(yield* verifyRenderedHomeLink(homeLinkTitle, html, "")).toEqual(
+        rejection
+      );
+    })
+  );
+
+  it.live("rejects a different Event name after a home-link H1", () =>
+    Effect.gen(function* () {
+      const name = "Danza de madera";
+      const html = homeLinkPage();
+      const rejection = [expect.stringContaining(`H1: "${homeLinkTitle}"`)];
+      expect(yield* verifyShow(name, html)).toEqual(rejection);
+      expect(yield* verifyRenderedHomeLink(name, html, "")).toEqual(rejection);
+    })
+  );
+
+  it.live(
+    "does not let CSS hide the heading that corroborates a home-link skip",
+    () =>
+      Effect.gen(function* () {
+        const hiddenEvent = `<style>.event { display: none }</style>${homeLinkPage()}`;
+        expect(yield* verifyShow(homeLinkTitle, hiddenEvent)).toEqual([
+          expect.stringContaining("needs its rendered heading"),
+        ]);
+        expect(
+          yield* verifyRenderedHomeLink(homeLinkTitle, hiddenEvent, hiddenEvent)
+        ).toEqual([expect.stringContaining('H1: "Universidad de Ejemplo"')]);
+        const inlineHidden = homeLinkPage(
+          homeLinkHeader,
+          homeLinkEvent.replace('class="event"', 'style="visibility:collapse"')
+        );
+        expect(yield* verifyShow(homeLinkTitle, inlineHidden)).toEqual([
+          expect.stringContaining("needs its rendered heading"),
+        ]);
+        const bothHidden = `<style>h1 { display: none }</style>${homeLinkPage()}`;
+        expect(
+          yield* verifyRenderedHomeLink(homeLinkTitle, bothHidden, bothHidden)
+        ).toEqual([expect.stringContaining("needs its rendered heading")]);
       })
   );
 
@@ -3219,7 +3387,7 @@ describe("official-page evidence", () => {
         url,
         title: title ?? "",
         visible,
-        headings: h1 ? [h1] : [],
+        headings: h1 ? [{ text: h1 }] : [],
         hasH1: h1 !== null,
         ogTitle: null,
         siteName: null,
@@ -3406,7 +3574,7 @@ describe("official-page evidence", () => {
             renderedPageRead(url, {
               url,
               title: name,
-              headings: [name],
+              headings: [{ text: name }],
               hasH1: true,
               ogTitle: null,
               visible: visibleText(visible(quote)),
@@ -3622,7 +3790,7 @@ describe("official-page evidence", () => {
                 url,
                 visible: `${facts.name}\n${line}`,
                 title: facts.name,
-                headings: [h1],
+                headings: [{ text: h1 }],
                 hasH1: true,
                 ogTitle: null,
                 siteName: null,
@@ -3685,7 +3853,7 @@ describe("official-page evidence", () => {
                 url,
                 visible: `${facts.name}\n${line}`,
                 title: facts.name,
-                headings: [facts.name],
+                headings: [{ text: facts.name }],
                 hasH1: true,
                 ogTitle: null,
                 siteName: null,
@@ -3753,7 +3921,7 @@ describe("official-page evidence", () => {
             url,
             visible: CAMARIN_EXCERPT,
             title: facts.name,
-            headings: [facts.name],
+            headings: [{ text: facts.name }],
             hasH1: true,
             ogTitle: null,
             siteName: null,
