@@ -221,7 +221,10 @@ function withoutVenueOrHostSuffix(
 }
 const AGE_RATING =
   /^(?:atp|apto todo publico|\+(?:13|16|18)|sam (?:13|16|18)|r(?:13|16|18))$/;
-type Heading = { text: string; withoutRating?: string[] };
+type Heading = { text: string; withoutRating?: string[]; homeLink?: boolean };
+const headingText = (text: string) => text.replace(/\s+/g, " ").trim();
+const linksToHome = (href: string | undefined, page: URL, base = page) =>
+  !!href?.trim() && URL.parse(href, base)?.href === `${page.origin}/`;
 const pageTitleHint = (title: string | null) =>
   title ? ` (page title: ${JSON.stringify(title.slice(0, 255))})` : "";
 
@@ -301,7 +304,7 @@ type PageRead = {
   ogTitle?: string | undefined;
   productName?: string | undefined;
   linkedFanzHosts?: string[] | undefined;
-  identityNeedsRender?: boolean | undefined;
+  identityNeedsRender?: "site-heading" | "home-link" | undefined;
   selected?: SelectedPerformance | null | undefined;
   cinema?: CinemaDay | null | undefined;
   calendar?: { host: string; entries: Performance[] } | undefined;
@@ -383,11 +386,32 @@ function calendarPerformances(
   return performances;
 }
 
-function staticHeadings($: CheerioAPI): Heading[] {
+function staticHeadings($: CheerioAPI, page: URL): Heading[] {
+  const base =
+    URL.parse($("base[href]").first().attr("href") ?? "", page) ?? page;
+  // Inspect the original children before visibility cleanup can remove siblings of the link.
+  const homeLinks = new Set(
+    $("h1")
+      .filter((_, element) => {
+        const contents = $(element)
+          .contents()
+          .filter(
+            (_, node) =>
+              node.nodeType !== 8 && (node.nodeType !== 3 || !!node.data.trim())
+          );
+        return (
+          contents.length === 1 &&
+          contents.is("a") &&
+          linksToHome(contents.attr("href"), page, base)
+        );
+      })
+      .toArray()
+  );
+  prepareVisibleDom($);
   return $("h1")
     .toArray()
     .map((element) => {
-      const text = $(element).text().replace(/\s+/g, " ").trim();
+      const text = headingText($(element).text());
       const parts = $(element)
         .contents()
         .toArray()
@@ -412,7 +436,7 @@ function staticHeadings($: CheerioAPI): Heading[] {
           }
         }
       }
-      return { text, withoutRating };
+      return { text, withoutRating, homeLink: homeLinks.has(element) };
     });
 }
 
@@ -457,7 +481,7 @@ function identity(
   title: string | null,
   headings: readonly Heading[],
   siteName?: string | null,
-  hasStyles = false
+  styles?: { sheets: boolean; inline: boolean }
 ) {
   const documentTitle = normalizePageText(title ?? "");
   const [, left, right] = /^(.*) (?:-|\|) (.+)$/.exec(documentTitle) ?? [];
@@ -503,10 +527,23 @@ function identity(
     (splitSiteHeader ? titleWithoutHeader : titleWithoutSite) ??
     (site === right ? left : site === left ? right : undefined) ??
     (right && matchesBrand(right, brand) ? left : undefined);
+  const exactTitle = headingText(title ?? "");
+  const matchesDocumentTitle = ({ text, homeLink }: Heading) =>
+    !homeLink && headingText(text) === exactTitle;
+  const homeLinkMatch = first?.homeLink && next && matchesDocumentTitle(next);
   // CSS can hide the apparently corroborating H1 or an intervening heading before it.
-  const identityNeedsRender =
-    hasStyles && (skip || later.some(({ text }) => confirmsHeading(text)));
-  const chosen = skip ? next : first;
+  const confirmHomeLink =
+    (styles?.sheets || styles?.inline) &&
+    !skip &&
+    first?.homeLink &&
+    (homeLinkMatch || later.some(matchesDocumentTitle));
+  const identityNeedsRender: PageRead["identityNeedsRender"] = confirmHomeLink
+    ? "home-link"
+    : styles?.sheets &&
+        (skip || later.some(({ text }) => confirmsHeading(text)))
+      ? "site-heading"
+      : undefined;
+  const chosen = skip || homeLinkMatch ? next : first;
   const h1 = chosen?.text ?? null;
   const normalizedH1 = normalizePageText(h1 ?? "");
   const h1WithoutSite =
@@ -653,6 +690,7 @@ function selectedFanzPerformance(
 
 export function visibleText(html: string): string {
   const $ = load(html);
+  revealStreamedSegments($);
   prepareVisibleDom($);
   return $.root().text();
 }
@@ -663,7 +701,6 @@ const LINE_ELEMENTS =
   "h1, h2, h3, h4, h5, h6, header, hr, li, main, menu, nav, ol, option, p, pre, section, summary, table, td, th, tr, ul";
 
 function prepareVisibleDom($: CheerioAPI) {
-  revealStreamedSegments($);
   $(
     'head, title, script, style, noscript, template, svg, iframe, [hidden], [aria-hidden="true"]'
   ).remove();
@@ -847,10 +884,12 @@ export async function readOfficialPage(
       $ && !$("h1").length
         ? $('meta[property="og:title"]').first().attr("content")
         : undefined;
-    const hasStyles = !!$?.('style, link[rel~="stylesheet"], link[as="style"]')
+    const sheets = !!$?.('style, link[rel~="stylesheet"], link[as="style"]')
       .length;
-    if ($) prepareVisibleDom($);
-    const headings = $ ? staticHeadings($) : [];
+    if ($) revealStreamedSegments($);
+    const inline = !!$?.("[style] h1, h1[style], h1 [style]").length;
+    const final = new URL(current);
+    const headings = $ ? staticHeadings($, final) : [];
     const visible = $ ? $.root().text() : text;
     const linkedFanzHosts = $?.('a[href*=".fanz.com.ar" i]')
       .toArray()
@@ -871,7 +910,6 @@ export async function readOfficialPage(
       throw new RenderableReadError(UNREADABLE);
     }
     const cards = $?.(FANZ_SINGLE_DATE);
-    const final = new URL(current);
     const selected = selectedFanzPerformance(
       final,
       new URL(url),
@@ -896,7 +934,7 @@ export async function readOfficialPage(
       ogTitle,
       linkedFanzHosts,
       cinema,
-      ...identity(current, title, headings, site, hasStyles),
+      ...identity(current, title, headings, site, { sheets, inline }),
       ...(selected !== undefined ? { selected } : {}),
       ...(calendar ? { calendar } : {}),
     };
@@ -937,7 +975,8 @@ export function renderedPageRead(
     url: string;
     visible: string;
     title: string;
-    headings: string[];
+    headings: { text: string; soleLink?: string | undefined }[];
+    baseUrl?: string;
     hasH1: boolean;
     ogTitle: string | null;
     siteName: string | null;
@@ -964,8 +1003,10 @@ export function renderedPageRead(
   if (challenge || isBotChallengeTitle(title) || !visible.trim())
     throw new Error(UNREADABLE);
   if (visible.length > MAX_BYTES) throw new Error("page exceeds 2 MB");
+  const final = new URL(url);
+  const base = URL.parse(snapshot.baseUrl ?? "", final) ?? final;
   const selected = selectedFanzPerformance(
-    new URL(url),
+    final,
     new URL(requested),
     fanzLink(fanzLinks),
     fanzJson,
@@ -981,7 +1022,10 @@ export function renderedPageRead(
     ...identity(
       url,
       title || null,
-      headings.map((text) => ({ text })),
+      headings.map(({ text, soleLink }) => ({
+        text,
+        homeLink: linksToHome(soleLink, final, base),
+      })),
       siteName
     ),
     ...(selected !== undefined ? { selected } : {}),
@@ -1623,6 +1667,13 @@ export const verifyOfficialPagesEffect = Effect.fn(
               return { ...rendered, selected: null };
             if ("value" in initial && initial.value.cinema !== undefined)
               return { ...rendered, cinema: null };
+            // If CSS hides both headings, the title alone cannot confirm a home-link skip.
+            if (
+              "value" in initial &&
+              initial.value.identityNeedsRender === "home-link" &&
+              !rendered.h1
+            )
+              return { ...rendered, identityNeedsRender: "home-link" };
             return rendered;
           })
         )

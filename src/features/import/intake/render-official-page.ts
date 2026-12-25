@@ -144,9 +144,20 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
             const productNames = ${productSelector ? `[...document.querySelectorAll(${JSON.stringify(productSelector)})].filter(shown)` : "[]"};
             return {
               url: location.href,
+              baseUrl: document.baseURI,
               visible,
               title: document.title.trim(),
-              headings: h1s.filter(shown).map(el => el.innerText.trim()),
+              headings: h1s.filter(shown).map(el => {
+                const nodes = [...el.childNodes].filter(node =>
+                  node.nodeType !== 8 && (node.nodeType !== 3 || node.textContent.trim())
+                );
+                const [link] = nodes;
+                return {
+                  text: el.innerText.trim(),
+                  soleLink: nodes.length === 1 && link.localName === 'a'
+                    ? link.getAttribute('href') ?? undefined : undefined,
+                };
+              }),
               hasH1: h1s.length > 0,
               productName: productNames.length === 1 ? productNames[0].innerText.trim() : undefined,
               ogTitle: document.querySelector('meta[property="og:title"]')?.content ?? null,
