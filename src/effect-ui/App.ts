@@ -46,6 +46,11 @@ const SavedPage = Component.lazy("SavedPage", () =>
 const PrivacyPage = Component.lazy("PrivacyPage", () =>
   import("./pages/StaticPages.ts").then((m) => m.PrivacyPage)
 );
+const NewsletterConfirmPage = Component.lazy("NewsletterConfirmPage", () =>
+  import("./pages/NewsletterConfirmPage.ts").then(
+    (m) => m.NewsletterConfirmPage
+  )
+);
 const McpPage = Component.lazy("McpPage", () =>
   import("./pages/StaticPages.ts").then((m) => m.McpPage)
 );
@@ -500,6 +505,16 @@ export const AppNoDeps = AppDef.make({
           PrivacyPage(h, {
             key: `privacy-${locale}`,
             props: { locale },
+            fallback: lazyFallback,
+          }),
+
+        NewsletterConfirm: ({ search }) =>
+          NewsletterConfirmPage(h, {
+            key: `newsletter-confirm-${search.token ?? "none"}`,
+            props: {
+              locale,
+              ...(search.token ? { token: search.token } : {}),
+            },
             fallback: lazyFallback,
           }),
 

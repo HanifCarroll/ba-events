@@ -4,6 +4,18 @@ import { Command, Query } from "@effect/ui";
 import { Context, Effect, Layer, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
+import {
+  NewsletterBarrioSchema,
+  NewsletterConfirmResponseSchema,
+  NewsletterEventKindSchema,
+  NewsletterLocaleSchema,
+  NewsletterPreferencesResponseSchema,
+  NewsletterPreferencesSchema,
+  type NewsletterConfirmResponse,
+  type NewsletterPreferencesBody,
+  type NewsletterPreferencesResponse,
+  type NewsletterSubscribeBody,
+} from "#shared/contracts/newsletter.ts";
 import { readBrowserLocale } from "#shared/copy/index.ts";
 
 import {
@@ -96,6 +108,15 @@ export interface CatalogFeedService {
   readonly submitFeedback: (args: {
     readonly message: string;
   }) => Effect.Effect<void, FeedbackFailedError>;
+  readonly subscribeNewsletter: (
+    args: NewsletterSubscribeBody
+  ) => Effect.Effect<void, FeedbackFailedError>;
+  readonly confirmNewsletter: (args: {
+    readonly token: string;
+  }) => Effect.Effect<NewsletterConfirmResponse, FeedbackFailedError>;
+  readonly updateNewsletterPreferences: (
+    args: NewsletterPreferencesBody
+  ) => Effect.Effect<NewsletterPreferencesResponse, FeedbackFailedError>;
   readonly signOut: Effect.Effect<void, CatalogUnavailableError>;
   readonly updateLocalePreference: (args: {
     readonly locale: "es" | "en";
@@ -264,6 +285,25 @@ export class CatalogFeed extends Context.Service<
     ),
     submitFeedback: Effect.fn("CatalogFeed.sample.submitFeedback")(
       () => Effect.void
+    ),
+    subscribeNewsletter: Effect.fn("CatalogFeed.sample.subscribeNewsletter")(
+      () => Effect.void
+    ),
+    confirmNewsletter: Effect.fn("CatalogFeed.sample.confirmNewsletter")(() =>
+      Effect.succeed({
+        ok: true as const,
+        locale: "es" as const,
+        prefsToken: "sample-prefs-token-0000000000000000",
+        preferences: { barrios: [], kinds: [], preferFree: false },
+      })
+    ),
+    updateNewsletterPreferences: Effect.fn(
+      "CatalogFeed.sample.updateNewsletterPreferences"
+    )(({ barrios, kinds, preferFree }) =>
+      Effect.succeed({
+        ok: true as const,
+        preferences: { barrios, kinds, preferFree },
+      })
     ),
     signOut: Effect.void,
     updateLocalePreference: Effect.fn(
@@ -535,6 +575,123 @@ export class CatalogFeed extends Context.Service<
                     message: "Feedback submission failed",
                   })
                 )
+              )
+            );
+          }
+        ),
+
+        subscribeNewsletter: Effect.fn("CatalogFeed.subscribeNewsletter")(
+          (
+            payload: Parameters<CatalogFeedService["subscribeNewsletter"]>[0]
+          ) => {
+            const req = HttpClientRequest.post(
+              "/api/newsletter/subscribe"
+            ).pipe(HttpClientRequest.bodyJsonUnsafe(payload));
+            return client.execute(req).pipe(
+              Effect.flatMap((res) => {
+                if (res.status >= 200 && res.status < 300) return Effect.void;
+                if (res.status === 429) {
+                  return Effect.fail(
+                    new FeedbackFailedError({ message: "rate_limited" })
+                  );
+                }
+                if (res.status === 400) {
+                  return Effect.fail(
+                    new FeedbackFailedError({ message: "invalid_email" })
+                  );
+                }
+                return Effect.fail(
+                  new FeedbackFailedError({
+                    message: "Newsletter signup failed",
+                  })
+                );
+              }),
+              Effect.catchTag("HttpClientError", () =>
+                Effect.fail(
+                  new FeedbackFailedError({
+                    message: "Newsletter signup failed",
+                  })
+                )
+              )
+            );
+          }
+        ),
+
+        confirmNewsletter: Effect.fn("CatalogFeed.confirmNewsletter")(
+          ({
+            token,
+          }: Parameters<CatalogFeedService["confirmNewsletter"]>[0]) => {
+            const req = HttpClientRequest.post("/api/newsletter/confirm").pipe(
+              HttpClientRequest.bodyJsonUnsafe({ token })
+            );
+            return client.execute(req).pipe(
+              Effect.mapError(
+                () =>
+                  new FeedbackFailedError({
+                    message: "temporary_error",
+                  })
+              ),
+              Effect.flatMap((res) => {
+                if (res.status >= 200 && res.status < 300) {
+                  return HttpClientResponse.schemaBodyJson(
+                    NewsletterConfirmResponseSchema
+                  )(res).pipe(
+                    Effect.mapError(
+                      () =>
+                        new FeedbackFailedError({
+                          message: "temporary_error",
+                        })
+                    )
+                  );
+                }
+                if (res.status === 400 || res.status === 404) {
+                  return Effect.fail(
+                    new FeedbackFailedError({ message: "invalid_token" })
+                  );
+                }
+                return Effect.fail(
+                  new FeedbackFailedError({ message: "temporary_error" })
+                );
+              })
+            );
+          }
+        ),
+
+        updateNewsletterPreferences: Effect.fn(
+          "CatalogFeed.updateNewsletterPreferences"
+        )(
+          (
+            payload: Parameters<
+              CatalogFeedService["updateNewsletterPreferences"]
+            >[0]
+          ) => {
+            const req = HttpClientRequest.post(
+              "/api/newsletter/preferences"
+            ).pipe(HttpClientRequest.bodyJsonUnsafe(payload));
+            return client.execute(req).pipe(
+              Effect.mapError(
+                () =>
+                  new FeedbackFailedError({
+                    message: "Could not save preferences",
+                  })
+              ),
+              Effect.flatMap((res) =>
+                res.status >= 200 && res.status < 300
+                  ? HttpClientResponse.schemaBodyJson(
+                      NewsletterPreferencesResponseSchema
+                    )(res).pipe(
+                      Effect.mapError(
+                        () =>
+                          new FeedbackFailedError({
+                            message: "Could not save preferences",
+                          })
+                      )
+                    )
+                  : Effect.fail(
+                      new FeedbackFailedError({
+                        message: "Could not save preferences",
+                      })
+                    )
               )
             );
           }
@@ -887,6 +1044,118 @@ export class UpdateLocaleCommand extends Command.Service<UpdateLocaleCommand>()(
   );
 }
 
+export const SubscribeNewsletterResult = Schema.Union([
+  Schema.TaggedStruct("NewsletterSubscribed", {}),
+  Schema.TaggedStruct("NewsletterSubscribeFailed", { message: Schema.String }),
+]);
+
+export class SubscribeNewsletterCommand extends Command.Service<SubscribeNewsletterCommand>()(
+  "ba-events/SubscribeNewsletter",
+  {
+    args: {
+      email: Schema.String,
+      locale: NewsletterLocaleSchema,
+      signupPath: Schema.optional(Schema.NullOr(Schema.String)),
+      signupBarrio: Schema.optional(Schema.NullOr(Schema.String)),
+      website: Schema.optional(Schema.NullOr(Schema.String)),
+    },
+    success: SubscribeNewsletterResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync(
+      (feed) => (args) =>
+        feed.subscribeNewsletter(args).pipe(
+          Effect.match({
+            onSuccess: () => ({ _tag: "NewsletterSubscribed" as const }),
+            onFailure: (error) => ({
+              _tag: "NewsletterSubscribeFailed" as const,
+              message: error.message,
+            }),
+          })
+        )
+    )
+  );
+}
+
+export const ConfirmNewsletterResult = Schema.Union([
+  Schema.TaggedStruct("NewsletterConfirmed", {
+    locale: NewsletterLocaleSchema,
+    prefsToken: Schema.String,
+    preferences: NewsletterPreferencesSchema,
+  }),
+  Schema.TaggedStruct("NewsletterConfirmFailed", { message: Schema.String }),
+]);
+
+export class ConfirmNewsletterCommand extends Command.Service<ConfirmNewsletterCommand>()(
+  "ba-events/ConfirmNewsletter",
+  {
+    args: { token: Schema.String },
+    success: ConfirmNewsletterResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync(
+      (feed) =>
+        ({ token }) =>
+          feed.confirmNewsletter({ token }).pipe(
+            Effect.match({
+              onSuccess: (res) => ({
+                _tag: "NewsletterConfirmed" as const,
+                locale: res.locale,
+                prefsToken: res.prefsToken,
+                preferences: res.preferences,
+              }),
+              onFailure: (error) => ({
+                _tag: "NewsletterConfirmFailed" as const,
+                message: error.message,
+              }),
+            })
+          )
+    )
+  );
+}
+
+export const UpdateNewsletterPreferencesResult = Schema.Union([
+  Schema.TaggedStruct("NewsletterPreferencesSaved", {
+    preferences: NewsletterPreferencesSchema,
+  }),
+  Schema.TaggedStruct("NewsletterPreferencesFailed", {
+    message: Schema.String,
+  }),
+]);
+
+export class UpdateNewsletterPreferencesCommand extends Command.Service<UpdateNewsletterPreferencesCommand>()(
+  "ba-events/UpdateNewsletterPreferences",
+  {
+    args: {
+      prefsToken: Schema.String,
+      barrios: Schema.Array(NewsletterBarrioSchema),
+      kinds: Schema.Array(NewsletterEventKindSchema),
+      preferFree: Schema.Boolean,
+    },
+    success: UpdateNewsletterPreferencesResult,
+  }
+) {
+  static readonly layer = this.toLayer(
+    CatalogFeed.useSync(
+      (feed) => (args) =>
+        feed.updateNewsletterPreferences(args).pipe(
+          Effect.match({
+            onSuccess: (res) => ({
+              _tag: "NewsletterPreferencesSaved" as const,
+              preferences: res.preferences,
+            }),
+            onFailure: (error) => ({
+              _tag: "NewsletterPreferencesFailed" as const,
+              message: error.message,
+            }),
+          })
+        )
+    )
+  );
+}
+
 export const CatalogQueriesLayer = Layer.mergeAll(
   HappeningSoonQuery.layer,
   HomeAgendaQuery.layer,
@@ -900,6 +1169,9 @@ export const CatalogQueriesLayer = Layer.mergeAll(
   EventSavedQuery.layer,
   ReportEventIssueCommand.layer,
   SubmitFeedback.layer,
+  SubscribeNewsletterCommand.layer,
+  ConfirmNewsletterCommand.layer,
+  UpdateNewsletterPreferencesCommand.layer,
   ToggleSaved.layer,
   SignOutCommand.layer,
   UpdateLocaleCommand.layer

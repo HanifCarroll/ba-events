@@ -99,6 +99,26 @@ export const PassthroughRoutes = HttpRouter.addAll(
           return HttpServerResponse.fromWeb(response);
         })
       ),
+      HttpRouter.route("POST", "/api/newsletter/webhook", (request) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response =
+            yield* backend.passthroughNewsletterWebhook(webRequest);
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
+      HttpRouter.route("POST", "/api/newsletter/publish", (request) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const response =
+            yield* backend.passthroughNewsletterPublish(webRequest);
+          return HttpServerResponse.fromWeb(response);
+        })
+      ),
       HttpRouter.route("GET", "/sitemap.xml", () =>
         Effect.gen(function* () {
           const xml = yield* backend.getSitemapXml;

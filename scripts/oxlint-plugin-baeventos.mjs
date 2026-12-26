@@ -163,6 +163,9 @@ function classifySrcModule(rel) {
     if (feat === "discovery") {
       return { id: "feature-discovery", layer: 2, rank: 1 };
     }
+    if (feat === "newsletter") {
+      return { id: "feature-newsletter", layer: 2, rank: 1 };
+    }
     if (feat === "sitemap") return { id: "feature-sitemap", layer: 2, rank: 2 };
     if (feat === "chat") return { id: "feature-chat", layer: 2, rank: 2 };
     if (feat === "telegram") {

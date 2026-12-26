@@ -18,8 +18,9 @@ import {
   DiscoveryShell,
 } from "../components/DiscoveryComponents.ts";
 import { IconChevronDown, IconSearch, IconX } from "../components/Icons.ts";
+import { NewsletterSignupBox } from "../components/NewsletterSignupBox.ts";
 import { formatEventKindForLocale } from "../i18n.ts";
-import { BarrioIndexQuery } from "../services/CatalogFeed.ts";
+import { BarrioIndexQuery, type CatalogFeed } from "../services/CatalogFeed.ts";
 
 type BarrioEntry = BarrioIndexPayload["barrios"][number];
 
@@ -240,7 +241,10 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
             );
         };
 
-        return DiscoveryShell<typeof BarrioIndexMessage.Type, Router.Push>(h, {
+        return DiscoveryShell<
+          typeof BarrioIndexMessage.Type,
+          Router.Push | CatalogFeed
+        >(h, {
           heading: data.heading,
           path: data.path,
           lang: data.lang,
@@ -509,6 +513,15 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                         )
                     )
               ),
+            NewsletterSignupBox(h, {
+              key: `newsletter-${data.path}-${data.lang}`,
+              props: {
+                locale: data.lang,
+                signupPath: data.path,
+                signupBarrio: null,
+                variant: "band",
+              },
+            }),
             DiscoveryCta(h, {
               lang: data.lang,
               heading: copy.ctaHeading,

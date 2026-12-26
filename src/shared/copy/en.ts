@@ -689,7 +689,7 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
   },
   privacy: {
     title: "Privacy Policy",
-    updated: "Last updated: April 2026",
+    updated: "Last updated: December 2026",
     intro:
       "BA Eventos helps people discover events in Buenos Aires across our website and Telegram bot. Here is what information we store and why.",
     sections: [
@@ -698,6 +698,13 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
         body: [
           "If you sign in, we store your email address, display name, language preference, and saved events. You can sign in with a magic link or Google.",
           "Your display name and language preference come from your profile settings. When you sign in with Google, we receive your email address, name, and profile image if available.",
+        ],
+      },
+      {
+        title: "Weekly newsletter",
+        body: [
+          "If you subscribe to the weekly weekend roundup, we store your email address, chosen language, signup page, consent timestamps, and any optional neighborhood or event-type preferences you save.",
+          "We use Cloudflare Email Sending for confirmation links and Resend to send the weekly digest from agenda.baeventos.com. You can unsubscribe with one click in any issue (Argentina Decree 1558/2001, art. 27) or ask us to remove your address by emailing hola@baeventos.com.",
         ],
       },
       {
@@ -720,6 +727,90 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
         ],
       },
     ],
+  },
+  newsletter: {
+    signup: {
+      heading: "Looking for weekend plans?",
+      subtitle:
+        "Every Thursday at noon, we send a curated roundup of independent cultural picks in Buenos Aires for the weekend, including free options.",
+      emailLabel: "Your email",
+      emailPlaceholder: "you@email.com",
+      submitButton: "Send me weekend picks",
+      submittingButton: "Sending…",
+      reassurance: "One email a week. No spam. Unsubscribe in one click.",
+      sampleToggleOpen: "See a sample issue",
+      sampleToggleClose: "Hide sample",
+      sampleEyebrow: "Sample Thursday email",
+      sampleSubject: "This weekend in Buenos Aires: independent picks",
+      sampleFooterNote:
+        "Every Thursday we pick verified shows across small venues, cultural centers, indie cinema, markets, and theater.",
+      successTitle: "Check your inbox to confirm",
+      successBody:
+        "We sent a confirmation link to your email address. Click the button inside to start receiving Thursday weekend picks.",
+      invalidEmail: "Please enter a valid email address.",
+      rateLimited: "Too many attempts right now. Try again in a minute.",
+      genericError:
+        "We could not register your email right now. Please try again.",
+    },
+    confirm: {
+      pageTitle: "Confirm subscription | BA Eventos",
+      readyTitle: "Confirm your Thursday newsletter subscription",
+      readyBody:
+        "Click the button to activate This Weekend in Buenos Aires and receive our weekly roundup of independent culture.",
+      confirmButton: "Confirm subscription",
+      loadingTitle: "Confirming your subscription…",
+      loadingBody: "One moment while we activate your Thursday roundup.",
+      confirmedTitle: "You're in for Thursday's roundup",
+      confirmedBody:
+        "Every Thursday at noon you will get our weekly roundup of independent cultural picks in Buenos Aires. Unsubscribe anytime with one click.",
+      invalidTitle: "This link expired or was already used",
+      invalidBody:
+        "If you are not receiving the weekly email yet, enter your email on the agenda page to get a fresh confirmation link.",
+      errorTitle: "Could not confirm right now",
+      errorBody:
+        "A temporary issue prevented confirmation. Your link is still valid—please try again in a moment.",
+      retryButton: "Try again",
+      backToAgenda: "Browse weekend agenda",
+      prefsHeading: "Optional: tell us what you care about most",
+      prefsBody:
+        "Right now we send one citywide edition each week. Picking your favorite neighborhoods and event types helps us shape personalized editions later.",
+      barriosLabel: "Up to 3 favorite neighborhoods",
+      kindsLabel: "Up to 5 event types",
+      freeLabel: "Prioritize free events",
+      savePrefsButton: "Save preferences",
+      savingPrefsButton: "Saving…",
+      savedPrefsNotice: "Preferences saved. See you Thursday!",
+      prefsError:
+        "We could not save your preferences right now. Please try again.",
+    },
+    confirmEmail: {
+      subject: "Confirm your BA Eventos newsletter subscription",
+      preheader:
+        "Click to confirm and get our independent Buenos Aires weekend roundup every Thursday.",
+      heading: "Confirm your email for weekend picks",
+      body: "You asked to receive This Weekend in Buenos Aires, one email every Thursday at noon with verified independent cultural picks. Click the button to confirm.",
+      button: "Confirm subscription",
+      expiry:
+        "This link expires in 48 hours. If you did not request this email, you can ignore it.",
+      footer: "BA Eventos · Independent culture in the City of Buenos Aires",
+    },
+    digestEmail: {
+      subjectPrefix: "This weekend in Buenos Aires",
+      preheader:
+        "Verified independent cultural events in Buenos Aires for this weekend.",
+      eyebrow: "THIS WEEKEND IN BUENOS AIRES",
+      intro:
+        "Verified independent cultural picks happening Friday through Sunday in the City of Buenos Aires.",
+      ctaAgenda: "See the full weekend agenda",
+      viewEvent: "View details",
+      freeLabel: "Free",
+      payWhatYouCanLabel: "Pay what you can",
+      doorsLabel: "Doors",
+      timeTbaLabel: "Time TBA",
+      unsubscribeLabel: "Unsubscribe in one click",
+      legalNotice:
+        "You are receiving this email because you confirmed your subscription on baeventos.com. Unsubscribe anytime via the unsubscribe link (Argentina Decree 1558/2001, art. 27) or by emailing hola@baeventos.com.",
+    },
   },
   chatSuggestions: {
     alternativesPrompt: "show me a few alternative options",
