@@ -690,6 +690,26 @@ describe("Instagram candidate publication rules", () => {
       }
     );
 
+    it.each([" - ", "–"])(
+      "does not read the %s clock range after a weekday span as a calendar date",
+      (dash) => {
+        for (const closing of ["19:30", "19.30"])
+          for (const note of ["", " (hora Arg.)"])
+            for (const onFlyer of [false, true]) {
+              const line = `Lunes a viernes 10${dash}${closing}${note}`;
+              expect(verify(line, "10:00", line, onFlyer)).toEqual([
+                "Start time must appear in the cited excerpt",
+              ]);
+              expect(
+                verify(line, "19:30", line, onFlyer, "2027-01-08", "schedule")
+              ).toEqual([
+                "Start time must appear in the cited excerpt",
+                "Missing evidence for date",
+              ]);
+            }
+      }
+    );
+
     it("rejects the closing clock in styled digits, not a separately stated Start Time", () => {
       const range = "𝟭𝟲 a 𝟭𝟵.𝟰𝟱 (hora Arg.)";
       expect(verify(range, "19:45")).toEqual([

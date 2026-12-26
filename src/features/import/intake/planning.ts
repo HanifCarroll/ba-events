@@ -444,10 +444,11 @@ function scheduleLines(source: string) {
       const openingTime = scheduleClock(opening);
       const closingTime = scheduleClock(closing);
       const openingDayMonth = possibleDayMonth.test(opening);
-      // A weekday followed by a day or day.month, a dash, and a clock can state the date.
+      // A single weekday followed by a day or day.month, a dash, and a clock can state the date.
       const ambiguous =
         !opener &&
         ((weekday &&
+          !lastWeekday &&
           dash &&
           (openingDayMonth ||
             (!/[.:]/u.test(opening) && /[.:]/u.test(closing)))) ||
