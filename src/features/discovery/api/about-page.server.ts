@@ -1,7 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { enUS, es } from "date-fns/locale";
 
-import * as m from "#paraglide/messages.js";
+import { t } from "#shared/copy/index.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import { getEnabledInstagramSourceCount } from "#shared/lib/db/client.server.ts";
 import { getSiteUrl } from "#shared/lib/utils/url.ts";
@@ -37,7 +37,7 @@ export async function loadAboutPage(
     month_year: formatInTimeZone(asOf, BA_TIMEZONE, "MMMM yyyy", {
       locale: enUS,
     }),
-    feedback_label: m.nav_feedback({}, { locale: lang }),
+    feedback_label: t(lang, "nav_feedback"),
   };
   setDiscoveryHeaders(setHeaders, signedIn);
   return {

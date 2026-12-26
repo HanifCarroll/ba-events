@@ -21,9 +21,7 @@ it("reserves event facts, the intake ledger, bypass, and correction transport fo
           !/\.(?:test|spec|d)\.[cm]?[jt]sx?$/u.test(entry.name)
       )
       .map((entry) => `${entry.parentPath}/${entry.name}`)
-      .filter(
-        (path) => path !== owner && !path.startsWith("src/lib/paraglide/")
-      )
+      .filter((path) => path !== owner)
       .flatMap((path) => {
         const source = readFileSync(path, "utf8");
         // Scope owns only the registry's judgment and invalidation columns, which are not catalog facts.

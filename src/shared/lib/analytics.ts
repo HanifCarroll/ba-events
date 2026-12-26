@@ -1,7 +1,7 @@
 const browser = () => typeof window !== "undefined";
 import type { CaptureResult } from "posthog-js";
 
-import { getLocale } from "#paraglide/runtime.js";
+import { readBrowserLocale } from "#shared/copy/index.ts";
 
 export type AnalyticsEvent =
   | "chat:message_sent"
@@ -229,7 +229,7 @@ export function track(
       if (posthog) {
         posthog.capture(event, {
           ...properties,
-          locale: getLocale(),
+          locale: readBrowserLocale(),
         });
       }
     })

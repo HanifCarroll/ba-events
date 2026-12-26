@@ -5,18 +5,17 @@ BA Eventos uses Effect 4.2.1, Effect UI, Vite 8, and TypeScript 6. Bun is the pa
 ## Checks
 
 ```sh
-bun run paraglide:compile  # generate src/lib/paraglide before lint and type checks
 bun run lint               # type-aware Effect rules; warnings fail the check
 bun run check
 bun run test               # deterministic Vitest suite
 bun run test:tear          # real-workerd Durable Object concurrency suites
-bunx vitest run <path>     # focused Vitest suite (compile Paraglide first)
+bunx vitest run <path>     # focused Vitest suite
 bunx tsc --noEmit
 ```
 
-`bun run test` runs Vitest on Node and is the same suite CI runs. Its `pretest` hook compiles Paraglide automatically. It includes `src/`, `tests/`, `scripts/`, and `evals/concierge/deterministic.test.ts`. Do not use the native `bun test` runner. A few suites launch isolated Bun fixtures with no `.env` access. Tear and the generative workflow keep their own commands.
+`bun run test` runs Vitest on Node and is the same suite CI runs. It includes `src/`, `tests/`, `scripts/`, and `evals/concierge/deterministic.test.ts`. Do not use the native `bun test` runner. A few suites launch isolated Bun fixtures with no `.env` access. Tear and the generative workflow keep their own commands.
 
-`bun run check` runs TypeScript type checking, Effect Oxlint, strict Effect language-service diagnostics, and Oxfmt checks. CI runs it through `bun run cloudflare:ci`. The `effect-tsgo oxlint` wrapper uses the pinned native lint engine without patching dependencies or changing the project's TypeScript version. Generated Paraglide output is excluded from lint targets.
+`bun run check` runs TypeScript type checking, Effect Oxlint, strict Effect language-service diagnostics, and Oxfmt checks. CI runs it through `bun run cloudflare:ci`. The `effect-tsgo oxlint` wrapper uses the pinned native lint engine without patching dependencies or changing the project's TypeScript version. Bilingual UI and cross-surface copy lives in typed TypeScript modules under `src/shared/copy/` and is checked by `src/shared/copy/copy.test.ts`.
 
 Unit tests do not require real provider credentials or staging bindings. Orchestration tests use synthetic repository fixtures.
 
@@ -26,7 +25,7 @@ Run `node scripts/check-home-paging-browser.mjs <local-url>` with Chrome install
 
 Seed an isolated local build with a free, in-scope, scheduled listing with artwork that started on the previous Buenos Aires day and ends after the current time. With Playwright Chromium installed, run `node scripts/check-agenda-start-date-browser.mjs <local-url> <ongoing-event-id> <start-iso>` to verify that the homepage and `/agenda/gratis` show En curso and its actual start date at 390 and 1440 CSS pixels, with the card under Hoy on mobile with JavaScript disabled.
 
-To check the event-to-agenda funnel, compile Paraglide, build with `PUBLIC_POSTHOG_KEY=` and `PUBLIC_POSTHOG_HOST=https://analytics.invalid`, then run `node scripts/check-event-agenda-browser.mjs` with Playwright Chromium installed. The script seeds local D1, runs the built app and PostHog SDK with a fixture key, and intercepts every request. It verifies both navigation and named events without using a live analytics property.
+To check the event-to-agenda funnel, build with `PUBLIC_POSTHOG_KEY=` and `PUBLIC_POSTHOG_HOST=https://analytics.invalid`, then run `node scripts/check-event-agenda-browser.mjs` with Playwright Chromium installed. The script seeds local D1, runs the built app and PostHog SDK with a fixture key, and intercepts every request. It verifies both navigation and named events without using a live analytics property.
 
 Tests of D1 SQL run against a fresh in-memory Miniflare D1 with `migrations/` applied (`freshD1()` in `tests/support/d1.ts`). See [D1 baseline](d1.md).
 
@@ -62,7 +61,7 @@ from unversioned rows are not displayed: older writes could accept client-suppli
 
 `VOYAGE_API_KEY` is the optional Voyage AI hosted reranker key for `search_events` stage 2. Without it, search falls back to retrieval order. Other environment variables are documented in [the example environment](../.env.example).
 
-Live catalog evals require Node 24, a Wrangler login with staging access, and the relevant provider keys in the environment or `.env`. Wrangler's remote bindings do not work under Bun 1.3.14, so the package scripts start Node. Compile Paraglide first on a clean checkout.
+Live catalog evals require Node 24, a Wrangler login with staging access, and the relevant provider keys in the environment or `.env`. Wrangler's remote bindings do not work under Bun 1.3.14, so the package scripts start Node.
 
 ```sh
 bun run eval:search --staging

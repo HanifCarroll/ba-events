@@ -24,10 +24,7 @@ describe("event Vectorize ownership", () => {
         )
         .map((entry) => `${entry.parentPath}/${entry.name}`)
         .filter(
-          (path) =>
-            path !== owner &&
-            !path.startsWith("src/lib/paraglide/") &&
-            !path.startsWith("src/effect-ui/dist/")
+          (path) => path !== owner && !path.startsWith("src/effect-ui/dist/")
         )
         .flatMap((path) => {
           const source = readFileSync(path, "utf8");

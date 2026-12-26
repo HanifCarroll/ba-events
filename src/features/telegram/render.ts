@@ -1,3 +1,4 @@
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { formatAdmissionForTelegram } from "#shared/domain/admission.ts";
 import { BA_TIMEZONE as TIME_ZONE } from "#shared/domain/ba-time.ts";
 import { SITE_ORIGIN } from "#shared/domain/links.ts";
@@ -20,39 +21,6 @@ export interface TelegramRenderedMessage {
   text: string;
   replyMarkup?: TelegramInlineKeyboardMarkup;
 }
-
-const COPY = {
-  en: {
-    saveUnavailable: "Saving events isn't available in Telegram yet.",
-    unsaveUnavailable: "Saved-event controls aren't available in Telegram yet.",
-    loginUnavailable: "Saved events aren't linked to Telegram in this pilot.",
-    shareGuidance:
-      "Open the event link, then use your device’s share option to send it to a friend.",
-    timeTba: "Time TBA",
-    locationTba: "Location TBA",
-    directions: "Directions",
-    venue: "Venue",
-    instagram: "Instagram",
-    eventsLead: (count: number) => `Here are ${count} events:`,
-    pickLead: "My top pick:",
-  },
-  es: {
-    saveUnavailable: "Todavía no se pueden guardar eventos desde Telegram.",
-    unsaveUnavailable:
-      "Los controles de guardados todavía no están disponibles en Telegram.",
-    loginUnavailable:
-      "En este piloto, los guardados no están vinculados con Telegram.",
-    shareGuidance:
-      "Abrí el enlace del evento y usá la opción de compartir de tu dispositivo para enviárselo a un amigo.",
-    timeTba: "Horario a confirmar",
-    locationTba: "Ubicación a confirmar",
-    directions: "Cómo llegar",
-    venue: "Lugar",
-    instagram: "Instagram",
-    eventsLead: (count: number) => `Acá tenés ${count} eventos:`,
-    pickLead: "Mi recomendación principal:",
-  },
-} as const;
 
 function plain(value: string, max = 500): string {
   return (
@@ -109,7 +77,8 @@ function formatDate(
     day: "numeric",
   }).format(date);
   if (event.is_all_day) return dateText;
-  if (event.time_tba) return `${dateText} · ${COPY[locale].timeTba}`;
+  if (event.time_tba)
+    return `${dateText} · ${getSurfaceCopy(locale).telegram.timeTba}`;
   const time = new Intl.DateTimeFormat(language, {
     timeZone: TIME_ZONE,
     hour: "numeric",
@@ -131,14 +100,10 @@ function eventText(
   index: number,
   locale: "en" | "es"
 ): string {
+  const { locationTba } = getSurfaceCopy(locale).telegram;
   const place = !isPublicLocation(event)
-    ? COPY[locale].locationTba
-    : plain(
-        event.venue_neighborhood ||
-          event.venue_name ||
-          COPY[locale].locationTba,
-        80
-      );
+    ? locationTba
+    : plain(event.venue_neighborhood || event.venue_name || locationTba, 80);
   return [
     `${index + 1}. ${plain(event.name, 180)}`,
     [formatDate(event, locale), place, formatPrice(event, locale)]
@@ -188,20 +153,17 @@ function lead(
   eventCount: number,
   recommendationFraming?: RecommendationFraming
 ): string {
-  if (response.messageKey === "use_save_control")
-    return COPY[locale].saveUnavailable;
+  const copy = getSurfaceCopy(locale).telegram;
+  if (response.messageKey === "use_save_control") return copy.saveUnavailable;
   if (response.messageKey === "use_unsave_control")
-    return COPY[locale].unsaveUnavailable;
-  if (response.messageKey === "login_required")
-    return COPY[locale].loginUnavailable;
-  if (response.messageKey === "share_guidance")
-    return COPY[locale].shareGuidance;
+    return copy.unsaveUnavailable;
+  if (response.messageKey === "login_required") return copy.loginUnavailable;
+  if (response.messageKey === "share_guidance") return copy.shareGuidance;
   if (response.messageKey === "recommendations_pick" && eventCount > 0)
-    return COPY[locale].pickLead;
+    return copy.pickLead;
   if (response.kind === "recommendations" && eventCount > 0)
     return (
-      recommendationFraming?.acknowledgement ??
-      COPY[locale].eventsLead(eventCount)
+      recommendationFraming?.acknowledgement ?? copy.eventsLead(eventCount)
     );
   return plain(response.text, 800);
 }
@@ -218,7 +180,7 @@ export function renderTelegramMessage(
   response: CanonicalChatResponse,
   locale: "en" | "es"
 ): TelegramRenderedMessage {
-  const copy = COPY[locale];
+  const copy = getSurfaceCopy(locale).telegram;
   const events = response.events.slice(0, 5);
   const recommendation =
     response.kind === "recommendations" &&

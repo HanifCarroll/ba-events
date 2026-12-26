@@ -20,10 +20,6 @@ git checkout-index --all --prefix="$tmp_dir/"
 if [[ -d "$repo_root/node_modules" ]]; then
   ln -s "$repo_root/node_modules" "$tmp_dir/node_modules"
 fi
-if [[ -d "$repo_root/src/lib/paraglide" ]]; then
-  mkdir -p "$tmp_dir/src/lib"
-  ln -s "$repo_root/src/lib/paraglide" "$tmp_dir/src/lib/paraglide"
-fi
 
 cd "$tmp_dir"
 
@@ -33,7 +29,7 @@ while IFS= read -r file; do
   [[ -z "$file" ]] && continue
   [[ ! -f "$file" ]] && continue
   case "$file" in
-    src/lib/paraglide/*|migrations/*|atlas/*) continue ;;
+    migrations/*|atlas/*) continue ;;
   esac
   case "$file" in
     *.ts|*.tsx|*.js|*.jsx|*.mts|*.cts|*.mjs|*.cjs|*.json)

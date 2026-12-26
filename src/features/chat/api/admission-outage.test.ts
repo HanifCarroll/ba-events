@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  UI_MESSAGES_EN as english,
+  UI_MESSAGES_ES as spanish,
+} from "#shared/copy/index.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
 
-import english from "../../../../messages/en.json";
-import spanish from "../../../../messages/es.json";
 import { RateLimitUnavailableError } from "../../auth/api/rate-limit.server.ts";
 import { POST } from "./execute.server.ts";
 

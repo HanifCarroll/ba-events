@@ -1,5 +1,11 @@
 import type { ExternalActionKind } from "#features/events/lib/source-presentation.ts";
 import {
+  getDictionaryKeys,
+  t,
+  type AppLocale,
+  type MessageKey,
+} from "#shared/copy/index.ts";
+import {
   Admission,
   resolveAdmission,
   type AdmissionInput,
@@ -8,47 +14,7 @@ import { baCalendarDay } from "#shared/domain/ba-time.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventKind } from "#shared/lib/event-kind.ts";
 
-import enRaw from "../../messages/en.json" with { type: "json" };
-import esRaw from "../../messages/es.json" with { type: "json" };
-
-export type AppLocale = "es" | "en";
-
-type RawMessages = typeof enRaw;
-export type MessageKey = Exclude<keyof RawMessages, "$schema">;
-
-const dictionaries: Record<AppLocale, Readonly<Record<string, string>>> = {
-  en: enRaw,
-  es: esRaw,
-};
-
-/**
- * Concurrency-safe bilingual message lookup with `{param}` substitution.
- */
-export function t(
-  locale: AppLocale,
-  key: MessageKey,
-  params?: Readonly<Record<string, string | number>>
-): string {
-  const template = dictionaries[locale][key] ?? dictionaries.es[key] ?? key;
-  if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    Object.hasOwn(params, name) ? String(params[name]) : match
-  );
-}
-
-export function getDictionaryKeys(): {
-  readonly es: ReadonlyArray<string>;
-  readonly en: ReadonlyArray<string>;
-} {
-  return {
-    es: Object.keys(esRaw)
-      .filter((key) => key !== "$schema")
-      .sort(),
-    en: Object.keys(enRaw)
-      .filter((key) => key !== "$schema")
-      .sort(),
-  };
-}
+export { getDictionaryKeys, t, type AppLocale, type MessageKey };
 
 export function formatShortDateForLocale(
   date: Date | string,

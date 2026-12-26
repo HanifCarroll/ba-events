@@ -78,7 +78,6 @@ import {
 import { getUserToolContextEffect } from "#features/chat/api/user-tools.server.ts";
 import { getLastUserQuery } from "#features/chat/lib/extract-visible-text.ts";
 import { requestChatTiming } from "#features/chat/lib/timing.ts";
-import * as m from "#paraglide/messages.js";
 import {
   CHAT_RESPONSE_CHUNK,
   DELIVERY_CLIENT_IP_HEADER,
@@ -89,6 +88,7 @@ import {
   parseDeliveryIdentity,
 } from "#shared/contracts/chat-delivery.ts";
 import { isUuid } from "#shared/contracts/primitives.ts";
+import { t, type AppLocale } from "#shared/copy/index.ts";
 import { getPinnedEventById } from "#shared/lib/db/client.server.ts";
 import { withRequestBindings } from "#shared/lib/db/request-bindings.server.ts";
 import type { RequestEvent } from "#shared/lib/http/request-event.ts";
@@ -141,10 +141,16 @@ function createErrorStream(errorMessage: string): Response {
   return createUIMessageStreamResponse({ stream });
 }
 
-function createRateLimitResponse(resetTimestamp: number): Response {
-  const resetTimeStr = formatTime(new Date(resetTimestamp));
+function createRateLimitResponse(
+  resetTimestamp: number,
+  locale: AppLocale
+): Response {
+  const resetTimeStr = formatTime(new Date(resetTimestamp), locale);
   return createErrorStream(
-    m.chat_rate_limit({ count: RATE_LIMIT_REQUESTS, time: resetTimeStr })
+    t(locale, "chat_rate_limit", {
+      count: RATE_LIMIT_REQUESTS,
+      time: resetTimeStr,
+    })
   );
 }
 
@@ -220,9 +226,7 @@ export const POST = (
               );
         if (limitResult._tag === "Failure") {
           timing.mark("rate_limit_rejected");
-          const response = createErrorStream(
-            m.chat_error_generic({}, { locale })
-          );
+          const response = createErrorStream(t(locale, "chat_error_generic"));
           response.headers.set("Retry-After", String(RATE_LIMIT_RETRY_SECONDS));
           return response;
         }
@@ -232,7 +236,7 @@ export const POST = (
           console.log(
             `[RATE LIMIT] IP ${ip} exceeded rate limit, reset at ${new Date(reset).toISOString()}`
           );
-          return createRateLimitResponse(reset);
+          return createRateLimitResponse(reset, locale);
         }
 
         const userContext = yield* getUserToolContextEffect(event).pipe(

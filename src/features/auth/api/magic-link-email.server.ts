@@ -1,5 +1,6 @@
 import { Data, Effect } from "effect";
 
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import type { Locale } from "#shared/lib/types.ts";
 
 /**
@@ -29,25 +30,6 @@ export class MagicLinkEmailError extends Data.TaggedError(
 /** Minutes a link stays valid (Better Auth's magicLink `expiresIn`). */
 export const MAGIC_LINK_MINUTES = 15;
 
-const copy = {
-  es: {
-    subject: "Tu enlace para entrar a BA Eventos",
-    title: "Inicia sesión en tu cuenta",
-    body: `Toca el botón para entrar a BA Eventos de forma segura. Este enlace vence en ${MAGIC_LINK_MINUTES} minutos y sirve una sola vez.`,
-    button: "Entrar a BA Eventos",
-    ignore: "Si no pediste este correo, puedes ignorarlo.",
-    footer: "Descubre los mejores eventos de Buenos Aires",
-  },
-  en: {
-    subject: "Your BA Eventos sign-in link",
-    title: "Sign in to your account",
-    body: `Click the button below to securely sign in to BA Eventos. This link expires in ${MAGIC_LINK_MINUTES} minutes and works once.`,
-    button: "Sign in to BA Eventos",
-    ignore: "If you didn't request this email, you can safely ignore it.",
-    footer: "Discover the best events in Buenos Aires",
-  },
-} as const;
-
 const escapeHtml = (value: string) =>
   value
     .replace(/&/g, "&amp;")
@@ -61,7 +43,8 @@ export function magicLinkEmail(
   locale: Locale,
   year = new Date().getUTCFullYear()
 ) {
-  const t = copy[locale];
+  const t = getSurfaceCopy(locale).email.magicLink;
+  const body = t.body(MAGIC_LINK_MINUTES);
   const href = escapeHtml(url);
   const html = `<!DOCTYPE html>
 <html lang="${locale}">
@@ -88,7 +71,7 @@ export function magicLinkEmail(
           <tr>
             <td style="padding: 32px;">
               <h1 style="margin: 0 0 16px; font-size: 22px; font-weight: 600; color: #1a1612; text-align: center;">${t.title}</h1>
-              <p style="margin: 0 0 28px; font-size: 15px; line-height: 1.6; color: #57534e; text-align: center;">${t.body}</p>
+              <p style="margin: 0 0 28px; font-size: 15px; line-height: 1.6; color: #57534e; text-align: center;">${body}</p>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="center">
@@ -111,7 +94,7 @@ export function magicLinkEmail(
 </body>
 </html>
 `;
-  const text = `${t.title}\n\n${t.body}\n\n${url}\n\n${t.ignore}\n`;
+  const text = `${t.title}\n\n${body}\n\n${url}\n\n${t.ignore}\n`;
   return { subject: t.subject, html, text };
 }
 

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import english from "../../../../messages/en.json";
-import spanish from "../../../../messages/es.json";
+import {
+  UI_MESSAGES_EN as english,
+  UI_MESSAGES_ES as spanish,
+} from "#shared/copy/index.ts";
+
 import about from "./about-copy.json";
 import dates from "./date-copy.json";
 import englishAgenda from "./english-agenda-copy.json";

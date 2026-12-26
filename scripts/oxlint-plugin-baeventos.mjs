@@ -49,7 +49,6 @@ function isTestFile(filename) {
 
 function isNonProductionFile(relFromRepo) {
   if (isTestFile(relFromRepo)) return true;
-  if (relFromRepo.startsWith("src/lib/paraglide/")) return true;
   if (relFromRepo.startsWith("src/effect-ui/stories/")) return true;
   if (relFromRepo.includes("/fixtures/") || relFromRepo.includes("/__tests__/"))
     return true;
@@ -78,7 +77,6 @@ function resolveImportToSrcRelPath(fromSrcRel, sourceValue) {
   if (sourceValue === "#lib") return "src/lib/index.ts";
   if (sourceValue === "#effect-ui-server")
     return "src/effect-ui/server/index.ts";
-  if (sourceValue.startsWith("#paraglide/")) return null;
 
   for (const [alias, target] of ALIAS_TO_SRC) {
     if (sourceValue.startsWith(alias)) {
@@ -125,6 +123,7 @@ function classifySrcModule(rel) {
 
   if (top === "shared") {
     const sub = parts[2];
+    if (sub === "copy") return { id: "shared-copy", layer: 0, rank: 0 };
     if (sub === "domain") return { id: "shared-domain", layer: 0, rank: 0 };
     if (sub === "config") return { id: "shared-core", layer: 0, rank: 1 };
     if (sub === "contracts")

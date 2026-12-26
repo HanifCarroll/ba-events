@@ -12,7 +12,6 @@ import {
 } from "./analytics.ts";
 
 const { capture } = vi.hoisted(() => ({ capture: vi.fn() }));
-vi.mock("#paraglide/runtime.js", () => ({ getLocale: () => "es" }));
 vi.mock("posthog-js", () => ({ default: { capture } }));
 
 afterEach(() => {
