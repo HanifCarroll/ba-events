@@ -7,6 +7,7 @@ export function isEntradasBaDomain(hostname: string): boolean {
 }
 
 export const ALTERNATIVA_HOSTS = ["alternativateatral.com", "alternativa.ar"];
+export const EVENTBRITE_HOSTS = ["eventbrite.com", "eventbrite.com.ar"];
 
 // Argentine ticket sellers. Official-page verification applies the host-specific exceptions.
 export const TICKET_SELLERS = [
@@ -15,8 +16,7 @@ export const TICKET_SELLERS = [
   "ticketek.com.ar",
   "passline.com",
   "entradaweb.com.ar",
-  "eventbrite.com",
-  "eventbrite.com.ar",
+  ...EVENTBRITE_HOSTS,
   "tuentrada.com",
   "livepass.com.ar",
   "allaccess.com.ar",

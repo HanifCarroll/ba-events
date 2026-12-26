@@ -1165,7 +1165,7 @@ describe("official-page evidence", () => {
             siteName: null,
             visible: `${facts.name}\n${excerpt} p. m.`,
             challenge: false,
-            fanzJson: "",
+            nextData: "",
             fanzLinks: [],
             singleDate: "",
           });
@@ -1301,7 +1301,7 @@ describe("official-page evidence", () => {
             ogTitle: null,
             siteName: null,
             fanzLinks: [],
-            fanzJson: "",
+            nextData: "",
             singleDate: "",
             challenge: false,
           });
@@ -1634,7 +1634,7 @@ describe("official-page evidence", () => {
           siteName: null,
           visible: `${h1}\n${excerpt}`,
           fanzLinks: [],
-          fanzJson: "",
+          nextData: "",
           singleDate: "",
           challenge: false,
         })
@@ -1866,7 +1866,7 @@ describe("official-page evidence", () => {
                 ogTitle: null,
                 siteName: null,
                 fanzLinks: [],
-                fanzJson: "",
+                nextData: "",
                 singleDate: "",
                 challenge: false,
                 productName,
@@ -2106,7 +2106,7 @@ describe("official-page evidence", () => {
             ogTitle: null,
             siteName: null,
             fanzLinks: [],
-            fanzJson: "",
+            nextData: "",
             singleDate: "",
             challenge: false,
           });
@@ -2236,7 +2236,7 @@ describe("official-page evidence", () => {
                 ogTitle: facts.name,
                 siteName: null,
                 fanzLinks: [],
-                fanzJson: "",
+                nextData: "",
                 singleDate: "",
                 challenge: false,
               })
@@ -3418,7 +3418,7 @@ describe("official-page evidence", () => {
         ogTitle: null,
         siteName: null,
         fanzLinks: ["https://fanz.com.ar"],
-        fanzJson: fanzJson(html),
+        nextData: fanzJson(html),
         singleDate: "",
         challenge: false,
       });
@@ -3606,7 +3606,7 @@ describe("official-page evidence", () => {
               visible: visibleText(visible(quote)),
               siteName: null,
               fanzLinks: ["https://fanz.com.ar"],
-              fanzJson: json,
+              nextData: json,
               singleDate: "",
               challenge: false,
             });
@@ -3821,7 +3821,7 @@ describe("official-page evidence", () => {
                 ogTitle: null,
                 siteName: null,
                 fanzLinks: ["https://fanz.com.ar"],
-                fanzJson: fanzJson(raw),
+                nextData: fanzJson(raw),
                 singleDate: shown,
                 challenge: false,
               })
@@ -3884,7 +3884,7 @@ describe("official-page evidence", () => {
                 ogTitle: null,
                 siteName: null,
                 fanzLinks: ["https://fanz.com.ar"],
-                fanzJson: json,
+                nextData: json,
                 singleDate,
                 challenge: false,
               })
@@ -3952,7 +3952,7 @@ describe("official-page evidence", () => {
             ogTitle: null,
             siteName: null,
             fanzLinks: [],
-            fanzJson: fanzJson(fixture),
+            nextData: fanzJson(fixture),
             singleDate: "",
             challenge: false,
           });
