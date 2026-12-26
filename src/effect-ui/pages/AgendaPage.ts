@@ -16,6 +16,7 @@ import {
   VenueProfileCard,
 } from "../components/DiscoveryComponents.ts";
 import { renderHomeAgenda } from "../components/HomeAgenda.ts";
+import { NewsletterSignupBox } from "../components/NewsletterSignupBox.ts";
 import { t } from "../i18n.ts";
 import { DiscoveryAgendaQuery } from "../services/CatalogFeed.ts";
 
@@ -251,6 +252,18 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                     )
                 );
             })(),
+            NewsletterSignupBox(h, {
+              key: `newsletter-${data.path}-${data.lang}`,
+              props: {
+                locale: data.lang,
+                signupPath: data.path,
+                signupBarrio:
+                  h.props.kind === "barrio" || h.props.kind === "en-barrio"
+                    ? h.props.slug
+                    : null,
+                variant: "band",
+              },
+            }),
             DiscoveryCta(h, { lang: data.lang }),
             data.faq.length > 0 &&
               h.section

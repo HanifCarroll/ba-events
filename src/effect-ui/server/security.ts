@@ -60,6 +60,13 @@ export function verifySameOriginRequest(
   if (url.pathname.startsWith("/api/auth/")) return null;
   // Internal service-binding chat execution authenticates with delivery secret headers.
   if (url.pathname === "/api/chat/execute") return null;
+  // Newsletter webhook verifies Svix HMAC signatures; publish authenticates with a bearer token.
+  if (
+    url.pathname === "/api/newsletter/webhook" ||
+    url.pathname === "/api/newsletter/publish"
+  ) {
+    return null;
+  }
 
   const secFetchSite = request.headers
     .get("sec-fetch-site")

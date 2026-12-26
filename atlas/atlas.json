@@ -505,7 +505,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -578,7 +579,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -649,7 +651,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -1113,7 +1116,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -1484,7 +1488,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -2568,7 +2573,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -2642,7 +2648,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -2854,7 +2861,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -3757,7 +3765,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -3824,7 +3833,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -3890,7 +3900,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -3958,7 +3969,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -4019,7 +4031,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -4089,7 +4102,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -4157,7 +4171,8 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/NewsletterSignupBox.ts"
       ]
     },
     {
@@ -4423,6 +4438,54 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts"
+      ]
+    },
+    {
+      "image": "shots/desktop/newsletter-confirm-invalid.png",
+      "id": "newsletter-confirm-invalid",
+      "title": "Newsletter confirmation link invalid",
+      "route": "/newsletter/confirm",
+      "description": "Visiting /newsletter/confirm without a valid confirmation token shows the expired/invalid state and a link back to the weekend agenda",
+      "notes": "",
+      "viewport": "desktop",
+      "area": "discovery",
+      "phone": {
+        "image": "shots/phone/newsletter-confirm-invalid.png"
+      },
+      "sources": [
+        "atlas/capture.sh",
+        "src/effect-ui/App.ts",
+        "src/effect-ui/pages/NewsletterConfirmPage.ts",
+        "src/effect-ui/routes.ts",
+        "src/effect-ui/services/CatalogFeed.ts",
+        "src/shared/contracts/newsletter.ts",
+        "src/shared/copy/en.ts",
+        "src/shared/copy/es.ts",
+        "tests/atlas/screens.mjs"
+      ]
+    },
+    {
+      "image": "shots/desktop/newsletter-confirm-ready.png",
+      "id": "newsletter-confirm-ready",
+      "title": "Newsletter confirmation ready",
+      "route": "/newsletter/confirm",
+      "description": "Visiting /newsletter/confirm with a syntactically valid token renders the explicit confirmation button without auto-confirming",
+      "notes": "",
+      "viewport": "desktop",
+      "area": "discovery",
+      "phone": {
+        "image": "shots/phone/newsletter-confirm-ready.png"
+      },
+      "sources": [
+        "atlas/capture.sh",
+        "src/effect-ui/App.ts",
+        "src/effect-ui/pages/NewsletterConfirmPage.ts",
+        "src/effect-ui/routes.ts",
+        "src/effect-ui/services/CatalogFeed.ts",
+        "src/shared/contracts/newsletter.ts",
+        "src/shared/copy/en.ts",
+        "src/shared/copy/es.ts",
+        "tests/atlas/screens.mjs"
       ]
     }
   ],
@@ -4965,6 +5028,18 @@
           "from": "guide-music-page",
           "action": "Follows the English language link",
           "to": "guide-music-english-page",
+          "kind": "alt"
+        },
+        {
+          "from": "agenda-today-page",
+          "action": "Opens an expired or invalid newsletter confirmation link",
+          "to": "newsletter-confirm-invalid",
+          "kind": "error"
+        },
+        {
+          "from": "agenda-today-page",
+          "action": "Opens a valid newsletter confirmation link before confirming",
+          "to": "newsletter-confirm-ready",
           "kind": "alt"
         }
       ]

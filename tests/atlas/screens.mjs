@@ -711,4 +711,22 @@ export const scenarios = [
       },
     },
   },
+  {
+    steps: {
+      "newsletter-confirm-invalid": async ({ p, go }) => {
+        assert.equal((await go("/newsletter/confirm"))?.status(), 200);
+        return heading(main(p), "Este enlace venció o ya fue usado");
+      },
+      "newsletter-confirm-ready": async ({ p, go }) => {
+        assert.equal(
+          (await go(`/newsletter/confirm?token=${"a".repeat(32)}`))?.status(),
+          200
+        );
+        return heading(
+          main(p),
+          "Confirmá tu suscripción al correo de los jueves"
+        );
+      },
+    },
+  },
 ];

@@ -3,6 +3,13 @@ import { Context, Effect, Layer } from "effect";
 
 import type { listConversationsEffect } from "#features/chat/api/conversations.server.ts";
 import type { HomeAgendaEvent } from "#features/events/lib/home-feed.ts";
+import type {
+  NewsletterConfirmResponse,
+  NewsletterPreferencesBody,
+  NewsletterPreferencesResponse,
+  NewsletterSubscribeBody,
+  NewsletterSubscribeResponse,
+} from "#shared/contracts/newsletter.ts";
 import type { PublicRichEvent } from "#shared/contracts/public-catalog.ts";
 import type { SessionUser } from "#shared/contracts/user.ts";
 
@@ -223,6 +230,32 @@ export interface BaEventosBackendService {
     id: string,
     variant: string
   ) => Effect.Effect<Response>;
+  readonly subscribeNewsletter: (input: {
+    readonly ip: string;
+    readonly origin: string;
+    readonly payload: NewsletterSubscribeBody;
+  }) => Effect.Effect<
+    | { readonly status: 200; readonly body: NewsletterSubscribeResponse }
+    | { readonly status: 400 | 429 | 503; readonly error: string }
+  >;
+  readonly confirmNewsletter: (input: {
+    readonly token: string;
+  }) => Effect.Effect<
+    | { readonly status: 200; readonly body: NewsletterConfirmResponse }
+    | { readonly status: 400 | 404 | 503; readonly error: string }
+  >;
+  readonly updateNewsletterPreferences: (input: {
+    readonly payload: NewsletterPreferencesBody;
+  }) => Effect.Effect<
+    | { readonly status: 200; readonly body: NewsletterPreferencesResponse }
+    | { readonly status: 400 | 404 | 503; readonly error: string }
+  >;
+  readonly passthroughNewsletterWebhook: (
+    request: Request
+  ) => Effect.Effect<Response>;
+  readonly passthroughNewsletterPublish: (
+    request: Request
+  ) => Effect.Effect<Response>;
 }
 
 export const EMPTY_BARRIO_INDEX: BarrioIndexPayload = {
@@ -437,6 +470,47 @@ export class BaEventosBackend extends Context.Service<
           "BaEventosBackend.test.passthroughArtwork"
         )(() =>
           Effect.succeed(new Response("Artwork not found", { status: 404 }))
+        ),
+        subscribeNewsletter: Effect.fn(
+          "BaEventosBackend.test.subscribeNewsletter"
+        )(() =>
+          Effect.succeed({ status: 200 as const, body: { ok: true as const } })
+        ),
+        confirmNewsletter: Effect.fn("BaEventosBackend.test.confirmNewsletter")(
+          () =>
+            Effect.succeed({
+              status: 404 as const,
+              error: "Invalid confirmation token.",
+            })
+        ),
+        updateNewsletterPreferences: Effect.fn(
+          "BaEventosBackend.test.updateNewsletterPreferences"
+        )(({ payload }) =>
+          Effect.succeed({
+            status: 200 as const,
+            body: {
+              ok: true as const,
+              preferences: {
+                barrios: payload.barrios,
+                kinds: payload.kinds,
+                preferFree: payload.preferFree,
+              },
+            },
+          })
+        ),
+        passthroughNewsletterWebhook: Effect.fn(
+          "BaEventosBackend.test.passthroughNewsletterWebhook"
+        )(() =>
+          Effect.succeed(
+            Response.json({ error: "Webhook unavailable" }, { status: 503 })
+          )
+        ),
+        passthroughNewsletterPublish: Effect.fn(
+          "BaEventosBackend.test.passthroughNewsletterPublish"
+        )(() =>
+          Effect.succeed(
+            Response.json({ error: "Publish unavailable" }, { status: 403 })
+          )
         ),
         ...overrides,
       })

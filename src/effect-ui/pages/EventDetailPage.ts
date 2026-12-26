@@ -42,6 +42,7 @@ import {
   IconUsersRound,
 } from "../components/Icons.ts";
 import { renderMarkdownView } from "../components/MarkdownContent.ts";
+import { NewsletterSignupBox } from "../components/NewsletterSignupBox.ts";
 import { ReportEventIssue } from "../components/ReportEventIssue.ts";
 import { SaveEventButton } from "../components/SaveEventButton.ts";
 import {
@@ -1026,7 +1027,16 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                         locale,
                       })
                   ),
-                !followUp.ended && renderRelated()
+                !followUp.ended && renderRelated(),
+                NewsletterSignupBox(h, {
+                  key: `newsletter-event-${event.id}-${locale}`,
+                  props: {
+                    locale,
+                    signupPath: `/events/${event.id}`,
+                    signupBarrio: event.venue_neighborhood ?? null,
+                    variant: "inline",
+                  },
+                })
               )
           );
       },

@@ -674,6 +674,75 @@ export interface SurfaceCopy {
       readonly body: ReadonlyArray<string>;
     }>;
   };
+  readonly newsletter: {
+    readonly signup: {
+      readonly heading: string;
+      readonly subtitle: string;
+      readonly emailLabel: string;
+      readonly emailPlaceholder: string;
+      readonly submitButton: string;
+      readonly submittingButton: string;
+      readonly reassurance: string;
+      readonly sampleToggleOpen: string;
+      readonly sampleToggleClose: string;
+      readonly sampleEyebrow: string;
+      readonly sampleSubject: string;
+      readonly sampleFooterNote: string;
+      readonly successTitle: string;
+      readonly successBody: string;
+      readonly invalidEmail: string;
+      readonly rateLimited: string;
+      readonly genericError: string;
+    };
+    readonly confirm: {
+      readonly pageTitle: string;
+      readonly readyTitle: string;
+      readonly readyBody: string;
+      readonly confirmButton: string;
+      readonly loadingTitle: string;
+      readonly loadingBody: string;
+      readonly confirmedTitle: string;
+      readonly confirmedBody: string;
+      readonly invalidTitle: string;
+      readonly invalidBody: string;
+      readonly errorTitle: string;
+      readonly errorBody: string;
+      readonly retryButton: string;
+      readonly backToAgenda: string;
+      readonly prefsHeading: string;
+      readonly prefsBody: string;
+      readonly barriosLabel: string;
+      readonly kindsLabel: string;
+      readonly freeLabel: string;
+      readonly savePrefsButton: string;
+      readonly savingPrefsButton: string;
+      readonly savedPrefsNotice: string;
+      readonly prefsError: string;
+    };
+    readonly confirmEmail: {
+      readonly subject: string;
+      readonly preheader: string;
+      readonly heading: string;
+      readonly body: string;
+      readonly button: string;
+      readonly expiry: string;
+      readonly footer: string;
+    };
+    readonly digestEmail: {
+      readonly subjectPrefix: string;
+      readonly preheader: string;
+      readonly eyebrow: string;
+      readonly intro: string;
+      readonly ctaAgenda: string;
+      readonly viewEvent: string;
+      readonly freeLabel: string;
+      readonly payWhatYouCanLabel: string;
+      readonly doorsLabel: string;
+      readonly timeTbaLabel: string;
+      readonly unsubscribeLabel: string;
+      readonly legalNotice: string;
+    };
+  };
   readonly chatSuggestions: {
     readonly alternativesPrompt: string;
     readonly showAlternativesLabel: string;
@@ -1071,7 +1140,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
   },
   privacy: {
     title: "Política de Privacidad",
-    updated: "Última actualización: abril de 2026",
+    updated: "Última actualización: diciembre de 2026",
     intro:
       "BA Eventos ayuda a descubrir eventos en Buenos Aires desde la web y nuestro bot de Telegram. Esto es lo que guardamos y para qué se usa.",
     sections: [
@@ -1079,6 +1148,13 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
         title: "Cuenta y eventos guardados",
         body: [
           "Si iniciás sesión, guardamos tu correo electrónico, tu nombre visible, tu preferencia de idioma y los eventos que guardás. Podés entrar con enlace mágico o con Google.",
+        ],
+      },
+      {
+        title: "Newsletter semanal",
+        body: [
+          "Si te suscribís al correo semanal «Este finde en Buenos Aires», guardamos tu email, tu idioma, la página desde donde te anotaste, tus marcas de consentimiento y las preferencias opcionales de barrios o tipos de eventos que elijas.",
+          "Usamos Cloudflare Email Sending para el enlace de confirmación y Resend para enviar el boletín semanal desde agenda.baeventos.com. Podés darte de baja en un clic desde cualquier correo (Decreto 1558/2001, art. 27) o pedir la eliminación de tus datos escribiendo a hola@baeventos.com.",
         ],
       },
       {
@@ -1101,6 +1177,88 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
         ],
       },
     ],
+  },
+  newsletter: {
+    signup: {
+      heading: "¿Qué hacemos este finde?",
+      subtitle:
+        "Cada jueves al mediodía te mandamos una selección corta de planes de cultura independiente en Buenos Aires para el fin de semana, con opciones gratis.",
+      emailLabel: "Tu email",
+      emailPlaceholder: "tu@email.com",
+      submitButton: "Recibir los planes",
+      submittingButton: "Enviando…",
+      reassurance: "Un email por semana. Sin spam. Te das de baja en un clic.",
+      sampleToggleOpen: "Ver un ejemplo",
+      sampleToggleClose: "Ocultar ejemplo",
+      sampleEyebrow: "Ejemplo del correo de los jueves",
+      sampleSubject: "Este finde en Buenos Aires: planes independientes",
+      sampleFooterNote:
+        "Cada jueves seleccionamos eventos verificados de salas chicas, centros culturales, cine, ferias y teatro independiente.",
+      successTitle: "Revisá tu correo para confirmar",
+      successBody:
+        "Te mandamos un enlace de confirmación a tu casilla. Tocá el botón en ese email para recibir los planes del próximo jueves.",
+      invalidEmail: "Ingresá un email válido.",
+      rateLimited: "Demasiados intentos seguidos. Probá de nuevo en un minuto.",
+      genericError: "No pudimos registrar tu email ahora. Probá de nuevo.",
+    },
+    confirm: {
+      pageTitle: "Confirmar suscripción | BA Eventos",
+      readyTitle: "Confirmá tu suscripción al correo de los jueves",
+      readyBody:
+        "Tocá el botón para activar «Este finde en Buenos Aires» y recibir nuestra selección semanal de cultura independiente.",
+      confirmButton: "Confirmar suscripción",
+      loadingTitle: "Confirmando tu suscripción…",
+      loadingBody: "Un segundo mientras activamos tu envío de los jueves.",
+      confirmedTitle: "¡Listo! Ya estás anotado para este jueves",
+      confirmedBody:
+        "Cada jueves al mediodía vas a recibir nuestra selección semanal de cultura independiente en Buenos Aires. Podés darte de baja cuando quieras con un clic.",
+      invalidTitle: "Este enlace venció o ya fue usado",
+      invalidBody:
+        "Si todavía no recibís el correo semanal, volvé a ingresar tu email desde la agenda para recibir un enlace nuevo.",
+      errorTitle: "No pudimos confirmar ahora",
+      errorBody:
+        "Hubo un problema temporal al confirmar tu suscripción. Tu enlace sigue vigente: probá de nuevo en un momento.",
+      retryButton: "Reintentar",
+      backToAgenda: "Ver la agenda del finde",
+      prefsHeading: "Opcional: contanos qué te interesa más",
+      prefsBody:
+        "Por ahora enviamos una edición semanal para toda la ciudad. Elegir tus barrios y tipos de eventos favoritos nos ayuda a armar ediciones personalizadas más adelante.",
+      barriosLabel: "Hasta 3 barrios favoritos",
+      kindsLabel: "Hasta 5 tipos de eventos",
+      freeLabel: "Priorizar planes gratis",
+      savePrefsButton: "Guardar preferencias",
+      savingPrefsButton: "Guardando…",
+      savedPrefsNotice: "Preferencias guardadas. ¡Nos vemos el jueves!",
+      prefsError: "No pudimos guardar tus preferencias. Probá de nuevo.",
+    },
+    confirmEmail: {
+      subject: "Confirmá tu suscripción a BA Eventos",
+      preheader:
+        "Tocá el botón para recibir cada jueves nuestra selección independiente en Buenos Aires.",
+      heading: "Confirmá tu email para recibir los planes del finde",
+      body: "Pediste recibir «Este finde en Buenos Aires», un email cada jueves al mediodía con planes verificados de cultura independiente. Tocá el botón para confirmar.",
+      button: "Confirmar suscripción",
+      expiry:
+        "Este enlace vence en 48 horas. Si no pediste este correo, podés ignorarlo.",
+      footer: "BA Eventos · Cultura independiente en la Ciudad de Buenos Aires",
+    },
+    digestEmail: {
+      subjectPrefix: "Este finde en Buenos Aires",
+      preheader:
+        "Planes verificados de cultura independiente en Buenos Aires para este fin de semana.",
+      eyebrow: "ESTE FINDE EN BUENOS AIRES",
+      intro:
+        "Planes verificados de cultura independiente para salir entre viernes y domingo en la Ciudad de Buenos Aires.",
+      ctaAgenda: "Ver toda la agenda del finde",
+      viewEvent: "Ver detalles",
+      freeLabel: "Gratis",
+      payWhatYouCanLabel: "A la gorra",
+      doorsLabel: "Puerta",
+      timeTbaLabel: "Horario a confirmar",
+      unsubscribeLabel: "Darse de baja en un clic",
+      legalNotice:
+        "Recibís este correo porque confirmaste tu suscripción en baeventos.com. Podés cancelar la suscripción en cualquier momento desde el enlace de baja (Decreto 1558/2001, art. 27) o escribiendo a hola@baeventos.com.",
+    },
   },
   chatSuggestions: {
     alternativesPrompt: "mostrame algunas opciones alternativas",

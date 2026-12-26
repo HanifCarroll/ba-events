@@ -278,6 +278,70 @@ const FeedbackHandlers = HttpApiBuilder.group(
   })
 );
 
+const NewsletterHandlers = HttpApiBuilder.group(
+  BaEventosApi,
+  "newsletter",
+  Effect.fn(function* (handlers) {
+    const backend = yield* BaEventosBackend;
+    return handlers
+      .handle("subscribe", ({ payload, request }) =>
+        Effect.gen(function* () {
+          const webRequest = yield* HttpServerRequest.toWeb(request).pipe(
+            Effect.orDie
+          );
+          const ip =
+            webRequest.headers.get("cf-connecting-ip") ??
+            webRequest.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+            "127.0.0.1";
+          const origin = new URL(webRequest.url).origin;
+          const outcome = yield* backend.subscribeNewsletter({
+            ip,
+            origin,
+            payload,
+          });
+          if (outcome.status === 200) return outcome.body;
+          if (outcome.status === 400) {
+            return yield* new ApiValidationError({ error: outcome.error });
+          }
+          if (outcome.status === 429) {
+            return yield* new ApiRateLimitError({ error: outcome.error });
+          }
+          return yield* new ApiUnavailableError({ error: outcome.error });
+        })
+      )
+      .handle("confirm", ({ payload }) =>
+        Effect.gen(function* () {
+          const outcome = yield* backend.confirmNewsletter({
+            token: payload.token,
+          });
+          if (outcome.status === 200) return outcome.body;
+          if (outcome.status === 400) {
+            return yield* new ApiValidationError({ error: outcome.error });
+          }
+          if (outcome.status === 404) {
+            return yield* new ApiNotFoundError({ error: outcome.error });
+          }
+          return yield* new ApiUnavailableError({ error: outcome.error });
+        })
+      )
+      .handle("preferences", ({ payload }) =>
+        Effect.gen(function* () {
+          const outcome = yield* backend.updateNewsletterPreferences({
+            payload,
+          });
+          if (outcome.status === 200) return outcome.body;
+          if (outcome.status === 400) {
+            return yield* new ApiValidationError({ error: outcome.error });
+          }
+          if (outcome.status === 404) {
+            return yield* new ApiNotFoundError({ error: outcome.error });
+          }
+          return yield* new ApiUnavailableError({ error: outcome.error });
+        })
+      );
+  })
+);
+
 export const BaEventosApiLayer = HttpApiBuilder.layer(BaEventosApi).pipe(
   Layer.provide([
     SystemHandlers,
@@ -285,6 +349,7 @@ export const BaEventosApiLayer = HttpApiBuilder.layer(BaEventosApi).pipe(
     DiscoveryHandlers,
     SavedHandlers,
     FeedbackHandlers,
+    NewsletterHandlers,
     HttpServer.layerServices,
   ])
 );
