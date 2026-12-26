@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  LOCALE_COOKIE_NAME,
+  parseLocaleCookie,
+  readBrowserLocale,
   SURFACE_COPY_EN,
   SURFACE_COPY_ES,
   UI_MESSAGES_EN,
@@ -15,69 +18,107 @@ interface CopyEntry {
   readonly value: string;
 }
 
-function collectSurfaceEntries(
+function collectStaticEntries(
+  locale: AppLocale,
+  value: unknown,
+  prefix: string
+): CopyEntry[] {
+  if (typeof value === "string") {
+    return [{ locale, key: prefix, value }];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      collectStaticEntries(locale, item, `${prefix}[${index}]`)
+    );
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, item]) =>
+      collectStaticEntries(locale, item, prefix ? `${prefix}.${key}` : key)
+    );
+  }
+  return [];
+}
+
+function collectStructureKeys(value: unknown, prefix: string): string[] {
+  if (typeof value === "string" || typeof value === "function") {
+    return [`${prefix}:${typeof value}`];
+  }
+  if (Array.isArray(value)) {
+    return [
+      `${prefix}:array(${value.length})`,
+      ...value.flatMap((item, index) =>
+        typeof item === "object" && item !== null
+          ? collectStructureKeys(item, `${prefix}[${index}]`)
+          : []
+      ),
+    ];
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .flatMap(([key, item]) =>
+        collectStructureKeys(item, prefix ? `${prefix}.${key}` : key)
+      );
+  }
+  return [];
+}
+
+function collectFunctionPaths(value: unknown, prefix: string): string[] {
+  if (typeof value === "function") {
+    return [prefix];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      collectFunctionPaths(item, `${prefix}[${index}]`)
+    );
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, item]) =>
+      collectFunctionPaths(item, prefix ? `${prefix}.${key}` : key)
+    );
+  }
+  return [];
+}
+
+interface SurfaceFunctionSample {
+  readonly render: (copy: SurfaceCopy) => string;
+  readonly expectedSubstring: string;
+}
+
+const SURFACE_FUNCTION_SAMPLES: Readonly<
+  Record<string, SurfaceFunctionSample>
+> = {
+  "email.magicLink.body": {
+    render: (copy) => copy.email.magicLink.body(17),
+    expectedSubstring: "17",
+  },
+  "telegram.eventsLead": {
+    render: (copy) => copy.telegram.eventsLead(7),
+    expectedSubstring: "7",
+  },
+  "chatSuggestions.differentAreaPrompt": {
+    render: (copy) => copy.chatSuggestions.differentAreaPrompt("Almagro"),
+    expectedSubstring: "Almagro",
+  },
+  "chatSuggestions.inNeighborhoodLabel": {
+    render: (copy) => copy.chatSuggestions.inNeighborhoodLabel("Palermo"),
+    expectedSubstring: "Palermo",
+  },
+  "chatSuggestions.inNeighborhoodPrompt": {
+    render: (copy) => copy.chatSuggestions.inNeighborhoodPrompt("Palermo"),
+    expectedSubstring: "Palermo",
+  },
+};
+
+function collectSurfaceFunctionEntries(
   locale: AppLocale,
   copy: SurfaceCopy
-): ReadonlyArray<CopyEntry> {
-  return [
-    {
-      locale,
-      key: "email.magicLink.subject",
-      value: copy.email.magicLink.subject,
-    },
-    { locale, key: "email.magicLink.title", value: copy.email.magicLink.title },
-    {
-      locale,
-      key: "email.magicLink.body",
-      value: copy.email.magicLink.body(15),
-    },
-    {
-      locale,
-      key: "email.magicLink.button",
-      value: copy.email.magicLink.button,
-    },
-    {
-      locale,
-      key: "email.magicLink.ignore",
-      value: copy.email.magicLink.ignore,
-    },
-    {
-      locale,
-      key: "email.magicLink.footer",
-      value: copy.email.magicLink.footer,
-    },
-    {
-      locale,
-      key: "telegram.saveUnavailable",
-      value: copy.telegram.saveUnavailable,
-    },
-    {
-      locale,
-      key: "telegram.unsaveUnavailable",
-      value: copy.telegram.unsaveUnavailable,
-    },
-    {
-      locale,
-      key: "telegram.loginUnavailable",
-      value: copy.telegram.loginUnavailable,
-    },
-    {
-      locale,
-      key: "telegram.shareGuidance",
-      value: copy.telegram.shareGuidance,
-    },
-    { locale, key: "telegram.timeTba", value: copy.telegram.timeTba },
-    { locale, key: "telegram.locationTba", value: copy.telegram.locationTba },
-    { locale, key: "telegram.directions", value: copy.telegram.directions },
-    { locale, key: "telegram.venue", value: copy.telegram.venue },
-    { locale, key: "telegram.instagram", value: copy.telegram.instagram },
-    {
-      locale,
-      key: "telegram.eventsLead",
-      value: copy.telegram.eventsLead(3),
-    },
-    { locale, key: "telegram.pickLead", value: copy.telegram.pickLead },
-  ];
+): CopyEntry[] {
+  return Object.entries(SURFACE_FUNCTION_SAMPLES).map(([path, sample]) => ({
+    locale,
+    key: `surface.${path}`,
+    value: sample.render(copy),
+  }));
 }
 
 function allEntries(): ReadonlyArray<CopyEntry> {
@@ -94,8 +135,10 @@ function allEntries(): ReadonlyArray<CopyEntry> {
   return [
     ...uiEs,
     ...uiEn,
-    ...collectSurfaceEntries("es", SURFACE_COPY_ES),
-    ...collectSurfaceEntries("en", SURFACE_COPY_EN),
+    ...collectStaticEntries("es", SURFACE_COPY_ES, "surface"),
+    ...collectStaticEntries("en", SURFACE_COPY_EN, "surface"),
+    ...collectSurfaceFunctionEntries("es", SURFACE_COPY_ES),
+    ...collectSurfaceFunctionEntries("en", SURFACE_COPY_EN),
   ];
 }
 
@@ -167,6 +210,35 @@ describe("shared copy catalog", () => {
     expect(esKeys).toEqual(enKeys);
   });
 
+  it("keeps matching nested surface structures and samples every template function across es and en", () => {
+    // Privacy policy prose intentionally groups account details into 1 Spanish
+    // paragraph vs 2 English paragraphs; compare section count and object shapes.
+    const normalizePrivacyBody = (keys: string[]) =>
+      keys.map((entry) =>
+        entry.replace(/^privacy\.sections\[\d+\]\.body:array\(\d+\)$/, (m) =>
+          m.replace(/array\(\d+\)/, "array(nonempty)")
+        )
+      );
+
+    expect(
+      normalizePrivacyBody(collectStructureKeys(SURFACE_COPY_ES, ""))
+    ).toEqual(normalizePrivacyBody(collectStructureKeys(SURFACE_COPY_EN, "")));
+
+    const esFunctions = collectFunctionPaths(SURFACE_COPY_ES, "").sort();
+    const enFunctions = collectFunctionPaths(SURFACE_COPY_EN, "").sort();
+    expect(esFunctions).toEqual(enFunctions);
+    expect(Object.keys(SURFACE_FUNCTION_SAMPLES).sort()).toEqual(esFunctions);
+
+    for (const [path, sample] of Object.entries(SURFACE_FUNCTION_SAMPLES)) {
+      expect(sample.render(SURFACE_COPY_ES), `[es] ${path}`).toContain(
+        sample.expectedSubstring
+      );
+      expect(sample.render(SURFACE_COPY_EN), `[en] ${path}`).toContain(
+        sample.expectedSubstring
+      );
+    }
+  });
+
   it("keeps identical interpolation placeholders across es and en", () => {
     const mismatches: string[] = [];
     for (const key of Object.keys(UI_MESSAGES_ES) as Array<
@@ -221,5 +293,43 @@ describe("shared copy catalog", () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+});
+
+describe("locale cookie and browser detection", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("parses valid PARAGLIDE_LOCALE cookies and ignores invalid values", () => {
+    expect(parseLocaleCookie(`${LOCALE_COOKIE_NAME}=en`)).toBe("en");
+    expect(parseLocaleCookie(`foo=1; ${LOCALE_COOKIE_NAME}=es; bar=2`)).toBe(
+      "es"
+    );
+    expect(parseLocaleCookie(`${LOCALE_COOKIE_NAME}=fr`)).toBeNull();
+    expect(parseLocaleCookie("")).toBeNull();
+    expect(parseLocaleCookie(null)).toBeNull();
+  });
+
+  it("reads cookie first, falls back to documentElement.lang, and defaults to es", () => {
+    expect(readBrowserLocale()).toBe("es");
+
+    vi.stubGlobal("document", {
+      cookie: `${LOCALE_COOKIE_NAME}=en`,
+      documentElement: { lang: "es" },
+    });
+    expect(readBrowserLocale()).toBe("en");
+
+    vi.stubGlobal("document", {
+      cookie: "",
+      documentElement: { lang: "en-US" },
+    });
+    expect(readBrowserLocale()).toBe("en");
+
+    vi.stubGlobal("document", {
+      cookie: "",
+      documentElement: { lang: "es-AR" },
+    });
+    expect(readBrowserLocale()).toBe("es");
   });
 });

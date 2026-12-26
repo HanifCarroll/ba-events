@@ -7,6 +7,7 @@ import { document } from "virtual:@effect/ui/document";
 
 import { discoveryLocale } from "#features/discovery/lib/discovery-locale.ts";
 import { HOME_FEED_HEADERS } from "#features/events/lib/home-feed.ts";
+import { parseLocaleCookie } from "#shared/copy/index.ts";
 import { renderCloudflareBeaconTag } from "#shared/lib/cf-web-analytics.ts";
 
 import { App } from "./App.ts";
@@ -28,12 +29,8 @@ import { ChatBackend } from "./services/ChatRuntime.ts";
 import { GuestChatStore } from "./services/GuestChatStore.ts";
 import { PwaController } from "./services/PwaInstall.ts";
 
-const cookieLocale = (request: Request): AppLocale | null => {
-  const raw = request.headers.get("cookie") ?? "";
-  const match = /(?:^|;\s*)PARAGLIDE_LOCALE=(es|en)(?:;|$)/.exec(raw);
-  if (match?.[1] === "en" || match?.[1] === "es") return match[1];
-  return null;
-};
+const cookieLocale = (request: Request): AppLocale | null =>
+  parseLocaleCookie(request.headers.get("cookie"));
 
 const acceptLanguageLocale = (request: Request): AppLocale => {
   const accept = (request.headers.get("accept-language") ?? "").toLowerCase();

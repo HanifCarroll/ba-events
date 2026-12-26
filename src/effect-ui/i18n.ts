@@ -100,9 +100,7 @@ export function formatEventTimeRangeForLocale(
   const multiDay = isMultiDaySpan(startsAt, endsAt);
   if (isAllDay) {
     if (multiDay) return withDoors(dateSpan);
-    return withDoors(
-      `${dateSpan} · ${locale === "es" ? "Todo el día" : "All day"}`
-    );
+    return withDoors(`${dateSpan} · ${t(locale, "event_all_day")}`);
   }
 
   const startDate = formatShortDateForLocale(startsAt, locale);

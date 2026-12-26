@@ -5,6 +5,7 @@
  * Used to help users refine their event searches or recover from empty results.
  */
 
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import type {
   ChatEventPayload,
   RefinementSuggestion,
@@ -56,6 +57,7 @@ export function generateSuggestions(
   context: SuggestionContext
 ): RefinementSuggestion[] {
   const { toolInput, results, locale } = context;
+  const copy = getSurfaceCopy(locale).chatSuggestions;
   const suggestions: RefinementSuggestion[] = [];
   const hasResults = results.length > 0;
   const isSingleRecommendation = results.length === 1;
@@ -67,7 +69,7 @@ export function generateSuggestions(
     ) {
       suggestions.push({
         id: "show-alternatives",
-        label: locale === "es" ? "Ver alternativas" : "Show alternatives",
+        label: copy.showAlternativesLabel,
         prompt: ALTERNATIVES_PROMPT[locale],
         icon: "list",
         type: "broader",
@@ -88,12 +90,8 @@ export function generateSuggestions(
       if (isHighEnergy) {
         suggestions.push({
           id: "more-chill",
-          label:
-            locale === "es" ? "Algo más tranquilo" : "Something more chill",
-          prompt:
-            locale === "es"
-              ? "algo más tranquilo y relajado"
-              : "something more chill and relaxed",
+          label: copy.moreChillLabel,
+          prompt: copy.moreChillPrompt,
           icon: "moon",
           type: "broader",
         });
@@ -101,11 +99,8 @@ export function generateSuggestions(
       if (isChill) {
         suggestions.push({
           id: "more-energy",
-          label: locale === "es" ? "Más energía" : "Higher energy",
-          prompt:
-            locale === "es"
-              ? "algo con más energía y movimiento"
-              : "something with more energy and dancing",
+          label: copy.moreEnergyLabel,
+          prompt: copy.moreEnergyPrompt,
           icon: "sparkles",
           type: "broader",
         });
@@ -115,11 +110,8 @@ export function generateSuggestions(
       if (event.venue_neighborhood) {
         suggestions.push({
           id: "different-area",
-          label: locale === "es" ? "Otra zona" : "Different area",
-          prompt:
-            locale === "es"
-              ? `algo similar pero no en ${event.venue_neighborhood}`
-              : `something similar but not in ${event.venue_neighborhood}`,
+          label: copy.differentAreaLabel,
+          prompt: copy.differentAreaPrompt(event.venue_neighborhood),
           icon: "map-pin",
           type: "neighborhood",
         });
@@ -129,22 +121,16 @@ export function generateSuggestions(
       if (event.price && event.price > 5000) {
         suggestions.push({
           id: "more-budget",
-          label: locale === "es" ? "Más económico" : "More budget-friendly",
-          prompt:
-            locale === "es"
-              ? "algo más económico"
-              : "something more affordable",
+          label: copy.moreBudgetLabel,
+          prompt: copy.moreBudgetPrompt,
           icon: "ticket",
           type: "price",
         });
       } else if (event.is_free) {
         suggestions.push({
           id: "more-upscale",
-          label: locale === "es" ? "Con entrada" : "Paid options too",
-          prompt:
-            locale === "es"
-              ? "algo similar con entrada paga"
-              : "something similar including paid events",
+          label: copy.paidOptionsLabel,
+          prompt: copy.paidOptionsPrompt,
           icon: "sparkles",
           type: "price",
         });
@@ -156,15 +142,15 @@ export function generateSuggestions(
       if (!toolInput.timeFilter) {
         suggestions.push({
           id: "tonight",
-          label: locale === "es" ? "Esta noche" : "Tonight",
-          prompt: locale === "es" ? "esta noche" : "tonight",
+          label: copy.tonightLabel,
+          prompt: copy.tonightPrompt,
           icon: "moon",
           type: "time",
         });
         suggestions.push({
           id: "weekend",
-          label: locale === "es" ? "Este finde" : "This weekend",
-          prompt: locale === "es" ? "este fin de semana" : "this weekend",
+          label: copy.weekendLabel,
+          prompt: copy.weekendPrompt,
           icon: "calendar",
           type: "time",
         });
@@ -175,8 +161,8 @@ export function generateSuggestions(
       if (hasPaidEvents && !toolInput.isFree) {
         suggestions.push({
           id: "free",
-          label: locale === "es" ? "Solo gratis" : "Free only",
-          prompt: locale === "es" ? "solo gratis" : "free only",
+          label: copy.freeOnlyLabel,
+          prompt: copy.freeOnlyPrompt,
           icon: "ticket",
           type: "price",
         });
@@ -198,10 +184,8 @@ export function generateSuggestions(
         )[0][0];
         suggestions.push({
           id: `neighborhood-${topNeighborhood}`,
-          label:
-            locale === "es" ? `En ${topNeighborhood}` : `In ${topNeighborhood}`,
-          prompt:
-            locale === "es" ? `en ${topNeighborhood}` : `in ${topNeighborhood}`,
+          label: copy.inNeighborhoodLabel(topNeighborhood),
+          prompt: copy.inNeighborhoodPrompt(topNeighborhood),
           icon: "map-pin",
           type: "neighborhood",
         });
@@ -212,11 +196,8 @@ export function generateSuggestions(
     if (toolInput.neighborhoods?.length) {
       suggestions.push({
         id: "relax-neighborhood",
-        label: locale === "es" ? "En cualquier barrio" : "Any neighborhood",
-        prompt:
-          locale === "es"
-            ? "lo mismo pero en cualquier barrio"
-            : "same search in any neighborhood",
+        label: copy.anyNeighborhoodLabel,
+        prompt: copy.anyNeighborhoodPrompt,
         icon: "map-pin",
         type: "neighborhood",
       });
@@ -229,22 +210,16 @@ export function generateSuggestions(
     ) {
       suggestions.push({
         id: "relax-time-week",
-        label: locale === "es" ? "Ver toda la semana" : "Expand to this week",
-        prompt:
-          locale === "es"
-            ? "ampliá la búsqueda a toda esta semana"
-            : "expand this search to the whole week",
+        label: copy.expandWeekLabel,
+        prompt: copy.expandWeekPrompt,
         icon: "calendar",
         type: "time",
       });
     } else if (toolInput.timeFilter === "weekend") {
       suggestions.push({
         id: "relax-time-week",
-        label: locale === "es" ? "Ver toda la semana" : "Expand to this week",
-        prompt:
-          locale === "es"
-            ? "ampliá la búsqueda a toda esta semana"
-            : "expand this search to the whole week",
+        label: copy.expandWeekLabel,
+        prompt: copy.expandWeekPrompt,
         icon: "calendar",
         type: "time",
       });
@@ -253,11 +228,8 @@ export function generateSuggestions(
     if (toolInput.isFree) {
       suggestions.push({
         id: "relax-free",
-        label: locale === "es" ? "Incluir con entrada" : "Include paid events",
-        prompt:
-          locale === "es"
-            ? "lo mismo pero incluyendo eventos pagos"
-            : "same search including paid events",
+        label: copy.includePaidLabel,
+        prompt: copy.includePaidPrompt,
         icon: "ticket",
         type: "price",
       });
@@ -267,33 +239,29 @@ export function generateSuggestions(
     const fallbacks: RefinementSuggestion[] = [
       {
         id: "tonight",
-        label: locale === "es" ? "¿Qué hay esta noche?" : "What's tonight?",
-        prompt:
-          locale === "es" ? "qué hay esta noche" : "what's happening tonight",
+        label: copy.fallbackTonightLabel,
+        prompt: copy.fallbackTonightPrompt,
         icon: "moon",
         type: "broader",
       },
       {
         id: "browse-all",
-        label: locale === "es" ? "Esta semana" : "This week",
-        prompt: locale === "es" ? "eventos esta semana" : "events this week",
+        label: copy.fallbackWeekLabel,
+        prompt: copy.fallbackWeekPrompt,
         icon: "calendar",
         type: "broader",
       },
       {
         id: "category-music",
-        label: locale === "es" ? "Música en vivo" : "Live music",
-        prompt:
-          locale === "es"
-            ? "música en vivo esta semana"
-            : "live music this week",
+        label: copy.fallbackMusicLabel,
+        prompt: copy.fallbackMusicPrompt,
         icon: "sparkles",
         type: "category",
       },
       {
         id: "category-theater",
-        label: locale === "es" ? "Teatro" : "Theater",
-        prompt: locale === "es" ? "teatro esta semana" : "theater this week",
+        label: copy.fallbackTheaterLabel,
+        prompt: copy.fallbackTheaterPrompt,
         icon: "sparkles",
         type: "category",
       },

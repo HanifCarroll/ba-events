@@ -189,8 +189,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
     const locale: AppLocale = props.locale;
     const ogLocale = locale === "es" ? "es_AR" : "en_US";
     const ogAlternateLocale = locale === "es" ? "en_US" : "es_AR";
-    const eventImageAlt =
-      locale === "es" ? `Imagen de ${event.name}` : `Image for ${event.name}`;
+    const eventImageAlt = t(locale, "event_image_alt", { name: event.name });
     const localizedDescription = buildEventSummary(event, locale);
     const localizedJsonLd = {
       ...data.meta.jsonLd,
@@ -241,9 +240,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         h.div
           .attr("role", "status")
           .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
-          .children(
-            props.locale === "en" ? "Loading event..." : "Cargando evento..."
-          ),
+          .children(t(props.locale, "event_loading")),
 
       onFailure: () =>
         h.section
@@ -257,11 +254,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                 h.p.class("text-sm text-[#ccccd4]").children("404"),
                 h.h1
                   .class("font-display text-3xl font-bold sm:text-4xl")
-                  .children(
-                    props.locale === "en"
-                      ? "Event not found."
-                      : "No encontramos ese evento."
-                  ),
+                  .children(t(props.locale, "event_not_found")),
                 h.a
                   .attr("href", "/")
                   .class(
@@ -380,16 +373,14 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           if (!relatedAgenda || relatedAgenda.cards.length === 0) return null;
           const heading =
             relatedAgenda.scope === "barrio" && relatedAgenda.barrio
-              ? locale === "es"
-                ? `Próximos eventos en ${relatedAgenda.barrio}`
-                : `Upcoming in ${relatedAgenda.barrio}`
+              ? t(locale, "event_related_barrio", {
+                  barrio: relatedAgenda.barrio,
+                })
               : relatedAgenda.scope === "nearby" && relatedAgenda.barrio
-                ? locale === "es"
-                  ? `Cerca de ${relatedAgenda.barrio} esta semana`
-                  : `Near ${relatedAgenda.barrio} this week`
-                : locale === "es"
-                  ? "Esta semana en Buenos Aires"
-                  : "This week in Buenos Aires";
+                ? t(locale, "event_related_nearby", {
+                    barrio: relatedAgenda.barrio,
+                  })
+                : t(locale, "event_related_city");
           const relatedIsBarrio = Boolean(
             (relatedAgenda.scope === "barrio" ||
               relatedAgenda.scope === "nearby") &&
@@ -814,10 +805,20 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                             href: venueInstagramUrl,
                                                             target: "_blank",
                                                             rel: "noopener noreferrer",
-                                                            "aria-label":
-                                                              locale === "es"
-                                                                ? `Instagram de ${event.venue_name || "el lugar"}: @${venueInstagramHandle}`
-                                                                : `${event.venue_name || "Venue"} on Instagram: @${venueInstagramHandle}`,
+                                                            "aria-label": t(
+                                                              locale,
+                                                              "event_venue_instagram_aria",
+                                                              {
+                                                                venue:
+                                                                  event.venue_name ||
+                                                                  t(
+                                                                    locale,
+                                                                    "event_venue_fallback"
+                                                                  ),
+                                                                handle:
+                                                                  venueInstagramHandle,
+                                                              }
+                                                            ),
                                                           })
                                                           .class(
                                                             "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-[#d0ff36] underline-offset-4 hover:underline"

@@ -118,19 +118,19 @@ function classifySrcModule(rel) {
   }
 
   if (top === "lib") {
-    return { id: "shared-core", layer: 0, rank: 1 };
+    return { id: "shared-core", layer: 0, rank: 2 };
   }
 
   if (top === "shared") {
     const sub = parts[2];
     if (sub === "copy") return { id: "shared-copy", layer: 0, rank: 0 };
-    if (sub === "domain") return { id: "shared-domain", layer: 0, rank: 0 };
-    if (sub === "config") return { id: "shared-core", layer: 0, rank: 1 };
+    if (sub === "domain") return { id: "shared-domain", layer: 0, rank: 1 };
+    if (sub === "config") return { id: "shared-core", layer: 0, rank: 2 };
     if (sub === "contracts")
-      return { id: "shared-contracts", layer: 0, rank: 2 };
+      return { id: "shared-contracts", layer: 0, rank: 3 };
     if (sub === "runtime") return { id: "shared-runtime", layer: 1, rank: 4 };
     if (sub === "lib") {
-      if (parts.length === 4) return { id: "shared-core", layer: 0, rank: 1 };
+      if (parts.length === 4) return { id: "shared-core", layer: 0, rank: 2 };
       const sub2 = parts[3];
       if (
         sub2 === "utils" ||
@@ -138,7 +138,7 @@ function classifySrcModule(rel) {
         sub2 === "http" ||
         sub2 === "browser"
       ) {
-        return { id: "shared-core", layer: 0, rank: 1 };
+        return { id: "shared-core", layer: 0, rank: 2 };
       }
       if (sub2 === "effect" || sub2 === "feedback") {
         return { id: "shared-effect", layer: 1, rank: 0 };

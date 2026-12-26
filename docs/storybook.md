@@ -8,13 +8,13 @@ bun run build:storybook  # static gallery in storybook-static/
 bun run test:storybook   # Chromium component tests in Spanish and English
 ```
 
-All three commands generate Paraglide first. The gallery does not run the application dev server. For browser tests, install Chromium once if it is not already available:
+The gallery does not run the application dev server. For browser tests, install Chromium once if it is not already available:
 
 ```sh
 bunx playwright install chromium
 ```
 
-Use the globe toolbar to select **Español** or **English**, and the viewport toolbar to review narrow and desktop layouts. The language control uses the generated Paraglide runtime and remounts the story so components that capture locale during initialization update correctly. Known fixture prose is translated too; arbitrary text edited in Controls is preserved.
+Use the globe toolbar to select **Español** or **English**, and the viewport toolbar to review narrow and desktop layouts. Stories read bilingual strings from `src/shared/copy/` for the selected locale. Known fixture prose is translated too; arbitrary text edited in Controls is preserved.
 
 ## Isolation
 
@@ -36,4 +36,4 @@ Use typed CSF stories with `satisfies Meta<typeof Component>` and `StoryObj<type
 
 Keep Storybook packages on the same version. The gallery and browser tests share `.storybook/vite.config.ts`, with the same runes and async compiler settings as the app. This separate Vite configuration is required by the current SvelteKit 3 RC: inheriting the full application configuration builds a preview that expects Kit's `__SVELTEKIT_PAYLOAD__` boot global. The isolated gallery has no application boot payload or Cloudflare runtime. The `@storybook/sveltekit` framework still supplies navigation and page-state mocks.
 
-Run builds and checks sequentially. Paraglide generation can replace generated declarations while the Effect diagnostics tool is scanning them; concurrent regeneration can cause a TypeScript project-graph assertion failure.
+Run builds and checks sequentially when running Effect diagnostics alongside builds.

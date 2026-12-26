@@ -4,6 +4,8 @@ import { Command, Query } from "@effect/ui";
 import { Context, Effect, Layer, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
+import { readBrowserLocale } from "#shared/copy/index.ts";
+
 import {
   AboutPagePayloadSchema,
   BarrioIndexPayloadSchema,
@@ -406,15 +408,7 @@ export class CatalogFeed extends Context.Service<
             )
         ),
 
-        getLocale: Effect.sync(() => {
-          if (typeof document !== "undefined") {
-            const match = /(?:^|;\s*)PARAGLIDE_LOCALE=(es|en)(?:;|$)/.exec(
-              document.cookie
-            );
-            if (match?.[1] === "en" || match?.[1] === "es") return match[1];
-          }
-          return "es" as const;
-        }),
+        getLocale: Effect.sync(() => readBrowserLocale()),
         getSession: client.get("/api/session").pipe(
           Effect.flatMap(
             HttpClientResponse.schemaBodyJson(

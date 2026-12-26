@@ -326,6 +326,38 @@ export const UI_MESSAGES_ES = {
   home_prompt_chip_2_query: "¿Dónde hay música en vivo en Palermo?",
   home_prompt_chip_3_label: "A la gorra este finde",
   home_prompt_chip_3_query: "¿Qué hay a la gorra este finde?",
+  event_all_day: "Todo el día",
+  event_loading: "Cargando evento...",
+  event_not_found: "No encontramos ese evento.",
+  event_image_alt: "Imagen de {name}",
+  event_related_barrio: "Próximos eventos en {barrio}",
+  event_related_nearby: "Cerca de {barrio} esta semana",
+  event_related_city: "Esta semana en Buenos Aires",
+  event_venue_instagram_aria: "Instagram de {venue}: @{handle}",
+  event_venue_fallback: "el lugar",
+  event_bg_preview_unavailable: "Adelanto no disponible",
+  event_bg_preview_pause: "Pausar adelanto",
+  event_bg_preview_listen: "Escuchar adelanto",
+  event_bg_preview_progress: "Progreso del adelanto",
+  event_bg_new_tab_hint: " (se abre en una pestaña nueva)",
+  event_bg_details_label: "Detalles",
+  event_bg_watch_trailer: "Ver tráiler en YouTube",
+  event_bg_sources_label: "Fuentes:",
+  home_seo_title: "Qué hacer hoy en Buenos Aires | BA Eventos",
+  home_seo_description:
+    "Qué hacer hoy y esta semana en Buenos Aires: teatro independiente, música en vivo, cine, muestras y planes gratis de más de 800 salas.",
+  home_built_by_prefix: "Hecho por ",
+  not_found_head_title: "Página no encontrada | BA Eventos",
+  not_found_heading: "Página no encontrada",
+  auth_callback_head_title: "Error de autenticación | BA Eventos",
+  auth_callback_heading: "Error de autenticación",
+  auth_callback_default_error:
+    "Este enlace de acceso ya no es válido. Pedí uno nuevo.",
+  auth_callback_return: "Volver a iniciar sesión",
+  pwa_offline_status: "Sin conexión. Mostrando contenido guardado.",
+  pwa_update_available: "Nueva versión disponible · Actualizar",
+  app_load_view_error: "No pudimos cargar esta vista.",
+  app_reload: "Recargar",
 } as const;
 
 export type MessageKey = keyof typeof UI_MESSAGES_ES;
@@ -353,6 +385,91 @@ export interface SurfaceCopy {
     readonly instagram: string;
     readonly eventsLead: (count: number) => string;
     readonly pickLead: string;
+    readonly commands: {
+      readonly start: string;
+      readonly promptQueries: {
+        readonly chill: string;
+        readonly weekend: string;
+        readonly free: string;
+        readonly live: string;
+      };
+      readonly help: string;
+      readonly fresh: string;
+      readonly privacy: string;
+      readonly privacyButton: string;
+      readonly legacyAccepted: string;
+      readonly declined: string;
+      readonly deleted: string;
+      readonly rateLimited: string;
+      readonly unsupported: string;
+      readonly draft: string;
+      readonly found: string;
+    };
+  };
+  readonly profile: {
+    readonly heading: string;
+    readonly subtitle: string;
+    readonly account: string;
+    readonly email: string;
+    readonly displayName: string;
+    readonly displayNamePlaceholder: string;
+    readonly displayNameInvalid: string;
+    readonly displayNameUpdated: string;
+    readonly save: string;
+    readonly language: string;
+    readonly dangerZone: string;
+    readonly dangerDesc: string;
+    readonly deleteButton: string;
+    readonly deleteDialogTitle: string;
+    readonly deleteDialogDesc: string;
+    readonly deleteTypePrefix: string;
+    readonly deleteTypeSuffix: string;
+    readonly cancel: string;
+    readonly finishSignOut: string;
+  };
+  readonly privacy: {
+    readonly title: string;
+    readonly updated: string;
+    readonly intro: string;
+    readonly sections: ReadonlyArray<{
+      readonly title: string;
+      readonly body: ReadonlyArray<string>;
+    }>;
+  };
+  readonly chatSuggestions: {
+    readonly showAlternativesLabel: string;
+    readonly moreChillLabel: string;
+    readonly moreChillPrompt: string;
+    readonly moreEnergyLabel: string;
+    readonly moreEnergyPrompt: string;
+    readonly differentAreaLabel: string;
+    readonly differentAreaPrompt: (neighborhood: string) => string;
+    readonly moreBudgetLabel: string;
+    readonly moreBudgetPrompt: string;
+    readonly paidOptionsLabel: string;
+    readonly paidOptionsPrompt: string;
+    readonly tonightLabel: string;
+    readonly tonightPrompt: string;
+    readonly weekendLabel: string;
+    readonly weekendPrompt: string;
+    readonly freeOnlyLabel: string;
+    readonly freeOnlyPrompt: string;
+    readonly inNeighborhoodLabel: (neighborhood: string) => string;
+    readonly inNeighborhoodPrompt: (neighborhood: string) => string;
+    readonly anyNeighborhoodLabel: string;
+    readonly anyNeighborhoodPrompt: string;
+    readonly expandWeekLabel: string;
+    readonly expandWeekPrompt: string;
+    readonly includePaidLabel: string;
+    readonly includePaidPrompt: string;
+    readonly fallbackTonightLabel: string;
+    readonly fallbackTonightPrompt: string;
+    readonly fallbackWeekLabel: string;
+    readonly fallbackWeekPrompt: string;
+    readonly fallbackMusicLabel: string;
+    readonly fallbackMusicPrompt: string;
+    readonly fallbackTheaterLabel: string;
+    readonly fallbackTheaterPrompt: string;
   };
 }
 
@@ -383,5 +500,122 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
     instagram: "Instagram",
     eventsLead: (count: number) => `Acá tenés ${count} eventos:`,
     pickLead: "Mi recomendación principal:",
+    commands: {
+      start:
+        "¡Hola! Uso IA para ayudarte a encontrar eventos en Buenos Aires. Los chats pueden guardarse hasta 30 días. Usá /delete cuando quieras. Al continuar, aceptás la política de privacidad.",
+      promptQueries: {
+        chill: "¿Algo tranqui para hoy?",
+        weekend: "¿Qué hay este finde?",
+        free: "Eventos gratis cerca",
+        live: "Música en vivo hoy",
+      },
+      help: "Preguntame por eventos, fechas, barrios, lugares o cómo llegar. Comandos: /new, /privacy, /delete. Telegram no permite guardar eventos ni vincular cuentas.",
+      fresh: "Empezamos una conversación nueva.",
+      privacy:
+        "Detalles de privacidad de Telegram. Los chats pueden guardarse hasta 30 días. Usá /delete en cualquier momento para borrar los datos de tu conversación.",
+      privacyButton: "Privacidad",
+      legacyAccepted:
+        "Gracias. Podés mandarme una pregunta sobre eventos cuando quieras.",
+      declined:
+        "Rechazado. Eliminamos los datos de tu conversación de Telegram.",
+      deleted: "Eliminamos los datos de tu conversación de Telegram.",
+      rateLimited:
+        "Hay demasiadas solicitudes. Probá más tarde. /help, /privacy y /delete siguen disponibles.",
+      unsupported: "No reconocí ese comando. Probá /help.",
+      draft: "Buscando eventos…",
+      found: "Encontré eventos…",
+    },
+  },
+  profile: {
+    heading: "Perfil",
+    subtitle: "Administrá tu perfil y tus preferencias de cuenta",
+    account: "Cuenta",
+    email: "Email",
+    displayName: "Nombre para mostrar",
+    displayNamePlaceholder: "Escribí tu nombre",
+    displayNameInvalid: "Nombre inválido",
+    displayNameUpdated: "¡Nombre actualizado!",
+    save: "Guardar",
+    language: "Idioma",
+    dangerZone: "Zona de peligro",
+    dangerDesc:
+      "Eliminá permanentemente tu cuenta y todos tus datos asociados. Esta acción no se puede deshacer.",
+    deleteButton: "Eliminar cuenta",
+    deleteDialogTitle: "Eliminar cuenta",
+    deleteDialogDesc:
+      "Esto eliminará permanentemente tu cuenta y todos tus eventos guardados. Esta acción no se puede deshacer.",
+    deleteTypePrefix: "Escribí",
+    deleteTypeSuffix: "para confirmar",
+    cancel: "Cancelar",
+    finishSignOut: "Terminar cierre de sesión",
+  },
+  privacy: {
+    title: "Política de Privacidad",
+    updated: "Última actualización: abril de 2026",
+    intro:
+      "BA Eventos ayuda a descubrir eventos en Buenos Aires desde la web y nuestro bot de Telegram. Esto es lo que guardamos y para qué se usa.",
+    sections: [
+      {
+        title: "Cuenta y eventos guardados",
+        body: [
+          "Si iniciás sesión, guardamos tu correo electrónico, tu nombre visible, tu preferencia de idioma y los eventos que guardás. Podés entrar con enlace mágico o con Google.",
+        ],
+      },
+      {
+        title: "Chats y Telegram",
+        body: [
+          "En la web, los chats con sesión iniciada se guardan en tu cuenta. Los chats de invitados permanecen en tu navegador.",
+          "El bot de Telegram de BA Eventos usa IA y puede conservar los chats hasta 30 días. No incluyas información personal sensible en un mensaje.",
+        ],
+      },
+      {
+        title: "Analítica del producto",
+        body: [
+          "En baeventos.com, Cloudflare Web Analytics cuenta visitas sin cookies y PostHog registra visitas y eventos limitados del producto con campos de formulario ocultos.",
+        ],
+      },
+      {
+        title: "Conservación y tus opciones",
+        body: [
+          `Podés eliminar tu cuenta, perfil, eventos guardados y conversaciones desde Perfil, o usar la opción ${UI_MESSAGES_ES.nav_feedback} para enviarnos una solicitud de privacidad.`,
+        ],
+      },
+    ],
+  },
+  chatSuggestions: {
+    showAlternativesLabel: "Ver alternativas",
+    moreChillLabel: "Algo más tranquilo",
+    moreChillPrompt: "algo más tranquilo y relajado",
+    moreEnergyLabel: "Más energía",
+    moreEnergyPrompt: "algo con más energía y movimiento",
+    differentAreaLabel: "Otra zona",
+    differentAreaPrompt: (neighborhood: string) =>
+      `algo similar pero no en ${neighborhood}`,
+    moreBudgetLabel: "Más económico",
+    moreBudgetPrompt: "algo más económico",
+    paidOptionsLabel: "Con entrada",
+    paidOptionsPrompt: "algo similar con entrada paga",
+    tonightLabel: "Esta noche",
+    tonightPrompt: "esta noche",
+    weekendLabel: "Este finde",
+    weekendPrompt: "este fin de semana",
+    freeOnlyLabel: "Solo gratis",
+    freeOnlyPrompt: "solo gratis",
+    inNeighborhoodLabel: (neighborhood: string) => `En ${neighborhood}`,
+    inNeighborhoodPrompt: (neighborhood: string) => `en ${neighborhood}`,
+    anyNeighborhoodLabel: "En cualquier barrio",
+    anyNeighborhoodPrompt: "lo mismo pero en cualquier barrio",
+    expandWeekLabel: "Ver toda la semana",
+    expandWeekPrompt: "ampliá la búsqueda a toda esta semana",
+    includePaidLabel: "Incluir con entrada",
+    includePaidPrompt: "lo mismo pero incluyendo eventos pagos",
+    fallbackTonightLabel: "¿Qué hay esta noche?",
+    fallbackTonightPrompt: "qué hay esta noche",
+    fallbackWeekLabel: "Esta semana",
+    fallbackWeekPrompt: "eventos esta semana",
+    fallbackMusicLabel: "Música en vivo",
+    fallbackMusicPrompt: "música en vivo esta semana",
+    fallbackTheaterLabel: "Teatro",
+    fallbackTheaterPrompt: "teatro esta semana",
   },
 };

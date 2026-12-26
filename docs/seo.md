@@ -9,7 +9,7 @@ BA Eventos is a conversational application for discovering events in Buenos Aire
 - **Public discovery page**: The main `/` route presents broad event discovery
 - **Shareable event URLs**: `/events/:id` pages provide event-specific metadata
 - **Auth-gated content**: `/saved`, `/profile` require login
-- **Bilingual**: English and Spanish support via Paraglide
+- **Bilingual**: English and Spanish support via typed modules under `src/shared/copy/`
 
 ---
 
@@ -155,7 +155,7 @@ Implemented at `/events/:id` with event-specific Open Graph metadata.
 Default metadata lives in `src/routes/+layout.svelte`; event-specific metadata lives in `src/routes/events/[id]/+page.svelte`.
 
 ### Language Detection
-Current implementation uses Paraglide's `getLocale()`. Ensure URL structure or headers communicate language to crawlers.
+Current implementation resolves locale from the route path (`/en/*`), signed-in profile preference, the `PARAGLIDE_LOCALE` cookie (`src/shared/copy/locale.ts`), and `Accept-Language` header, defaulting to Spanish (`es`). Ensure URL structure or headers communicate language to crawlers.
 
 ---
 

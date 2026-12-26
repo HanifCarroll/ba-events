@@ -244,14 +244,8 @@ export const HomePageNoDeps = HomePageDef.make({
   },
 
   head: ({ props }) => {
-    const title =
-      props.locale === "en"
-        ? "Things to Do in Buenos Aires Today | BA Eventos"
-        : "Qué hacer hoy en Buenos Aires | BA Eventos";
-    const description =
-      props.locale === "en"
-        ? "Live music, independent theater, jazz, markets, and free cultural events in Buenos Aires today and this week from 800+ local venues."
-        : "Qué hacer hoy y esta semana en Buenos Aires: teatro independiente, música en vivo, cine, muestras y planes gratis de más de 800 salas.";
+    const title = t(props.locale, "home_seo_title");
+    const description = t(props.locale, "home_seo_description");
     const canonical = resolveSiteUrl("/");
     const origin = new URL(canonical).origin;
     const ogImage = resolveSiteUrl("/og-image-2026.jpg");
@@ -671,7 +665,7 @@ export const HomePageNoDeps = HomePageDef.make({
                   )
                   .children(t(locale, "mcp_signpost")),
                 h.p.class("text-sm text-[#ccccd4]").children(
-                  locale === "en" ? "Built by " : "Hecho por ",
+                  t(locale, "home_built_by_prefix"),
                   h.a
                     .attrs({
                       href:
