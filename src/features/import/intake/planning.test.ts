@@ -606,7 +606,47 @@ describe("Instagram candidate publication rules", () => {
     });
 
     it.each([
+      ["Sábado 23:00 a 05:00", "2027-01-09", "23:00"],
+      ["Lunes a viernes 10:00 a 20:00", "2027-01-08", "10:00"],
+      ["Viernes 8 de enero, 20:00 a 22:00 (hora Arg.)", "2027-01-08", "20:00"],
+      ["20:00 a 22:00 (hora Arg.).", "2027-01-08", "20:00"],
+      ["Función 20:00 a 22:00 hora Argentina", "2027-01-08", "20:00"],
+      ["16 a 19:30 (hora Arg.) para inscribirse", "2027-01-08", "16:00"],
+      ["Martes de 17:35 a 17:05", "2027-01-05", "17:35"],
+    ])("preserves existing clock evidence for %s", (line, date, time) => {
+      expect(verify(line, time, line, false, date)).toEqual([]);
+      expect(verify(line, time, line, true, date)).toEqual([]);
+    });
+
+    it("still accepts a standalone clock quote within a schedule source line", () => {
+      expect(verify("16:05 a 19 (hora Arg.)", "16:05", "16:05")).toEqual([]);
+    });
+
+    it.each(["Viernes 20 - 21:30", "Viernes 20 – 21.30"])(
+      "keeps the calendar day distinct from the clock in %s",
+      (line) => {
+        for (const onFlyer of [false, true]) {
+          expect(verify(line, "20:00", line, onFlyer, "2026-11-20")).toEqual([
+            "Start time must appear in the cited excerpt",
+          ]);
+          expect(
+            verify(line, "21:30", line, onFlyer, "2026-11-20", "schedule")
+          ).toEqual([]);
+        }
+      }
+    );
+
+    it("rejects the closing clock in styled digits, not a separately stated Start Time", () => {
+      const range = "𝟭𝟲 a 𝟭𝟵.𝟰𝟱 (hora Arg.)";
+      expect(verify(range, "19:45")).toEqual([
+        "Start time must appear in the cited excerpt",
+      ]);
+      expect(verify(`${range}\nFunción 19:45`, "19:45")).toEqual([]);
+    });
+
+    it.each([
       ["Martes de 11 a 12.45", "2027-01-05", "11:00"],
+      ["Martes de 11–12.45", "2027-01-05", "11:00"],
       ["Jueves de 17:35 a 20:10 (hora Arg.)", "2027-01-07", "17:35"],
       ["Lunes de 9 a 10:45 (hora Arg.)", "2027-01-04", "09:00"],
       ["Lunes a miércoles de 14.05 a 14:35", "2027-01-05", "14:05"],
@@ -624,22 +664,20 @@ describe("Instagram candidate publication rules", () => {
     it.each([
       ["Martes 08.12 a 11.12", "2027-01-05", "08:12"],
       ["Martes 10 a 12.45", "2027-01-05", "12:45"],
-      ["Martes de 09:30 a 11", "2027-01-06", "09:30"],
-      ["Lunes a miércoles 09:30 a 11", "2027-01-05", "09:30"],
-      ["Martes de 17:35 a 17:05", "2027-01-05", "17:35"],
-      ["Martes de 17:35 a 17:35", "2027-01-05", "17:35"],
-      ["Martes de 17:35 a 24:01", "2027-01-05", "17:35"],
-      ["Martes de 17:35 a 19:60", "2027-01-05", "17:35"],
-      ["Martes de 17:60 a 19:35", "2027-01-05", "19:35"],
+      ["Martes de 11 a 12.45", "2027-01-06", "11:00"],
+      ["Lunes a miércoles 10 a 12.45", "2027-01-05", "10:00"],
+      ["Martes de 17 a 16.55", "2027-01-05", "17:00"],
+      ["Martes de 17 a 17.00", "2027-01-05", "17:00"],
+      ["Martes de 17 a 24.01", "2027-01-05", "17:00"],
+      ["Martes de 17 a 19:60", "2027-01-05", "17:00"],
+      ["Martes de 17:60 a 19", "2027-01-05", "17:00"],
       ["16 a 19", "2027-01-08", "16:00"],
-      ["16 a 19:30 (hora Chile)", "2027-01-08", "16:00"],
-      ["16:05 a 19 hora Arg.", "2027-01-08", "16:05"],
+      ["16 a 19.45 (hora Chile)", "2027-01-08", "16:00"],
+      ["16 a 19 hora Arg.", "2027-01-08", "16:00"],
       ["16 a 19 (hora Arg.)", "2027-01-08", "19:00"],
       ["16 a 19.45 (hora Arg.)", "2027-01-08", "19:45"],
-      ["16:55 a 16:54 (hora Argentina)", "2027-01-08", "16:55"],
-      ["16:05 a 24.01 (hora Argentina)", "2027-01-08", "16:05"],
-      ["Inscripción:16 a 19:30 (hora Arg.)", "2027-01-08", "16:00"],
-      ["16 a 19:30 (hora Arg.) para inscribirse", "2027-01-08", "16:00"],
+      ["Inscripción:16 a 19.45 (hora Arg.)", "2027-01-08", "16:00"],
+      ["16 a 19.45 (hora Arg.) para inscribirse", "2027-01-08", "16:00"],
       ["+40 16 a 19 (hora Arg.)", "2027-01-08", "16:00"],
     ])("does not take %s on %s as %s", (line, date, time) => {
       expect(verify(line, time, line, false, date)).toEqual([
@@ -651,9 +689,9 @@ describe("Instagram candidate publication rules", () => {
     });
 
     it.each([
-      ["Martes de 11:20 a 12.45", "Martes de 11:20", "11:20"],
-      ["16:05 a 19 (hora Arg.)", "16:05", "16:05"],
-      ["16:05 a 19 (hora Arg.)", "16:05 a 1", "16:05"],
+      ["Martes de 11 a 12.45", "Martes de 11", "11:00"],
+      ["16 a 19 (hora Arg.)", "16", "16:00"],
+      ["16 a 19 (hora Arg.)", "16 a 1", "16:00"],
     ])(
       "requires both complete clocks in the quote of %s",
       (line, quote, time) => {
