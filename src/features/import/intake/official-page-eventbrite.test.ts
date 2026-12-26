@@ -62,10 +62,35 @@ const cite = (
 ): Evidence => ({ kind: "official_page", url: address, fields, excerpt });
 const session = html(script(json(basicInfo)));
 const singleDateData = json({ ...basicInfo, isSeries: false });
+const parentData = json({
+  ...basicInfo,
+  isParentEvent: true,
+  status: "started",
+});
+const printedDate = "Viernes 15 de enero de 2027";
 const venue = "Sala Inventada, Pasaje Ficticio 1234";
 const invalidSession = expect.stringContaining("cite the session's own page");
 const verify = (citations = [cite()], body = session, at: PageFacts = facts) =>
   verifyOfficialPagesEffect(citations, at, read(body));
+const rendered = (
+  requested: string,
+  final: string,
+  visible: string,
+  nextData: string
+) =>
+  renderedPageRead(requested, {
+    url: final,
+    visible,
+    title: name,
+    headings: [{ text: name }],
+    hasH1: true,
+    ogTitle: null,
+    siteName: null,
+    fanzLinks: [],
+    nextData,
+    singleDate: "",
+    challenge: false,
+  });
 
 describe("official Eventbrite session evidence", () => {
   it.effect.each([url, "https://eventbrite.com/e/12345"])(
@@ -128,7 +153,8 @@ describe("official Eventbrite session evidence", () => {
     Effect.gen(function* () {
       yield* now;
       const body = html(script(json({ ...basicInfo, ...override })));
-      expect(yield* verify([cite()], body)).toEqual([invalidSession]);
+      const reasons = yield* verify([cite()], body);
+      expect(reasons).toEqual([invalidSession]);
     })
   );
 
@@ -142,7 +168,8 @@ describe("official Eventbrite session evidence", () => {
   ])("rejects %s", ([, data]) =>
     Effect.gen(function* () {
       yield* now;
-      expect(yield* verify([cite()], html(data))).toEqual([invalidSession]);
+      const reasons = yield* verify([cite()], html(data));
+      expect(reasons).toEqual([invalidSession]);
     })
   );
 
@@ -154,13 +181,12 @@ describe("official Eventbrite session evidence", () => {
     Effect.gen(function* () {
       yield* now;
       const sites = officialSites({ website: address });
-      expect(
-        yield* verifyOfficialPagesEffect(
-          [cite(["date"], line, address)],
-          { ...facts, sites },
-          read(session)
-        )
-      ).toHaveLength(1);
+      const reasons = yield* verifyOfficialPagesEffect(
+        [cite(["date"], line, address)],
+        { ...facts, sites },
+        read(session)
+      );
+      expect(reasons).toHaveLength(1);
     })
   );
 
@@ -190,7 +216,8 @@ describe("official Eventbrite session evidence", () => {
   it.effect("does not accept a session that starts now", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse(startDate.utc));
-      expect(yield* verify()).toEqual([invalidSession]);
+      const reasons = yield* verify();
+      expect(reasons).toEqual([invalidSession]);
     })
   );
 
@@ -199,11 +226,74 @@ describe("official Eventbrite session evidence", () => {
     () =>
       Effect.gen(function* () {
         yield* now;
-        const parent = html(
-          script(json({ ...basicInfo, isParentEvent: true })),
-          `<p>${line}</p>`
+        const parent = html(script(parentData), `<p>${line}</p>`);
+        const reasons = yield* verify([cite()], parent);
+        expect(reasons).toEqual([invalidSession]);
+      })
+  );
+
+  it.effect.each([
+    ["a proven parent", parentData, [invalidSession]],
+    ["a page without data", "", []],
+    [
+      "an unbound parent record",
+      json({ ...basicInfo, isParentEvent: true, id: "54321" }),
+      [],
+    ],
+  ] as const)("checks a visible date on %s", ([, data, expected]) =>
+    Effect.gen(function* () {
+      yield* now;
+      const reasons = yield* verify(
+        [cite(["date"], printedDate)],
+        html(script(data), `<p>${printedDate}</p>`)
+      );
+      expect(reasons).toEqual(expected);
+    })
+  );
+
+  it.effect("does not restore a proven parent's date after rendering", () =>
+    Effect.gen(function* () {
+      yield* now;
+      const reasons = yield* verifyOfficialPagesEffect(
+        [cite(["date"], printedDate), cite(["venue"], venue)],
+        facts,
+        read(html(script(parentData), `<p>${printedDate}</p>`)),
+        async (requested) =>
+          rendered(requested, url, `${name}\n${printedDate}\n${venue}`, "")
+      );
+      expect(reasons).toEqual([invalidSession]);
+    })
+  );
+
+  it.effect(
+    "rejects an impossible UTC date even when it normalizes to the matching instant",
+    () =>
+      Effect.gen(function* () {
+        yield* now;
+        const date = "2027-03-02";
+        const body = html(
+          script(
+            json({
+              ...basicInfo,
+              startDate: {
+                timezone,
+                local: `${date}T20:30:00`,
+                utc: "2027-02-30T23:30:00Z",
+              },
+              endDate: {
+                timezone,
+                local: `${date}T22:00:00`,
+                utc: "2027-03-03T01:00:00Z",
+              },
+            })
+          )
         );
-        expect(yield* verify([cite()], parent)).toEqual([invalidSession]);
+        const reasons = yield* verify(
+          [cite(["date", "time"], `${date} 20:30 | ${name}`)],
+          body,
+          { ...facts, date }
+        );
+        expect(reasons).toEqual([invalidSession]);
       })
   );
 
@@ -233,13 +323,17 @@ describe("official Eventbrite session evidence", () => {
       yield* now;
       const ordinary = `2027-01-15 21:00 | ${name}`;
       const body = html(script(singleDateData), `<p>${ordinary}</p>`);
-      expect(
-        yield* verify([cite(["date", "time"], ordinary)], body, {
+      const visibleReasons = yield* verify(
+        [cite(["date", "time"], ordinary)],
+        body,
+        {
           ...facts,
           time: "21:00",
-        })
-      ).toEqual([]);
-      expect(yield* verify([cite()], body)).toEqual([
+        }
+      );
+      const structuredReasons = yield* verify([cite()], body);
+      expect(visibleReasons).toEqual([]);
+      expect(structuredReasons).toEqual([
         expect.stringContaining("excerpt of the page's visible text"),
       ]);
     })
@@ -260,10 +354,10 @@ describe("official Eventbrite session evidence", () => {
           })
         )
       );
-      expect(yield* verify([cite(["date"])], body)).toEqual([]);
-      expect(yield* verify([cite(["time"])], body)).toEqual([
-        expect.stringContaining("date only"),
-      ]);
+      const dateReasons = yield* verify([cite(["date"])], body);
+      const timeReasons = yield* verify([cite(["time"])], body);
+      expect(dateReasons).toEqual([]);
+      expect(timeReasons).toEqual([expect.stringContaining("date only")]);
     })
   );
 
@@ -293,9 +387,11 @@ describe("official Eventbrite session evidence", () => {
     ([, evidence, override, reason]) =>
       Effect.gen(function* () {
         yield* now;
-        expect(
-          yield* verify([evidence], session, { ...facts, ...override })
-        ).toEqual([expect.stringContaining(reason)]);
+        const reasons = yield* verify([evidence], session, {
+          ...facts,
+          ...override,
+        });
+        expect(reasons).toEqual([expect.stringContaining(reason)]);
       })
   );
 
@@ -303,18 +399,34 @@ describe("official Eventbrite session evidence", () => {
     Effect.gen(function* () {
       yield* now;
       const different = "Otro Concierto";
-      expect(
-        yield* verify([cite()], html(script(json(basicInfo)), "", different))
-      ).toEqual([expect.stringContaining(`does not name "${name}"`)]);
+      const headingReasons = yield* verify(
+        [cite()],
+        html(script(json(basicInfo)), "", different)
+      );
       const renamed = html(script(json({ ...basicInfo, name: different })));
-      expect(
-        yield* verify([cite(["date"], line.replace(name, different))], renamed)
-      ).toEqual([expect.stringContaining(`session is not for "${name}"`)]);
+      const nameReasons = yield* verify(
+        [cite(["date"], line.replace(name, different))],
+        renamed
+      );
+      expect(headingReasons).toEqual([
+        expect.stringContaining(`does not name "${name}"`),
+      ]);
+      expect(nameReasons).toEqual([
+        expect.stringContaining(`session is not for "${name}"`),
+      ]);
     })
   );
 
   it.effect.each([
     ["the same session", url, json(basicInfo), true],
+    ["the same session after a static 403", url, json(basicInfo), true, 403],
+    [
+      "a different session after a static 403",
+      "https://www.eventbrite.com.ar/e/67890",
+      json({ ...basicInfo, id: "67890" }),
+      false,
+      403,
+    ],
     ["the same URL without session data", url, "", false],
     ["the same URL as a non-series page", url, singleDateData, false],
     [
@@ -325,30 +437,30 @@ describe("official Eventbrite session evidence", () => {
     ],
   ] as const)(
     "rechecks all evidence after rendering %s",
-    ([, final, data, accepted]) =>
+    ([, final, data, accepted, status]) =>
       Effect.gen(function* () {
         yield* now;
         const reasons = yield* verifyOfficialPagesEffect(
           [cite(), cite(["venue"], venue)],
           facts,
-          read(session),
+          status === 403
+            ? (address, sites) =>
+                readOfficialPage(
+                  address,
+                  sites,
+                  async () => new Response(null, { status })
+                )
+            : read(session),
           async (requested, _sites, excerpts) => {
             expect(
               excerpts.map((excerpt) => excerpt.test(venue.toLowerCase()))
             ).toEqual([true]);
-            return renderedPageRead(requested, {
-              url: final,
-              visible: `${name}\n${venue}${data === singleDateData ? `\n${line}` : ""}`,
-              title: name,
-              headings: [{ text: name }],
-              hasH1: true,
-              ogTitle: null,
-              siteName: null,
-              fanzLinks: [],
-              nextData: data,
-              singleDate: "",
-              challenge: false,
-            });
+            return rendered(
+              requested,
+              final,
+              `${name}\n${venue}${data === singleDateData ? `\n${line}` : ""}`,
+              data
+            );
           }
         );
         expect(reasons).toEqual(accepted ? [] : [invalidSession]);

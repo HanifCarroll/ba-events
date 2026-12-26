@@ -289,6 +289,7 @@ function revealStreamedSegments($: CheerioAPI) {
 
 type Performance = { text: string; date: string; time: string; title: string };
 type EventbriteSession = Performance & { startsAt: number };
+type EventbritePage = EventbriteSession | "parent";
 type SelectedPerformance = Omit<Performance, "text"> & {
   lines: string[];
   confirmed: boolean;
@@ -313,7 +314,7 @@ type PageRead = {
   linkedFanzHosts?: string[] | undefined;
   identityNeedsRender?: "site-heading" | "home-link" | undefined;
   selected?: SelectedPerformance | null | undefined;
-  eventbrite?: Option.Option<EventbriteSession> | undefined;
+  eventbrite?: Option.Option<EventbritePage> | undefined;
   cinema?: CinemaDay | null | undefined;
   calendar?: { host: string; entries: Performance[] } | undefined;
 };
@@ -343,24 +344,31 @@ function eventbriteInstant(
   const millis = instant.getTime();
   if (
     !Number.isFinite(millis) ||
-    formatInTimeZone(instant, BUENOS_AIRES, LOCAL_SECOND) !== value.local ||
-    ((requireUtc || value.utc !== undefined) &&
-      (typeof value.utc !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.000)?Z$/.test(value.utc) ||
-        Date.parse(value.utc) !== millis))
+    formatInTimeZone(instant, BUENOS_AIRES, LOCAL_SECOND) !== value.local
+  )
+    return;
+  // Compare canonical strings: Date.parse can normalize an impossible UTC date.
+  const utc = instant.toISOString();
+  if (
+    (requireUtc || value.utc !== undefined) &&
+    value.utc !== utc &&
+    value.utc !== utc.replace(/\.000Z$/, "Z")
   )
     return;
   return { local: value.local, millis };
 }
 
-/** Use one session's own data, never the parent series or a neighboring session. */
-function readEventbriteSession(requested: URL, final: URL, json: string) {
+/** Recognize a proven parent, or bind start and end to the requested session. */
+function readEventbritePage(
+  requested: URL,
+  final: URL,
+  json: string
+): Option.Option<EventbritePage> | undefined {
   const requestedHost = eventbriteHost(requested);
   const finalHost = eventbriteHost(final);
   if (!requestedHost && !finalHost) return;
   const id = eventbriteId(final);
-  if (!requestedHost || !finalHost || !id || eventbriteId(requested) !== id)
-    return Option.none();
+  if (!finalHost || !id) return Option.none();
   try {
     const data = JSON.parse(json) as {
       props?: {
@@ -382,6 +390,9 @@ function readEventbriteSession(requested: URL, final: URL, json: string) {
     };
     const info = data?.props?.pageProps?.context?.basicInfo;
     if (info?.id !== id) return Option.none();
+    if (info.isSeries === true && info.isParentEvent === true)
+      return Option.some("parent");
+    if (!requestedHost || eventbriteId(requested) !== id) return Option.none();
     if (info.isSeries === false && info.isParentEvent !== true) return;
     if (
       info.isSeries !== true ||
@@ -1017,7 +1028,7 @@ export async function readOfficialPage(
         ? undefined
         : { host: calendarHost(final.hostname), entries };
     const cinema = selectedCinemaDay($, final, requested);
-    const eventbrite = readEventbriteSession(
+    const eventbrite = readEventbritePage(
       requested,
       final,
       dataScripts?.length === 1 ? nextData : ""
@@ -1116,7 +1127,7 @@ export function renderedPageRead(
     url,
     visible,
     productName,
-    eventbrite: readEventbriteSession(
+    eventbrite: readEventbritePage(
       original,
       final,
       duplicateNextData ? "" : nextData
@@ -1466,10 +1477,11 @@ function pageReason(
 ): string | null {
   const eventbriteLine =
     eventbrite !== undefined && EVENTBRITE_LINE.test(excerpt);
-  if (eventbriteLine) {
-    if (Option.isNone(eventbrite) || eventbrite.value.startsAt <= now)
+  const session = eventbrite && Option.getOrUndefined(eventbrite);
+  const citesDate = fields.includes("date");
+  if (eventbriteLine || (session === "parent" && citesDate)) {
+    if (!session || session === "parent" || session.startsAt <= now)
       return INVALID_EVENTBRITE_SESSION;
-    const session = eventbrite.value;
     if (normalizePageText(session.text) !== excerpt)
       return "Official page Eventbrite evidence must quote the matching session line (YYYY-MM-DD HH:mm | Event name)";
     if (fields.some((field) => field !== "date" && field !== "time"))
@@ -1505,8 +1517,7 @@ function pageReason(
       : `Official page calendar performance starts at ${match.time}; set the candidate's start time to match`;
   }
   const timingEvidence = !eventbriteLine && citesTiming(fields);
-  const citesDate = fields.includes("date"),
-    citesStart = fields.includes("time"),
+  const citesStart = fields.includes("time"),
     citesDoors = fields.includes("doors_time");
   if (selected === null && timingEvidence) return INVALID_FANZ_SELECTION;
   const selectedLine = selected?.lines.some(
@@ -1780,13 +1791,18 @@ export const verifyOfficialPagesEffect = Effect.fn(
               reason === UNCONFIRMED_HEADING
           ))
     ) {
-      // A structured citation cannot appear in visible text. Wait only for the visible excerpts.
       const eventbrite =
         "value" in initial ? initial.value.eventbrite : undefined;
+      const eventbriteRecord = eventbrite && Option.getOrUndefined(eventbrite);
+      const requested = new URL(url);
+      // The browser can recover a blocked Eventbrite read, but only visible quotes can reach its wait condition.
+      const skipStructuredLine =
+        eventbriteRecord !== undefined ||
+        ("error" in initial &&
+          eventbriteHost(requested) &&
+          !!eventbriteId(requested));
       const visibleExcerpts = group.flatMap(({ excerpt, quoted }) =>
-        eventbrite && Option.isSome(eventbrite) && EVENTBRITE_LINE.test(excerpt)
-          ? []
-          : [quoted]
+        skipStructuredLine && EVENTBRITE_LINE.test(excerpt) ? [] : [quoted]
       );
       const hydrated = yield* Effect.promise(() =>
         readResult(
@@ -1794,7 +1810,13 @@ export const verifyOfficialPagesEffect = Effect.fn(
             requireOfficialPageUrl(rendered.url, sites, rendered.url !== url);
             if (!rendered.visible.trim() || isBotChallengeTitle(rendered.title))
               throw new Error(UNREADABLE);
-            if (eventbrite !== undefined && rendered.eventbrite === undefined)
+            // A browser read without series data cannot make a proven parent supply a date.
+            if (eventbriteRecord === "parent")
+              rendered = { ...rendered, eventbrite };
+            else if (
+              eventbrite !== undefined &&
+              rendered.eventbrite === undefined
+            )
               rendered = { ...rendered, eventbrite: Option.none() };
             // A redirect or changed page cannot replace a recognized selection with generic page evidence.
             if (
