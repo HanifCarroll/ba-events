@@ -4,6 +4,12 @@
  */
 
 import {
+  getSurfaceCopy,
+  SURFACE_COPY_EN,
+  SURFACE_COPY_ES,
+} from "#shared/copy/index.ts";
+
+import {
   decodeHtmlEntities,
   domainOf,
   normalizeForMatch,
@@ -25,48 +31,15 @@ const NOISE_GENRE_KEYS = new Set(["www", "presencial"]);
 export const VIBE_TAG_LABELS: Record<
   BackgroundVibeTag,
   { es: string; en: string }
-> = {
-  intimate: { es: "Íntimo", en: "Intimate" },
-  warm: { es: "Cálido", en: "Warm" },
-  cozy: { es: "Acogedor", en: "Cozy" },
-  relaxed: { es: "Relajado", en: "Relaxed" },
-  festive: { es: "Festivo", en: "Festive" },
-  vibrant: { es: "Vibrante", en: "Vibrant" },
-  upbeat: { es: "Energético", en: "Upbeat" },
-  intense: { es: "Intenso", en: "Intense" },
-  danceable: { es: "Bailable", en: "Danceable" },
-  nightlife: { es: "Nocturno", en: "Nightlife" },
-  acoustic: { es: "Acústico", en: "Acoustic" },
-  reflective: { es: "Reflexivo", en: "Reflective" },
-  emotional: { es: "Emotivo", en: "Emotional" },
-  nostalgic: { es: "Nostálgico", en: "Nostalgic" },
-  poetic: { es: "Poético", en: "Poetic" },
-  playful: { es: "Lúdico", en: "Playful" },
-  humorous: { es: "Humorístico", en: "Humorous" },
-  absurdist: { es: "Absurdo", en: "Absurdist" },
-  dark: { es: "Oscuro", en: "Dark" },
-  dreamy: { es: "Onírico", en: "Dreamy" },
-  romantic: { es: "Romántico", en: "Romantic" },
-  political: { es: "Político", en: "Political" },
-  satirical: { es: "Satírico", en: "Satirical" },
-  sensory: { es: "Sensorial", en: "Sensory" },
-  experimental: { es: "Experimental", en: "Experimental" },
-  avant_garde: { es: "Vanguardia", en: "Avant-garde" },
-  alternative: { es: "Alternativo", en: "Alternative" },
-  independent: { es: "Independiente", en: "Independent" },
-  emerging: { es: "Emergente", en: "Emerging" },
-  classic: { es: "Clásico", en: "Classic" },
-  traditional: { es: "Tradicional", en: "Traditional" },
-  historical: { es: "Histórico", en: "Historical" },
-  iconic: { es: "Emblemático", en: "Iconic" },
-  bohemian: { es: "Bohemio", en: "Bohemian" },
-  neighborhood: { es: "Barrial", en: "Neighborhood" },
-  family_friendly: { es: "Familiar", en: "Family-friendly" },
-  community: { es: "Comunitario", en: "Community" },
-  participatory: { es: "Participativo", en: "Participatory" },
-  academic: { es: "Académico", en: "Academic" },
-  outdoor: { es: "Al aire libre", en: "Outdoor" },
-};
+> = Object.fromEntries(
+  BACKGROUND_VIBE_TAGS.map((tag) => [
+    tag,
+    {
+      es: SURFACE_COPY_ES.discovery.venueProfile.vibeTags[tag],
+      en: SURFACE_COPY_EN.discovery.venueProfile.vibeTags[tag],
+    },
+  ])
+) as Record<BackgroundVibeTag, { es: string; en: string }>;
 
 const VIBE_KEY_SET = new Set<string>(BACKGROUND_VIBE_TAGS);
 
@@ -504,7 +477,9 @@ export function localizeVibeTag(
   locale: "es" | "en"
 ): string | null {
   const key = normalizeVibeTagKey(raw);
-  return key ? VIBE_TAG_LABELS[key][locale] : null;
+  return key
+    ? getSurfaceCopy(locale).discovery.venueProfile.vibeTags[key]
+    : null;
 }
 
 export function localizeDisplayTag(

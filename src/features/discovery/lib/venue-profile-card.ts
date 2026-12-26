@@ -96,7 +96,7 @@ export function formatVenueProfileChips(
     push(copy.barAndFood);
   }
   if (profile.logistics.indoorOutdoor === "outdoor") {
-    push(copy.outdoor);
+    push(copy.vibeTags.outdoor);
   } else if (profile.logistics.indoorOutdoor === "both") {
     push(copy.indoorAndOutdoor);
   }

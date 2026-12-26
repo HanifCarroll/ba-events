@@ -454,8 +454,49 @@ export interface SurfaceCopy {
         readonly mixed: string;
       };
       readonly barAndFood: string;
-      readonly outdoor: string;
       readonly indoorAndOutdoor: string;
+      readonly vibeTags: {
+        readonly intimate: string;
+        readonly warm: string;
+        readonly cozy: string;
+        readonly relaxed: string;
+        readonly festive: string;
+        readonly vibrant: string;
+        readonly upbeat: string;
+        readonly intense: string;
+        readonly danceable: string;
+        readonly nightlife: string;
+        readonly acoustic: string;
+        readonly reflective: string;
+        readonly emotional: string;
+        readonly nostalgic: string;
+        readonly poetic: string;
+        readonly playful: string;
+        readonly humorous: string;
+        readonly absurdist: string;
+        readonly dark: string;
+        readonly dreamy: string;
+        readonly romantic: string;
+        readonly political: string;
+        readonly satirical: string;
+        readonly sensory: string;
+        readonly experimental: string;
+        readonly avant_garde: string;
+        readonly alternative: string;
+        readonly independent: string;
+        readonly emerging: string;
+        readonly classic: string;
+        readonly traditional: string;
+        readonly historical: string;
+        readonly iconic: string;
+        readonly bohemian: string;
+        readonly neighborhood: string;
+        readonly family_friendly: string;
+        readonly community: string;
+        readonly participatory: string;
+        readonly academic: string;
+        readonly outdoor: string;
+      };
     };
     readonly agenda: {
       readonly loading: string;
@@ -803,8 +844,49 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
         mixed: "Sentado y de pie",
       },
       barAndFood: "Bar y comida",
-      outdoor: "Al aire libre",
       indoorAndOutdoor: "Interior y aire libre",
+      vibeTags: {
+        intimate: "Íntimo",
+        warm: "Cálido",
+        cozy: "Acogedor",
+        relaxed: "Relajado",
+        festive: "Festivo",
+        vibrant: "Vibrante",
+        upbeat: "Energético",
+        intense: "Intenso",
+        danceable: "Bailable",
+        nightlife: "Nocturno",
+        acoustic: "Acústico",
+        reflective: "Reflexivo",
+        emotional: "Emotivo",
+        nostalgic: "Nostálgico",
+        poetic: "Poético",
+        playful: "Lúdico",
+        humorous: "Humorístico",
+        absurdist: "Absurdo",
+        dark: "Oscuro",
+        dreamy: "Onírico",
+        romantic: "Romántico",
+        political: "Político",
+        satirical: "Satírico",
+        sensory: "Sensorial",
+        experimental: "Experimental",
+        avant_garde: "Vanguardia",
+        alternative: "Alternativo",
+        independent: "Independiente",
+        emerging: "Emergente",
+        classic: "Clásico",
+        traditional: "Tradicional",
+        historical: "Histórico",
+        iconic: "Emblemático",
+        bohemian: "Bohemio",
+        neighborhood: "Barrial",
+        family_friendly: "Familiar",
+        community: "Comunitario",
+        participatory: "Participativo",
+        academic: "Académico",
+        outdoor: "Al aire libre",
+      },
     },
     agenda: {
       loading: "Cargando agenda...",

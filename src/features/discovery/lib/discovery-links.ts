@@ -57,6 +57,7 @@ export const englishTopicLinks = [
 
 export const footerGroups = [
   {
+    lang: "es" as const,
     heading: navEs.footer.agendaHeading,
     links: [
       ...dateLinks,
@@ -65,6 +66,7 @@ export const footerGroups = [
     ],
   },
   {
+    lang: "es" as const,
     heading: navEs.footer.guidesHeading,
     links: [
       {
@@ -82,6 +84,7 @@ export const footerGroups = [
     ],
   },
   {
+    lang: "es" as const,
     heading: navEs.footer.brandHeading,
     links: [
       { label: navEs.footer.about, href: "/que-es-ba-eventos" },
@@ -90,6 +93,7 @@ export const footerGroups = [
     ],
   },
   {
+    lang: "en" as const,
     heading: navEn.footer.agendaHeading,
     links: [
       { label: navEn.footer.dateLinks.today, href: "/en/things-to-do-today" },
