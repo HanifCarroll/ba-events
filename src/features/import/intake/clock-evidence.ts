@@ -482,7 +482,8 @@ export function citesClock(
   time: string,
   source = excerpt,
   count = 1,
-  sourceKind: "plain" | "caption" | "flyer" = "plain"
+  sourceKind: "plain" | "caption" | "flyer" = "plain",
+  closingClocks?: (text: string) => readonly { start: number; end: number }[]
 ): boolean {
   if (!excerpt) return false;
   const caption = sourceKind === "caption";
@@ -493,9 +494,17 @@ export function citesClock(
       ? text
       : normalizeEvidenceSpelling(excerpt);
   const value = caption ? normalizeEvidenceSpelling(time) : time;
+  const closing = closingClocks?.(text);
   const matching = [
     ...clockTokens(text, caption, caption, sourceKind !== "plain"),
-  ].filter((token) => token.time === value && !token.closesRange);
+  ].filter(
+    (token) =>
+      token.time === value &&
+      !token.closesRange &&
+      !closing?.some(
+        ({ start, end }) => token.start === start && token.end === end
+      )
+  );
   // Find the exact quote before mapping its position into the normalized text.
   for (
     let index = source.indexOf(excerpt);

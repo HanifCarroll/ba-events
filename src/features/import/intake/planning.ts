@@ -391,7 +391,6 @@ export function isWholeCaptionExcerpt(
   );
 }
 
-// The full source line must be a weekday schedule, not a date range, price, or duration.
 const RANGE_SPACE = String.raw`[ \t\u00a0\u202f]`;
 const RANGE_WEEKDAYS = [
   "lunes",
@@ -405,22 +404,104 @@ const RANGE_WEEKDAYS = [
 const RANGE_WEEKDAY = RANGE_WEEKDAYS.join("|")
   .replace("mie", String.raw`mi(?:é|e\u0301?)`)
   .replace("sa", String.raw`s(?:á|a\u0301?)`);
-const WEEKDAY_HOUR_RANGE = new RegExp(
-  String.raw`^[ \t\u00a0\u202f\p{P}\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]*` +
-    String.raw`(?:\+${RANGE_SPACE}*\d{2}${RANGE_SPACE}+)?` +
-    String.raw`((${RANGE_WEEKDAY})(?:${RANGE_SPACE}+a${RANGE_SPACE}+(${RANGE_WEEKDAY}))?` +
-    String.raw`(?:${RANGE_SPACE}*:${RANGE_SPACE}*|${RANGE_SPACE}+)(de${RANGE_SPACE}+)?` +
-    String.raw`(\d{1,2})(?:${RANGE_SPACE}+a${RANGE_SPACE}+|${RANGE_SPACE}*[-–]${RANGE_SPACE}*)(\d{1,2}))` +
-    String.raw`(?:${RANGE_SPACE}+\(hora${RANGE_SPACE}+arg(?:\.|entina)\))?[ .!?\t\u00a0\u202f]*$`,
+const RANGE_CLOCK = String.raw`\d{1,2}(?:[.:]\d+)?`;
+const RANGE_CLOCKS = String.raw`(?<opening>${RANGE_CLOCK})(?:${RANGE_SPACE}+a${RANGE_SPACE}+|${RANGE_SPACE}*(?<dash>[-–])${RANGE_SPACE}*)(?<closing>${RANGE_CLOCK})`;
+const RANGE_ZONE = String.raw`${RANGE_SPACE}+\(hora${RANGE_SPACE}+arg(?:\.|entina)\)`;
+const SCHEDULE_LINE = new RegExp(
+  String.raw`^(?:[ \t\u00a0\u202f\p{P}\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]*(?:\+${RANGE_SPACE}*\d{2}${RANGE_SPACE}+)?(?=${RANGE_WEEKDAY})|${RANGE_SPACE}*)` +
+    String.raw`(?<range>(?:(?<weekday>${RANGE_WEEKDAY})(?:${RANGE_SPACE}+a${RANGE_SPACE}+(?<lastWeekday>${RANGE_WEEKDAY}))?` +
+    String.raw`(?:${RANGE_SPACE}*:${RANGE_SPACE}*|${RANGE_SPACE}+))?(?<opener>de${RANGE_SPACE}+)?` +
+    String.raw`(?<clocks>${RANGE_CLOCKS}))(?<zone>${RANGE_ZONE})?(?<tail>[ .!?\t\u00a0\u202f]*)$`,
   "gimu"
 );
+const possibleDayMonth = /^(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])$/u;
 
-function citesOutsideWeekdaySchedule(excerpt: string, source = excerpt) {
-  if (!excerpt.replace(WEEKDAY_HOUR_RANGE, "").trim()) return false;
-  // Mask whole schedules without shifting offsets: a cropped quote still cannot claim their date.
-  const otherText = source.replace(WEEKDAY_HOUR_RANGE, (line) =>
-    " ".repeat(line.length)
+function scheduleClock(clock: string) {
+  const match = /^(\d{1,2})(?:[.:]([0-5]\d))?$/u.exec(clock);
+  return match ? `${match[1].padStart(2, "0")}:${match[2] ?? "00"}` : "";
+}
+
+function scheduleLines(source: string) {
+  return [...source.matchAll(SCHEDULE_LINE)].flatMap(
+    ({ 0: line, index, groups }) => {
+      if (!groups) return [];
+      const {
+        weekday,
+        lastWeekday,
+        opener,
+        opening,
+        closing,
+        dash,
+        range,
+        clocks,
+        zone,
+        tail,
+      } = groups;
+      if (!weekday && (!zone || tail.trim())) return [];
+      const quote = weekday ? range : clocks;
+      const quoteStart = index + line.indexOf(quote);
+      const quoteEnd = quoteStart + quote.length;
+      const openingTime = scheduleClock(opening);
+      const closingTime = scheduleClock(closing);
+      const openingDayMonth = possibleDayMonth.test(opening);
+      // A single weekday followed by a day or day.month, a dash, and a clock can state the date.
+      const ambiguous =
+        !opener &&
+        ((weekday &&
+          !lastWeekday &&
+          dash &&
+          (openingDayMonth ||
+            (!/[.:]/u.test(opening) && /[.:]/u.test(closing)))) ||
+          (!zone &&
+            !clocks.includes(":") &&
+            (openingDayMonth || possibleDayMonth.test(closing))));
+      // An overnight range or a span without `de` can still identify its closing clock.
+      const hasClosingClock =
+        !ambiguous &&
+        Boolean(openingTime && closingTime) &&
+        openingTime < "24:00" &&
+        closingTime <= "24:00";
+      return [
+        {
+          start: index,
+          end: index + line.length,
+          quoteStart,
+          quoteEnd,
+          closingStart: quoteEnd - closing.length,
+          weekday,
+          lastWeekday,
+          openingTime,
+          ambiguous,
+          hasClosingClock,
+          canCiteOpening:
+            hasClosingClock &&
+            (!lastWeekday || Boolean(opener)) &&
+            openingTime < closingTime,
+        },
+      ];
+    }
   );
+}
+
+function outsideScheduleText(source: string, lines = scheduleLines(source)) {
+  // Keep offsets so a cropped caption quote still cannot claim the schedule's date.
+  let masked = "";
+  let cursor = 0;
+  for (const { start, end, ambiguous } of lines) {
+    if (ambiguous) continue;
+    masked += source.slice(cursor, start) + " ".repeat(end - start);
+    cursor = end;
+  }
+  return masked + source.slice(cursor);
+}
+
+function citesOutsideSchedule(
+  excerpt: string,
+  source: string,
+  lines: ReturnType<typeof scheduleLines>
+) {
+  if (!outsideScheduleText(excerpt).trim()) return false;
+  const otherText = outsideScheduleText(source, lines);
   for (
     let start = source.indexOf(excerpt);
     start >= 0;
@@ -431,41 +512,35 @@ function citesOutsideWeekdaySchedule(excerpt: string, source = excerpt) {
   return false;
 }
 
-function citesWeekdayHourRange(
+function citesScheduleStart(
   excerpt: string,
+  source: string,
+  lines: ReturnType<typeof scheduleLines>,
   date: string,
-  time: string,
-  source = excerpt
+  time: string
 ) {
   const day = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
-  for (const {
-    0: line,
-    1: range,
-    2: weekday,
-    3: lastWeekday,
-    4: rangeOpener,
-    5: hour,
-    6: end,
-    index,
-  } of source.matchAll(WEEKDAY_HOUR_RANGE)) {
-    const first = RANGE_WEEKDAYS.indexOf(normalizeEvidenceText(weekday));
-    const last = lastWeekday
-      ? RANGE_WEEKDAYS.indexOf(normalizeEvidenceText(lastWeekday))
-      : first;
-    if (
-      (lastWeekday && !rangeOpener) ||
-      !(first <= day && day <= last) ||
-      Number(hour) >= Number(end) ||
-      Number(end) > 24 ||
-      `${hour.padStart(2, "0")}:00` !== time
-    )
-      continue;
-    const start = index + line.indexOf(range);
-    const quoteStart = source.lastIndexOf(excerpt, start);
-    if (quoteStart >= 0 && quoteStart + excerpt.length >= start + range.length)
-      return true;
-  }
-  return false;
+  return lines.some(
+    ({
+      weekday,
+      lastWeekday,
+      openingTime,
+      quoteStart,
+      quoteEnd,
+      canCiteOpening,
+    }) => {
+      if (!canCiteOpening || openingTime !== time) return false;
+      if (weekday) {
+        const first = RANGE_WEEKDAYS.indexOf(normalizeEvidenceText(weekday));
+        const last = lastWeekday
+          ? RANGE_WEEKDAYS.indexOf(normalizeEvidenceText(lastWeekday))
+          : first;
+        if (!(first <= day && day <= last)) return false;
+      }
+      const start = source.lastIndexOf(excerpt, quoteStart);
+      return start >= 0 && start + excerpt.length >= quoteEnd;
+    }
+  );
 }
 
 export const SAME_CLOCK_REASON =
@@ -648,26 +723,39 @@ export function validateEvidence(
       ? captionLines(evidence.excerpt).join("\n")
       : evidence.excerpt;
     const scheduleSource =
-      wholeLines && caption !== undefined
-        ? captionLines(caption).join("\n")
-        : caption;
+      caption === undefined
+        ? scheduleExcerpt
+        : wholeLines
+          ? captionLines(caption).join("\n")
+          : caption;
+    const schedules = scheduleLines(scheduleSource);
     if (
       candidate.time &&
       !keptFacts.has("time") &&
       evidence.fields.includes("time")
     ) {
       if (
-        !citesIntakeClock(
-          evidence.excerpt,
-          candidate.time,
-          caption,
-          wholeLines
-        ) &&
-        !citesWeekdayHourRange(
+        !citesScheduleStart(
           scheduleExcerpt,
+          scheduleSource,
+          schedules,
           candidate.date,
+          candidate.time
+        ) &&
+        !citesClock(
+          caption === undefined ? evidence.excerpt : scheduleExcerpt,
           candidate.time,
-          scheduleSource
+          caption === undefined ? evidence.excerpt : scheduleSource,
+          1,
+          caption === undefined ? "flyer" : "caption",
+          // Keep ordinary clock evidence except for closing clocks of recognized schedules.
+          (text) =>
+            (text === scheduleSource ? schedules : scheduleLines(text))
+              .filter((line) => line.hasClosingClock)
+              .map(({ closingStart, quoteEnd }) => ({
+                start: closingStart,
+                end: quoteEnd,
+              }))
         )
       )
         reasons.push("Start time must appear in the cited excerpt");
@@ -687,7 +775,7 @@ export function validateEvidence(
     for (const field of evidence.fields)
       if (
         field !== "date" ||
-        citesOutsideWeekdaySchedule(scheduleExcerpt, scheduleSource)
+        citesOutsideSchedule(scheduleExcerpt, scheduleSource, schedules)
       )
         supported.add(field);
   }

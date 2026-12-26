@@ -520,7 +520,7 @@ describe("Instagram candidate publication rules", () => {
       validateEvidence({ ...input, time: "21:00" }, [post], [flyer], now)
     ).toEqual(["Start time must appear in the cited excerpt"]);
   });
-  describe("weekday-labeled whole-hour Start Time", () => {
+  describe("schedule ranges as Start Time evidence", () => {
     const verify = (
       line: string,
       time: string,
@@ -606,6 +606,222 @@ describe("Instagram candidate publication rules", () => {
     });
 
     it.each([
+      ["Sábado 23:00 a 05:00", "2027-01-09", "23:00"],
+      ["Lunes a viernes 10:00 a 20:00", "2027-01-08", "10:00"],
+      ["Viernes 8 de enero, 20:00 a 22:00 (hora Arg.)", "2027-01-08", "20:00"],
+      ["20:00 a 22:00 (hora Arg.).", "2027-01-08", "20:00"],
+      ["Función 20:00 a 22:00 hora Argentina", "2027-01-08", "20:00"],
+      ["16 a 19:30 (hora Arg.) para inscribirse", "2027-01-08", "16:00"],
+      ["Martes de 17:35 a 17:05", "2027-01-05", "17:35"],
+    ])("preserves existing clock evidence for %s", (line, date, time) => {
+      expect(verify(line, time, line, false, date)).toEqual([]);
+      expect(verify(line, time, line, true, date)).toEqual([]);
+    });
+
+    it("still accepts a standalone clock quote within a schedule source line", () => {
+      expect(verify("16:05 a 19 (hora Arg.)", "16:05", "16:05")).toEqual([]);
+    });
+
+    it.each(["Viernes 20 - 21:30", "Viernes 20 – 21.30"])(
+      "keeps the calendar day distinct from the clock in %s",
+      (line) => {
+        for (const onFlyer of [false, true]) {
+          expect(verify(line, "20:00", line, onFlyer, "2026-11-20")).toEqual([
+            "Start time must appear in the cited excerpt",
+          ]);
+          expect(
+            verify(line, "21:30", line, onFlyer, "2026-11-20", "schedule")
+          ).toEqual([]);
+        }
+      }
+    );
+
+    it.each([
+      ["16 - 19.30 (hora Arg.)", "19:30"],
+      ["16–19:45 (hora Argentina)", "19:45"],
+    ])(
+      "uses %s as a Start Time range but not a calendar date",
+      (line, closing) => {
+        const date = "2027-01-08";
+        for (const onFlyer of [false, true]) {
+          expect(verify(line, "16:00", line, onFlyer, date)).toEqual([]);
+          expect(verify(line, closing, line, onFlyer, date)).toEqual([
+            "Start time must appear in the cited excerpt",
+          ]);
+          expect(
+            verify(line, "16:00", line, onFlyer, date, "schedule")
+          ).toEqual(["Missing evidence for date"]);
+        }
+        expect(
+          verify(line, "16:00", line, false, date, "duplicate", "16")
+        ).toEqual(["Missing evidence for date"]);
+      }
+    );
+
+    it.each([" - ", "–"])(
+      "keeps a dotted calendar date before %s distinct from the clock",
+      (dash) => {
+        const date = "2026-12-11";
+        for (const note of ["", " (hora Arg.)"]) {
+          const line = `Viernes 11.12${dash}21:00${note}`;
+          for (const onFlyer of [false, true]) {
+            expect(verify(line, "11:12", line, onFlyer, date)).toEqual([
+              "Start time must appear in the cited excerpt",
+            ]);
+            expect(
+              verify(line, "21:00", line, onFlyer, date, "schedule")
+            ).toEqual([]);
+          }
+        }
+      }
+    );
+
+    it.each([
+      ["Lunes a viernes 10 a 19.30", "10:00", "19:30"],
+      ["23 a 05.30 (hora Arg.)", "23:00", "05:30"],
+    ])(
+      "does not reuse the closing clock of %s when the opening does not qualify",
+      (line, opening, closing) => {
+        for (const onFlyer of [false, true])
+          for (const time of [opening, closing])
+            expect(verify(line, time, line, onFlyer)).toEqual([
+              "Start time must appear in the cited excerpt",
+            ]);
+      }
+    );
+
+    it.each([" - ", "–"])(
+      "does not read the %s clock range after a weekday span as a calendar date",
+      (dash) => {
+        for (const closing of ["19:30", "19.30"])
+          for (const note of ["", " (hora Arg.)"])
+            for (const onFlyer of [false, true]) {
+              const line = `Lunes a viernes 10${dash}${closing}${note}`;
+              expect(verify(line, "10:00", line, onFlyer)).toEqual([
+                "Start time must appear in the cited excerpt",
+              ]);
+              expect(
+                verify(line, "19:30", line, onFlyer, "2027-01-08", "schedule")
+              ).toEqual([
+                "Start time must appear in the cited excerpt",
+                "Missing evidence for date",
+              ]);
+            }
+      }
+    );
+
+    it("rejects the closing clock in styled digits, not a separately stated Start Time", () => {
+      const range = "𝟭𝟲 a 𝟭𝟵.𝟰𝟱 (hora Arg.)";
+      expect(verify(range, "19:45")).toEqual([
+        "Start time must appear in the cited excerpt",
+      ]);
+      expect(verify(`${range}\nFunción 19:45`, "19:45")).toEqual([]);
+    });
+
+    it.each([
+      ["Martes de 11 a 12.45", "2027-01-05", "11:00"],
+      ["Martes de 11–12.45", "2027-01-05", "11:00"],
+      ["Jueves de 17:35 a 20:10 (hora Arg.)", "2027-01-07", "17:35"],
+      ["Lunes de 9 a 10:45 (hora Arg.)", "2027-01-04", "09:00"],
+      ["Lunes a miércoles de 14.05 a 14:35", "2027-01-05", "14:05"],
+      ["Martes de 08.12 a 11.12", "2027-01-05", "08:12"],
+      ["Martes 08.12 a 11.12 (hora Argentina)", "2027-01-05", "08:12"],
+      ["16 a 19 (hora Arg.)", "2027-01-08", "16:00"],
+      ["de 16:05–24.00 (hora Argentina)", "2027-01-08", "16:05"],
+      ["9.55-10:10 (hora Arg.)", "2027-01-08", "09:55"],
+    ])("uses both clocks in %s to verify the start", (line, date, time) => {
+      expect(verify(line, time, line, false, date)).toEqual([]);
+      expect(verify(line, time, line.split(" (")[0], false, date)).toEqual([]);
+      expect(verify(line, time, line, true, date)).toEqual([]);
+    });
+
+    it.each([
+      ["Martes 08.12 a 11.12", "2027-01-05", "08:12"],
+      ["Martes 10 a 12.45", "2027-01-05", "12:45"],
+      ["Martes de 11 a 12.45", "2027-01-06", "11:00"],
+      ["Lunes a miércoles 10 a 12.45", "2027-01-05", "10:00"],
+      ["Martes de 17 a 16.55", "2027-01-05", "17:00"],
+      ["Martes de 17 a 17.00", "2027-01-05", "17:00"],
+      ["Martes de 17 a 24.01", "2027-01-05", "17:00"],
+      ["Martes de 17 a 19:60", "2027-01-05", "17:00"],
+      ["Martes de 17:60 a 19", "2027-01-05", "17:00"],
+      ["16 a 19", "2027-01-08", "16:00"],
+      ["16 a 19.45 (hora Chile)", "2027-01-08", "16:00"],
+      ["16 a 19 hora Arg.", "2027-01-08", "16:00"],
+      ["16 a 19 (hora Arg.)", "2027-01-08", "19:00"],
+      ["16 a 19.45 (hora Arg.)", "2027-01-08", "19:45"],
+      ["Inscripción:16 a 19.45 (hora Arg.)", "2027-01-08", "16:00"],
+      ["16 a 19.45 (hora Arg.) para inscribirse", "2027-01-08", "16:00"],
+      ["+40 16 a 19 (hora Arg.)", "2027-01-08", "16:00"],
+    ])("does not take %s on %s as %s", (line, date, time) => {
+      expect(verify(line, time, line, false, date)).toEqual([
+        "Start time must appear in the cited excerpt",
+      ]);
+      expect(verify(line, time, line, true, date)).toEqual([
+        "Start time must appear in the cited excerpt",
+      ]);
+    });
+
+    it.each([
+      ["Martes de 11 a 12.45", "Martes de 11", "11:00"],
+      ["16 a 19 (hora Arg.)", "16", "16:00"],
+      ["16 a 19 (hora Arg.)", "16 a 1", "16:00"],
+    ])(
+      "requires both complete clocks in the quote of %s",
+      (line, quote, time) => {
+        expect(verify(line, time, quote)).toEqual([
+          "Start time must appear in the cited excerpt",
+        ]);
+      }
+    );
+
+    it("accepts a caption range with a separate calendar date on the retained flyer", () => {
+      const flyer: Media = {
+        id: eventId,
+        observation_id: observationId,
+        object_key: "synthetic.jpg",
+        sha256: "a".repeat(64),
+        content_type: "image/jpeg",
+      };
+      const range = "16 a 19";
+      const caption = `Taller Sintético\r\nde ${range} (hora Arg.)`;
+      const evidence = [
+        {
+          observation_id: observationId,
+          fields: ["name", "date", "venue"] as const,
+          excerpt: "Taller Sintético — 8 de enero de 2027 — Sala Azul",
+          media_id: flyer.id,
+        },
+        {
+          observation_id: observationId,
+          fields: ["time"] as const,
+          excerpt: range,
+          media_id: null,
+        },
+      ];
+      const input = {
+        ...candidate(),
+        date: "2027-01-08",
+        time: "16:00",
+        evidence,
+      };
+      expect(
+        validateEvidence(input, [{ ...post, caption }], [flyer], now)
+      ).toEqual([]);
+      expect(
+        validateEvidence(
+          {
+            ...input,
+            evidence: [evidence[0], { ...evidence[1], media_id: flyer.id }],
+          },
+          [{ ...post, caption }],
+          [flyer],
+          now
+        )
+      ).toEqual(["Start time must appear in the cited excerpt"]);
+    });
+
+    it.each([
       ["Lunes a miércoles de 14 a 18 (hora Arg.)", "2027-04-22", "14:00"],
       ["Lunes a miércoles de 14 a 18 (hora Arg.)", "2027-04-18", "14:00"],
       ["Lunes a miércoles de 14 a 18 (hora Arg.)", "2027-04-19", "18:00"],
@@ -681,6 +897,8 @@ describe("Instagram candidate publication rules", () => {
           ["Martes 10 a 12\r\n\r\nJueves 14 a 16", "10:00", "2027-01-05"],
           ["Lunes a miércoles de 14 a 18 (hora Arg.)", "14:00", "2027-04-19"],
           ["+ 40 jueves 18 a 19", "18:00", "2027-01-14"],
+          ["Martes de 11 a 12.45", "11:00", "2027-01-05"],
+          ["16:05 a 19 (hora Argentina)", "16:05", "2027-01-08"],
         ])
           for (const onFlyer of [false, true])
             expect(
@@ -703,6 +921,18 @@ describe("Instagram candidate publication rules", () => {
         expect(verify(line, time, quote, false, date, "schedule")).toEqual([
           "Missing evidence for date",
         ]);
+      }
+    );
+
+    it.each([
+      ["Martes de 11 a 12.45", "11:00", "12.45"],
+      ["16:05 a 19 (hora Argentina)", "16:05", "19"],
+    ])(
+      "does not use a cropped quote from %s as the date",
+      (line, time, quote) => {
+        expect(
+          verify(line, time, line, false, "2027-01-05", "duplicate", quote)
+        ).toEqual(["Missing evidence for date"]);
       }
     );
 
