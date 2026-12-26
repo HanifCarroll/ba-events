@@ -443,14 +443,23 @@ function scheduleLines(source: string) {
       const quoteEnd = quoteStart + quote.length;
       const openingTime = scheduleClock(opening);
       const closingTime = scheduleClock(closing);
-      // A bare day before a dash and a clock can be a date, not the opening hour.
+      const openingDayMonth = possibleDayMonth.test(opening);
+      // A weekday followed by a day or day.month, a dash, and a clock can state the date.
       const ambiguous =
         !opener &&
-        ((dash && !/[.:]/u.test(opening) && /[.:]/u.test(closing)) ||
+        ((weekday &&
+          dash &&
+          (openingDayMonth ||
+            (!/[.:]/u.test(opening) && /[.:]/u.test(closing)))) ||
           (!zone &&
             !clocks.includes(":") &&
-            (possibleDayMonth.test(opening) ||
-              possibleDayMonth.test(closing))));
+            (openingDayMonth || possibleDayMonth.test(closing))));
+      // An overnight range or a span without `de` can still identify its closing clock.
+      const hasClosingClock =
+        !ambiguous &&
+        Boolean(openingTime && closingTime) &&
+        openingTime < "24:00" &&
+        closingTime <= "24:00";
       return [
         {
           start: index,
@@ -462,12 +471,11 @@ function scheduleLines(source: string) {
           lastWeekday,
           openingTime,
           ambiguous,
-          hasClockRange:
-            !ambiguous &&
+          hasClosingClock,
+          canCiteOpening:
+            hasClosingClock &&
             (!lastWeekday || Boolean(opener)) &&
-            Boolean(openingTime) &&
-            openingTime < closingTime &&
-            closingTime <= "24:00",
+            openingTime < closingTime,
         },
       ];
     }
@@ -518,9 +526,9 @@ function citesScheduleStart(
       openingTime,
       quoteStart,
       quoteEnd,
-      hasClockRange,
+      canCiteOpening,
     }) => {
-      if (!hasClockRange || openingTime !== time) return false;
+      if (!canCiteOpening || openingTime !== time) return false;
       if (weekday) {
         const first = RANGE_WEEKDAYS.indexOf(normalizeEvidenceText(weekday));
         const last = lastWeekday
@@ -742,7 +750,7 @@ export function validateEvidence(
           // Keep ordinary clock evidence except for closing clocks of recognized schedules.
           (text) =>
             (text === scheduleSource ? schedules : scheduleLines(text))
-              .filter((line) => line.hasClockRange)
+              .filter((line) => line.hasClosingClock)
               .map(({ closingStart, quoteEnd }) => ({
                 start: closingStart,
                 end: quoteEnd,

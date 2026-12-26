@@ -636,6 +636,60 @@ describe("Instagram candidate publication rules", () => {
       }
     );
 
+    it.each([
+      ["16 - 19.30 (hora Arg.)", "19:30"],
+      ["16–19:45 (hora Argentina)", "19:45"],
+    ])(
+      "uses %s as a Start Time range but not a calendar date",
+      (line, closing) => {
+        const date = "2027-01-08";
+        for (const onFlyer of [false, true]) {
+          expect(verify(line, "16:00", line, onFlyer, date)).toEqual([]);
+          expect(verify(line, closing, line, onFlyer, date)).toEqual([
+            "Start time must appear in the cited excerpt",
+          ]);
+          expect(
+            verify(line, "16:00", line, onFlyer, date, "schedule")
+          ).toEqual(["Missing evidence for date"]);
+        }
+        expect(
+          verify(line, "16:00", line, false, date, "duplicate", "16")
+        ).toEqual(["Missing evidence for date"]);
+      }
+    );
+
+    it.each([" - ", "–"])(
+      "keeps a dotted calendar date before %s distinct from the clock",
+      (dash) => {
+        const date = "2026-12-11";
+        for (const note of ["", " (hora Arg.)"]) {
+          const line = `Viernes 11.12${dash}21:00${note}`;
+          for (const onFlyer of [false, true]) {
+            expect(verify(line, "11:12", line, onFlyer, date)).toEqual([
+              "Start time must appear in the cited excerpt",
+            ]);
+            expect(
+              verify(line, "21:00", line, onFlyer, date, "schedule")
+            ).toEqual([]);
+          }
+        }
+      }
+    );
+
+    it.each([
+      ["Lunes a viernes 10 a 19.30", "10:00", "19:30"],
+      ["23 a 05.30 (hora Arg.)", "23:00", "05:30"],
+    ])(
+      "does not reuse the closing clock of %s when the opening does not qualify",
+      (line, opening, closing) => {
+        for (const onFlyer of [false, true])
+          for (const time of [opening, closing])
+            expect(verify(line, time, line, onFlyer)).toEqual([
+              "Start time must appear in the cited excerpt",
+            ]);
+      }
+    );
+
     it("rejects the closing clock in styled digits, not a separately stated Start Time", () => {
       const range = "𝟭𝟲 a 𝟭𝟵.𝟰𝟱 (hora Arg.)";
       expect(verify(range, "19:45")).toEqual([
