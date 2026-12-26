@@ -7,6 +7,7 @@ import {
   formatBackgroundMetadataPills,
   type PublicEventBackground,
 } from "#features/events/lib/event-background-card.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 
 import { PublicEventBackgroundSchema } from "../api/BaEventosApi.ts";
 import { t, type AppLocale } from "../i18n.ts";
@@ -209,15 +210,6 @@ export const AudioPreviewStrip = Html.component({
   },
 });
 
-const EYEBROW_LABELS = {
-  film: { es: "Sobre la película", en: "About the film" },
-  theater: { es: "Sobre la obra", en: "About the show" },
-  music: { es: "Sobre el artista", en: "About the artist" },
-  exhibition: { es: "Sobre la muestra", en: "About the exhibition" },
-  literature: { es: "Sobre el libro", en: "About the book" },
-  other: { es: "Sobre el evento", en: "About the event" },
-} as const;
-
 export const EventBackgroundCard = <M>(
   h: Html.H<M>,
   input: {
@@ -229,7 +221,8 @@ export const EventBackgroundCard = <M>(
 ): View.Content<M> | null => {
   const { background, eventName, locale } = input;
   const headingId = input.headingId ?? "event-background-heading";
-  const eyebrow = EYEBROW_LABELS[background.eyebrowKind][locale];
+  const eyebrow =
+    getSurfaceCopy(locale).eventBackground.eyebrows[background.eyebrowKind];
   const summary =
     locale === "en"
       ? (background.contextEn ?? background.contextEs ?? "")

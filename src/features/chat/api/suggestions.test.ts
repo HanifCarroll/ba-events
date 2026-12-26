@@ -33,7 +33,7 @@ describe("generateSuggestions", () => {
       expect(!!alternative).toBe(offers);
       if (offers)
         expect(alternative?.prompt).toBe(
-          "muéstrame algunas opciones alternativas"
+          "mostrame algunas opciones alternativas"
         );
     }
   );

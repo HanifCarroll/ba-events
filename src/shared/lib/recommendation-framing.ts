@@ -1,3 +1,5 @@
+import { getSurfaceCopy } from "#shared/copy/index.ts";
+
 export interface RecommendationFraming {
   acknowledgement: string;
   nextStep: string;
@@ -23,26 +25,15 @@ export function warmRecommendationFallback(
   locale: "en" | "es",
   count: number
 ): RecommendationFraming {
-  if (locale === "es") {
-    return count === 1
-      ? {
-          acknowledgement:
-            "Encontré una opción que puede ir bien para este plan.",
-          nextStep: "¿Querés que te cuente más o te ayudo con indicaciones?",
-        }
-      : {
-          acknowledgement: `Encontré ${count} opciones que pueden ir bien para este plan.`,
-          nextStep: "¿Querés que te cuente más de alguna o te ayudo a elegir?",
-        };
-  }
+  const copy = getSurfaceCopy(locale).telegram.recommendationFallback;
   return count === 1
     ? {
-        acknowledgement: "I found an option that could work well for this.",
-        nextStep: "Want details on it, or should I help with directions?",
+        acknowledgement: copy.singleAck,
+        nextStep: copy.singleNextStep,
       }
     : {
-        acknowledgement: `I found ${count} options that could work well for this.`,
-        nextStep: "Want details on one, or should I help you narrow it down?",
+        acknowledgement: copy.pluralAck(count),
+        nextStep: copy.pluralNextStep,
       };
 }
 

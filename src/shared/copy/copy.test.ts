@@ -96,6 +96,58 @@ const SURFACE_FUNCTION_SAMPLES: Readonly<
     render: (copy) => copy.telegram.eventsLead(7),
     expectedSubstring: "7",
   },
+  "telegram.recommendationFallback.pluralAck": {
+    render: (copy) => copy.telegram.recommendationFallback.pluralAck(5),
+    expectedSubstring: "5",
+  },
+  "discovery.venueIndex.eventCount": {
+    render: (copy) => copy.discovery.venueIndex.eventCount(4),
+    expectedSubstring: "4",
+  },
+  "discovery.venueIndex.todayBadge": {
+    render: (copy) => copy.discovery.venueIndex.todayBadge(2),
+    expectedSubstring: "2",
+  },
+  "discovery.barrioIndex.quietToggle": {
+    render: (copy) => copy.discovery.barrioIndex.quietToggle(12),
+    expectedSubstring: "12",
+  },
+  "discovery.barrioIndex.eventCount": {
+    render: (copy) => copy.discovery.barrioIndex.eventCount(6),
+    expectedSubstring: "6",
+  },
+  "discovery.barrioIndex.todayBadge": {
+    render: (copy) => copy.discovery.barrioIndex.todayBadge(3),
+    expectedSubstring: "3",
+  },
+  "discovery.barrioIndex.venueCount": {
+    render: (copy) => copy.discovery.barrioIndex.venueCount(9),
+    expectedSubstring: "9",
+  },
+  "discovery.barrioIndex.upcomingCount": {
+    render: (copy) => copy.discovery.barrioIndex.upcomingCount(8),
+    expectedSubstring: "8",
+  },
+  "discovery.barrioIndex.nextDate": {
+    render: (copy) => copy.discovery.barrioIndex.nextDate("Vie 27"),
+    expectedSubstring: "Vie 27",
+  },
+  "discovery.barrioMiniMap.weeklyCount": {
+    render: (copy) => copy.discovery.barrioMiniMap.weeklyCount(11),
+    expectedSubstring: "11",
+  },
+  "discovery.barrioMiniMap.todaySuffix": {
+    render: (copy) => copy.discovery.barrioMiniMap.todaySuffix(2),
+    expectedSubstring: "2",
+  },
+  "discovery.barrioMiniMap.upcomingCount": {
+    render: (copy) => copy.discovery.barrioMiniMap.upcomingCount(5),
+    expectedSubstring: "5",
+  },
+  "discovery.barrioMiniMap.nextDateSuffix": {
+    render: (copy) => copy.discovery.barrioMiniMap.nextDateSuffix("Sáb 28"),
+    expectedSubstring: "Sáb 28",
+  },
   "chatSuggestions.differentAreaPrompt": {
     render: (copy) => copy.chatSuggestions.differentAreaPrompt("Almagro"),
     expectedSubstring: "Almagro",
@@ -212,11 +264,12 @@ describe("shared copy catalog", () => {
 
   it("keeps matching nested surface structures and samples every template function across es and en", () => {
     // Privacy policy prose intentionally groups account details into 1 Spanish
-    // paragraph vs 2 English paragraphs; compare section count and object shapes.
+    // paragraph vs 2 English paragraphs; require at least 1 paragraph in both.
     const normalizePrivacyBody = (keys: string[]) =>
       keys.map((entry) =>
-        entry.replace(/^privacy\.sections\[\d+\]\.body:array\(\d+\)$/, (m) =>
-          m.replace(/array\(\d+\)/, "array(nonempty)")
+        entry.replace(
+          /^privacy\.sections\[\d+\]\.body:array\([1-9]\d*\)$/,
+          (m) => m.replace(/array\([1-9]\d*\)/, "array(nonempty)")
         )
       );
 

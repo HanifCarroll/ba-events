@@ -24,10 +24,11 @@ The build compiles the application; it does not deploy it. These placeholders ar
 ## 2. Explore the UI
 
 ```sh
-bun run storybook
+bun run dev
+bun run test:stories
 ```
 
-Open `http://localhost:6006`. The gallery supplies mock authentication, saved events, analytics, and speech helpers. See [Storybook](storybook.md) for browser tests and accessibility checks.
+`bun run dev` starts the local Effect UI dev server on port 3001, and `bun run test:stories` runs deterministic Spanish and English component story suites using synthetic fixtures. See [Component stories](storybook.md) for story testing details.
 
 ## Reading the operational code
 

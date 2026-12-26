@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
 import { buildVenueIndexJsonLd } from "#features/discovery/lib/seo-schema.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { EVENT_KIND_LABELS, type EventKind } from "#shared/lib/event-kind.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
@@ -130,19 +131,13 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
         h.div
           .attr("role", "status")
           .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
-          .children(
-            props.lang === "en" ? "Loading venues..." : "Cargando salas..."
-          ),
+          .children(getSurfaceCopy(props.lang).discovery.venueIndex.loading),
 
       onFailure: () =>
         h.div
           .attr("role", "alert")
           .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-destructive")
-          .children(
-            props.lang === "en"
-              ? "Could not load venues."
-              : "No pudimos cargar las salas."
-          ),
+          .children(getSurfaceCopy(props.lang).discovery.venueIndex.loadError),
 
       onSuccess: ({ value: data }) => {
         const normalizedQuery = normalizeText(model.query);
@@ -157,48 +152,14 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
           : data.venues;
         const visible = sortVenues(filtered, model.sortBy);
 
-        const copy =
-          data.lang === "en"
-            ? {
-                searchLabel: "Filter venues or neighborhoods",
-                searchPlaceholder: "Filter by venue or neighborhood…",
-                clearSearch: "Clear filter",
-                sortLabel: "Sort order",
-                sortEvents: "Most events",
-                sortAlpha: "A–Z",
-                noMatches: "No venue matches that search.",
-                resetFilter: "Show all venues",
-                eventCount: (n: number) =>
-                  `${n} upcoming ${n === 1 ? "event" : "events"}`,
-                todayBadge: (n: number) => `${n} today`,
-                kindLabel: (kind: EventKind) =>
-                  EVENT_KIND_LABELS[kind]?.en ?? kind,
-                ctaHeading: "Looking for a specific room, music style, or day?",
-                ctaSubtitle:
-                  "Ask the chat in English or browse by neighborhood.",
-                browseBarrios: "Browse all 48 neighborhoods",
-                barriosHref: "/en/neighborhoods",
-              }
-            : {
-                searchLabel: "Buscar sala o barrio",
-                searchPlaceholder: "Buscar por sala o barrio…",
-                clearSearch: "Limpiar búsqueda",
-                sortLabel: "Orden",
-                sortEvents: "Más eventos",
-                sortAlpha: "A–Z",
-                noMatches: "No encontramos una sala con ese nombre o barrio.",
-                resetFilter: "Ver todas las salas",
-                eventCount: (n: number) =>
-                  `${n} ${n === 1 ? "evento próximo" : "eventos próximos"}`,
-                todayBadge: (n: number) => `${n} hoy`,
-                kindLabel: (kind: EventKind) =>
-                  EVENT_KIND_LABELS[kind]?.es ?? kind,
-                ctaHeading: "¿Buscás una sala puntual o un plan para hoy?",
-                ctaSubtitle:
-                  "Preguntale al chat por zona o explorá la agenda por barrio.",
-                browseBarrios: "Ver los 48 barrios de Buenos Aires",
-                barriosHref: "/agenda/barrios",
-              };
+        const text = getSurfaceCopy(data.lang).discovery.venueIndex;
+        const copy = {
+          ...text,
+          kindLabel: (kind: EventKind) =>
+            EVENT_KIND_LABELS[kind]?.[data.lang] ?? kind,
+          barriosHref:
+            data.lang === "en" ? "/en/neighborhoods" : "/agenda/barrios",
+        };
 
         return DiscoveryShell<typeof VenueIndexMessage.Type, Router.Push>(h, {
           heading: data.heading,

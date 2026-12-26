@@ -405,6 +405,104 @@ export interface SurfaceCopy {
       readonly draft: string;
       readonly found: string;
     };
+    readonly recommendationFallback: {
+      readonly singleAck: string;
+      readonly singleNextStep: string;
+      readonly pluralAck: (count: number) => string;
+      readonly pluralNextStep: string;
+    };
+  };
+  readonly eventBackground: {
+    readonly eyebrows: {
+      readonly film: string;
+      readonly theater: string;
+      readonly music: string;
+      readonly exhibition: string;
+      readonly literature: string;
+      readonly other: string;
+    };
+  };
+  readonly discovery: {
+    readonly cta: {
+      readonly defaultHeading: string;
+      readonly defaultSubtitle: string;
+      readonly chat: string;
+      readonly instagram: string;
+      readonly telegram: string;
+      readonly external: string;
+    };
+    readonly venueProfile: {
+      readonly heading: string;
+      readonly featuresAria: string;
+      readonly sourcesLabel: string;
+    };
+    readonly agenda: {
+      readonly readGuideLink: string;
+    };
+    readonly guide: {
+      readonly breadcrumbAria: string;
+      readonly browseActiveVenues: string;
+      readonly upcomingScheduleLink: string;
+      readonly sourcesHeading: string;
+      readonly moreGuidesHeading: string;
+      readonly readGuideLink: string;
+    };
+    readonly venueIndex: {
+      readonly loading: string;
+      readonly loadError: string;
+      readonly searchLabel: string;
+      readonly searchPlaceholder: string;
+      readonly clearSearch: string;
+      readonly sortLabel: string;
+      readonly sortEvents: string;
+      readonly sortAlpha: string;
+      readonly noMatches: string;
+      readonly resetFilter: string;
+      readonly eventCount: (n: number) => string;
+      readonly todayBadge: (n: number) => string;
+      readonly ctaHeading: string;
+      readonly ctaSubtitle: string;
+      readonly browseBarrios: string;
+    };
+    readonly barrioIndex: {
+      readonly loading: string;
+      readonly loadError: string;
+      readonly featuredHeading: string;
+      readonly searchLabel: string;
+      readonly searchPlaceholder: string;
+      readonly clearSearch: string;
+      readonly sortLabel: string;
+      readonly sortAlpha: string;
+      readonly sortEvents: string;
+      readonly weeklyHeading: string;
+      readonly laterHeading: string;
+      readonly quietToggle: (n: number) => string;
+      readonly quietFilteredHeading: string;
+      readonly quietBadge: string;
+      readonly noMatches: string;
+      readonly resetFilter: string;
+      readonly ctaHeading: string;
+      readonly ctaSubtitle: string;
+      readonly eventCount: (n: number) => string;
+      readonly todayBadge: (n: number) => string;
+      readonly venueCount: (n: number) => string;
+      readonly upcomingCount: (n: number) => string;
+      readonly nextDate: (date: string) => string;
+    };
+    readonly barrioMiniMap: {
+      readonly title: string;
+      readonly ariaLabel: string;
+      readonly prompt: string;
+      readonly legendQuiet: string;
+      readonly legendLater: string;
+      readonly legendActive: string;
+      readonly openLabel: string;
+      readonly weeklyCount: (n: number) => string;
+      readonly todaySuffix: (n: number) => string;
+      readonly upcomingCount: (n: number) => string;
+      readonly nextDateSuffix: (date: string) => string;
+      readonly noEvents: string;
+    };
   };
   readonly profile: {
     readonly heading: string;
@@ -437,6 +535,7 @@ export interface SurfaceCopy {
     }>;
   };
   readonly chatSuggestions: {
+    readonly alternativesPrompt: string;
     readonly showAlternativesLabel: string;
     readonly moreChillLabel: string;
     readonly moreChillPrompt: string;
@@ -525,6 +624,112 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       draft: "Buscando eventos…",
       found: "Encontré eventos…",
     },
+    recommendationFallback: {
+      singleAck: "Encontré una opción que puede ir bien para este plan.",
+      singleNextStep: "¿Querés que te cuente más o te ayudo con indicaciones?",
+      pluralAck: (count: number) =>
+        `Encontré ${count} opciones que pueden ir bien para este plan.`,
+      pluralNextStep:
+        "¿Querés que te cuente más de alguna o te ayudo a elegir?",
+    },
+  },
+  eventBackground: {
+    eyebrows: {
+      film: "Sobre la película",
+      theater: "Sobre la obra",
+      music: "Sobre el artista",
+      exhibition: "Sobre la muestra",
+      literature: "Sobre el libro",
+      other: "Sobre el evento",
+    },
+  },
+  discovery: {
+    cta: {
+      defaultHeading: "¿Buscás otro barrio, día o plan?",
+      defaultSubtitle:
+        "Preguntale al chat o seguí la selección diaria y del finde.",
+      chat: "Preguntar en el chat",
+      instagram: "Selección diaria en Instagram",
+      telegram: "Preguntar en Telegram",
+      external: "(se abre en una pestaña nueva)",
+    },
+    venueProfile: {
+      heading: "Sobre el lugar",
+      featuresAria: "Características",
+      sourcesLabel: "Fuentes:",
+    },
+    agenda: {
+      readGuideLink: "Leer la guía →",
+    },
+    guide: {
+      breadcrumbAria: "Ruta de navegación",
+      browseActiveVenues: "Explorar todas las salas",
+      upcomingScheduleLink: "Ver próximas fechas →",
+      sourcesHeading: "Fuentes oficiales y de referencia",
+      moreGuidesHeading: "Más guías culturales de Buenos Aires",
+      readGuideLink: "Leer guía →",
+    },
+    venueIndex: {
+      loading: "Cargando salas...",
+      loadError: "No pudimos cargar las salas.",
+      searchLabel: "Buscar sala o barrio",
+      searchPlaceholder: "Buscar por sala o barrio…",
+      clearSearch: "Limpiar búsqueda",
+      sortLabel: "Orden",
+      sortEvents: "Más eventos",
+      sortAlpha: "A–Z",
+      noMatches: "No encontramos una sala con ese nombre o barrio.",
+      resetFilter: "Ver todas las salas",
+      eventCount: (n: number) =>
+        `${n} ${n === 1 ? "evento próximo" : "eventos próximos"}`,
+      todayBadge: (n: number) => `${n} hoy`,
+      ctaHeading: "¿Buscás una sala puntual o un plan para hoy?",
+      ctaSubtitle:
+        "Preguntale al chat por zona o explorá la agenda por barrio.",
+      browseBarrios: "Ver los 48 barrios de Buenos Aires",
+    },
+    barrioIndex: {
+      loading: "Cargando barrios...",
+      loadError: "No pudimos cargar los barrios.",
+      featuredHeading: "Más actividad esta semana",
+      searchLabel: "Buscar barrio",
+      searchPlaceholder: "Buscar barrio…",
+      clearSearch: "Limpiar búsqueda",
+      sortLabel: "Orden",
+      sortAlpha: "A–Z",
+      sortEvents: "Más eventos",
+      weeklyHeading: "Esta semana por barrio",
+      laterHeading: "Próximamente",
+      quietToggle: (n: number) =>
+        `Ver los otros ${n} barrios de CABA (con sugerencias cercanas)`,
+      quietFilteredHeading: "Sin eventos esta semana · ver cercanos",
+      quietBadge: "Ver cercanos",
+      noMatches: "No encontramos un barrio con ese nombre.",
+      resetFilter: "Ver los 48 barrios",
+      ctaHeading: "¿Buscás otro barrio, día o plan?",
+      ctaSubtitle:
+        "Preguntale al chat por zona o seguí la selección diaria y del finde.",
+      eventCount: (n: number) => `${n} ${n === 1 ? "evento" : "eventos"}`,
+      todayBadge: (n: number) => `${n} hoy`,
+      venueCount: (n: number) => `${n} ${n === 1 ? "lugar" : "lugares"}`,
+      upcomingCount: (n: number) => `${n} ${n === 1 ? "próximo" : "próximos"}`,
+      nextDate: (date: string) => `Próximo: ${date}`,
+    },
+    barrioMiniMap: {
+      title: "Mapa de CABA",
+      ariaLabel: "Mapa interactivo de los barrios de Buenos Aires",
+      prompt: "Pasá el cursor o tocá un barrio en el mapa",
+      legendQuiet: "Sin fechas",
+      legendLater: "Próximo",
+      legendActive: "Más esta semana",
+      openLabel: "Ver",
+      weeklyCount: (n: number) =>
+        `${n} ${n === 1 ? "evento" : "eventos"} esta semana`,
+      todaySuffix: (n: number) => ` · ${n} hoy`,
+      upcomingCount: (n: number) => `${n} ${n === 1 ? "próximo" : "próximos"}`,
+      nextDateSuffix: (date: string) => ` · próximo ${date}`,
+      noEvents: "Sin eventos esta semana · ver cercanos",
+    },
   },
   profile: {
     heading: "Perfil",
@@ -583,6 +788,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
     ],
   },
   chatSuggestions: {
+    alternativesPrompt: "mostrame algunas opciones alternativas",
     showAlternativesLabel: "Ver alternativas",
     moreChillLabel: "Algo más tranquilo",
     moreChillPrompt: "algo más tranquilo y relajado",

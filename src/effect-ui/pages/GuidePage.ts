@@ -9,6 +9,7 @@ import {
   guidePages,
 } from "#features/discovery/lib/guide-pages.ts";
 import { buildGuidePageJsonLd } from "#features/discovery/lib/seo-schema.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { baDayStartLocalIso } from "#shared/domain/ba-time.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
@@ -17,6 +18,7 @@ import {
   DiscoveryCta,
   DiscoveryShell,
 } from "../components/DiscoveryComponents.ts";
+import { t } from "../i18n.ts";
 
 const GuidePageProps = Schema.Struct({
   path: Schema.Literals([
@@ -124,9 +126,8 @@ export const GuidePage = GuidePageDef.make({
     const guide = guidePages[h.props.path];
     const related = getRelatedGuides(guide);
     const isEn = guide.lang === "en";
-    const newTabHint = isEn
-      ? " (opens in a new tab)"
-      : " (se abre en una pestaña nueva)";
+    const guideCopy = getSurfaceCopy(guide.lang).discovery.guide;
+    const newTabHint = t(guide.lang, "event_bg_new_tab_hint");
 
     return DiscoveryShell(h, {
       heading: guide.heading,
@@ -138,7 +139,7 @@ export const GuidePage = GuidePageDef.make({
           .class("mx-auto max-w-[90rem] px-4 pb-10 sm:px-8 lg:px-12")
           .children(
             h.nav
-              .attr("aria-label", isEn ? "Breadcrumb" : "Ruta de navegación")
+              .attr("aria-label", guideCopy.breadcrumbAria)
               .class("mb-6 text-sm text-[#a1a1ad]")
               .children(
                 h.ol.class("flex flex-wrap items-center gap-2").children(
@@ -189,11 +190,7 @@ export const GuidePage = GuidePageDef.make({
                         .class(
                           "inline-flex min-h-11 items-center rounded-full border border-[#3b3b42] px-4 text-sm font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c]"
                         )
-                        .children(
-                          isEn
-                            ? "Browse all active venues"
-                            : "Explorar todas las salas"
-                        )
+                        .children(guideCopy.browseActiveVenues)
                     )
                   ),
 
@@ -322,11 +319,7 @@ export const GuidePage = GuidePageDef.make({
                                     ),
                                   h.span
                                     .class("text-xs font-medium text-[#d0ff36]")
-                                    .children(
-                                      isEn
-                                        ? "See upcoming schedule →"
-                                        : "Ver próximas fechas →"
-                                    )
+                                    .children(guideCopy.upcomingScheduleLink)
                                 )
                             )
                           )
@@ -341,11 +334,7 @@ export const GuidePage = GuidePageDef.make({
                     h.h2
                       .attr("id", "guide-sources-heading")
                       .class("text-lg font-semibold text-[#f6f6f7]")
-                      .children(
-                        isEn
-                          ? "Primary sources and official references"
-                          : "Fuentes oficiales y de referencia"
-                      ),
+                      .children(guideCopy.sourcesHeading),
                     h.ul.class("space-y-2 text-sm text-[#ccccd4]").children(
                       guide.sources.map((source) =>
                         h.li.key(source.href).children(
@@ -377,30 +366,30 @@ export const GuidePage = GuidePageDef.make({
                     h.h2
                       .attr("id", "guide-related-heading")
                       .class("text-lg font-semibold text-[#f6f6f7]")
+                      .children(guideCopy.moreGuidesHeading),
+                    h.ul
+                      .class("grid gap-3 sm:grid-cols-2")
                       .children(
-                        isEn
-                          ? "More Buenos Aires cultural guides"
-                          : "Más guías culturales de Buenos Aires"
-                      ),
-                    h.ul.class("grid gap-3 sm:grid-cols-2").children(
-                      related.map((item) =>
-                        h.li.key(item.path).children(
-                          h.a
-                            .attr("href", item.path)
-                            .class(
-                              "flex h-full flex-col justify-between gap-2 rounded-xl border border-[#26262c] bg-[#16161a] p-4 transition-colors hover:border-[#d0ff36]/60 hover:bg-[#1c1c22]"
-                            )
+                        related.map((item) =>
+                          h.li
+                            .key(item.path)
                             .children(
-                              h.span
-                                .class("font-semibold text-[#f6f6f7]")
-                                .children(item.heading),
-                              h.span
-                                .class("text-xs font-medium text-[#d0ff36]")
-                                .children(isEn ? "Read guide →" : "Leer guía →")
+                              h.a
+                                .attr("href", item.path)
+                                .class(
+                                  "flex h-full flex-col justify-between gap-2 rounded-xl border border-[#26262c] bg-[#16161a] p-4 transition-colors hover:border-[#d0ff36]/60 hover:bg-[#1c1c22]"
+                                )
+                                .children(
+                                  h.span
+                                    .class("font-semibold text-[#f6f6f7]")
+                                    .children(item.heading),
+                                  h.span
+                                    .class("text-xs font-medium text-[#d0ff36]")
+                                    .children(guideCopy.readGuideLink)
+                                )
                             )
                         )
                       )
-                    )
                   )
               )
           ),

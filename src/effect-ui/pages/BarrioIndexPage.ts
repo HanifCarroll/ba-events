@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
 import { buildBarrioIndexJsonLd } from "#features/discovery/lib/seo-schema.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { EVENT_KIND_LABELS, type EventKind } from "#shared/lib/event-kind.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
@@ -140,21 +141,13 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
         h.div
           .attr("role", "status")
           .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
-          .children(
-            props.lang === "en"
-              ? "Loading neighborhoods..."
-              : "Cargando barrios..."
-          ),
+          .children(getSurfaceCopy(props.lang).discovery.barrioIndex.loading),
 
       onFailure: () =>
         h.div
           .attr("role", "alert")
           .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-destructive")
-          .children(
-            props.lang === "en"
-              ? "Could not load neighborhoods."
-              : "No pudimos cargar los barrios."
-          ),
+          .children(getSurfaceCopy(props.lang).discovery.barrioIndex.loadError),
 
       onSuccess: ({ value: data }) => {
         const normalizedQuery = normalizeText(model.query);
@@ -181,71 +174,14 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
           (entry) => entry.totalCount === 0
         );
 
-        const copy =
-          data.lang === "en"
-            ? {
-                featuredHeading: "Most active this week",
-                searchLabel: "Filter neighborhoods",
-                searchPlaceholder: "Filter neighborhoods…",
-                clearSearch: "Clear filter",
-                sortLabel: "Sort order",
-                sortAlpha: "A–Z",
-                sortEvents: "Most events",
-                weeklyHeading: "This week by neighborhood",
-                laterHeading: "Coming up later",
-                quietToggle: (n: number) =>
-                  `See the other ${n} Buenos Aires neighborhoods (with nearby suggestions)`,
-                quietFilteredHeading: "No events this week · see nearby",
-                quietBadge: "Nearby events",
-                noMatches: "No neighborhood matches that search.",
-                resetFilter: "Show all 48 neighborhoods",
-                ctaHeading:
-                  "Looking for a specific neighborhood, day, or vibe?",
-                ctaSubtitle:
-                  "Ask the chat in English or follow our daily and weekend picks.",
-                eventCount: (n: number) =>
-                  `${n} ${n === 1 ? "event" : "events"}`,
-                todayBadge: (n: number) => `${n} today`,
-                venueCount: (n: number) =>
-                  `${n} ${n === 1 ? "venue" : "venues"}`,
-                upcomingCount: (n: number) => `${n} upcoming`,
-                nextDate: (date: string) => `Next: ${date}`,
-                kindLabel: (kind: EventKind) =>
-                  EVENT_KIND_LABELS[kind]?.en ?? kind,
-                pageBadge: (englishPage: boolean) =>
-                  englishPage ? "EN" : "ES",
-              }
-            : {
-                featuredHeading: "Más actividad esta semana",
-                searchLabel: "Buscar barrio",
-                searchPlaceholder: "Buscar barrio…",
-                clearSearch: "Limpiar búsqueda",
-                sortLabel: "Orden",
-                sortAlpha: "A–Z",
-                sortEvents: "Más eventos",
-                weeklyHeading: "Esta semana por barrio",
-                laterHeading: "Próximamente",
-                quietToggle: (n: number) =>
-                  `Ver los otros ${n} barrios de CABA (con sugerencias cercanas)`,
-                quietFilteredHeading: "Sin eventos esta semana · ver cercanos",
-                quietBadge: "Ver cercanos",
-                noMatches: "No encontramos un barrio con ese nombre.",
-                resetFilter: "Ver los 48 barrios",
-                ctaHeading: "¿Buscás otro barrio, día o plan?",
-                ctaSubtitle:
-                  "Preguntale al chat por zona o seguí la selección diaria y del finde.",
-                eventCount: (n: number) =>
-                  `${n} ${n === 1 ? "evento" : "eventos"}`,
-                todayBadge: (n: number) => `${n} hoy`,
-                venueCount: (n: number) =>
-                  `${n} ${n === 1 ? "lugar" : "lugares"}`,
-                upcomingCount: (n: number) =>
-                  `${n} ${n === 1 ? "próximo" : "próximos"}`,
-                nextDate: (date: string) => `Próximo: ${date}`,
-                kindLabel: (kind: EventKind) =>
-                  EVENT_KIND_LABELS[kind]?.es ?? kind,
-                pageBadge: (_englishPage: boolean) => null,
-              };
+        const text = getSurfaceCopy(data.lang).discovery.barrioIndex;
+        const copy = {
+          ...text,
+          kindLabel: (kind: EventKind) =>
+            EVENT_KIND_LABELS[kind]?.[data.lang] ?? kind,
+          pageBadge: (englishPage: boolean) =>
+            data.lang === "en" ? (englishPage ? "EN" : "ES") : null,
+        };
 
         const renderBarrioCard = (entry: BarrioEntry) => {
           const badge = copy.pageBadge(entry.englishPage);
