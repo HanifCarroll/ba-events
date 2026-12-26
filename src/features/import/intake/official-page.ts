@@ -1,8 +1,8 @@
 /** Preview and commit verify evidence against the official page fetched by the jobs Worker. */
 import { load, type CheerioAPI } from "cheerio/slim";
-import { formatInTimeZone } from "date-fns-tz";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { es } from "date-fns/locale";
-import { Effect } from "effect";
+import { Clock, Effect, Option } from "effect";
 
 import {
   hasBotChallengeBodyMarker,
@@ -10,6 +10,7 @@ import {
 } from "#shared/lib/html-parsing.ts";
 import {
   ALTERNATIVA_HOSTS,
+  EVENTBRITE_HOSTS,
   isEntradasBaDomain,
   TICKET_SELLERS,
 } from "#shared/lib/ticket-sellers.ts";
@@ -38,6 +39,11 @@ const MISSING_PERFORMANCE =
   "Official page date or time evidence must quote the selected future performance";
 const INVALID_FANZ_SELECTION =
   "Official page could not verify the selected future Fanz performance";
+const INVALID_EVENTBRITE_SESSION =
+  "Official page could not verify a live future Eventbrite session; cite the session's own page";
+const EVENTBRITE_LINE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} *\|.+$/u;
+export const OFFICIAL_NEXT_DATA =
+  'script#__NEXT_DATA__[type="application/json"]:not([src])';
 const UNCONFIRMED_HEADING =
   "Official page needs its rendered heading to confirm the show name";
 class RenderableReadError extends Error {}
@@ -282,6 +288,7 @@ function revealStreamedSegments($: CheerioAPI) {
 }
 
 type Performance = { text: string; date: string; time: string; title: string };
+type EventbriteSession = Performance & { startsAt: number };
 type SelectedPerformance = Omit<Performance, "text"> & {
   lines: string[];
   confirmed: boolean;
@@ -306,6 +313,7 @@ type PageRead = {
   linkedFanzHosts?: string[] | undefined;
   identityNeedsRender?: "site-heading" | "home-link" | undefined;
   selected?: SelectedPerformance | null | undefined;
+  eventbrite?: Option.Option<EventbriteSession> | undefined;
   cinema?: CinemaDay | null | undefined;
   calendar?: { host: string; entries: Performance[] } | undefined;
 };
@@ -313,6 +321,93 @@ type PageRead = {
 const UNAVAILABLE_PERFORMANCE =
   /suspens|suspend|cancel|reprogram|posterg|pospue|pospon/;
 const calendarHost = (hostname: string) => hostname.replace(/^www\./, "");
+const eventbriteHost = (url: URL) =>
+  EVENTBRITE_HOSTS.includes(hostnameKey(url.hostname).replace(/^www\./, ""));
+const eventbriteId = (url: URL) =>
+  /^\/e\/(?:[^/]+-)?(\d+)\/?$/.exec(url.pathname)?.[1];
+const BUENOS_AIRES = "America/Argentina/Buenos_Aires";
+const LOCAL_SECOND = "yyyy-MM-dd'T'HH:mm:ss";
+type EventbriteDate = { timezone?: unknown; local?: unknown; utc?: unknown };
+
+function eventbriteInstant(
+  value: EventbriteDate | undefined,
+  requireUtc: boolean
+) {
+  if (
+    value?.timezone !== BUENOS_AIRES ||
+    typeof value.local !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(value.local)
+  )
+    return;
+  const instant = fromZonedTime(value.local, BUENOS_AIRES);
+  const millis = instant.getTime();
+  if (
+    !Number.isFinite(millis) ||
+    formatInTimeZone(instant, BUENOS_AIRES, LOCAL_SECOND) !== value.local ||
+    ((requireUtc || value.utc !== undefined) &&
+      (typeof value.utc !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.000)?Z$/.test(value.utc) ||
+        Date.parse(value.utc) !== millis))
+  )
+    return;
+  return { local: value.local, millis };
+}
+
+/** Use one session's own data, never the parent series or a neighboring session. */
+function readEventbriteSession(requested: URL, final: URL, json: string) {
+  const requestedHost = eventbriteHost(requested);
+  const finalHost = eventbriteHost(final);
+  if (!requestedHost && !finalHost) return;
+  const id = eventbriteId(final);
+  if (!requestedHost || !finalHost || !id || eventbriteId(requested) !== id)
+    return Option.none();
+  try {
+    const data = JSON.parse(json) as {
+      props?: {
+        pageProps?: {
+          context?: {
+            basicInfo?: {
+              id?: unknown;
+              name?: unknown;
+              isSeries?: unknown;
+              isParentEvent?: unknown;
+              status?: unknown;
+              hideStartDate?: unknown;
+              startDate?: EventbriteDate;
+              endDate?: EventbriteDate;
+            };
+          };
+        };
+      };
+    };
+    const info = data?.props?.pageProps?.context?.basicInfo;
+    if (info?.id !== id) return Option.none();
+    if (info.isSeries === false && info.isParentEvent !== true) return;
+    if (
+      info.isSeries !== true ||
+      info.isParentEvent !== false ||
+      info.status !== "live" ||
+      info.hideStartDate !== false ||
+      typeof info.name !== "string" ||
+      !info.name.trim()
+    )
+      return Option.none();
+    const start = eventbriteInstant(info.startDate, true);
+    const end = eventbriteInstant(info.endDate, false);
+    if (!start || !end || end.millis <= start.millis) return Option.none();
+    const date = start.local.slice(0, 10),
+      time = start.local.slice(11, 16);
+    return Option.some({
+      date,
+      time,
+      title: info.name,
+      startsAt: start.millis,
+      text: `${date} ${time} | ${info.name}`,
+    });
+  } catch {
+    return Option.none();
+  }
+}
 
 /** Read the Cervantes calendar shape, with no guesses from neighboring shows or dates in the page's prose. */
 function calendarPerformances(
@@ -865,9 +960,8 @@ export async function readOfficialPage(
             .get()
         )
       : false;
-    const fanzJson =
-      $?.('script#__NEXT_DATA__[type="application/json"]:not([src])').text() ??
-      "";
+    const dataScripts = $?.(OFFICIAL_NEXT_DATA);
+    const nextData = dataScripts?.text() ?? "";
     // Cheerio's slim parser leaves the document title in place when optional head tags are omitted.
     const title =
       ($ &&
@@ -889,6 +983,7 @@ export async function readOfficialPage(
     if ($) revealStreamedSegments($);
     const inline = !!$?.("[style] h1, h1[style], h1 [style]").length;
     const final = new URL(current);
+    const requested = new URL(url);
     const headings = $ ? staticHeadings($, final) : [];
     const visible = $ ? $.root().text() : text;
     const linkedFanzHosts = $?.('a[href*=".fanz.com.ar" i]')
@@ -910,30 +1005,30 @@ export async function readOfficialPage(
       throw new RenderableReadError(UNREADABLE);
     }
     const cards = $?.(FANZ_SINGLE_DATE);
-    const selected = selectedFanzPerformance(
-      final,
-      new URL(url),
-      fanz,
-      fanzJson,
-      {
-        visible,
-        singleDate: cards?.length === 1 ? cards.text() : "",
-        rendered: false,
-      }
-    );
+    const selected = selectedFanzPerformance(final, requested, fanz, nextData, {
+      visible,
+      singleDate: cards?.length === 1 ? cards.text() : "",
+      rendered: false,
+    });
     const entries =
       $ && selected === undefined ? calendarPerformances($, final) : undefined;
     const calendar =
       entries === undefined
         ? undefined
         : { host: calendarHost(final.hostname), entries };
-    const cinema = selectedCinemaDay($, final, new URL(url));
+    const cinema = selectedCinemaDay($, final, requested);
+    const eventbrite = readEventbriteSession(
+      requested,
+      final,
+      dataScripts?.length === 1 ? nextData : ""
+    );
     return {
       url: current,
       visible,
       ogTitle,
       linkedFanzHosts,
       cinema,
+      eventbrite,
       ...identity(current, title, headings, site, { sheets, inline }),
       ...(selected !== undefined ? { selected } : {}),
       ...(calendar ? { calendar } : {}),
@@ -981,7 +1076,8 @@ export function renderedPageRead(
     ogTitle: string | null;
     siteName: string | null;
     fanzLinks: string[];
-    fanzJson: string;
+    nextData: string;
+    duplicateNextData?: boolean;
     singleDate: string;
     challenge: boolean;
     productName?: string | undefined;
@@ -996,7 +1092,8 @@ export function renderedPageRead(
     ogTitle,
     siteName,
     fanzLinks,
-    fanzJson,
+    nextData,
+    duplicateNextData,
     singleDate,
     challenge,
   } = snapshot;
@@ -1004,12 +1101,13 @@ export function renderedPageRead(
     throw new Error(UNREADABLE);
   if (visible.length > MAX_BYTES) throw new Error("page exceeds 2 MB");
   const final = new URL(url);
+  const original = new URL(requested);
   const base = URL.parse(snapshot.baseUrl ?? "", final) ?? final;
   const selected = selectedFanzPerformance(
     final,
-    new URL(requested),
+    original,
     fanzLink(fanzLinks),
-    fanzJson,
+    nextData,
     { visible, singleDate, rendered: true }
   );
   const productName =
@@ -1018,6 +1116,11 @@ export function renderedPageRead(
     url,
     visible,
     productName,
+    eventbrite: readEventbriteSession(
+      original,
+      final,
+      duplicateNextData ? "" : nextData
+    ),
     ogTitle: hasH1 ? undefined : (ogTitle ?? undefined),
     ...identity(
       url,
@@ -1350,6 +1453,7 @@ function pageReason(
     h1WithoutRating,
     h1WithoutSite,
     selected,
+    eventbrite,
     cinema,
     calendar,
     identityNeedsRender,
@@ -1357,9 +1461,30 @@ function pageReason(
   quoted: RegExp,
   excerpt: string,
   fields: readonly string[],
-  facts: PageFacts
+  facts: PageFacts,
+  now: number
 ): string | null {
-  if (calendar) {
+  const eventbriteLine =
+    eventbrite !== undefined && EVENTBRITE_LINE.test(excerpt);
+  if (eventbriteLine) {
+    if (Option.isNone(eventbrite) || eventbrite.value.startsAt <= now)
+      return INVALID_EVENTBRITE_SESSION;
+    const session = eventbrite.value;
+    if (normalizePageText(session.text) !== excerpt)
+      return "Official page Eventbrite evidence must quote the matching session line (YYYY-MM-DD HH:mm | Event name)";
+    if (fields.some((field) => field !== "date" && field !== "time"))
+      return "An Eventbrite session excerpt can only support date and time";
+    if (nameText(session.title) !== nameText(facts.name))
+      return `Official page Eventbrite session is not for "${facts.name}"${pageTitleHint(session.title)}`;
+    if (session.date !== facts.date)
+      return `Official page Eventbrite session does not state the date ${facts.date}`;
+    if (fields.includes("time")) {
+      if (session.startsAt % 60_000 !== 0)
+        return "The Eventbrite session starts between minutes; use the session line for date only";
+      if (session.time !== facts.time)
+        return `Official page Eventbrite session starts at ${session.time}; cite visible text for a different Start Time`;
+    }
+  } else if (calendar) {
     if (fields.some((field) => field !== "date" && field !== "time"))
       return "A calendar performance excerpt can only support date and time";
     const venueHost = facts.venueWebsite && hostOf(facts.venueWebsite);
@@ -1379,7 +1504,7 @@ function pageReason(
       ? null
       : `Official page calendar performance starts at ${match.time}; set the candidate's start time to match`;
   }
-  const timingEvidence = citesTiming(fields);
+  const timingEvidence = !eventbriteLine && citesTiming(fields);
   const citesDate = fields.includes("date"),
     citesStart = fields.includes("time"),
     citesDoors = fields.includes("doors_time");
@@ -1413,7 +1538,8 @@ function pageReason(
     if (!selectedName || normalizeTitle(selected.title) !== selectedName)
       return `Official page selected performance is not for "${facts.name}"${pageTitleHint(selected.title)}`;
   }
-  if (!quoted.test(normalizePageText(visible))) return MISSING_EXCERPT;
+  if (!eventbriteLine && !quoted.test(normalizePageText(visible)))
+    return MISSING_EXCERPT;
   if (timingEvidence) {
     const separateDoorsDate =
       citesDoors && facts.doorsDate && facts.doorsDate !== facts.date
@@ -1591,8 +1717,9 @@ export const verifyOfficialPagesEffect = Effect.fn(
     string,
     Array<{
       index: number;
+      excerpt: string;
       quoted: RegExp;
-      check: (page: PageRead) => string | null;
+      check: (page: PageRead, now: number) => string | null;
     }>
   >();
   const reasons = new Array<string | undefined>(pages.length);
@@ -1624,8 +1751,10 @@ export const verifyOfficialPagesEffect = Effect.fn(
     const group = groups.get(page.url) ?? [];
     group.push({
       index,
+      excerpt,
       quoted,
-      check: (value) => pageReason(value, quoted, excerpt, page.fields, facts),
+      check: (value, now) =>
+        pageReason(value, quoted, excerpt, page.fields, facts, now),
     });
     groups.set(page.url, group);
   }
@@ -1633,9 +1762,12 @@ export const verifyOfficialPagesEffect = Effect.fn(
     const initial = yield* Effect.promise(() =>
       readResult(readPage(url, sites))
     );
+    const now = yield* Clock.currentTimeMillis;
     let result = initial;
     let failures =
-      "value" in initial ? group.map((item) => item.check(initial.value)) : [];
+      "value" in initial
+        ? group.map((item) => item.check(initial.value, now))
+        : [];
     if (
       renderPage &&
       ("error" in initial
@@ -1648,16 +1780,22 @@ export const verifyOfficialPagesEffect = Effect.fn(
               reason === UNCONFIRMED_HEADING
           ))
     ) {
+      // A structured citation cannot appear in visible text. Wait only for the visible excerpts.
+      const eventbrite =
+        "value" in initial ? initial.value.eventbrite : undefined;
+      const visibleExcerpts = group.flatMap(({ excerpt, quoted }) =>
+        eventbrite && Option.isSome(eventbrite) && EVENTBRITE_LINE.test(excerpt)
+          ? []
+          : [quoted]
+      );
       const hydrated = yield* Effect.promise(() =>
         readResult(
-          renderPage(
-            url,
-            sites,
-            group.map((item) => item.quoted)
-          ).then((rendered) => {
+          renderPage(url, sites, visibleExcerpts).then((rendered) => {
             requireOfficialPageUrl(rendered.url, sites, rendered.url !== url);
             if (!rendered.visible.trim() || isBotChallengeTitle(rendered.title))
               throw new Error(UNREADABLE);
+            if (eventbrite !== undefined && rendered.eventbrite === undefined)
+              rendered = { ...rendered, eventbrite: Option.none() };
             // A redirect or changed page cannot replace a recognized selection with generic page evidence.
             if (
               "value" in initial &&
@@ -1680,8 +1818,10 @@ export const verifyOfficialPagesEffect = Effect.fn(
       );
       // Never combine an early static excerpt with another excerpt from the page after hydration.
       result = hydrated;
-      if ("value" in hydrated)
-        failures = group.map((item) => item.check(hydrated.value));
+      if ("value" in hydrated) {
+        const now = yield* Clock.currentTimeMillis;
+        failures = group.map((item) => item.check(hydrated.value, now));
+      }
     }
     for (const [position, { index }] of group.entries()) {
       if ("error" in result)

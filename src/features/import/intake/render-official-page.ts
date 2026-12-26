@@ -3,6 +3,7 @@ import { buildVisibleTextHelperSource } from "#shared/lib/browser/visible-text-s
 import type { OpenBrowser, OwnedBrowser } from "../scrapers/acquisition/run.ts";
 import {
   FANZ_SINGLE_DATE,
+  OFFICIAL_NEXT_DATA,
   publicPageUrl,
   renderedPageRead,
   renderedProductSelector,
@@ -141,6 +142,7 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
           return readVisible(visible => {
             const cards = [...document.querySelectorAll(${JSON.stringify(FANZ_SINGLE_DATE)})].filter(shown);
             const h1s = [...document.querySelectorAll('h1')];
+            const dataScripts = document.querySelectorAll(${JSON.stringify(OFFICIAL_NEXT_DATA)});
             const productNames = ${productSelector ? `[...document.querySelectorAll(${JSON.stringify(productSelector)})].filter(shown)` : "[]"};
             return {
               url: location.href,
@@ -163,7 +165,8 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
               ogTitle: document.querySelector('meta[property="og:title"]')?.content ?? null,
               siteName: document.querySelector('meta[property="og:site_name"]')?.content ?? null,
               fanzLinks: [...document.querySelectorAll('a[href*="fanz.com.ar"]')].map(el => el.getAttribute('href')),
-              fanzJson: document.querySelector('script#__NEXT_DATA__[type="application/json"]:not([src])')?.textContent?.slice(0, ${READ_LIMIT}) ?? '',
+              nextData: dataScripts[0]?.textContent?.slice(0, ${READ_LIMIT}) ?? '',
+              duplicateNextData: dataScripts.length > 1,
               singleDate: cards.length === 1 ? cards[0].innerText : '',
               challenge: [...document.querySelectorAll('#challenge-form, iframe[src*="_Incapsula_Resource"]')].some(shown) ||
                 (visible.length < 500 && /incapsula incident id|please enable javascript and cookies to continue/i.test(visible)),
