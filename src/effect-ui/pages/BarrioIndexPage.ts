@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity";
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
 import { buildBarrioIndexJsonLd } from "#features/discovery/lib/seo-schema.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
-import { EVENT_KIND_LABELS, type EventKind } from "#shared/lib/event-kind.ts";
+import { isEventKind } from "#shared/lib/event-kind.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
@@ -18,6 +18,7 @@ import {
   DiscoveryShell,
 } from "../components/DiscoveryComponents.ts";
 import { IconChevronDown, IconSearch, IconX } from "../components/Icons.ts";
+import { formatEventKindForLocale } from "../i18n.ts";
 import { BarrioIndexQuery } from "../services/CatalogFeed.ts";
 
 type BarrioEntry = BarrioIndexPayload["barrios"][number];
@@ -177,8 +178,10 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
         const text = getSurfaceCopy(data.lang).discovery.barrioIndex;
         const copy = {
           ...text,
-          kindLabel: (kind: EventKind) =>
-            EVENT_KIND_LABELS[kind]?.[data.lang] ?? kind,
+          kindLabel: (kind: string) =>
+            isEventKind(kind)
+              ? formatEventKindForLocale(kind, data.lang)
+              : kind,
           pageBadge: (englishPage: boolean) =>
             data.lang === "en" ? (englishPage ? "EN" : "ES") : null,
         };
@@ -228,9 +231,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                 h.p
                   .class("text-xs text-[#ccccd4]")
                   .children(
-                    entry.kinds
-                      .map((kind) => copy.kindLabel(kind as EventKind))
-                      .join(" · ")
+                    entry.kinds.map((kind) => copy.kindLabel(kind)).join(" · ")
                   ),
               entry.sampleVenues.length > 0 &&
                 h.p

@@ -2,6 +2,7 @@
  * Public presenter & sanitizer for reusable venue profiles rendered on `/lugares/[slug]`.
  */
 
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { normalizeForMatch } from "#shared/lib/background/http.ts";
 import {
   localizeVibeTag,
@@ -36,29 +37,6 @@ const EXCLUDED_PUBLIC_VENUE_SOURCE_DOMAINS = [
   "google.com",
   "google.com.ar",
 ] as const;
-
-const SPACE_TYPE_LABELS: Record<VenueSpaceType, { es: string; en: string }> = {
-  independent_theater: {
-    es: "Teatro independiente",
-    en: "Independent theater",
-  },
-  music_venue: { es: "Club de música", en: "Live music venue" },
-  jazz_club: { es: "Club de jazz", en: "Jazz club" },
-  cultural_center: { es: "Centro cultural", en: "Cultural center" },
-  cinema: { es: "Cine", en: "Cinema" },
-  gallery: { es: "Galería de arte", en: "Art gallery" },
-  museum: { es: "Museo", en: "Museum" },
-  bookstore: { es: "Librería", en: "Bookstore" },
-  bar_cultural: { es: "Bar cultural", en: "Cultural bar" },
-  community_space: { es: "Espacio comunitario", en: "Community space" },
-  other: { es: "Espacio cultural", en: "Cultural space" },
-};
-
-const SEATING_LABELS = {
-  seated: { es: "Con butacas", en: "Seated" },
-  standing: { es: "De pie", en: "Standing room" },
-  mixed: { es: "Sentado y de pie", en: "Seated & standing" },
-} as const;
 
 export function toPublicVenueProfile(
   profile: StoredVenueProfile | null
@@ -107,19 +85,20 @@ export function formatVenueProfileChips(
     chips.push(label);
   };
 
+  const copy = getSurfaceCopy(locale).discovery.venueProfile;
   if (profile.spaceType && profile.spaceType !== "other") {
-    push(SPACE_TYPE_LABELS[profile.spaceType][locale]);
+    push(copy.spaceTypes[profile.spaceType]);
   }
   if (profile.logistics.seating) {
-    push(SEATING_LABELS[profile.logistics.seating][locale]);
+    push(copy.seating[profile.logistics.seating]);
   }
   if (profile.logistics.hasBarOrFood) {
-    push(locale === "es" ? "Bar y comida" : "Bar & food");
+    push(copy.barAndFood);
   }
   if (profile.logistics.indoorOutdoor === "outdoor") {
-    push(locale === "es" ? "Al aire libre" : "Outdoor");
+    push(copy.outdoor);
   } else if (profile.logistics.indoorOutdoor === "both") {
-    push(locale === "es" ? "Interior y aire libre" : "Indoor & outdoor");
+    push(copy.indoorAndOutdoor);
   }
   for (const tag of profile.logistics.vibeTags) {
     push(localizeVibeTag(tag, locale));

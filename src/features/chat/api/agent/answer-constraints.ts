@@ -1,4 +1,8 @@
-import { SURFACE_COPY_EN, SURFACE_COPY_ES } from "#shared/copy/index.ts";
+import {
+  getSurfaceCopy,
+  SURFACE_COPY_EN,
+  SURFACE_COPY_ES,
+} from "#shared/copy/index.ts";
 import type { ChatEventPayload } from "#shared/lib/types.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 
@@ -140,10 +144,7 @@ export function neutralizeUnsupportedTimes(
     ).values(),
   ];
   let subject = focus ?? (named.length === 1 ? named[0].event : undefined);
-  const fallback =
-    locale === "es"
-      ? "La publicación no confirma la hora de inicio."
-      : "The listing doesn’t confirm a start time.";
+  const fallback = getSurfaceCopy(locale).chatAgent.startTimeUnconfirmed;
   return [...sentences[locale].segment(text)]
     .map(({ segment }) => {
       const sentence = normalizeText(segment);

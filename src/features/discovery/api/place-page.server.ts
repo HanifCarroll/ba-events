@@ -2,6 +2,7 @@ import {
   agendaDisplayDay,
   selectHomeEvents,
 } from "#features/events/lib/home-feed.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { readLatestCompletedVenueProfile } from "#shared/lib/background/store.server.ts";
 import { getDiscoveryVenues } from "#shared/lib/db/client.server.ts";
 import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
@@ -335,40 +336,27 @@ export async function loadBarrioIndex(
     0
   );
 
+  const indexCopy = getSurfaceCopy(lang).discovery.barrioIndexPage;
   const intro =
-    lang === "en"
-      ? activeWeeklyCount > 0
-        ? `${count(weeklyEventTotal, "event")} across ${count(activeWeeklyCount, "neighborhood")} this week${laterOnlyCount > 0 ? `, plus ${count(laterOnlyCount, "more neighborhood")} with upcoming dates` : ""}.`
-        : activeUpcomingCount > 0
-          ? `${count(activeUpcomingCount, "neighborhood")} with upcoming cultural events in Buenos Aires.`
-          : "Browse all 48 Buenos Aires neighborhoods or check this week’s citywide listings."
-      : activeWeeklyCount > 0
-        ? `${count(weeklyEventTotal, "evento")} en ${count(activeWeeklyCount, "barrio")} esta semana${laterOnlyCount > 0 ? `, y ${count(laterOnlyCount, "barrio más", "barrios más")} con próximas fechas` : ""}.`
-        : activeUpcomingCount > 0
-          ? `${count(activeUpcomingCount, "barrio")} con próximos eventos culturales en Buenos Aires.`
-          : "Explorá los 48 barrios de Buenos Aires o mirá la agenda de esta semana.";
+    activeWeeklyCount > 0
+      ? indexCopy.introWeekly(
+          weeklyEventTotal,
+          activeWeeklyCount,
+          laterOnlyCount
+        )
+      : activeUpcomingCount > 0
+        ? indexCopy.introUpcoming(activeUpcomingCount)
+        : indexCopy.introEmpty;
 
   setDiscoveryHeaders(setHeaders, signedIn);
   return {
     lang,
     path,
     canonical: getSiteUrl() + path,
-    title:
-      lang === "en"
-        ? "Buenos Aires events by neighborhood | BA Eventos"
-        : "Agenda por barrio en Buenos Aires | BA Eventos",
-    heading:
-      lang === "en"
-        ? "Cultural events by neighborhood in Buenos Aires"
-        : "Agenda por barrio en Buenos Aires",
-    description:
-      lang === "en"
-        ? "Browse upcoming independent theater, live music, fairs, and exhibitions across all 48 Buenos Aires neighborhoods."
-        : "Encontrá próximos eventos culturales en los 48 barrios de Buenos Aires, ordenados alfabéticamente y con mapa interactivo.",
-    updated:
-      lang === "en"
-        ? `Updated ${readDate(snapshot.asOf, "en")}`
-        : `Actualizado el ${readDate(snapshot.asOf)}`,
+    title: indexCopy.title,
+    heading: indexCopy.heading,
+    description: indexCopy.description,
+    updated: indexCopy.updated(readDate(snapshot.asOf, lang)),
     intro,
     barrios,
     featured,
@@ -399,36 +387,26 @@ export async function loadVenueIndex(
     venues.flatMap((entry) => (entry.neighborhood ? [entry.neighborhood] : []))
   ).size;
 
+  const indexCopy = getSurfaceCopy(lang).discovery.venueIndexPage;
   const intro =
-    lang === "en"
-      ? venues.length > 0
-        ? `Today, ${listDate(snapshot.window.start, "en")}, BA Eventos tracks ${count(venues.length, "active venue")} with ${count(totalEvents, "upcoming event")} across ${count(barrioCount, "Buenos Aires neighborhood")}. Each venue page shows schedules, address, and direct links in Spanish.`
-        : "Browse independent theaters, jazz clubs, cultural centers, and live music rooms across Buenos Aires on BA Eventos."
-      : venues.length > 0
-        ? `Hoy, ${listDate(snapshot.window.start)}, BA Eventos reúne ${count(venues.length, "sala y espacio activo", "salas y espacios activos")} con ${count(totalEvents, "evento próximo", "eventos próximos")} en ${count(barrioCount, "barrio")} de Buenos Aires.`
-        : "Explorá salas de teatro independiente, clubes de música, galerías y centros culturales de Buenos Aires en BA Eventos.";
+    venues.length > 0
+      ? indexCopy.introActive(
+          listDate(snapshot.window.start, lang),
+          venues.length,
+          totalEvents,
+          barrioCount
+        )
+      : indexCopy.introEmpty;
 
   setDiscoveryHeaders(setHeaders, signedIn);
   return {
     lang,
     path,
     canonical: getSiteUrl() + path,
-    title:
-      lang === "en"
-        ? "Buenos Aires cultural venues & clubs | BA Eventos"
-        : "Salas y centros culturales de Buenos Aires | BA Eventos",
-    heading:
-      lang === "en"
-        ? "Cultural venues and clubs in Buenos Aires"
-        : "Salas y centros culturales de Buenos Aires",
-    description:
-      lang === "en"
-        ? "Browse independent theaters, jazz clubs, cultural centers, and live music venues across Buenos Aires with live schedules."
-        : "Explorá salas de teatro independiente, clubes de música, galerías y centros culturales de Buenos Aires con agenda actualizada.",
-    updated:
-      lang === "en"
-        ? `Updated ${readDate(snapshot.asOf, "en")}`
-        : `Actualizado el ${readDate(snapshot.asOf)}`,
+    title: indexCopy.title,
+    heading: indexCopy.heading,
+    description: indexCopy.description,
+    updated: indexCopy.updated(readDate(snapshot.asOf, lang)),
     intro,
     venues,
     totalEvents,

@@ -156,9 +156,58 @@ const SURFACE_FUNCTION_SAMPLES: Readonly<
     render: (copy) => copy.chatSuggestions.inNeighborhoodLabel("Palermo"),
     expectedSubstring: "Palermo",
   },
+  "discovery.homeVenueCount.over": {
+    render: (copy) => copy.discovery.homeVenueCount.over(180),
+    expectedSubstring: "180",
+  },
+  "discovery.homeVenueCount.exact": {
+    render: (copy) => copy.discovery.homeVenueCount.exact(140),
+    expectedSubstring: "140",
+  },
+  "discovery.barrioIndexPage.updated": {
+    render: (copy) => copy.discovery.barrioIndexPage.updated("26 dic"),
+    expectedSubstring: "26 dic",
+  },
+  "discovery.barrioIndexPage.introWeekly": {
+    render: (copy) => copy.discovery.barrioIndexPage.introWeekly(42, 12, 3),
+    expectedSubstring: "42",
+  },
+  "discovery.barrioIndexPage.introUpcoming": {
+    render: (copy) => copy.discovery.barrioIndexPage.introUpcoming(9),
+    expectedSubstring: "9",
+  },
+  "discovery.venueIndexPage.updated": {
+    render: (copy) => copy.discovery.venueIndexPage.updated("26 dic"),
+    expectedSubstring: "26 dic",
+  },
+  "discovery.venueIndexPage.introActive": {
+    render: (copy) =>
+      copy.discovery.venueIndexPage.introActive("26 dic", 35, 110, 14),
+    expectedSubstring: "110",
+  },
   "chatSuggestions.inNeighborhoodPrompt": {
     render: (copy) => copy.chatSuggestions.inNeighborhoodPrompt("Palermo"),
     expectedSubstring: "Palermo",
+  },
+  "chatAgent.searchStatus.freeSubject": {
+    render: (copy) => copy.chatAgent.searchStatus.freeSubject("jazz"),
+    expectedSubstring: "jazz",
+  },
+  "chatAgent.searchStatus.atVenue": {
+    render: (copy) => copy.chatAgent.searchStatus.atVenue("Niceto"),
+    expectedSubstring: "Niceto",
+  },
+  "chatAgent.searchStatus.inNearbyBarrios": {
+    render: (copy) => copy.chatAgent.searchStatus.inNearbyBarrios("Palermo"),
+    expectedSubstring: "Palermo",
+  },
+  "chatAgent.searchStatus.inBarrios": {
+    render: (copy) => copy.chatAgent.searchStatus.inBarrios("Almagro"),
+    expectedSubstring: "Almagro",
+  },
+  "chatAgent.searchStatus.searching": {
+    render: (copy) => copy.chatAgent.searchStatus.searching("jazz"),
+    expectedSubstring: "jazz",
   },
 };
 

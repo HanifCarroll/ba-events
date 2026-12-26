@@ -360,6 +360,9 @@ export const UI_MESSAGES_EN = {
   app_reload: "Reload",
 } as const satisfies Record<MessageKey, string>;
 
+const countWord = (n: number, singular: string, plural = `${singular}s`) =>
+  `${n} ${n === 1 ? singular : plural}`;
+
 export const SURFACE_COPY_EN: SurfaceCopy = {
   email: {
     magicLink: {
@@ -441,9 +444,115 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       heading: "About the venue",
       featuresAria: "Features",
       sourcesLabel: "Sources:",
+      spaceTypes: {
+        independent_theater: "Independent theater",
+        music_venue: "Live music venue",
+        jazz_club: "Jazz club",
+        cultural_center: "Cultural center",
+        cinema: "Cinema",
+        gallery: "Art gallery",
+        museum: "Museum",
+        bookstore: "Bookstore",
+        bar_cultural: "Cultural bar",
+        community_space: "Community space",
+        other: "Cultural space",
+      },
+      seating: {
+        seated: "Seated",
+        standing: "Standing room",
+        mixed: "Seated & standing",
+      },
+      barAndFood: "Bar & food",
+      outdoor: "Outdoor",
+      indoorAndOutdoor: "Indoor & outdoor",
     },
     agenda: {
+      loading: "Loading agenda...",
       readGuideLink: "Read the guide →",
+    },
+    about: {
+      loading: "Loading...",
+    },
+    navigation: {
+      dateNavLabel: "Agenda dates",
+      dates: {
+        today: "Today",
+        weekend: "This weekend",
+        week: "This week",
+        free: "Free",
+        neighborhoods: "Neighborhoods",
+      },
+      venuesShort: "Venues",
+      topics: {
+        theater: "Theater",
+        liveMusic: "Live music",
+        markets: "Markets",
+        exhibitions: "Art exhibitions",
+        poetry: "Poetry",
+        tango: "Tango",
+        jazz: "Jazz",
+        film: "Film",
+      },
+      footer: {
+        agendaHeading: "In English",
+        venuesAndSpaces: "Venues",
+        guidesHeading: "Guides",
+        guideTheater: "Independent theater guide",
+        guideLiveMusic: "Live music venues guide",
+        guideFreeCulture: "Free culture & a la gorra guide",
+        brandHeading: "BA Eventos",
+        about: "About BA Eventos",
+        mcp: "Connect your AI assistant",
+        privacy: "Privacy",
+        marketsAndFairs: "Markets & fairs",
+        independentTheater: "Independent theater",
+        dateLinks: {
+          today: "Things to do today",
+          weekend: "Things to do this weekend",
+          week: "Things to do this week",
+          free: "Free events this week",
+          neighborhoods: "Neighborhoods",
+        },
+      },
+      alternateLabel: "In English",
+    },
+    homeVenueCount: {
+      fallback: "over 150 venues",
+      over: (rounded: number) => `over ${rounded} venues`,
+      exact: (n: number) => `${n} ${n === 1 ? "venue" : "venues"}`,
+    },
+    barrioIndexPage: {
+      title: "Buenos Aires events by neighborhood | BA Eventos",
+      heading: "Cultural events by neighborhood in Buenos Aires",
+      description:
+        "Browse upcoming independent theater, live music, fairs, and exhibitions across all 48 Buenos Aires neighborhoods.",
+      updated: (formattedDate: string) => `Updated ${formattedDate}`,
+      introWeekly: (
+        weeklyEventTotal: number,
+        activeWeeklyCount: number,
+        laterOnlyCount: number
+      ) =>
+        `${countWord(weeklyEventTotal, "event")} across ${countWord(activeWeeklyCount, "neighborhood")} this week${laterOnlyCount > 0 ? `, plus ${countWord(laterOnlyCount, "more neighborhood")} with upcoming dates` : ""}.`,
+      introUpcoming: (activeUpcomingCount: number) =>
+        `${countWord(activeUpcomingCount, "neighborhood")} with upcoming cultural events in Buenos Aires.`,
+      introEmpty:
+        "Browse all 48 Buenos Aires neighborhoods or check this week’s citywide listings.",
+    },
+    venueIndexPage: {
+      title: "Buenos Aires cultural venues & clubs | BA Eventos",
+      heading: "Cultural venues and clubs in Buenos Aires",
+      description:
+        "Browse independent theaters, jazz clubs, cultural centers, and live music venues across Buenos Aires with live schedules.",
+      updated: (formattedDate: string) => `Updated ${formattedDate}`,
+      introActive: (
+        formattedDate: string,
+        venueTotal: number,
+        eventTotal: number,
+        barrioTotal: number
+      ) =>
+        `Today, ${formattedDate}, BA Eventos tracks ${countWord(venueTotal, "active venue")} with ${countWord(eventTotal, "upcoming event")} across ${countWord(barrioTotal, "Buenos Aires neighborhood")}. Each venue page shows schedules, address, and direct links in Spanish.`,
+      introEmpty:
+        "Browse independent theaters, jazz clubs, cultural centers, and live music rooms across Buenos Aires on BA Eventos.",
     },
     guide: {
       breadcrumbAria: "Breadcrumb",
@@ -607,5 +716,47 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
     fallbackMusicPrompt: "live music this week",
     fallbackTheaterLabel: "Theater",
     fallbackTheaterPrompt: "theater this week",
+  },
+  chatAgent: {
+    clarifications: {
+      which_event: "Which event are you asking about?",
+      which_day: "Which day are you interested in?",
+      which_time: "What time works for you?",
+      which_neighborhood: "Which neighborhood do you prefer?",
+      which_category: "What kind of event are you looking for?",
+      which_venue: "Which venue do you mean?",
+      budget: "What's your budget?",
+    },
+    fallbackError: "Something went wrong. Please try again.",
+    noOtherOptions: "I couldn’t find any other options that match your search.",
+    directionsFollowUp: "Open the map for directions.",
+    startTimeUnconfirmed: "The listing doesn’t confirm a start time.",
+    searchStatus: {
+      defaultNoun: "events",
+      categories: {
+        music: "music",
+        theater: "theater",
+        dance: "dance",
+        film: "film",
+        art: "art",
+        literature: "literature",
+        comedy: "comedy",
+        workshops: "workshops",
+        fairs: "fairs",
+      },
+      times: {
+        now: "right now",
+        today: "today",
+        tonight: "tonight",
+        tomorrow: "tomorrow",
+        weekend: "this weekend",
+        week: "this week",
+      },
+      freeSubject: (noun: string) => `free ${noun}`,
+      atVenue: (venue: string) => `at ${venue}`,
+      inNearbyBarrios: (barrios: string) => `in ${barrios} & nearby`,
+      inBarrios: (barrios: string) => `in ${barrios}`,
+      searching: (parts: string) => `Searching ${parts}…`,
+    },
   },
 };

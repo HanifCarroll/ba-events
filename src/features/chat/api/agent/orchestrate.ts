@@ -11,6 +11,7 @@ import type {
 import { Data, Effect, Schema } from "effect";
 
 import { toStandardToolSchema } from "#shared/contracts/primitives.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { Admission, resolveAdmission } from "#shared/domain/admission.ts";
 import { baCalendarDay, baClockTime } from "#shared/domain/ba-time.ts";
 import {
@@ -331,37 +332,6 @@ const recommendationsMismatchToolSchema = toStandardToolSchema(
   recommendationsMismatchSchema
 );
 
-const CLARIFICATION_LABELS: Record<
-  ClarificationKey,
-  { en: string; es: string }
-> = {
-  which_event: {
-    en: "Which event are you asking about?",
-    es: "¿Sobre qué evento preguntás?",
-  },
-  which_day: {
-    en: "Which day are you interested in?",
-    es: "¿Qué día te interesa?",
-  },
-  which_time: {
-    en: "What time works for you?",
-    es: "¿A qué hora te queda bien?",
-  },
-  which_neighborhood: {
-    en: "Which neighborhood do you prefer?",
-    es: "¿Qué barrio preferís?",
-  },
-  which_category: {
-    en: "What kind of event are you looking for?",
-    es: "¿Qué tipo de evento buscás?",
-  },
-  which_venue: {
-    en: "Which venue do you mean?",
-    es: "¿A qué lugar te referís?",
-  },
-  budget: { en: "What's your budget?", es: "¿Cuál es tu presupuesto?" },
-};
-
 export type RawToolOutput = {
   success: boolean;
   searchRetryBoundary?: SearchRetryBoundary | undefined;
@@ -505,9 +475,7 @@ interface PriorEventHint {
 }
 
 function fallbackText(locale: "en" | "es"): string {
-  return locale === "es"
-    ? "Algo salió mal. Probá de nuevo."
-    : "Something went wrong. Please try again.";
+  return getSurfaceCopy(locale).chatAgent.fallbackError;
 }
 
 function isShareRequest(query: string): boolean {
@@ -799,68 +767,22 @@ function asksForSimilarOrOtherToPinned(query: string): boolean {
   );
 }
 
-const SEARCH_CATEGORY_LABELS: Record<"en" | "es", Record<string, string>> = {
-  en: {
-    music: "music",
-    theater: "theater",
-    dance: "dance",
-    film: "film",
-    art: "art",
-    literature: "literature",
-    comedy: "comedy",
-    workshops: "workshops",
-    fairs: "fairs",
-  },
-  es: {
-    music: "música",
-    theater: "teatro",
-    dance: "danza",
-    film: "cine",
-    art: "arte",
-    literature: "literatura",
-    comedy: "comedia",
-    workshops: "talleres",
-    fairs: "ferias",
-  },
-};
-
-const SEARCH_TIME_LABELS: Record<"en" | "es", Record<string, string>> = {
-  en: {
-    now: "right now",
-    today: "today",
-    tonight: "tonight",
-    tomorrow: "tomorrow",
-    weekend: "this weekend",
-    week: "this week",
-  },
-  es: {
-    now: "ahora",
-    today: "hoy",
-    tonight: "esta noche",
-    tomorrow: "mañana",
-    weekend: "este finde",
-    week: "esta semana",
-  },
-};
-
 /** Concise localized searching status built from trusted structured SearchEventsInput fields. */
 export function formatSearchStatusDetail(
   input: SearchEventsInput,
   locale: "en" | "es"
 ): string | undefined {
-  const isEs = locale === "es";
+  const statusCopy = getSurfaceCopy(locale).chatAgent.searchStatus;
   const categoryKey =
     input.categories?.length === 1 ? input.categories[0].toLowerCase() : "";
   const categoryLabel = categoryKey
-    ? SEARCH_CATEGORY_LABELS[locale][categoryKey]
+    ? statusCopy.categories[categoryKey]
     : undefined;
   const hasCategory = Boolean(categoryLabel);
-  const noun = categoryLabel ?? (isEs ? "eventos" : "events");
+  const noun = categoryLabel ?? statusCopy.defaultNoun;
   const free = input.isFree === true;
   const subject = free
-    ? isEs
-      ? `${noun} gratis`
-      : `free ${noun}`
+    ? statusCopy.freeSubject(noun)
     : hasCategory
       ? noun
       : undefined;
@@ -871,21 +793,19 @@ export function formatSearchStatusDetail(
       .filter(Boolean)
       .slice(0, 2) ?? [];
   const location = input.venueName?.trim()
-    ? `${isEs ? "en" : "at"} ${input.venueName.trim()}`
+    ? statusCopy.atVenue(input.venueName.trim())
     : barrios.length > 0
       ? input.includeNearby
-        ? isEs
-          ? `por ${barrios.join(", ")} y alrededores`
-          : `in ${barrios.join(", ")} & nearby`
-        : `${isEs ? "en" : "in"} ${barrios.join(", ")}`
+        ? statusCopy.inNearbyBarrios(barrios.join(", "))
+        : statusCopy.inBarrios(barrios.join(", "))
       : undefined;
 
   const time = input.timeFilter
-    ? SEARCH_TIME_LABELS[locale][input.timeFilter]
+    ? statusCopy.times[input.timeFilter]
     : undefined;
   if (!subject && !location && !time) return undefined;
   const parts = [subject ?? noun, location, time].filter(Boolean).join(" ");
-  return isEs ? `Buscando ${parts}…` : `Searching ${parts}…`;
+  return statusCopy.searching(parts);
 }
 
 function buildPinnedSimilarSearchInput(
@@ -1844,9 +1764,7 @@ function stamp(
   });
 }
 function noOtherOptions(locale: "en" | "es"): string {
-  return locale === "es"
-    ? "No encontré otras opciones que coincidan con tu búsqueda."
-    : "I couldn’t find any other options that match your search.";
+  return getSurfaceCopy(locale).chatAgent.noOtherOptions;
 }
 
 function isExhaustedSearch(
@@ -1964,9 +1882,10 @@ function assemble(
     canonical.kind = "clarification";
     canonical.messageKey = "clarification";
     const key = (clarification.input as { key?: unknown })?.key;
-    if (typeof key === "string" && key in CLARIFICATION_LABELS) {
-      const label =
-        CLARIFICATION_LABELS[key as ClarificationKey][responseLocale];
+    const clarificationLabels =
+      getSurfaceCopy(responseLocale).chatAgent.clarifications;
+    if (typeof key === "string" && Object.hasOwn(clarificationLabels, key)) {
+      const label = clarificationLabels[key as ClarificationKey];
       canonical.clarificationQuestions = [
         { key: key as ClarificationKey, label },
       ];
@@ -2592,9 +2511,7 @@ export function orchestrateEffect(
       );
     if (completedDirections)
       canonical.text =
-        responseLocale === "es"
-          ? "Abrí el mapa para ver cómo llegar."
-          : "Open the map for directions.";
+        getSurfaceCopy(responseLocale).chatAgent.directionsFollowUp;
     if (reads.length === 0 && isShareRequest(input.originalQuery))
       canonical.messageKey = "share_guidance";
     const needsPlannerFallback =
