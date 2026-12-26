@@ -103,9 +103,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
           .attr("role", "status")
           .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
           .children(
-            props.fallbackLocale === "en"
-              ? "Loading agenda..."
-              : "Cargando agenda..."
+            getSurfaceCopy(props.fallbackLocale).discovery.agenda.loading
           ),
 
       onFailure: () =>

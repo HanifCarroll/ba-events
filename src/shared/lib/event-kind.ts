@@ -1,3 +1,5 @@
+import { UI_MESSAGES_EN, UI_MESSAGES_ES } from "#shared/copy/index.ts";
+
 export const EVENT_KINDS = [
   "music",
   "theater",
@@ -20,20 +22,53 @@ export function isEventKind(value: unknown): value is EventKind {
   return typeof value === "string" && EVENT_KIND_SET.has(value);
 }
 
-/** Canonical display labels for non-Svelte surfaces (e.g. social publisher, scripts). */
+/** Canonical display labels derived from the typed copy catalog for non-UI surfaces (e.g. social publisher, scripts). */
 export const EVENT_KIND_LABELS: Record<EventKind, { es: string; en: string }> =
   {
-    music: { es: "Música", en: "Music" },
-    theater: { es: "Teatro", en: "Theater" },
-    exhibition: { es: "Muestra", en: "Exhibition" },
-    fair: { es: "Feria", en: "Fair" },
-    workshop: { es: "Taller", en: "Workshop" },
-    literature: { es: "Literatura", en: "Literature" },
-    film: { es: "Cine", en: "Film" },
-    dance: { es: "Danza", en: "Dance" },
-    talk: { es: "Charla", en: "Talk" },
-    guided_visit: { es: "Visita guiada", en: "Guided visit" },
-    festival: { es: "Festival", en: "Festival" },
+    music: {
+      es: UI_MESSAGES_ES.event_kind_music,
+      en: UI_MESSAGES_EN.event_kind_music,
+    },
+    theater: {
+      es: UI_MESSAGES_ES.event_kind_theater,
+      en: UI_MESSAGES_EN.event_kind_theater,
+    },
+    exhibition: {
+      es: UI_MESSAGES_ES.event_kind_exhibition,
+      en: UI_MESSAGES_EN.event_kind_exhibition,
+    },
+    fair: {
+      es: UI_MESSAGES_ES.event_kind_fair,
+      en: UI_MESSAGES_EN.event_kind_fair,
+    },
+    workshop: {
+      es: UI_MESSAGES_ES.event_kind_workshop,
+      en: UI_MESSAGES_EN.event_kind_workshop,
+    },
+    literature: {
+      es: UI_MESSAGES_ES.event_kind_literature,
+      en: UI_MESSAGES_EN.event_kind_literature,
+    },
+    film: {
+      es: UI_MESSAGES_ES.event_kind_film,
+      en: UI_MESSAGES_EN.event_kind_film,
+    },
+    dance: {
+      es: UI_MESSAGES_ES.event_kind_dance,
+      en: UI_MESSAGES_EN.event_kind_dance,
+    },
+    talk: {
+      es: UI_MESSAGES_ES.event_kind_talk,
+      en: UI_MESSAGES_EN.event_kind_talk,
+    },
+    guided_visit: {
+      es: UI_MESSAGES_ES.event_kind_guided_visit,
+      en: UI_MESSAGES_EN.event_kind_guided_visit,
+    },
+    festival: {
+      es: UI_MESSAGES_ES.event_kind_festival,
+      en: UI_MESSAGES_EN.event_kind_festival,
+    },
   };
 
 /** Public topic agenda route for an event kind, when one exists. */

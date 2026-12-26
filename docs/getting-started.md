@@ -39,6 +39,6 @@ Deployment files, database migrations, channel integrations, and import jobs are
 - [Import/enrichment](event-import-enrichment.md) describes the catalog pipeline.
 - [Deployment](deployment.md) documents the hosted deployment topology.
 
-Deployment and webhook commands target the maintained installation. Live evaluations and imports can call providers, read configured databases, export traces, or incur costs. They are not part of local code exploration. Use the deterministic tests and Storybook fixtures above.
+Deployment and webhook commands target the maintained installation. Live evaluations and imports can call providers, read configured databases, export traces, or incur costs. They are not part of local code exploration. Use the deterministic tests and story fixtures above.
 
 Local environment files, `.dev.vars`, database dumps, traces, and scratch output stay untracked. Production credentials and user data are not needed to inspect or check the code.

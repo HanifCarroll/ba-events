@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
 import { buildAboutPageJsonLd } from "#features/discovery/lib/seo-schema.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import { CopyText, DiscoveryShell } from "../components/DiscoveryComponents.ts";
@@ -98,7 +99,7 @@ export const AboutPageNoDeps = AboutPageDef.make({
         h.div
           .attr("role", "status")
           .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
-          .children(props.lang === "en" ? "Loading..." : "Cargando..."),
+          .children(getSurfaceCopy(props.lang).discovery.about.loading),
 
       onFailure: () =>
         h.div

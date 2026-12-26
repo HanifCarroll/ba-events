@@ -11,6 +11,7 @@ import {
   topicLinks,
 } from "#features/discovery/lib/discovery-links.ts";
 import { discoveryLocale } from "#features/discovery/lib/discovery-locale.ts";
+import { SURFACE_COPY_ES } from "#shared/copy/index.ts";
 import { ENGLISH_BARRIO_PATH_SET } from "#shared/domain/links.ts";
 
 import { SessionUserSchema } from "../api/BaEventosApi.ts";
@@ -368,7 +369,12 @@ export const MainLayoutChromeNoDeps = Html.component({
                               .children(
                                 (navLocale === "es"
                                   ? [
-                                      { label: "Salas", href: "/lugares" },
+                                      {
+                                        label:
+                                          SURFACE_COPY_ES.discovery.navigation
+                                            .venuesShort,
+                                        href: "/lugares",
+                                      },
                                       ...topicLinks,
                                     ]
                                   : englishTopicLinks

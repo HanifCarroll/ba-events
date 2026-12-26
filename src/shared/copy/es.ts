@@ -435,9 +435,149 @@ export interface SurfaceCopy {
       readonly heading: string;
       readonly featuresAria: string;
       readonly sourcesLabel: string;
+      readonly spaceTypes: {
+        readonly independent_theater: string;
+        readonly music_venue: string;
+        readonly jazz_club: string;
+        readonly cultural_center: string;
+        readonly cinema: string;
+        readonly gallery: string;
+        readonly museum: string;
+        readonly bookstore: string;
+        readonly bar_cultural: string;
+        readonly community_space: string;
+        readonly other: string;
+      };
+      readonly seating: {
+        readonly seated: string;
+        readonly standing: string;
+        readonly mixed: string;
+      };
+      readonly barAndFood: string;
+      readonly indoorAndOutdoor: string;
+      readonly vibeTags: {
+        readonly intimate: string;
+        readonly warm: string;
+        readonly cozy: string;
+        readonly relaxed: string;
+        readonly festive: string;
+        readonly vibrant: string;
+        readonly upbeat: string;
+        readonly intense: string;
+        readonly danceable: string;
+        readonly nightlife: string;
+        readonly acoustic: string;
+        readonly reflective: string;
+        readonly emotional: string;
+        readonly nostalgic: string;
+        readonly poetic: string;
+        readonly playful: string;
+        readonly humorous: string;
+        readonly absurdist: string;
+        readonly dark: string;
+        readonly dreamy: string;
+        readonly romantic: string;
+        readonly political: string;
+        readonly satirical: string;
+        readonly sensory: string;
+        readonly experimental: string;
+        readonly avant_garde: string;
+        readonly alternative: string;
+        readonly independent: string;
+        readonly emerging: string;
+        readonly classic: string;
+        readonly traditional: string;
+        readonly historical: string;
+        readonly iconic: string;
+        readonly bohemian: string;
+        readonly neighborhood: string;
+        readonly family_friendly: string;
+        readonly community: string;
+        readonly participatory: string;
+        readonly academic: string;
+        readonly outdoor: string;
+      };
     };
     readonly agenda: {
+      readonly loading: string;
       readonly readGuideLink: string;
+    };
+    readonly about: {
+      readonly loading: string;
+    };
+    readonly navigation: {
+      readonly dateNavLabel: string;
+      readonly dates: {
+        readonly today: string;
+        readonly weekend: string;
+        readonly week: string;
+        readonly free: string;
+        readonly neighborhoods: string;
+      };
+      readonly venuesShort: string;
+      readonly topics: {
+        readonly theater: string;
+        readonly liveMusic: string;
+        readonly markets: string;
+        readonly exhibitions: string;
+        readonly poetry: string;
+        readonly tango: string;
+        readonly jazz: string;
+        readonly film: string;
+      };
+      readonly footer: {
+        readonly agendaHeading: string;
+        readonly venuesAndSpaces: string;
+        readonly guidesHeading: string;
+        readonly guideTheater: string;
+        readonly guideLiveMusic: string;
+        readonly guideFreeCulture: string;
+        readonly brandHeading: string;
+        readonly about: string;
+        readonly mcp: string;
+        readonly privacy: string;
+        readonly marketsAndFairs: string;
+        readonly independentTheater: string;
+        readonly dateLinks: {
+          readonly today: string;
+          readonly weekend: string;
+          readonly week: string;
+          readonly free: string;
+          readonly neighborhoods: string;
+        };
+      };
+      readonly alternateLabel: string;
+    };
+    readonly homeVenueCount: {
+      readonly fallback: string;
+      readonly over: (rounded: number) => string;
+      readonly exact: (n: number) => string;
+    };
+    readonly barrioIndexPage: {
+      readonly title: string;
+      readonly heading: string;
+      readonly description: string;
+      readonly updated: (formattedDate: string) => string;
+      readonly introWeekly: (
+        weeklyEventTotal: number,
+        activeWeeklyCount: number,
+        laterOnlyCount: number
+      ) => string;
+      readonly introUpcoming: (activeUpcomingCount: number) => string;
+      readonly introEmpty: string;
+    };
+    readonly venueIndexPage: {
+      readonly title: string;
+      readonly heading: string;
+      readonly description: string;
+      readonly updated: (formattedDate: string) => string;
+      readonly introActive: (
+        formattedDate: string,
+        venueTotal: number,
+        eventTotal: number,
+        barrioTotal: number
+      ) => string;
+      readonly introEmpty: string;
     };
     readonly guide: {
       readonly breadcrumbAria: string;
@@ -570,7 +710,35 @@ export interface SurfaceCopy {
     readonly fallbackTheaterLabel: string;
     readonly fallbackTheaterPrompt: string;
   };
+  readonly chatAgent: {
+    readonly clarifications: {
+      readonly which_event: string;
+      readonly which_day: string;
+      readonly which_time: string;
+      readonly which_neighborhood: string;
+      readonly which_category: string;
+      readonly which_venue: string;
+      readonly budget: string;
+    };
+    readonly fallbackError: string;
+    readonly noOtherOptions: string;
+    readonly directionsFollowUp: string;
+    readonly startTimeUnconfirmed: string;
+    readonly searchStatus: {
+      readonly defaultNoun: string;
+      readonly categories: Readonly<Record<string, string>>;
+      readonly times: Readonly<Record<string, string>>;
+      readonly freeSubject: (noun: string) => string;
+      readonly atVenue: (venue: string) => string;
+      readonly inNearbyBarrios: (barrios: string) => string;
+      readonly inBarrios: (barrios: string) => string;
+      readonly searching: (parts: string) => string;
+    };
+  };
 }
+
+const countWord = (n: number, singular: string, plural = `${singular}s`) =>
+  `${n} ${n === 1 ? singular : plural}`;
 
 export const SURFACE_COPY_ES: SurfaceCopy = {
   email: {
@@ -657,9 +825,156 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       heading: "Sobre el lugar",
       featuresAria: "Características",
       sourcesLabel: "Fuentes:",
+      spaceTypes: {
+        independent_theater: "Teatro independiente",
+        music_venue: "Club de música",
+        jazz_club: "Club de jazz",
+        cultural_center: "Centro cultural",
+        cinema: "Cine",
+        gallery: "Galería de arte",
+        museum: "Museo",
+        bookstore: "Librería",
+        bar_cultural: "Bar cultural",
+        community_space: "Espacio comunitario",
+        other: "Espacio cultural",
+      },
+      seating: {
+        seated: "Con butacas",
+        standing: "De pie",
+        mixed: "Sentado y de pie",
+      },
+      barAndFood: "Bar y comida",
+      indoorAndOutdoor: "Interior y aire libre",
+      vibeTags: {
+        intimate: "Íntimo",
+        warm: "Cálido",
+        cozy: "Acogedor",
+        relaxed: "Relajado",
+        festive: "Festivo",
+        vibrant: "Vibrante",
+        upbeat: "Energético",
+        intense: "Intenso",
+        danceable: "Bailable",
+        nightlife: "Nocturno",
+        acoustic: "Acústico",
+        reflective: "Reflexivo",
+        emotional: "Emotivo",
+        nostalgic: "Nostálgico",
+        poetic: "Poético",
+        playful: "Lúdico",
+        humorous: "Humorístico",
+        absurdist: "Absurdo",
+        dark: "Oscuro",
+        dreamy: "Onírico",
+        romantic: "Romántico",
+        political: "Político",
+        satirical: "Satírico",
+        sensory: "Sensorial",
+        experimental: "Experimental",
+        avant_garde: "Vanguardia",
+        alternative: "Alternativo",
+        independent: "Independiente",
+        emerging: "Emergente",
+        classic: "Clásico",
+        traditional: "Tradicional",
+        historical: "Histórico",
+        iconic: "Emblemático",
+        bohemian: "Bohemio",
+        neighborhood: "Barrial",
+        family_friendly: "Familiar",
+        community: "Comunitario",
+        participatory: "Participativo",
+        academic: "Académico",
+        outdoor: "Al aire libre",
+      },
     },
     agenda: {
+      loading: "Cargando agenda...",
       readGuideLink: "Leer la guía →",
+    },
+    about: {
+      loading: "Cargando...",
+    },
+    navigation: {
+      dateNavLabel: "Agenda",
+      dates: {
+        today: "Hoy",
+        weekend: "Este finde",
+        week: "Esta semana",
+        free: "Gratis",
+        neighborhoods: "Por barrio",
+      },
+      venuesShort: "Salas",
+      topics: {
+        theater: "Teatro",
+        liveMusic: "Música en vivo",
+        markets: "Ferias",
+        exhibitions: "Muestras",
+        poetry: "Poesía",
+        tango: "Tango",
+        jazz: "Jazz",
+        film: "Cine",
+      },
+      footer: {
+        agendaHeading: "Agenda",
+        venuesAndSpaces: "Salas y espacios",
+        guidesHeading: "Guías",
+        guideTheater: "Guía de teatro independiente",
+        guideLiveMusic: "Guía de salas de música en vivo",
+        guideFreeCulture: "Guía de cultura gratis",
+        brandHeading: "BA Eventos",
+        about: "Qué es BA Eventos",
+        mcp: "Conectá tu asistente de IA",
+        privacy: "Privacidad",
+        marketsAndFairs: "Ferias",
+        independentTheater: "Teatro independiente",
+        dateLinks: {
+          today: "Hoy",
+          weekend: "Este finde",
+          week: "Esta semana",
+          free: "Gratis",
+          neighborhoods: "Por barrio",
+        },
+      },
+      alternateLabel: "En castellano",
+    },
+    homeVenueCount: {
+      fallback: "más de 150 salas",
+      over: (rounded: number) => `más de ${rounded} salas`,
+      exact: (n: number) => `${n} ${n === 1 ? "sala" : "salas"}`,
+    },
+    barrioIndexPage: {
+      title: "Agenda por barrio en Buenos Aires | BA Eventos",
+      heading: "Agenda por barrio en Buenos Aires",
+      description:
+        "Encontrá próximos eventos culturales en los 48 barrios de Buenos Aires, ordenados alfabéticamente y con mapa interactivo.",
+      updated: (formattedDate: string) => `Actualizado el ${formattedDate}`,
+      introWeekly: (
+        weeklyEventTotal: number,
+        activeWeeklyCount: number,
+        laterOnlyCount: number
+      ) =>
+        `${countWord(weeklyEventTotal, "evento")} en ${countWord(activeWeeklyCount, "barrio")} esta semana${laterOnlyCount > 0 ? `, y ${countWord(laterOnlyCount, "barrio más", "barrios más")} con próximas fechas` : ""}.`,
+      introUpcoming: (activeUpcomingCount: number) =>
+        `${countWord(activeUpcomingCount, "barrio")} con próximos eventos culturales en Buenos Aires.`,
+      introEmpty:
+        "Explorá los 48 barrios de Buenos Aires o mirá la agenda de esta semana.",
+    },
+    venueIndexPage: {
+      title: "Salas y centros culturales de Buenos Aires | BA Eventos",
+      heading: "Salas y centros culturales de Buenos Aires",
+      description:
+        "Explorá salas de teatro independiente, clubes de música, galerías y centros culturales de Buenos Aires con agenda actualizada.",
+      updated: (formattedDate: string) => `Actualizado el ${formattedDate}`,
+      introActive: (
+        formattedDate: string,
+        venueTotal: number,
+        eventTotal: number,
+        barrioTotal: number
+      ) =>
+        `Hoy, ${formattedDate}, BA Eventos reúne ${countWord(venueTotal, "sala y espacio activo", "salas y espacios activos")} con ${countWord(eventTotal, "evento próximo", "eventos próximos")} en ${countWord(barrioTotal, "barrio")} de Buenos Aires.`,
+      introEmpty:
+        "Explorá salas de teatro independiente, clubes de música, galerías y centros culturales de Buenos Aires en BA Eventos.",
     },
     guide: {
       breadcrumbAria: "Ruta de navegación",
@@ -823,5 +1138,47 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
     fallbackMusicPrompt: "música en vivo esta semana",
     fallbackTheaterLabel: "Teatro",
     fallbackTheaterPrompt: "teatro esta semana",
+  },
+  chatAgent: {
+    clarifications: {
+      which_event: "¿Sobre qué evento preguntás?",
+      which_day: "¿Qué día te interesa?",
+      which_time: "¿A qué hora te queda bien?",
+      which_neighborhood: "¿Qué barrio preferís?",
+      which_category: "¿Qué tipo de evento buscás?",
+      which_venue: "¿A qué lugar te referís?",
+      budget: "¿Cuál es tu presupuesto?",
+    },
+    fallbackError: "Algo salió mal. Probá de nuevo.",
+    noOtherOptions: "No encontré otras opciones que coincidan con tu búsqueda.",
+    directionsFollowUp: "Abrí el mapa para ver cómo llegar.",
+    startTimeUnconfirmed: "La publicación no confirma la hora de inicio.",
+    searchStatus: {
+      defaultNoun: "eventos",
+      categories: {
+        music: "música",
+        theater: "teatro",
+        dance: "danza",
+        film: "cine",
+        art: "arte",
+        literature: "literatura",
+        comedy: "comedia",
+        workshops: "talleres",
+        fairs: "ferias",
+      },
+      times: {
+        now: "ahora",
+        today: "hoy",
+        tonight: "esta noche",
+        tomorrow: "mañana",
+        weekend: "este finde",
+        week: "esta semana",
+      },
+      freeSubject: (noun: string) => `${noun} gratis`,
+      atVenue: (venue: string) => `en ${venue}`,
+      inNearbyBarrios: (barrios: string) => `por ${barrios} y alrededores`,
+      inBarrios: (barrios: string) => `en ${barrios}`,
+      searching: (parts: string) => `Buscando ${parts}…`,
+    },
   },
 };

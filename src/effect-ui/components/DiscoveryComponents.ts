@@ -135,7 +135,7 @@ export function DiscoveryFooter<M>(h: Html.H<M>): View.Content<M> {
       footerGroups.map((group) =>
         h.section
           .key(group.heading)
-          .attr("lang", group.heading === "In English" ? "en" : "es")
+          .attr("lang", group.lang)
           .children(
             h.h2.class("text-sm font-semibold").children(group.heading),
             h.ul

@@ -9,6 +9,7 @@ import {
   type HomeEventCard,
   type HomeWindow,
 } from "#shared/contracts/agenda.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { isFreeAdmission as isFreeAdmissionDomain } from "#shared/domain/admission.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 
@@ -276,16 +277,12 @@ export function formatHomeVenueCount(
   count: number,
   locale: "es" | "en"
 ): string {
+  const copy = getSurfaceCopy(locale).discovery.homeVenueCount;
   const effective = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
-  if (!effective)
-    return locale === "en" ? "over 150 venues" : "más de 150 salas";
+  if (!effective) return copy.fallback;
   const rounded = Math.floor(effective / 10) * 10;
   if (rounded >= 10 && rounded < effective) {
-    return locale === "en"
-      ? `over ${rounded} venues`
-      : `más de ${rounded} salas`;
+    return copy.over(rounded);
   }
-  return locale === "en"
-    ? `${effective} ${effective === 1 ? "venue" : "venues"}`
-    : `${effective} ${effective === 1 ? "sala" : "salas"}`;
+  return copy.exact(effective);
 }

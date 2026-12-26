@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity";
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
 import { buildVenueIndexJsonLd } from "#features/discovery/lib/seo-schema.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
-import { EVENT_KIND_LABELS, type EventKind } from "#shared/lib/event-kind.ts";
+import { isEventKind } from "#shared/lib/event-kind.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
@@ -17,6 +17,7 @@ import {
   DiscoveryShell,
 } from "../components/DiscoveryComponents.ts";
 import { IconSearch, IconX } from "../components/Icons.ts";
+import { formatEventKindForLocale } from "../i18n.ts";
 import { VenueIndexQuery } from "../services/CatalogFeed.ts";
 
 type VenueEntry = VenueIndexPayload["venues"][number];
@@ -155,8 +156,10 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
         const text = getSurfaceCopy(data.lang).discovery.venueIndex;
         const copy = {
           ...text,
-          kindLabel: (kind: EventKind) =>
-            EVENT_KIND_LABELS[kind]?.[data.lang] ?? kind,
+          kindLabel: (kind: string) =>
+            isEventKind(kind)
+              ? formatEventKindForLocale(kind, data.lang)
+              : kind,
           barriosHref:
             data.lang === "en" ? "/en/neighborhoods" : "/agenda/barrios",
         };
@@ -328,9 +331,7 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                                   .class("text-xs text-[#ccccd4]")
                                   .children(
                                     entry.kinds
-                                      .map((kind) =>
-                                        copy.kindLabel(kind as EventKind)
-                                      )
+                                      .map((kind) => copy.kindLabel(kind))
                                       .join(" · ")
                                   )
                             )
