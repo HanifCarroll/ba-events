@@ -482,7 +482,8 @@ export function citesClock(
   time: string,
   source = excerpt,
   count = 1,
-  sourceKind: "plain" | "caption" | "flyer" = "plain"
+  sourceKind: "plain" | "caption" | "flyer" = "plain",
+  excludedSourceRanges: readonly { start: number; end: number }[] = []
 ): boolean {
   if (!excerpt) return false;
   const caption = sourceKind === "caption";
@@ -493,19 +494,32 @@ export function citesClock(
       ? text
       : normalizeEvidenceSpelling(excerpt);
   const value = caption ? normalizeEvidenceSpelling(time) : time;
+  const offsetInText = (index: number) =>
+    text === source
+      ? index
+      : normalizeEvidenceSpelling(source.slice(0, index)).length;
+  const excluded = excludedSourceRanges.map(({ start, end }) => ({
+    start: offsetInText(start),
+    end: offsetInText(end),
+  }));
   const matching = [
     ...clockTokens(text, caption, caption, sourceKind !== "plain"),
-  ].filter((token) => token.time === value && !token.closesRange);
+  ].filter(
+    (token) =>
+      token.time === value &&
+      !token.closesRange &&
+      !excluded.some(
+        ({ start, end }) =>
+          token.evidenceStart < end && token.evidenceEnd > start
+      )
+  );
   // Find the exact quote before mapping its position into the normalized text.
   for (
     let index = source.indexOf(excerpt);
     index !== -1;
     index = source.indexOf(excerpt, index + 1)
   ) {
-    const start =
-      text === source
-        ? index
-        : normalizeEvidenceSpelling(source.slice(0, index)).length;
+    const start = offsetInText(index);
     if (
       text.startsWith(quote, start) &&
       matching.filter(
