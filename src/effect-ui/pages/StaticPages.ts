@@ -4,6 +4,7 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 
 import { buildMcpPageJsonLd } from "#features/discovery/lib/seo-schema.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import {
@@ -15,76 +16,6 @@ import {
 import { t, type AppLocale } from "../i18n.ts";
 import { CopyToClipboard } from "../services/BrowserEffects.ts";
 
-const PRIVACY_COPY = {
-  en: {
-    title: "Privacy Policy",
-    updated: "Last updated: April 2026",
-    intro:
-      "BA Eventos helps people discover events in Buenos Aires across our website and Telegram bot. Here is what information we store and why.",
-    sections: [
-      {
-        title: "Account and saved events",
-        body: [
-          "If you sign in, we store your email address, display name, language preference, and saved events. You can sign in with a magic link or Google.",
-          "Your display name and language preference come from your profile settings. When you sign in with Google, we receive your email address, name, and profile image if available.",
-        ],
-      },
-      {
-        title: "Chats and Telegram",
-        body: [
-          "On the web, signed-in chats are saved to your account. Guest chats stay in your browser unless you sign in or clear them.",
-          "The BA Eventos Telegram bot displays a privacy notice stating that it uses AI and may retain chats for up to 30 days. Do not include sensitive personal information in a message.",
-        ],
-      },
-      {
-        title: "Product analytics",
-        body: [
-          "On baeventos.com, Cloudflare Web Analytics counts cookieless page views at the edge. PostHog records page views, referring domains, session replays (with form fields masked), and limited product events without personal text.",
-        ],
-      },
-      {
-        title: "Retention and your choices",
-        body: [
-          `You can delete your account, profile, saved events, and account conversations in Profile settings, or use the ${t("en", "nav_feedback")} option to send a privacy request.`,
-        ],
-      },
-    ],
-  },
-  es: {
-    title: "Política de Privacidad",
-    updated: "Última actualización: abril de 2026",
-    intro:
-      "BA Eventos ayuda a descubrir eventos en Buenos Aires desde la web y nuestro bot de Telegram. Esto es lo que guardamos y para qué se usa.",
-    sections: [
-      {
-        title: "Cuenta y eventos guardados",
-        body: [
-          "Si iniciás sesión, guardamos tu correo electrónico, tu nombre visible, tu preferencia de idioma y los eventos que guardás. Podés entrar con enlace mágico o con Google.",
-        ],
-      },
-      {
-        title: "Chats y Telegram",
-        body: [
-          "En la web, los chats con sesión iniciada se guardan en tu cuenta. Los chats de invitados permanecen en tu navegador.",
-          "El bot de Telegram de BA Eventos usa IA y puede conservar los chats hasta 30 días. No incluyas información personal sensible en un mensaje.",
-        ],
-      },
-      {
-        title: "Analítica del producto",
-        body: [
-          "En baeventos.com, Cloudflare Web Analytics cuenta visitas sin cookies y PostHog registra visitas y eventos limitados del producto con campos de formulario ocultos.",
-        ],
-      },
-      {
-        title: "Conservación y tus opciones",
-        body: [
-          `Podés eliminar tu cuenta, perfil, eventos guardados y conversaciones desde Perfil, o usar la opción ${t("es", "nav_feedback")} para enviarnos una solicitud de privacidad.`,
-        ],
-      },
-    ],
-  },
-} as const;
-
 export const PrivacyPage = Html.component({
   name: "PrivacyPage",
   props: Schema.Struct({ locale: Schema.Literals(["es", "en"]) }),
@@ -94,7 +25,7 @@ export const PrivacyPage = Html.component({
   init: () => null,
   update: ($) => $.model,
   head: ({ props }) => {
-    const text = PRIVACY_COPY[props.locale];
+    const text = getSurfaceCopy(props.locale).privacy;
     const title = `${text.title} | BA Eventos`;
     const canonical = resolveSiteUrl("/privacy");
     const ogImage = resolveSiteUrl("/og-image-2026.jpg");
@@ -120,7 +51,7 @@ export const PrivacyPage = Html.component({
   },
   view: (h, _model) => {
     const props = h.props;
-    const text = PRIVACY_COPY[props.locale];
+    const text = getSurfaceCopy(props.locale).privacy;
     return h.div
       .class("h-full overflow-auto px-5 py-8 sm:px-8")
       .children(
@@ -427,13 +358,7 @@ export const NotFoundPage = Html.component({
 }).make({
   init: () => null,
   update: ($) => $.model,
-  head: ({ props }) => [
-    Head.title(
-      props.locale === "en"
-        ? "Page not found | BA Eventos"
-        : "Página no encontrada | BA Eventos"
-    ),
-  ],
+  head: ({ props }) => [Head.title(t(props.locale, "not_found_head_title"))],
   view: (h) => {
     const props = h.props;
     return h.section
@@ -447,11 +372,7 @@ export const NotFoundPage = Html.component({
             h.p.class("text-sm text-[#ccccd4]").children("404"),
             h.h1
               .class("font-display text-3xl font-bold sm:text-4xl")
-              .children(
-                props.locale === "en"
-                  ? "Page not found"
-                  : "Página no encontrada"
-              ),
+              .children(t(props.locale, "not_found_heading")),
             h.p.class("text-sm text-[#a5a5b2]").children(props.path),
             h.a
               .attr("href", "/")

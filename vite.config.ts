@@ -4,7 +4,6 @@ import path from "node:path";
 
 import { DevToolsVite } from "@effect/ui-devtools/node";
 import { plugin as htmlServer } from "@effect/ui/html/HtmlServerVite";
-import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import tailwindcss from "@tailwindcss/vite";
 import { build as viteBuild, loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
@@ -144,14 +143,6 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     tailwindcss(),
-    paraglideVitePlugin({
-      project: "./project.inlang",
-      outdir: "./src/lib/paraglide",
-      emitTsDeclarations: true,
-      // Cookie-based locale (no URL prefix):
-      // PARAGLIDE_LOCALE cookie → Accept-Language → baseLocale (es).
-      strategy: ["cookie", "preferredLanguage", "baseLocale"],
-    }),
     ...(isVitest
       ? [
           {

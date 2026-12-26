@@ -166,17 +166,13 @@ export const AppNoDeps = AppDef.make({
               "mx-auto flex h-full max-w-md flex-col items-center justify-center gap-3 px-6 text-center text-sm text-[#ccccd4]"
             )
             .children(
-              h.p.children(
-                locale === "en"
-                  ? "Could not load this view."
-                  : "No pudimos cargar esta vista."
-              ),
+              h.p.children(t(locale, "app_load_view_error")),
               h.a
                 .attr("href", AppRoute.print(model.route))
                 .class(
                   "inline-flex min-h-10 items-center rounded-full border border-[#3b3b42] px-4 text-xs font-medium text-[#f6f6f7] hover:border-[#d0ff36]"
                 )
-                .children(locale === "en" ? "Reload" : "Recargar")
+                .children(t(locale, "app_reload"))
             )
         : h.div.attr("aria-busy", "true").class("h-full w-full bg-[#101012]");
 

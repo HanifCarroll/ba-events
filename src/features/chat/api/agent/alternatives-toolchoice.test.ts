@@ -19,7 +19,7 @@ describe("alternatives over the DeepSeek HTTP transport", () => {
     {
       name: "spanish",
       stream: true,
-      prompt: "muéstrame algunas opciones alternativas",
+      prompt: "mostrame algunas opciones alternativas",
     },
     {
       name: "nonStreaming",

@@ -1,10 +1,13 @@
+import { SURFACE_COPY_EN, SURFACE_COPY_ES } from "#shared/copy/index.ts";
 import type { ChatEventPayload } from "#shared/lib/types.ts";
 import { normalizeText } from "#shared/lib/utils/normalize-text.ts";
 
 export const ALTERNATIVES_PROMPT = {
-  en: "show me a few alternative options",
-  es: "muéstrame algunas opciones alternativas",
+  en: SURFACE_COPY_EN.chatSuggestions.alternativesPrompt,
+  es: SURFACE_COPY_ES.chatSuggestions.alternativesPrompt,
 } as const;
+
+const LEGACY_ES_ALTERNATIVES_PROMPT = "muestrame algunas opciones alternativas";
 
 // Full utterances only: an extra neighborhood, date, genre, or task goes to the planner.
 const BARE_ALTERNATIVES =
@@ -15,6 +18,7 @@ export function asksForAlternatives(text: string): boolean {
   return (
     normalized === ALTERNATIVES_PROMPT.en ||
     normalized === normalizeText(ALTERNATIVES_PROMPT.es) ||
+    normalized === LEGACY_ES_ALTERNATIVES_PROMPT ||
     BARE_ALTERNATIVES.test(normalized)
   );
 }

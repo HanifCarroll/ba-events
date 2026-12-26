@@ -1,5 +1,7 @@
 import { Data } from "effect";
 
+import { t } from "#shared/copy/index.ts";
+
 import { normalizeText } from "./text.ts";
 
 /**
@@ -110,8 +112,8 @@ export function formatAdmissionForTelegram(
   locale: "en" | "es"
 ): string | null {
   return Admission.$match(resolveAdmission(input), {
-    Free: () => (locale === "es" ? "Gratis" : "Free"),
-    PayWhatYouCan: () => "A la gorra",
+    Free: () => t(locale, "event_free"),
+    PayWhatYouCan: () => t(locale, "home_price_pay_what_you_can"),
     Paid: ({ amount }) => {
       const formatted = new Intl.NumberFormat(
         locale === "es" ? "es-AR" : "en-US",

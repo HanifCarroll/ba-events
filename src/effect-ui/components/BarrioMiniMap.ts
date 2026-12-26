@@ -8,6 +8,7 @@ import {
   BARRIO_MAP_PATHS,
   BARRIO_MAP_VIEWBOX,
 } from "#features/discovery/lib/barrio-map-paths.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import type { Neighborhood } from "#shared/lib/types.ts";
 
 import { BarrioIndexEntrySchema } from "../api/BaEventosApi.ts";
@@ -74,26 +75,17 @@ function labelFill(
 }
 
 function describeCounts(entry: BarrioEntry, lang: "es" | "en"): string {
-  if (lang === "en") {
-    if (entry.weeklyCount > 0) {
-      const week = `${entry.weeklyCount} ${entry.weeklyCount === 1 ? "event" : "events"} this week`;
-      return entry.todayCount > 0
-        ? `${week} · ${entry.todayCount} today`
-        : week;
-    }
-    if (entry.laterCount > 0) {
-      return `${entry.laterCount} upcoming${entry.nextDateLabel ? ` · next ${entry.nextDateLabel}` : ""}`;
-    }
-    return "No events this week · see nearby";
-  }
+  const c = getSurfaceCopy(lang).discovery.barrioMiniMap;
   if (entry.weeklyCount > 0) {
-    const week = `${entry.weeklyCount} ${entry.weeklyCount === 1 ? "evento" : "eventos"} esta semana`;
-    return entry.todayCount > 0 ? `${week} · ${entry.todayCount} hoy` : week;
+    const week = c.weeklyCount(entry.weeklyCount);
+    return entry.todayCount > 0
+      ? `${week}${c.todaySuffix(entry.todayCount)}`
+      : week;
   }
   if (entry.laterCount > 0) {
-    return `${entry.laterCount} ${entry.laterCount === 1 ? "próximo" : "próximos"}${entry.nextDateLabel ? ` · próximo ${entry.nextDateLabel}` : ""}`;
+    return `${c.upcomingCount(entry.laterCount)}${entry.nextDateLabel ? c.nextDateSuffix(entry.nextDateLabel) : ""}`;
   }
-  return "Sin eventos esta semana · ver cercanos";
+  return c.noEvents;
 }
 
 export const BarrioMiniMap = Html.component({
@@ -123,26 +115,7 @@ export const BarrioMiniMap = Html.component({
       ? (bySlug.get(model.activeSlug) ?? null)
       : null;
 
-    const copy =
-      lang === "en"
-        ? {
-            title: "Buenos Aires map",
-            ariaLabel: "Interactive map of Buenos Aires neighborhoods",
-            prompt: "Hover or tap a neighborhood on the map",
-            legendQuiet: "No listings",
-            legendLater: "Later",
-            legendActive: "More this week",
-            openLabel: "Open",
-          }
-        : {
-            title: "Mapa de CABA",
-            ariaLabel: "Mapa interactivo de los barrios de Buenos Aires",
-            prompt: "Pasá el cursor o tocá un barrio en el mapa",
-            legendQuiet: "Sin fechas",
-            legendLater: "Próximo",
-            legendActive: "Más esta semana",
-            openLabel: "Ver",
-          };
+    const copy = getSurfaceCopy(lang).discovery.barrioMiniMap;
 
     const ariaTitle = (entry: BarrioEntry) =>
       `${entry.name}: ${describeCounts(entry, lang)}`;

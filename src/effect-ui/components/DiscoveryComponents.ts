@@ -10,8 +10,9 @@ import {
   formatVenueProfileChips,
   type PublicVenueProfile,
 } from "#features/discovery/lib/venue-profile-card.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 
-import type { AppLocale } from "../i18n.ts";
+import { t, type AppLocale } from "../i18n.ts";
 import { IconCamera, IconMessageSquare, IconSend } from "./Icons.ts";
 
 export function CopyText<M>(
@@ -47,30 +48,15 @@ export function DiscoveryCta<M>(
   }
 ): View.Content<M> {
   const { lang, onTelegramClick } = options;
-  const cta =
-    lang === "en"
-      ? {
-          heading:
-            options.heading ??
-            "Looking for another neighborhood, day, or vibe?",
-          subtitle:
-            options.subtitle ??
-            "Ask the chat in English or follow our daily and weekend picks.",
-          chat: "Ask the chat",
-          instagram: "Daily & weekend picks on Instagram",
-          telegram: "Ask on Telegram",
-          external: "(opens in a new tab)",
-        }
-      : {
-          heading: options.heading ?? "¿Buscás otro barrio, día o plan?",
-          subtitle:
-            options.subtitle ??
-            "Preguntale al chat o seguí la selección diaria y del finde.",
-          chat: "Preguntar en el chat",
-          instagram: "Selección diaria en Instagram",
-          telegram: "Preguntar en Telegram",
-          external: "(se abre en una pestaña nueva)",
-        };
+  const baseCta = getSurfaceCopy(lang).discovery.cta;
+  const cta = {
+    heading: options.heading ?? baseCta.defaultHeading,
+    subtitle: options.subtitle ?? baseCta.defaultSubtitle,
+    chat: baseCta.chat,
+    instagram: baseCta.instagram,
+    telegram: baseCta.telegram,
+    external: baseCta.external,
+  };
 
   return h.section
     .attrs({
@@ -284,8 +270,8 @@ export function VenueProfileCard<M>(
         ? "en"
         : undefined;
   const chips = formatVenueProfileChips(profile, lang);
-  const newTabHint =
-    lang === "es" ? " (se abre en una pestaña nueva)" : " (opens in a new tab)";
+  const venueCopy = getSurfaceCopy(lang).discovery.venueProfile;
+  const newTabHint = t(lang, "event_bg_new_tab_hint");
 
   return h.section
     .attrs({
@@ -300,14 +286,14 @@ export function VenueProfileCard<M>(
           .class(
             "text-[11px] font-semibold tracking-[0.12em] text-[#8f8f9b] uppercase"
           )
-          .children(lang === "es" ? "Sobre el lugar" : "About the venue"),
+          .children(venueCopy.heading),
         h.p
           .attrs(summaryLang ? { lang: summaryLang } : {})
           .class("mt-2.5 text-sm leading-[1.68] text-[#d5d5db] sm:text-[15px]")
           .children(summary),
         chips.length > 0 &&
           h.ul
-            .attr("aria-label", lang === "es" ? "Características" : "Features")
+            .attr("aria-label", venueCopy.featuresAria)
             .class(
               "mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9c9ca8]"
             )
@@ -331,7 +317,7 @@ export function VenueProfileCard<M>(
               "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#8f8f9b]"
             )
             .children(
-              h.span.children(lang === "es" ? "Fuentes:" : "Sources:"),
+              h.span.children(venueCopy.sourcesLabel),
               ...profile.sources.flatMap((src, idx) => [
                 ...(idx > 0
                   ? [

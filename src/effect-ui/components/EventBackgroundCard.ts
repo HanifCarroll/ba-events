@@ -7,9 +7,10 @@ import {
   formatBackgroundMetadataPills,
   type PublicEventBackground,
 } from "#features/events/lib/event-background-card.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 
 import { PublicEventBackgroundSchema } from "../api/BaEventosApi.ts";
-import type { AppLocale } from "../i18n.ts";
+import { t, type AppLocale } from "../i18n.ts";
 import { IconArrowUpRight, IconPause, IconPlay } from "./Icons.ts";
 
 const AudioStripMessage = UiSchema.TaggedEnum({
@@ -147,16 +148,10 @@ export const AudioPreviewStrip = Html.component({
         : 0;
 
     const label = model.audioError
-      ? props.locale === "es"
-        ? "Adelanto no disponible"
-        : "Preview unavailable"
+      ? t(props.locale, "event_bg_preview_unavailable")
       : model.playing
-        ? props.locale === "es"
-          ? "Pausar adelanto"
-          : "Pause preview"
-        : props.locale === "es"
-          ? "Escuchar adelanto"
-          : "Listen to preview";
+        ? t(props.locale, "event_bg_preview_pause")
+        : t(props.locale, "event_bg_preview_listen");
 
     return h.div.class("mt-4 flex max-w-md items-center gap-3 py-1").children(
       h.button
@@ -179,12 +174,8 @@ export const AudioPreviewStrip = Html.component({
             .class("truncate font-medium text-[#f6f6f7]")
             .children(
               model.audioError
-                ? props.locale === "es"
-                  ? "Adelanto no disponible"
-                  : "Preview unavailable"
-                : props.locale === "es"
-                  ? "Escuchar adelanto"
-                  : "Listen to preview"
+                ? t(props.locale, "event_bg_preview_unavailable")
+                : t(props.locale, "event_bg_preview_listen")
             ),
           h.span
             .class("shrink-0 font-mono text-[11px] text-[#8f8f9b] tabular-nums")
@@ -195,10 +186,7 @@ export const AudioPreviewStrip = Html.component({
         h.div
           .attrs({
             role: "progressbar",
-            "aria-label":
-              props.locale === "es"
-                ? "Progreso del adelanto"
-                : "Preview progress",
+            "aria-label": t(props.locale, "event_bg_preview_progress"),
             "aria-valuemin": "0",
             "aria-valuemax": String(Math.round(model.duration)),
             "aria-valuenow": String(Math.round(model.currentTime)),
@@ -222,15 +210,6 @@ export const AudioPreviewStrip = Html.component({
   },
 });
 
-const EYEBROW_LABELS = {
-  film: { es: "Sobre la película", en: "About the film" },
-  theater: { es: "Sobre la obra", en: "About the show" },
-  music: { es: "Sobre el artista", en: "About the artist" },
-  exhibition: { es: "Sobre la muestra", en: "About the exhibition" },
-  literature: { es: "Sobre el libro", en: "About the book" },
-  other: { es: "Sobre el evento", en: "About the event" },
-} as const;
-
 export const EventBackgroundCard = <M>(
   h: Html.H<M>,
   input: {
@@ -242,7 +221,8 @@ export const EventBackgroundCard = <M>(
 ): View.Content<M> | null => {
   const { background, eventName, locale } = input;
   const headingId = input.headingId ?? "event-background-heading";
-  const eyebrow = EYEBROW_LABELS[background.eyebrowKind][locale];
+  const eyebrow =
+    getSurfaceCopy(locale).eventBackground.eyebrows[background.eyebrowKind];
   const summary =
     locale === "en"
       ? (background.contextEn ?? background.contextEs ?? "")
@@ -263,10 +243,7 @@ export const EventBackgroundCard = <M>(
   );
   if (!hasContent) return null;
 
-  const newTabHint =
-    locale === "es"
-      ? " (se abre en una pestaña nueva)"
-      : " (opens in a new tab)";
+  const newTabHint = t(locale, "event_bg_new_tab_hint");
 
   return h.section
     .attrs({
@@ -288,7 +265,7 @@ export const EventBackgroundCard = <M>(
           .children(summary),
       pills.length > 0 &&
         h.ul
-          .attr("aria-label", locale === "es" ? "Detalles" : "Details")
+          .attr("aria-label", t(locale, "event_bg_details_label"))
           .class(
             `${summary ? "mt-3.5" : "mt-2.5"} flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9c9ca8]`
           )
@@ -327,11 +304,7 @@ export const EventBackgroundCard = <M>(
                 )
                 .children(
                   IconPlay(h, "size-3.5"),
-                  h.span.children(
-                    locale === "es"
-                      ? "Ver tráiler en YouTube"
-                      : "Watch trailer on YouTube"
-                  ),
+                  h.span.children(t(locale, "event_bg_watch_trailer")),
                   h.span.class("sr-only").children(newTabHint)
                 ),
             links.bandcampUrl &&
@@ -371,7 +344,7 @@ export const EventBackgroundCard = <M>(
             "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#8f8f9b]"
           )
           .children(
-            h.span.children(locale === "es" ? "Fuentes:" : "Sources:"),
+            h.span.children(t(locale, "event_bg_sources_label")),
             ...background.sources.flatMap((src, idx) => [
               ...(idx > 0
                 ? [

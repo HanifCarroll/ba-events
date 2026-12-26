@@ -90,7 +90,7 @@ async function requestLink(p, email) {
 }
 
 const signInTitle = (p) => heading(main(p), "Bienvenido");
-const receipt = (p) => heading(main(p), "Revisa tu correo");
+const receipt = (p) => heading(main(p), "Revisá tu correo");
 const account = (p) => button(homeNav(p), "visitante");
 
 async function sendFixtureLink({ p, go }) {

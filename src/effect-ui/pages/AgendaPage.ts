@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
 import { getGuideByParentHub } from "#features/discovery/lib/guide-pages.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import {
@@ -15,6 +16,7 @@ import {
   VenueProfileCard,
 } from "../components/DiscoveryComponents.ts";
 import { renderHomeAgenda } from "../components/HomeAgenda.ts";
+import { t } from "../i18n.ts";
 import { DiscoveryAgendaQuery } from "../services/CatalogFeed.ts";
 
 export const AgendaPageProps = Schema.Struct({
@@ -177,9 +179,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                                     h.span
                                       .class("sr-only")
                                       .children(
-                                        data.lang === "es"
-                                          ? " (se abre en una pestaña nueva)"
-                                          : " (opens in a new tab)"
+                                        t(data.lang, "event_bg_new_tab_hint")
                                       )
                                 )
                             : item.value
@@ -247,9 +247,8 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                           "mt-4 inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-4 text-sm font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110] sm:mt-0"
                         )
                         .children(
-                          relatedGuide.lang === "en"
-                            ? "Read the guide →"
-                            : "Leer la guía →"
+                          getSurfaceCopy(relatedGuide.lang).discovery.agenda
+                            .readGuideLink
                         )
                     )
                 );

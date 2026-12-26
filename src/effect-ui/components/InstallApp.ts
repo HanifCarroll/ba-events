@@ -149,12 +149,7 @@ export const InstallAppNoDeps = Html.component({
           "flex flex-wrap items-center justify-center gap-3 border-b border-[#3b3b42] bg-[#19191d] px-4 py-2 text-xs text-[#eeeeef]"
         )
         .children(
-          !model.online &&
-            h.span.children(
-              locale === "es"
-                ? "Sin conexión. Mostrando contenido guardado."
-                : "Offline. Showing cached content."
-            ),
+          !model.online && h.span.children(t(locale, "pwa_offline_status")),
           model.updateReady &&
             h.button
               .attr("type", "button")
@@ -164,11 +159,7 @@ export const InstallAppNoDeps = Html.component({
               .on("click", InstallAppMessage.RequestedReloadUpdate())
               .children(
                 IconRotateCw(h, "size-3.5"),
-                h.span.children(
-                  locale === "es"
-                    ? "Nueva versión disponible · Actualizar"
-                    : "Update available · Reload"
-                )
+                h.span.children(t(locale, "pwa_update_available"))
               )
         );
     }

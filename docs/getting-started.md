@@ -11,7 +11,7 @@ bun install --frozen-lockfile
 bun run cloudflare:ci
 ```
 
-`cloudflare:ci` generates translations, runs the deterministic Vitest suite on Node, checks Svelte/TypeScript and Effect diagnostics, and checks whitespace. These checks use synthetic fixtures and do not require a real `.env` file. To compile the app without connecting to providers, use placeholder public settings:
+`cloudflare:ci` runs the deterministic Vitest suite on Node, checks TypeScript, Effect Oxlint, and Effect diagnostics, and checks whitespace. Bilingual copy lives directly in typed TypeScript modules under `src/shared/copy/` with no separate translation generation step. These checks use synthetic fixtures and do not require a real `.env` file. To compile the app without connecting to providers, use placeholder public settings:
 
 ```sh
 PUBLIC_POSTHOG_KEY= \
@@ -24,10 +24,11 @@ The build compiles the application; it does not deploy it. These placeholders ar
 ## 2. Explore the UI
 
 ```sh
-bun run storybook
+bun run dev
+bun run test:stories
 ```
 
-Open `http://localhost:6006`. The gallery supplies mock authentication, saved events, analytics, and speech helpers. See [Storybook](storybook.md) for browser tests and accessibility checks.
+`bun run dev` starts the local Effect UI dev server on port 3001, and `bun run test:stories` runs deterministic Spanish and English component story suites using synthetic fixtures. See [Component stories](storybook.md) for story testing details.
 
 ## Reading the operational code
 

@@ -1,6 +1,7 @@
 import { Command, Component, Mount } from "@effect/ui";
 import { Effect, Queue, Schema, Stream } from "effect";
 
+import { LOCALE_COOKIE_NAME } from "#shared/copy/index.ts";
 import {
   track,
   trackAgendaCardClick,
@@ -15,7 +16,7 @@ export const SetLocaleCookie = Command.make(
     Effect.sync(() => {
       if (typeof document === "undefined") return Component.noop;
       /* oxlint-disable-next-line unicorn/no-document-cookie -- explicit cookie persistence for SSR locale */
-      document.cookie = `PARAGLIDE_LOCALE=${locale}; path=/; max-age=34560000; samesite=lax`;
+      document.cookie = `${LOCALE_COOKIE_NAME}=${locale}; path=/; max-age=34560000; samesite=lax`;
       return Component.noop;
     })
 );

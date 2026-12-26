@@ -19,7 +19,7 @@ const ROOT_FILES = [
   "oxfmt.config.ts",
   "vite.config.ts",
 ];
-const IGNORE_SEGMENTS = ["src/lib/paraglide/", "node_modules/", "dist/"];
+const IGNORE_SEGMENTS = ["node_modules/", "dist/"];
 const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".mjs"]);
 
 interface EscapeCounts {

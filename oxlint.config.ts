@@ -9,7 +9,6 @@ export default defineConfig({
   jsPlugins: ["./scripts/oxlint-plugin-baeventos.mjs"],
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
-    "src/lib/paraglide/**",
     "**/*.d.ts",
     "**/*.{js,jsx,mjs,cjs}",
   ],

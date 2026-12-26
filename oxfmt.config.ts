@@ -5,7 +5,6 @@ export default defineConfig({
   ...ultracite,
   ignorePatterns: [
     ...(ultracite.ignorePatterns ?? []),
-    "src/lib/paraglide/**",
     ".agents/traits/**",
     "migrations/**",
     "openspec/**",

@@ -5,6 +5,7 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema } from "effect";
 
 import { DisplayNameFormSchema } from "#shared/contracts/user.ts";
+import { getSurfaceCopy } from "#shared/copy/index.ts";
 
 import { SessionUserSchema } from "../api/BaEventosApi.ts";
 import {
@@ -71,54 +72,7 @@ export const ProfilePageMessage = UiSchema.TaggedEnum({
   CompletedDelete: { result: DeleteAccountResult },
 });
 
-const profileCopy = (locale: AppLocale) =>
-  locale === "es"
-    ? {
-        heading: "Perfil",
-        subtitle: "Administrá tu perfil y tus preferencias de cuenta",
-        account: "Cuenta",
-        email: "Email",
-        displayName: "Nombre para mostrar",
-        displayNamePlaceholder: "Escribí tu nombre",
-        displayNameInvalid: "Nombre inválido",
-        displayNameUpdated: "¡Nombre actualizado!",
-        save: "Guardar",
-        language: "Idioma",
-        dangerZone: "Zona de peligro",
-        dangerDesc:
-          "Eliminá permanentemente tu cuenta y todos tus datos asociados. Esta acción no se puede deshacer.",
-        deleteButton: "Eliminar cuenta",
-        deleteDialogTitle: "Eliminar cuenta",
-        deleteDialogDesc:
-          "Esto eliminará permanentemente tu cuenta y todos tus eventos guardados. Esta acción no se puede deshacer.",
-        deleteTypePrefix: "Escribí",
-        deleteTypeSuffix: "para confirmar",
-        cancel: "Cancelar",
-        finishSignOut: "Terminar cierre de sesión",
-      }
-    : {
-        heading: "Profile",
-        subtitle: "Manage your profile and account preferences",
-        account: "Account",
-        email: "Email",
-        displayName: "Display Name",
-        displayNamePlaceholder: "Enter your display name",
-        displayNameInvalid: "Invalid display name",
-        displayNameUpdated: "Display name updated!",
-        save: "Save",
-        language: "Language",
-        dangerZone: "Danger Zone",
-        dangerDesc:
-          "Permanently delete your account and all associated data. This action cannot be undone.",
-        deleteButton: "Delete Account",
-        deleteDialogTitle: "Delete Account",
-        deleteDialogDesc:
-          "This will permanently delete your account, including all your saved events. This action cannot be undone.",
-        deleteTypePrefix: "Type",
-        deleteTypeSuffix: "to confirm",
-        cancel: "Cancel",
-        finishSignOut: "Finish signing out",
-      };
+const profileCopy = (locale: AppLocale) => getSurfaceCopy(locale).profile;
 
 export const ProfilePageNoDeps = Html.component({
   name: "ProfilePage",
