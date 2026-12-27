@@ -35,16 +35,20 @@ function fillFor(
   isActive: boolean,
   dimmed: boolean
 ): string {
-  if (isActive) return "#d0ff36";
-  if (dimmed) return "#151518";
+  if (isActive) return "var(--color-primary)";
+  if (dimmed) return "var(--color-surface-recessed)";
   if (entry.weeklyCount > 0) {
     const ratio = entry.weeklyCount / maxWeekly;
-    if (entry.weeklyCount >= 12 || ratio >= 0.65) return "#97bd26";
-    if (entry.weeklyCount >= 4 || ratio >= 0.25) return "#485c16";
-    return "#263010";
+    if (entry.weeklyCount >= 12 || ratio >= 0.65) {
+      return "var(--color-primary-muted)";
+    }
+    if (entry.weeklyCount >= 4 || ratio >= 0.25) {
+      return "var(--color-primary-tint-border)";
+    }
+    return "var(--color-primary-tint)";
   }
-  if (entry.laterCount > 0) return "#22242c";
-  return "#18181c";
+  if (entry.laterCount > 0) return "var(--color-surface-hover)";
+  return "var(--color-surface-subtle)";
 }
 
 function strokeFor(
@@ -52,11 +56,11 @@ function strokeFor(
   isActive: boolean,
   dimmed: boolean
 ): string {
-  if (isActive) return "#ffffff";
-  if (dimmed) return "#232329";
-  if (entry.weeklyCount > 0) return "#3a471a";
-  if (entry.laterCount > 0) return "#4a4a55";
-  return "#2e2e35";
+  if (isActive) return "var(--color-field)";
+  if (dimmed) return "var(--color-surface-hover)";
+  if (entry.weeklyCount > 0) return "var(--color-primary-tint-border)";
+  if (entry.laterCount > 0) return "var(--color-border-strong)";
+  return "var(--color-border-subtle)";
 }
 
 function labelFill(
@@ -65,13 +69,13 @@ function labelFill(
   isActive: boolean,
   dimmed: boolean
 ): string {
-  if (isActive) return "#101012";
-  if (dimmed) return "#5c5c66";
+  if (isActive) return "var(--color-background)";
+  if (dimmed) return "var(--color-ink-dim)";
   if (entry.weeklyCount >= 12 || entry.weeklyCount / maxWeekly >= 0.65) {
-    return "#101012";
+    return "var(--color-background)";
   }
-  if (entry.weeklyCount > 0) return "#eeeeef";
-  return "#9a9aa6";
+  if (entry.weeklyCount > 0) return "var(--color-foreground-soft)";
+  return "var(--color-ink-faint)";
 }
 
 function describeCounts(entry: BarrioEntry, lang: "es" | "en"): string {
@@ -122,7 +126,7 @@ export const BarrioMiniMap = Html.component({
 
     return h.aside
       .attr("data-section", "barrio-minimap")
-      .class("rounded-2xl border border-[#3b3b42] bg-[#19191d] p-4")
+      .class("rounded-2xl border border-border bg-card p-4")
       .children(
         h.div
           .class(
@@ -130,19 +134,19 @@ export const BarrioMiniMap = Html.component({
           )
           .children(
             h.h2
-              .class("text-sm font-semibold text-[#f6f6f7]")
+              .class("text-sm font-semibold text-foreground")
               .children(copy.title),
             h.div
               .attr("aria-hidden", "true")
               .class(
-                "flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#b4b4c0]"
+                "flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-ink-subtle"
               )
               .children(
                 h.span
                   .class("inline-flex items-center gap-1 whitespace-nowrap")
                   .children(
                     h.span.class(
-                      "inline-block size-2.5 shrink-0 rounded-xs border border-[#2e2e35] bg-[#18181c]"
+                      "inline-block size-2.5 shrink-0 rounded-xs border border-border-subtle bg-surface-subtle"
                     ),
                     copy.legendQuiet
                   ),
@@ -150,7 +154,7 @@ export const BarrioMiniMap = Html.component({
                   .class("inline-flex items-center gap-1 whitespace-nowrap")
                   .children(
                     h.span.class(
-                      "inline-block size-2.5 shrink-0 rounded-xs border border-[#4a4a55] bg-[#22242c]"
+                      "inline-block size-2.5 shrink-0 rounded-xs border border-border-strong bg-surface-hover"
                     ),
                     copy.legendLater
                   ),
@@ -158,7 +162,7 @@ export const BarrioMiniMap = Html.component({
                   .class("inline-flex items-center gap-1 whitespace-nowrap")
                   .children(
                     h.span.class(
-                      "inline-block size-2.5 shrink-0 rounded-xs bg-[#97bd26]"
+                      "inline-block size-2.5 shrink-0 rounded-xs bg-primary-muted"
                     ),
                     copy.legendActive
                   )
@@ -258,7 +262,7 @@ export const BarrioMiniMap = Html.component({
         h.div
           .attr("aria-live", "polite")
           .class(
-            "mt-2 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-[#2d2d34] bg-[#121215] px-3 py-2 text-xs"
+            "mt-2 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-recessed px-3 py-2 text-xs"
           )
           .children(
             activeBarrio
@@ -267,20 +271,20 @@ export const BarrioMiniMap = Html.component({
                     .class("min-w-0")
                     .children(
                       h.p
-                        .class("truncate font-semibold text-[#f6f6f7]")
+                        .class("truncate font-semibold text-foreground")
                         .children(activeBarrio.name),
                       h.p
-                        .class("truncate text-[#ccccd4]")
+                        .class("truncate text-muted-foreground")
                         .children(describeCounts(activeBarrio, lang))
                     ),
                   h.a
                     .attr("href", activeBarrio.href)
                     .class(
-                      "shrink-0 font-semibold text-[#d0ff36] underline underline-offset-4"
+                      "shrink-0 font-semibold text-primary underline underline-offset-4"
                     )
                     .children(copy.openLabel),
                 ]
-              : h.p.class("text-[#a5a5b2]").children(copy.prompt)
+              : h.p.class("text-ink-subtle").children(copy.prompt)
           )
       );
   },

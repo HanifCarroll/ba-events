@@ -1,0 +1,130 @@
+import "../tokens/colors.elyx" as c
+import "../tokens/lengths.elyx" as l
+
+export primaryPillButton = frame {
+  meta: {code: "src/effect-ui/components/BaButton.ts#BaButton"},
+  left: 40px,
+  top: 40px,
+  height: 44px,
+  layout: {
+    stack: {justify-content: .center, align-items: .center, item-gap: 8px}
+  },
+  fill: c.colors.primary,
+  corner-radius: l.radius.pill,
+  padding: [0px, 18px],
+  children: label,
+
+  label = text {
+    fill: c.colors.primary-foreground,
+    contents: "Preguntar en el chat",
+    font-size: 14,
+    font-style: "Bold"
+  }
+}
+
+export tintPillButton = frame {
+  meta: {code: "src/effect-ui/components/BaButton.ts#BaButton"},
+  left: 40px,
+  top: 140px,
+  height: 44px,
+  layout: {
+    stack: {justify-content: .center, align-items: .center, item-gap: 8px}
+  },
+  fill: c.colors.background,
+  border: c.colors.border,
+  corner-radius: l.radius.pill,
+  padding: [0px, 16px],
+  children: label,
+
+  label = text {
+    fill: c.colors.primary,
+    contents: "Seguir en Instagram",
+    font-size: 14,
+    font-style: "Medium"
+  }
+}
+
+export outlineButton = frame {
+  meta: {code: "src/effect-ui/components/BaButton.ts#BaButton"},
+  left: 40px,
+  top: 240px,
+  height: 44px,
+  layout: {
+    stack: {justify-content: .center, align-items: .center, item-gap: 8px}
+  },
+  fill: c.colors.card,
+  border: c.colors.border,
+  corner-radius: l.radius.pill,
+  padding: [0px, 14px],
+  children: label,
+
+  label = text {
+    fill: c.colors.foreground-secondary,
+    contents: "EN",
+    font-size: 12,
+    font-style: "Bold"
+  }
+}
+
+export filterPillActive = frame {
+  meta: {code: "src/effect-ui/components/Pill.ts#Pill"},
+  left: 40px,
+  top: 340px,
+  height: 44px,
+  layout: {
+    stack: {justify-content: .center, align-items: .center, item-gap: 6px}
+  },
+  fill: c.colors.primary,
+  border: c.colors.primary,
+  corner-radius: l.radius.pill,
+  padding: [0px, 14px],
+  children: label,
+
+  label = text {
+    fill: c.colors.primary-foreground,
+    contents: "Hoy",
+    font-size: 14,
+    font-style: "Bold"
+  }
+}
+
+export filterPillDefault = frame {
+  meta: {code: "src/effect-ui/components/Pill.ts#Pill"},
+  left: 160px,
+  top: 340px,
+  height: 44px,
+  layout: {
+    stack: {justify-content: .center, align-items: .center, item-gap: 6px}
+  },
+  fill: c.colors.background,
+  border: c.colors.primary,
+  corner-radius: l.radius.pill,
+  padding: [0px, 14px],
+  children: label,
+
+  label = text {
+    fill: c.colors.primary,
+    contents: "Este finde",
+    font-size: 14,
+    font-style: "Medium"
+  }
+}
+
+export statusPillWarning = frame {
+  meta: {code: "src/effect-ui/components/Pill.ts#Pill"},
+  left: 40px,
+  top: 440px,
+  layout: {stack: {align-items: .center, item-gap: 6px}},
+  fill: c.colors.warning-surface,
+  border: c.colors.warning-border,
+  corner-radius: l.radius.pill,
+  padding: [4px, 10px],
+  children: label,
+
+  label = text {
+    fill: c.colors.warning,
+    contents: "Reprogramado",
+    font-size: 12,
+    font-style: "Medium"
+  }
+}

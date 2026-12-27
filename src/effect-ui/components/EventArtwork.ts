@@ -100,7 +100,9 @@ export const EventArtwork = Html.component({
       );
 
     return h.div
-      .class(`relative overflow-hidden rounded-[2px] bg-[#16161a] ${className}`)
+      .class(
+        `relative overflow-hidden rounded-[2px] bg-surface-subtle ${className}`
+      )
       .style({ aspectRatio: ratio })
       .children(blurFill && renderPicture(true), renderPicture(false));
   },

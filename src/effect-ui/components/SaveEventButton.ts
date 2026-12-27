@@ -211,7 +211,7 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
                 tooltip
                   .popup(
                     h.div.class(
-                      "rounded-md border border-[#3b3b42] bg-[#1d1d23] px-2.5 py-1 text-xs text-[#f6f6f7] shadow-md"
+                      "rounded-md border border-border bg-popover px-2.5 py-1 text-xs text-foreground shadow-md"
                     )
                   )
                   .children(signInLabel)
@@ -287,7 +287,7 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
               tooltip
                 .popup(
                   h.div.class(
-                    "rounded-md border border-[#3b3b42] bg-[#1d1d23] px-2.5 py-1 text-xs text-[#f6f6f7] shadow-md"
+                    "rounded-md border border-border bg-popover px-2.5 py-1 text-xs text-foreground shadow-md"
                   )
                 )
                 .children(

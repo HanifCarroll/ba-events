@@ -1,0 +1,164 @@
+import "../tokens/colors.elyx" as c
+import "../components/buttons.elyx" as btn
+import "../components/forms.elyx" as forms
+import "../components/shell.elyx" as shell
+import "../components/cards.elyx" as cards
+
+export homeAgendaDesktop = frame {
+  doc: "Desktop homepage showing dark editorial chrome, Ask composer, filter pills, and agenda cards.",
+  meta: {code: "src/effect-ui/pages/HomePage.ts#HomePageNoDeps"},
+  left: 40px,
+  top: 40px,
+  width: 1440px,
+  layout: {stack: {direction: .column, item-gap: 28px}},
+  fill: c.colors.background,
+  padding: [0px, 0px, 48px],
+  children: [header, hero, filters, grid, cta],
+
+  header = frame : shell.topBar {
+    left: 0px,
+    top: 0px
+  }
+
+  hero = frame {
+    width: 1440px,
+    layout: {stack: {direction: .column, item-gap: 16px}},
+    padding: [16px, 48px, 0px],
+    children: [headline, subhead, composer],
+
+    headline = text {
+      fill: c.colors.foreground,
+      contents: "Cultura independiente en Buenos Aires",
+      font-size: 40,
+      font-family: "Georgia",
+      font-style: "Bold"
+    }
+
+    subhead = text {
+      fill: c.colors.muted-foreground,
+      contents: "Agenda actualizada de música, teatro, cine, muestras y ferias por barrio.",
+      font-size: 16
+    }
+
+    composer = frame : forms.askComposer {
+      left: 0px,
+      top: 0px
+    }
+  }
+
+  filters = frame {
+    width: 1440px,
+    layout: {stack: {align-items: .center, item-gap: 10px}},
+    padding: [0px, 48px],
+    children: [fHoy, fFinde, fGratis, fMusica],
+
+    fHoy = frame : btn.filterPillActive {
+      left: 0px,
+      top: 0px
+    }
+
+    fFinde = frame : btn.filterPillDefault {
+      left: 0px,
+      top: 0px
+    }
+
+    fGratis = frame : btn.filterPillDefault {
+      left: 0px,
+      top: 0px,
+
+      label {
+        contents: "Gratis"
+      }
+    }
+
+    fMusica = frame : btn.filterPillDefault {
+      left: 0px,
+      top: 0px,
+
+      label {
+        contents: "Música"
+      }
+    }
+  }
+
+  grid = frame {
+    width: 1440px,
+    layout: {stack: {item-gap: 32px}},
+    padding: [0px, 48px],
+    children: [card1, card2, card3, card4],
+
+    card1 = frame : cards.agendaEventCard {
+      left: 0px,
+      top: 0px
+    }
+
+    card2 = frame : cards.agendaEventCard {
+      left: 0px,
+      top: 0px,
+
+      body {
+        dateLine {
+          contents: "Sáb 28 · 20:30"
+        }
+
+        titleLine {
+          contents: "Obra: La Piel del Río"
+        }
+
+        venueLine {
+          contents: "Teatro Beckett · Abasto"
+        }
+      }
+    }
+
+    card3 = frame : cards.agendaEventCard {
+      left: 0px,
+      top: 0px,
+
+      body {
+        dateLine {
+          contents: "Dom 29 · 18:00"
+        }
+
+        titleLine {
+          contents: "Ciclo de Cine 35mm"
+        }
+
+        venueLine {
+          contents: "Cine Arte Cacodelphia · Microcentro"
+        }
+      }
+    }
+
+    card4 = frame : cards.agendaEventCard {
+      left: 0px,
+      top: 0px,
+
+      body {
+        dateLine {
+          contents: "Dom 29 · 15:00"
+        }
+
+        titleLine {
+          contents: "Feria de Libros y Gráfica"
+        }
+
+        venueLine {
+          contents: "Parque Centenario · Caballito"
+        }
+      }
+    }
+  }
+
+  cta = frame {
+    width: 1440px,
+    layout: {stack: {direction: .column}},
+    padding: [8px, 48px, 0px],
+    children: band,
+
+    band = frame : shell.discoveryCtaBand {
+      left: 0px,
+      top: 0px
+    }
+  }
+}

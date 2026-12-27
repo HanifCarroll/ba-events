@@ -200,7 +200,7 @@ export const HomeAgendaCard = Html.component({
                 .attrs({ id, role: "tooltip" })
                 .attr("hidden", isOpen ? undefined : "")
                 .class(
-                  "absolute inset-x-0 top-full z-20 border-l-2 border-[#d0ff36] bg-[#28282f] px-3 py-2 text-sm font-normal text-[#eeeeef]"
+                  "absolute inset-x-0 top-full z-20 border-l-2 border-primary bg-secondary px-3 py-2 text-sm font-normal text-foreground-soft"
                 )
                 .children(t(locale, key))
             )
@@ -259,7 +259,7 @@ export const HomeAgendaCard = Html.component({
 
     return h.article
       .attr("data-section", "event-card")
-      .class("agenda-card flex min-w-0 flex-col border-b border-[#3b3b42] pb-3")
+      .class("agenda-card flex min-w-0 flex-col border-b border-border pb-3")
       .on("keydown", (e) =>
         e.key === "Escape" && visibleTooltip
           ? HomeAgendaCardMessage.DismissedGlossary()
@@ -285,7 +285,7 @@ export const HomeAgendaCard = Html.component({
                   alt: event.name,
                   loading: index < 4 ? "eager" : "lazy",
                   fetchpriority: index === 0 ? "high" : "auto",
-                  className: "w-full rounded-none! bg-[#1d1d23]!",
+                  className: "w-full rounded-none! bg-popover!",
                 },
               })
             ),
@@ -303,12 +303,12 @@ export const HomeAgendaCard = Html.component({
                   h.span
                     .attr("data-event-kind", eventKind ?? "")
                     .class(
-                      "inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]"
+                      "inline-flex items-center rounded-sm border border-border-subtle bg-popover px-1.5 py-0.5 text-[11px] leading-none font-medium text-muted-foreground"
                     )
                     .children(kindLabel),
                 h.div
                   .class(
-                    `text-[#d0ff36] ${
+                    `text-primary ${
                       !hasTime && !ongoingFromEarlierDay
                         ? "hidden md:inline"
                         : ""
@@ -336,28 +336,30 @@ export const HomeAgendaCard = Html.component({
                   )
                   .children(renderGlossaryText(event.name, "title"))
               ),
-            h.p.class("relative text-xs leading-snug text-[#ccccd4]").children(
-              ...(barrioLink
-                ? [
-                    ...(event.venue_name
-                      ? [
-                          ...renderGlossaryText(event.venue_name, "meta"),
-                          h.text(" · "),
-                        ]
-                      : []),
-                    h.a
-                      .attr("href", barrioLink)
-                      .class(
-                        "relative z-10 underline-offset-4 hover:underline focus-visible:underline"
-                      )
-                      .children(event.venue_neighborhood ?? ""),
-                  ]
-                : renderGlossaryText(venue, "meta")),
-              h.span.class("hidden md:inline").children(" · "),
-              h.span
-                .class("block text-[#f6f6f7] md:inline md:text-inherit")
-                .children(renderGlossaryText(price, "price"))
-            )
+            h.p
+              .class("relative text-xs leading-snug text-muted-foreground")
+              .children(
+                ...(barrioLink
+                  ? [
+                      ...(event.venue_name
+                        ? [
+                            ...renderGlossaryText(event.venue_name, "meta"),
+                            h.text(" · "),
+                          ]
+                        : []),
+                      h.a
+                        .attr("href", barrioLink)
+                        .class(
+                          "relative z-10 underline-offset-4 hover:underline focus-visible:underline"
+                        )
+                        .children(event.venue_neighborhood ?? ""),
+                    ]
+                  : renderGlossaryText(venue, "meta")),
+                h.span.class("hidden md:inline").children(" · "),
+                h.span
+                  .class("block text-foreground md:inline md:text-inherit")
+                  .children(renderGlossaryText(price, "price"))
+              )
           )
         ),
         h.div
@@ -378,7 +380,7 @@ export const HomeAgendaCard = Html.component({
                     : t(locale, "home_view_event_named", { name: event.name }),
                 })
                 .class(
-                  "action-link inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-[#ccccd4] underline-offset-4 hover:text-white hover:underline focus-visible:underline"
+                  "action-link inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-muted-foreground underline-offset-4 hover:text-white hover:underline focus-visible:underline"
                 )
                 .on("click", HomeAgendaCardMessage.ClickedSource())
                 .children(
@@ -404,7 +406,7 @@ export const HomeAgendaCard = Html.component({
                   }),
                 })
                 .class(
-                  "action-ask inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-[#d0ff36] underline-offset-4 hover:underline focus-visible:underline"
+                  "action-ask inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-primary underline-offset-4 hover:underline focus-visible:underline"
                 )
                 .on("click", HomeAgendaCardMessage.ClickedAsk())
                 .children(

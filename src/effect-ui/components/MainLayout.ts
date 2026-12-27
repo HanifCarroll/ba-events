@@ -187,7 +187,7 @@ export const MainLayoutChromeNoDeps = Html.component({
             "aria-label": t(navLocale, "nav_switch_language"),
           })
           .class(
-            `inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36] ${extraClass}`
+            `inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground-secondary transition-colors hover:border-primary hover:bg-primary-tint-subtle hover:text-primary ${extraClass}`
           )
           .on("click", MainLayoutShellMessage.ClickedSwitchLocale())
           .children(otherLocale.toUpperCase());
@@ -200,7 +200,7 @@ export const MainLayoutChromeNoDeps = Html.component({
             "aria-label": `${alternate.language.toUpperCase()}: ${alternate.label}`,
           })
           .class(
-            `inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36] ${extraClass}`
+            `inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-border bg-card px-3 text-xs font-semibold text-foreground-secondary transition-colors hover:border-primary hover:bg-primary-tint-subtle hover:text-primary ${extraClass}`
           )
           .on("click", MainLayoutShellMessage.ClosedMenu())
           .children(alternate.language.toUpperCase());
@@ -230,7 +230,7 @@ export const MainLayoutChromeNoDeps = Html.component({
         "aria-expanded": model.menuOpen ? "true" : "false",
       })
       .class(
-        "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#d5d5db] hover:bg-[#19191d] hover:text-white"
+        "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-foreground-secondary hover:bg-card hover:text-white"
       );
 
     const drawerMarkup = Drawer(h, {
@@ -261,7 +261,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                     h.div
                       .attr("id", "app-nav-drawer")
                       .class(
-                        "flex h-full w-full max-w-sm flex-col justify-between overflow-y-auto border-l border-[#26262c] bg-[#101012] p-5 text-[#eeeeef] shadow-2xl"
+                        "flex h-full w-full max-w-sm flex-col justify-between overflow-y-auto border-l border-border-subtle bg-background p-5 text-foreground-soft shadow-2xl"
                       )
                   )
                   .children(
@@ -271,7 +271,9 @@ export const MainLayoutChromeNoDeps = Html.component({
                         .children(
                           drawer
                             .title(
-                              h.h2.class("text-sm font-semibold text-[#f6f6f7]")
+                              h.h2.class(
+                                "text-sm font-semibold text-foreground"
+                              )
                             )
                             .children(t(navLocale, "nav_mobile_menu")),
                           drawer
@@ -283,7 +285,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                                   t(navLocale, "nav_close_menu")
                                 )
                                 .class(
-                                  "inline-flex size-10 items-center justify-center rounded-lg text-[#a5a5b2] hover:bg-[#19191d] hover:text-white"
+                                  "inline-flex size-10 items-center justify-center rounded-lg text-ink-subtle hover:bg-card hover:text-white"
                                 )
                             )
                             .children(IconX(h, "size-5"))
@@ -294,7 +296,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                           h.button
                             .attr("type", "button")
                             .class(
-                              "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-4 text-sm font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110] lg:hidden"
+                              "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-primary/60 bg-primary-tint px-4 text-sm font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-tint-hover lg:hidden"
                             )
                             .on("click", MainLayoutShellMessage.ClickedChat())
                             .children(
@@ -308,7 +310,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                           h.section.class("space-y-1.5").children(
                             h.p
                               .class(
-                                "px-3 text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase lg:hidden"
+                                "px-3 text-[11px] font-semibold tracking-wider text-ink-faint uppercase lg:hidden"
                               )
                               .children(t(navLocale, "nav_section_agenda")),
                             h.div.class("flex flex-col gap-0.5").children(
@@ -322,8 +324,8 @@ export const MainLayoutChromeNoDeps = Html.component({
                                 .class(
                                   `flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors ${
                                     isAgendaActive(pathname, "/")
-                                      ? "bg-[#29320c] text-[#d0ff36]"
-                                      : "text-[#d5d5db] hover:bg-[#19191d] hover:text-white"
+                                      ? "bg-primary-tint text-primary"
+                                      : "text-foreground-secondary hover:bg-card hover:text-white"
                                   }`
                                 )
                                 .on(
@@ -350,8 +352,8 @@ export const MainLayoutChromeNoDeps = Html.component({
                                   .class(
                                     `flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors lg:hidden ${
                                       active
-                                        ? "bg-[#29320c] text-[#d0ff36]"
-                                        : "text-[#d5d5db] hover:bg-[#19191d] hover:text-white"
+                                        ? "bg-primary-tint text-primary"
+                                        : "text-foreground-secondary hover:bg-card hover:text-white"
                                     }`
                                   )
                                   .on(
@@ -394,8 +396,8 @@ export const MainLayoutChromeNoDeps = Html.component({
                                     .class(
                                       `inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-medium transition-colors ${
                                         active
-                                          ? "border-[#d0ff36] bg-[#29320c] text-[#d0ff36]"
-                                          : "border-[#2f2f36] bg-[#16161a] text-[#ccccd4] hover:border-[#d0ff36] hover:text-[#d0ff36]"
+                                          ? "border-primary bg-primary-tint text-primary"
+                                          : "border-border-subtle bg-surface-subtle text-muted-foreground hover:border-primary hover:text-primary"
                                       }`
                                     )
                                     .on(
@@ -409,7 +411,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                           props.user &&
                             h.section
                               .class(
-                                "space-y-0.5 border-t border-[#26262c] pt-3"
+                                "space-y-0.5 border-t border-border-subtle pt-3"
                               )
                               .children(
                                 userMenu.map((item) => {
@@ -428,8 +430,8 @@ export const MainLayoutChromeNoDeps = Html.component({
                                     .class(
                                       `flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors ${
                                         active
-                                          ? "bg-[#29320c] text-[#d0ff36]"
-                                          : "text-[#d5d5db] hover:bg-[#19191d] hover:text-white"
+                                          ? "bg-primary-tint text-primary"
+                                          : "text-foreground-secondary hover:bg-card hover:text-white"
                                       }`
                                     )
                                     .on(
@@ -443,11 +445,13 @@ export const MainLayoutChromeNoDeps = Html.component({
                                 })
                               ),
                           h.section
-                            .class("space-y-2 border-t border-[#26262c] pt-3")
+                            .class(
+                              "space-y-2 border-t border-border-subtle pt-3"
+                            )
                             .children(
                               h.p
                                 .class(
-                                  "px-1 text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase"
+                                  "px-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase"
                                 )
                                 .children(t(navLocale, "nav_section_follow")),
                               h.div.class("grid grid-cols-2 gap-2").children(
@@ -458,7 +462,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                                     rel: "noopener noreferrer",
                                   })
                                   .class(
-                                    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#2f2f36] bg-[#16161a] px-3 text-sm font-medium text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
+                                    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-subtle px-3 text-sm font-medium text-foreground-secondary transition-colors hover:border-primary hover:bg-primary-tint-subtle hover:text-primary"
                                   )
                                   .on(
                                     "click",
@@ -482,7 +486,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                                     rel: "noopener noreferrer",
                                   })
                                   .class(
-                                    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#2f2f36] bg-[#16161a] px-3 text-sm font-medium text-[#d5d5db] transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
+                                    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-subtle px-3 text-sm font-medium text-foreground-secondary transition-colors hover:border-primary hover:bg-primary-tint-subtle hover:text-primary"
                                   )
                                   .on(
                                     "click",
@@ -512,11 +516,11 @@ export const MainLayoutChromeNoDeps = Html.component({
                         )
                     ),
                     h.div
-                      .class("space-y-3 border-t border-[#26262c] pt-3")
+                      .class("space-y-3 border-t border-border-subtle pt-3")
                       .children(
                         h.div
                           .class(
-                            "flex flex-wrap items-center gap-x-3 text-xs text-[#a5a5b2]"
+                            "flex flex-wrap items-center gap-x-3 text-xs text-ink-subtle"
                           )
                           .children(
                             h.a
@@ -551,14 +555,14 @@ export const MainLayoutChromeNoDeps = Html.component({
                           ),
                         h.div
                           .class(
-                            "flex items-center justify-between gap-2 border-t border-[#26262c] pt-3"
+                            "flex items-center justify-between gap-2 border-t border-border-subtle pt-3"
                           )
                           .children(
                             props.user
                               ? h.div.class("min-w-0 flex-1").children(
                                   h.p
                                     .class(
-                                      "truncate text-xs font-medium text-[#eeeeef]"
+                                      "truncate text-xs font-medium text-foreground-soft"
                                     )
                                     .children(
                                       props.user.name ||
@@ -572,7 +576,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                                       model.isSigningOut ? "" : undefined
                                     )
                                     .class(
-                                      "inline-flex min-h-11 items-center gap-2 text-sm text-[#b4b4c0] hover:text-destructive disabled:opacity-50"
+                                      "inline-flex min-h-11 items-center gap-2 text-sm text-ink-subtle hover:text-destructive disabled:opacity-50"
                                     )
                                     .on(
                                       "click",
@@ -590,7 +594,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                               : h.a
                                   .attr("href", "/login")
                                   .class(
-                                    "inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-[#eeeeef] hover:bg-[#19191d] hover:text-[#d0ff36]"
+                                    "inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground-soft hover:bg-card hover:text-primary"
                                   )
                                   .on(
                                     "click",
@@ -624,7 +628,9 @@ export const MainLayoutChromeNoDeps = Html.component({
       }),
       !isLanding &&
         h.header
-          .class("z-30 h-16 shrink-0 border-b border-[#26262c] bg-[#101012]")
+          .class(
+            "z-30 h-16 shrink-0 border-b border-border-subtle bg-background"
+          )
           .children(
             h.div
               .class(
@@ -654,8 +660,8 @@ export const MainLayoutChromeNoDeps = Html.component({
                         .class(
                           `inline-flex min-h-11 items-center rounded-lg px-2.5 text-sm font-medium whitespace-nowrap transition-colors xl:px-3 ${
                             active
-                              ? "bg-[#29320c] text-[#d0ff36]"
-                              : "text-[#d5d5db] hover:bg-[#19191d] hover:text-white"
+                              ? "bg-primary-tint text-primary"
+                              : "text-foreground-secondary hover:bg-card hover:text-white"
                           }`
                         )
                         .children(item.label);
@@ -668,7 +674,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                       h.a
                         .attr("href", "/chat")
                         .class(
-                          "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-[#19191d] px-3 text-xs font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] lg:hidden"
+                          "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-tint lg:hidden"
                         )
                         .children(
                           IconMessageSquare(h, "size-3.5 shrink-0"),
@@ -678,7 +684,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                       onPress: MainLayoutShellMessage.ClickedChat(),
                     })
                       .class(
-                        "hidden min-h-11 items-center justify-center gap-2 rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-4 text-sm font-semibold whitespace-nowrap text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110] lg:inline-flex"
+                        "hidden min-h-11 items-center justify-center gap-2 rounded-full border border-primary/60 bg-primary-tint px-4 text-sm font-semibold whitespace-nowrap text-primary transition-colors hover:border-primary hover:bg-primary-tint-hover lg:inline-flex"
                       )
                       .children(
                         IconMessageSquare(h, "size-4 shrink-0"),
@@ -702,8 +708,8 @@ export const MainLayoutChromeNoDeps = Html.component({
                           .class(
                             `hidden min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap transition-colors lg:inline-flex ${
                               isAgendaActive(pathname, "/saved")
-                                ? "bg-[#29320c] text-[#d0ff36]"
-                                : "text-[#f6f6f7] hover:bg-[#19191d] hover:text-[#d0ff36]"
+                                ? "bg-primary-tint text-primary"
+                                : "text-foreground hover:bg-card hover:text-primary"
                             }`
                           )
                           .children(
@@ -718,7 +724,7 @@ export const MainLayoutChromeNoDeps = Html.component({
                       : h.a
                           .attr("href", "/login")
                           .class(
-                            "hidden min-h-11 items-center rounded-lg px-2.5 text-sm font-medium whitespace-nowrap text-[#f6f6f7] transition-colors hover:bg-[#19191d] hover:text-[#d0ff36] lg:inline-flex"
+                            "hidden min-h-11 items-center rounded-lg px-2.5 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:bg-card hover:text-primary lg:inline-flex"
                           )
                           .children(t(navLocale, "nav_sign_in")),
                     drawerMarkup

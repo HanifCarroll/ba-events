@@ -1,0 +1,66 @@
+import "../tokens/colors.elyx" as c
+import "../tokens/lengths.elyx" as l
+
+export agendaEventCard = frame {
+  meta: {code: "src/effect-ui/components/HomeAgendaCard.ts#HomeAgendaCard"},
+  left: 40px,
+  top: 40px,
+  width: 280px,
+  layout: {stack: {direction: .column, item-gap: 10px}},
+  children: [artwork, body],
+
+  artwork = frame {
+    width: 280px,
+    height: 350px,
+    layout: {stack: {direction: .column, justify-content: .end}},
+    fill: c.colors.surface-subtle,
+    border: c.colors.border-subtle,
+    corner-radius: l.radius.xl,
+    padding: 12px,
+    children: priceBadge,
+
+    priceBadge = frame {
+      layout: {stack: {align-items: .center}},
+      fill: c.colors.background,
+      border: c.colors.border,
+      corner-radius: l.radius.pill,
+      padding: [4px, 10px],
+      children: priceLabel,
+
+      priceLabel = text {
+        fill: c.colors.primary,
+        contents: "Gratis",
+        font-size: 12,
+        font-style: "Bold"
+      }
+    }
+  }
+
+  body = frame {
+    width: 280px,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    children: [dateLine, titleLine, venueLine],
+
+    dateLine = text {
+      fill: c.colors.primary,
+      contents: "Vie 27 · 21:00",
+      font-size: 12,
+      font-style: "Bold"
+    }
+
+    titleLine = text {
+      width: 280px,
+      fill: c.colors.foreground,
+      contents: "Ciclo de Jazz Independiente en Almagro",
+      font-size: 16,
+      font-style: "Bold"
+    }
+
+    venueLine = text {
+      width: 280px,
+      fill: c.colors.muted-foreground,
+      contents: "Café Vinilo · Almagro",
+      font-size: 13
+    }
+  }
+}

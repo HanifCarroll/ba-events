@@ -64,12 +64,12 @@ export const ConversationHistoryNoDeps = Html.component({
 
     return h.section
       .attr("aria-busy", isLoading ? "true" : "false")
-      .class("flex flex-col gap-1.5 border-t border-[#3b3b42] pt-5")
+      .class("flex flex-col gap-1.5 border-t border-border pt-5")
       .children(
         !collapsed &&
           h.p
             .class(
-              "text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase"
+              "text-[11px] font-semibold tracking-wider text-ink-faint uppercase"
             )
             .children(t(locale, "chat_history")),
         isFailed
@@ -79,7 +79,7 @@ export const ConversationHistoryNoDeps = Html.component({
                 title: t(locale, "chat_history_error"),
               })
               .class(
-                "inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-[#ccccd4] hover:text-[#d0ff36]"
+                "inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-muted-foreground hover:text-primary"
               )
               .on("click", HistoryMessage.Retry())
               .children(
@@ -91,7 +91,7 @@ export const ConversationHistoryNoDeps = Html.component({
               !collapsed &&
               h.p
                 .attr("role", "status")
-                .class("py-2 text-xs text-[#8f8f9b]")
+                .class("py-2 text-xs text-ink-faint")
                 .children(t(locale, "chat_history_loading")),
         h.div.class("grid grid-cols-1 gap-1.5 sm:grid-cols-2").children(
           conversations.slice(0, 6).map((conversation) => {
@@ -105,14 +105,14 @@ export const ConversationHistoryNoDeps = Html.component({
               .class(
                 `group flex min-h-11 items-center gap-2.5 rounded-xl border px-3.5 py-2 text-sm transition-colors ${
                   active
-                    ? "border-[#d0ff36]/60 bg-[#29320c] text-[#d0ff36]"
-                    : "border-[#2b2b32] bg-[#19191d] text-[#d5d5db] hover:border-[#d0ff36]/60 hover:text-white"
+                    ? "border-primary/60 bg-primary-tint text-primary"
+                    : "border-border-subtle bg-card text-foreground-secondary hover:border-primary/60 hover:text-white"
                 }`
               )
               .children(
                 IconMessageCircle(
                   h,
-                  "size-4 shrink-0 text-[#8f8f9b] group-hover:text-[#d0ff36]"
+                  "size-4 shrink-0 text-ink-faint group-hover:text-primary"
                 ),
                 !collapsed &&
                   h.span

@@ -146,7 +146,7 @@ export const InstallAppNoDeps = Html.component({
       return h.div
         .attr("role", "status")
         .class(
-          "flex flex-wrap items-center justify-center gap-3 border-b border-[#3b3b42] bg-[#19191d] px-4 py-2 text-xs text-[#eeeeef]"
+          "flex flex-wrap items-center justify-center gap-3 border-b border-border bg-card px-4 py-2 text-xs text-foreground-soft"
         )
         .children(
           !model.online && h.span.children(t(locale, "pwa_offline_status")),
@@ -154,7 +154,7 @@ export const InstallAppNoDeps = Html.component({
             h.button
               .attr("type", "button")
               .class(
-                "inline-flex items-center gap-1.5 rounded-full bg-[#d0ff36] px-3 py-1 font-semibold text-[#171a0c] hover:bg-[#bde62f]"
+                "inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 font-semibold text-primary-foreground hover:bg-primary-hover"
               )
               .on("click", InstallAppMessage.RequestedReloadUpdate())
               .children(
@@ -192,7 +192,7 @@ export const InstallAppNoDeps = Html.component({
                 dialog
                   .popup(
                     h.div.class(
-                      "relative w-full max-w-sm rounded-xl border border-[#3b3b42] bg-[#19191d] p-6 shadow-xl"
+                      "relative w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-xl"
                     )
                   )
                   .children(
@@ -202,23 +202,25 @@ export const InstallAppNoDeps = Html.component({
                           .attr("type", "button")
                           .attr("aria-label", t(locale, "install_close"))
                           .class(
-                            "absolute top-3 right-3 inline-flex size-8 items-center justify-center rounded-md text-[#a5a5b2] hover:text-white"
+                            "absolute top-3 right-3 inline-flex size-8 items-center justify-center rounded-md text-ink-subtle hover:text-white"
                           )
                       )
                       .children(IconX(h, "size-4")),
                     dialog
                       .title(
                         h.h2.class(
-                          "font-display text-lg font-semibold text-[#f6f6f7]"
+                          "font-display text-lg font-semibold text-foreground"
                         )
                       )
                       .children(t(locale, "install_ios_title")),
                     dialog
-                      .description(h.p.class("mt-2 text-sm text-[#ccccd4]"))
+                      .description(
+                        h.p.class("mt-2 text-sm text-muted-foreground")
+                      )
                       .children(t(locale, "install_ios_description")),
                     h.ol
                       .class(
-                        "mt-3 list-decimal space-y-2 pl-5 text-sm text-[#eeeeef]"
+                        "mt-3 list-decimal space-y-2 pl-5 text-sm text-foreground-soft"
                       )
                       .children(
                         h.li.children(
@@ -226,7 +228,7 @@ export const InstallAppNoDeps = Html.component({
                             .class("inline-flex items-center gap-2")
                             .children(
                               t(locale, "install_ios_step_one"),
-                              IconShare2(h, "size-4 text-[#007aff]")
+                              IconShare2(h, "size-4 text-platform-ios")
                             )
                         ),
                         h.li.children(t(locale, "install_ios_view_more")),
@@ -246,17 +248,19 @@ export const InstallAppNoDeps = Html.component({
           h.div
             .attr("data-section", "install-hint")
             .class(
-              "install-hint mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#3b3b42] bg-[#19191d] px-4 py-3 text-sm"
+              "install-hint mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm"
             )
             .children(
-              h.p.class("text-[#eeeeef]").children(t(locale, "install_hint")),
+              h.p
+                .class("text-foreground-soft")
+                .children(t(locale, "install_hint")),
               h.div
                 .class("flex shrink-0 items-center gap-2")
                 .children(
                   h.button
                     .attr("type", "button")
                     .class(
-                      "inline-flex min-h-9 items-center rounded-full bg-[#d0ff36] px-3.5 text-xs font-semibold text-[#171a0c]"
+                      "inline-flex min-h-9 items-center rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground"
                     )
                     .on("click", InstallAppMessage.ClickedInstall())
                     .children(t(locale, "install_hint_add")),
@@ -264,7 +268,7 @@ export const InstallAppNoDeps = Html.component({
                     .attr("type", "button")
                     .attr("aria-label", t(locale, "install_hint_dismiss"))
                     .class(
-                      "inline-flex size-9 items-center justify-center rounded-full text-[#a5a5b2] hover:text-white"
+                      "inline-flex size-9 items-center justify-center rounded-full text-ink-subtle hover:text-white"
                     )
                     .on("click", InstallAppMessage.DismissedHint())
                     .children(IconX(h, "size-4"))
@@ -279,7 +283,7 @@ export const InstallAppNoDeps = Html.component({
         .attr("type", "button")
         .class(
           props.className ??
-            "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#2f2f36] bg-[#16161a] px-3 py-2 text-sm font-medium text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#1f2217] hover:text-[#d0ff36]"
+            "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface-subtle px-3 py-2 text-sm font-medium text-foreground-secondary hover:border-primary hover:bg-primary-tint-subtle hover:text-primary"
         )
         .on("click", InstallAppMessage.ClickedInstall())
         .children(

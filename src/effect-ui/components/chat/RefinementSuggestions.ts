@@ -56,8 +56,8 @@ export function RefinementSuggestions<M>(
           .class(
             `inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 ${
               isAlternatives
-                ? "border-[#d0ff36]/55 bg-[#29320c]/70 text-[#d0ff36] hover:border-[#d0ff36] hover:bg-[#29320c]"
-                : "border-[#3b3b42] bg-[#19191d] text-[#e4e4e9] hover:border-[#d0ff36] hover:bg-[#29320c]/60 hover:text-[#d0ff36]"
+                ? "border-primary/55 bg-primary-tint/70 text-primary hover:border-primary hover:bg-primary-tint"
+                : "border-border bg-card text-foreground-soft hover:border-primary hover:bg-primary-tint/60 hover:text-primary"
             }`
           )
           .on("click", () => onSelect(suggestion.prompt))

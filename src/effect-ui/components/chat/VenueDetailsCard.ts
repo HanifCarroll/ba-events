@@ -30,14 +30,14 @@ export function VenueDetailsCard<M>(
 
   return h.div
     .attr("data-section", "venue-details-card")
-    .class("rounded-2xl border border-[#3b3b42] bg-[#19191d] p-4 sm:p-5")
+    .class("rounded-2xl border border-border bg-card p-4 sm:p-5")
     .children(
       h.div
         .class("flex items-start gap-3")
         .children(
           h.div
             .class(
-              "flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#d0ff36]/30 bg-[#29320c] text-[#d0ff36]"
+              "flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary-tint text-primary"
             )
             .children(IconMapPin(h, "size-4")),
           h.div
@@ -45,12 +45,12 @@ export function VenueDetailsCard<M>(
             .children(
               h.h4
                 .class(
-                  "font-display text-lg leading-tight font-semibold text-[#f6f6f7] sm:text-xl"
+                  "font-display text-lg leading-tight font-semibold text-foreground sm:text-xl"
                 )
                 .children(venue.venueName),
               (venue.neighborhood || venue.address) &&
                 h.p
-                  .class("mt-1 text-sm leading-relaxed text-[#ccccd4]")
+                  .class("mt-1 text-sm leading-relaxed text-muted-foreground")
                   .children(
                     [venue.address, venue.neighborhood]
                       .filter(Boolean)
@@ -64,7 +64,7 @@ export function VenueDetailsCard<M>(
             h.a
               .attr("href", venueListingsHref)
               .class(
-                "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#d0ff36]/50 bg-[#29320c]/60 px-4 text-xs font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c]"
+                "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary/50 bg-primary-tint/60 px-4 text-xs font-medium text-primary transition-colors hover:border-primary hover:bg-primary-tint"
               )
               .children(
                 IconCalendar(h, "size-3.5 shrink-0"),
@@ -78,7 +78,7 @@ export function VenueDetailsCard<M>(
                 rel: "noopener noreferrer",
               })
               .class(
-                "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-transparent px-4 text-xs font-medium text-[#f6f6f7] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36]"
+                "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-transparent px-4 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
               )
               .children(
                 IconGlobe(h, "size-3.5 shrink-0"),
@@ -92,7 +92,7 @@ export function VenueDetailsCard<M>(
                 rel: "noopener noreferrer",
               })
               .class(
-                "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-transparent px-4 text-xs font-medium text-[#f6f6f7] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36]"
+                "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-transparent px-4 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
               )
               .children(
                 IconAtSign(h, "size-3.5 shrink-0"),

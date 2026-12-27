@@ -258,7 +258,7 @@ describe("Stories: Events/EventCard", () => {
                   userId: null,
                 }).pipe(Effect.provide(makeStoryLayer({ locale })));
                 const match = rendered.html.match(
-                  /class="text-\[#d0ff36\]">([^<]+)</
+                  /class="text-primary">([^<]+)</
                 );
                 expect(
                   match?.[1],

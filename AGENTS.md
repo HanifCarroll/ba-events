@@ -1,6 +1,6 @@
 # Repository guidance
 
-Use the [BA Eventos glossary](GLOSSARY.md) when naming domain concepts in plans, tickets, code, or documentation.
+Use the [BA Eventos glossary](GLOSSARY.md) when naming domain concepts in plans, tickets, code, or documentation, and [DESIGN.md](DESIGN.md) for visual tokens, page shells, shared UI primitives, and the synced Elyx library under `docs/design/` (enforced by `baeventos/no-raw-design-colors` and `tests/design-system-tokens.test.ts`).
 
 ## Effect, Alchemy, Traits, and Tear
 

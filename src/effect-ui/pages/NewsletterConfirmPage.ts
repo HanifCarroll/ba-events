@@ -219,32 +219,32 @@ export const NewsletterConfirmPageNoDeps = Html.component({
         h.a
           .attr("href", agendaHref)
           .class(
-            "inline-flex items-center gap-2 text-sm text-[#a1a1aa] transition-colors hover:text-[#f6f6f7]"
+            "inline-flex items-center gap-2 text-sm text-ink-subtle transition-colors hover:text-foreground"
           )
           .children(IconArrowLeft(h, "h-4 w-4"), copy.backToAgenda),
         model.phase === "ready" &&
           h.section
             .attrs({ "data-newsletter-confirm": "ready" })
-            .class(
-              "rounded-2xl border border-[#3b3b42] bg-[#19191d] p-6 sm:p-8"
-            )
+            .class("rounded-2xl border border-border bg-card p-6 sm:p-8")
             .children(
               h.div
                 .class("flex items-center gap-3")
                 .children(
-                  IconMail(h, "size-5 text-[#d0ff36]"),
+                  IconMail(h, "size-5 text-primary"),
                   h.h1
-                    .class("font-display text-2xl font-semibold text-[#f6f6f7]")
+                    .class(
+                      "font-display text-2xl font-semibold text-foreground"
+                    )
                     .children(copy.readyTitle)
                 ),
               h.p
-                .class("mt-3 text-sm leading-6 text-[#d5d5db]")
+                .class("mt-3 text-sm leading-6 text-foreground-secondary")
                 .children(copy.readyBody),
               h.button
                 .attr("type", "button")
                 .attr("data-newsletter-confirm-button", "true")
                 .class(
-                  "mt-6 inline-flex min-h-11 cursor-pointer items-center rounded-full bg-[#d0ff36] px-6 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f]"
+                  "mt-6 inline-flex min-h-11 cursor-pointer items-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 )
                 .on("click", () => NewsletterConfirmMessage.RequestedConfirm())
                 .children(copy.confirmButton)
@@ -252,39 +252,37 @@ export const NewsletterConfirmPageNoDeps = Html.component({
         model.phase === "loading" &&
           h.section
             .attrs({ "data-newsletter-confirm": "loading" })
-            .class(
-              "rounded-2xl border border-[#3b3b42] bg-[#19191d] p-6 sm:p-8"
-            )
+            .class("rounded-2xl border border-border bg-card p-6 sm:p-8")
             .children(
               h.div
                 .class("flex items-center gap-3")
                 .children(
-                  IconMail(h, "size-5 text-[#d0ff36]"),
+                  IconMail(h, "size-5 text-primary"),
                   h.h1
-                    .class("font-display text-2xl font-semibold text-[#f6f6f7]")
+                    .class(
+                      "font-display text-2xl font-semibold text-foreground"
+                    )
                     .children(copy.loadingTitle)
                 ),
               h.p
-                .class("mt-3 text-sm leading-6 text-[#d5d5db]")
+                .class("mt-3 text-sm leading-6 text-foreground-secondary")
                 .children(copy.loadingBody)
             ),
         model.phase === "error" &&
           h.section
             .attrs({ "data-newsletter-confirm": "error" })
-            .class(
-              "rounded-2xl border border-[#3b3b42] bg-[#19191d] p-6 sm:p-8"
-            )
+            .class("rounded-2xl border border-border bg-card p-6 sm:p-8")
             .children(
               h.h1
-                .class("font-display text-2xl font-semibold text-[#f6f6f7]")
+                .class("font-display text-2xl font-semibold text-foreground")
                 .children(copy.errorTitle),
               h.p
-                .class("mt-3 text-sm leading-6 text-[#d5d5db]")
+                .class("mt-3 text-sm leading-6 text-foreground-secondary")
                 .children(copy.errorBody),
               h.button
                 .attr("type", "button")
                 .class(
-                  "mt-6 inline-flex min-h-11 cursor-pointer items-center rounded-full bg-[#d0ff36] px-6 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f]"
+                  "mt-6 inline-flex min-h-11 cursor-pointer items-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 )
                 .on("click", () => NewsletterConfirmMessage.RequestedConfirm())
                 .children(copy.retryButton)
@@ -292,20 +290,18 @@ export const NewsletterConfirmPageNoDeps = Html.component({
         model.phase === "invalid" &&
           h.section
             .attrs({ "data-newsletter-confirm": "invalid" })
-            .class(
-              "rounded-2xl border border-[#3b3b42] bg-[#19191d] p-6 sm:p-8"
-            )
+            .class("rounded-2xl border border-border bg-card p-6 sm:p-8")
             .children(
               h.h1
-                .class("font-display text-2xl font-semibold text-[#f6f6f7]")
+                .class("font-display text-2xl font-semibold text-foreground")
                 .children(copy.invalidTitle),
               h.p
-                .class("mt-3 text-sm leading-6 text-[#d5d5db]")
+                .class("mt-3 text-sm leading-6 text-foreground-secondary")
                 .children(copy.invalidBody),
               h.a
                 .attr("href", agendaHref)
                 .class(
-                  "mt-6 inline-flex min-h-11 items-center rounded-full bg-[#d0ff36] px-5 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f]"
+                  "mt-6 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                 )
                 .children(copy.backToAgenda)
             ),
@@ -315,16 +311,14 @@ export const NewsletterConfirmPageNoDeps = Html.component({
             .class("space-y-6")
             .children(
               h.section
-                .class(
-                  "rounded-2xl border border-[#3b3b42] bg-[#19191d] p-6 sm:p-8"
-                )
+                .class("rounded-2xl border border-border bg-card p-6 sm:p-8")
                 .children(
                   h.div
                     .class("flex items-start gap-3")
                     .children(
                       h.span
                         .class(
-                          "mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[#29320c] text-[#d0ff36]"
+                          "mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-tint text-primary"
                         )
                         .children(IconCheck(h, "size-5")),
                       h.div
@@ -332,11 +326,13 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                         .children(
                           h.h1
                             .class(
-                              "font-display text-2xl font-semibold text-[#f6f6f7]"
+                              "font-display text-2xl font-semibold text-foreground"
                             )
                             .children(copy.confirmedTitle),
                           h.p
-                            .class("text-sm leading-6 text-[#d5d5db]")
+                            .class(
+                              "text-sm leading-6 text-foreground-secondary"
+                            )
                             .children(copy.confirmedBody)
                         )
                     )
@@ -345,20 +341,20 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                 h.section
                   .attrs({ "data-newsletter-prefs": "true" })
                   .class(
-                    "rounded-2xl border border-[#2d2d35] bg-[#16161a] p-6 sm:p-8"
+                    "rounded-2xl border border-border-subtle bg-surface-subtle p-6 sm:p-8"
                   )
                   .children(
                     h.h2
-                      .class("text-lg font-semibold text-[#f6f6f7]")
+                      .class("text-lg font-semibold text-foreground")
                       .children(copy.prefsHeading),
                     h.p
-                      .class("mt-1.5 text-sm leading-6 text-[#b4b4be]")
+                      .class("mt-1.5 text-sm leading-6 text-ink-subtle")
                       .children(copy.prefsBody),
                     h.div.class("mt-6 space-y-5").children(
                       h.div.children(
                         h.p
                           .class(
-                            "mb-2.5 text-xs font-semibold tracking-wide text-[#d5d5db] uppercase"
+                            "mb-2.5 text-xs font-semibold tracking-wide text-foreground-secondary uppercase"
                           )
                           .children(copy.barriosLabel),
                         h.div.class("flex flex-wrap gap-2").children(
@@ -372,8 +368,8 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                               })
                               .class(
                                 selected
-                                  ? "min-h-9 cursor-pointer rounded-full border border-[#d0ff36] bg-[#29320c] px-3.5 text-xs font-semibold text-[#d0ff36]"
-                                  : "min-h-9 cursor-pointer rounded-full border border-[#3b3b42] bg-[#111114] px-3.5 text-xs font-medium text-[#d5d5db] hover:border-[#6a6a75]"
+                                  ? "min-h-9 cursor-pointer rounded-full border border-primary bg-primary-tint px-3.5 text-xs font-semibold text-primary"
+                                  : "min-h-9 cursor-pointer rounded-full border border-border bg-surface-recessed px-3.5 text-xs font-medium text-foreground-secondary hover:border-input"
                               )
                               .on("click", () =>
                                 NewsletterConfirmMessage.ToggledBarrio({
@@ -387,7 +383,7 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                       h.div.children(
                         h.p
                           .class(
-                            "mb-2.5 text-xs font-semibold tracking-wide text-[#d5d5db] uppercase"
+                            "mb-2.5 text-xs font-semibold tracking-wide text-foreground-secondary uppercase"
                           )
                           .children(copy.kindsLabel),
                         h.div.class("flex flex-wrap gap-2").children(
@@ -402,8 +398,8 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                               })
                               .class(
                                 selected
-                                  ? "min-h-9 cursor-pointer rounded-full border border-[#d0ff36] bg-[#29320c] px-3.5 text-xs font-semibold text-[#d0ff36]"
-                                  : "min-h-9 cursor-pointer rounded-full border border-[#3b3b42] bg-[#111114] px-3.5 text-xs font-medium text-[#d5d5db] hover:border-[#6a6a75]"
+                                  ? "min-h-9 cursor-pointer rounded-full border border-primary bg-primary-tint px-3.5 text-xs font-semibold text-primary"
+                                  : "min-h-9 cursor-pointer rounded-full border border-border bg-surface-recessed px-3.5 text-xs font-medium text-foreground-secondary hover:border-input"
                               )
                               .on("click", () =>
                                 NewsletterConfirmMessage.ToggledKind({
@@ -416,13 +412,13 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                       ),
                       h.label
                         .class(
-                          "inline-flex cursor-pointer items-center gap-2.5 text-sm text-[#e4e4e7]"
+                          "inline-flex cursor-pointer items-center gap-2.5 text-sm text-foreground-soft"
                         )
                         .children(
                           h.input
                             .attrs({ type: "checkbox" })
                             .prop("checked", model.preferFree)
-                            .class("size-4 accent-[#d0ff36]")
+                            .class("size-4 accent-primary")
                             .on("change", () =>
                               NewsletterConfirmMessage.ToggledFree()
                             ),
@@ -438,7 +434,7 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                               model.prefsPhase === "saving" ? "" : undefined
                             )
                             .class(
-                              "inline-flex min-h-11 cursor-pointer items-center rounded-full bg-[#d0ff36] px-5 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f] disabled:opacity-60"
+                              "inline-flex min-h-11 cursor-pointer items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60"
                             )
                             .on("click", () =>
                               NewsletterConfirmMessage.RequestedSavePrefs()
@@ -451,12 +447,12 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                           model.prefsPhase === "saved" &&
                             h.span
                               .attr("role", "status")
-                              .class("text-sm font-medium text-[#d0ff36]")
+                              .class("text-sm font-medium text-primary")
                               .children(copy.savedPrefsNotice),
                           model.prefsPhase === "error" &&
                             h.span
                               .attr("role", "alert")
-                              .class("text-sm text-[#fda4af]")
+                              .class("text-sm text-destructive-soft")
                               .children(copy.prefsError)
                         )
                     )

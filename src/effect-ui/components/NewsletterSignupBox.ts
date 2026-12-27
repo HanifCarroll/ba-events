@@ -11,7 +11,10 @@ import {
   SubscribeNewsletterCommand,
   SubscribeNewsletterResult,
 } from "../services/CatalogFeed.ts";
+import { baButtonClasses } from "./BaButton.ts";
+import { formInputClasses } from "./FormField.ts";
 import { IconCheck, IconMail } from "./Icons.ts";
+import { PageShell } from "./PageShell.ts";
 
 export const NewsletterSignupBoxProps = Schema.Struct({
   locale: Schema.Literals(["es", "en"]),
@@ -123,7 +126,11 @@ export const NewsletterSignupBoxNoDeps = Html.component({
             : null;
 
     const card = h.div
+<<<<<<< HEAD
       .class("rounded-2xl border border-[#2c2c34] bg-[#16161a] p-5 sm:p-6")
+=======
+      .class("rounded-2xl border border-border bg-card p-5 sm:p-6")
+>>>>>>> d9edfc45 (feat(design-system): add canonical tokens, primitives, lint enforcement, and Elyx library)
       .children(
         model.phase === "submitted"
           ? h.div
@@ -132,17 +139,17 @@ export const NewsletterSignupBoxNoDeps = Html.component({
               .children(
                 h.span
                   .class(
-                    "mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[#29320c] text-[#d0ff36]"
+                    "mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-tint text-primary"
                   )
                   .children(IconCheck(h, "size-4")),
                 h.div
                   .class("space-y-1")
                   .children(
                     h.h2
-                      .class("text-lg font-semibold text-[#f6f6f7]")
+                      .class("text-lg font-semibold text-foreground")
                       .children(copy.successTitle),
                     h.p
-                      .class("text-sm text-[#d5d5db]")
+                      .class("text-sm text-foreground-secondary")
                       .children(copy.successBody)
                   )
               )
@@ -157,17 +164,17 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                     .children(
                       h.div
                         .class(
-                          "inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#d0ff36] uppercase"
+                          "inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase"
                         )
                         .children(
                           IconMail(h, "size-3.5 shrink-0"),
                           h.span.children("Newsletter")
                         ),
                       h.h2
-                        .class("text-lg font-semibold text-[#f6f6f7]")
+                        .class("text-lg font-semibold text-foreground")
                         .children(copy.heading),
                       h.p
-                        .class("text-sm text-[#d5d5db]")
+                        .class("text-sm text-foreground-secondary")
                         .children(copy.subtitle)
                     ),
                   h.form
@@ -202,7 +209,9 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                         .attr("disabled", isSubmitting ? "" : undefined)
                         .prop("value", model.email)
                         .class(
-                          "min-h-11 w-full flex-1 rounded-full border border-[#3b3b42] bg-[#111114] px-4 text-sm text-[#f6f6f7] placeholder:text-[#8e8e98] focus:border-[#d0ff36] focus:outline-none"
+                          formInputClasses({
+                            class: "min-h-11 flex-1 rounded-full px-4 py-0",
+                          })
                         )
                         .on("input", (event: { readonly value: string }) =>
                           NewsletterSignupMessage.EditedEmail({
@@ -227,7 +236,12 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                         .attr("type", "submit")
                         .attr("disabled", isSubmitting ? "" : undefined)
                         .class(
-                          "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#d0ff36] px-5 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f] disabled:cursor-not-allowed disabled:opacity-60"
+                          baButtonClasses({
+                            variant: "primary",
+                            size: "pill",
+                            class:
+                              "cursor-pointer px-5 disabled:cursor-not-allowed disabled:opacity-60",
+                          })
                         )
                         .children(
                           isSubmitting
@@ -239,11 +253,11 @@ export const NewsletterSignupBoxNoDeps = Html.component({
               errorMessage &&
                 h.p
                   .attr("role", "alert")
-                  .class("text-sm text-[#fda4af]")
+                  .class("text-sm text-destructive-soft")
                   .children(errorMessage),
               h.div
                 .class(
-                  "flex flex-wrap items-center justify-between gap-2 text-xs text-[#a1a1aa]"
+                  "flex flex-wrap items-center justify-between gap-2 text-xs text-ink-subtle"
                 )
                 .children(
                   h.span.children(copy.reassurance),
@@ -254,7 +268,7 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                       "data-newsletter-sample-toggle": "true",
                     })
                     .class(
-                      "cursor-pointer font-medium text-[#d0ff36] underline underline-offset-4 hover:text-[#e4ff7a]"
+                      "cursor-pointer font-medium text-primary underline underline-offset-4 hover:text-primary-bright"
                     )
                     .on("click", () => NewsletterSignupMessage.ToggledSample())
                     .children(
@@ -266,18 +280,18 @@ export const NewsletterSignupBoxNoDeps = Html.component({
               model.sampleOpen &&
                 h.div
                   .attrs({ "data-newsletter-sample": "true" })
-                  .class("border-t border-[#27272f] pt-5")
+                  .class("border-t border-border-subtle pt-5")
                   .children(
                     h.p
                       .class(
-                        "text-[11px] font-semibold tracking-wider text-[#d0ff36] uppercase"
+                        "text-[11px] font-semibold tracking-wider text-primary uppercase"
                       )
                       .children(copy.sampleEyebrow),
                     h.p
-                      .class("mt-1 text-sm font-semibold text-[#f6f6f7]")
+                      .class("mt-1 text-sm font-semibold text-foreground")
                       .children(copy.sampleSubject),
                     h.ul
-                      .class("mt-4 divide-y divide-[#25252d]")
+                      .class("mt-4 divide-y divide-border-subtle")
                       .children(
                         sampleItems.map((item) =>
                           h.li
@@ -285,22 +299,24 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                             .class("py-3 first:pt-0 last:pb-0")
                             .children(
                               h.p
-                                .class("text-xs font-medium text-[#a1a1aa]")
+                                .class("text-xs font-medium text-ink-subtle")
                                 .children(item.meta),
                               h.p
                                 .class(
-                                  "mt-0.5 text-sm font-semibold text-[#f6f6f7]"
+                                  "mt-0.5 text-sm font-semibold text-foreground"
                                 )
                                 .children(item.title),
                               h.p
-                                .class("mt-0.5 text-xs text-[#d5d5db]")
+                                .class(
+                                  "mt-0.5 text-xs text-foreground-secondary"
+                                )
                                 .children(item.note)
                             )
                         )
                       ),
                     h.p
                       .class(
-                        "mt-4 border-t border-[#25252d] pt-3 text-xs text-[#a1a1aa]"
+                        "mt-4 border-t border-border-subtle pt-3 text-xs text-ink-subtle"
                       )
                       .children(copy.sampleFooterNote)
                   )
@@ -308,13 +324,16 @@ export const NewsletterSignupBoxNoDeps = Html.component({
       );
 
     if (isBand) {
-      return h.section
-        .attrs({
+      return PageShell(h, {
+        width: "wide",
+        tag: "section",
+        attrs: {
           "data-section": "newsletter-signup",
           "aria-label": copy.heading,
-        })
-        .class("mx-auto max-w-[90rem] px-4 pb-6 sm:px-8 lg:px-12")
-        .children(card);
+        },
+        class: "pb-6",
+        children: card,
+      });
     }
 
     return h.section

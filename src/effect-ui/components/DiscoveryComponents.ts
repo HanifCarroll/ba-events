@@ -13,7 +13,9 @@ import {
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 
 import { t, type AppLocale } from "../i18n.ts";
+import { BaButton } from "./BaButton.ts";
 import { IconCamera, IconMessageSquare, IconSend } from "./Icons.ts";
+import { PageShell } from "./PageShell.ts";
 
 export function CopyText<M>(
   h: Html.H<M>,
@@ -33,7 +35,7 @@ export function CopyText<M>(
     return h.a
       .key(`link-${index}`)
       .attr("href", href)
-      .class("text-[#d0ff36] underline underline-offset-4")
+      .class("text-primary underline underline-offset-4")
       .children(label);
   });
 }
@@ -58,73 +60,70 @@ export function DiscoveryCta<M>(
     external: baseCta.external,
   };
 
-  return h.section
-    .attrs({
+  return PageShell(h, {
+    width: "wide",
+    tag: "section",
+    attrs: {
       "data-section": "discovery-cta",
       "aria-labelledby": "discovery-cta-heading",
-    })
-    .class("mx-auto max-w-[90rem] px-4 pb-10 sm:px-8 lg:px-12")
-    .children(
-      h.div
-        .class(
-          "rounded-2xl border border-[#3b3b42] bg-[#19191d] p-5 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-6"
-        )
-        .children(
-          h.div
-            .class("space-y-1")
-            .children(
-              h.h2
-                .attr("id", "discovery-cta-heading")
-                .class("text-lg font-semibold text-[#f6f6f7]")
-                .children(cta.heading),
-              h.p.class("text-sm text-[#d5d5db]").children(cta.subtitle)
-            ),
-          h.div
-            .class("mt-4 flex flex-wrap items-center gap-3 sm:mt-0 sm:shrink-0")
-            .children(
-              h.a
-                .attr("href", "/chat")
-                .class(
-                  "inline-flex min-h-11 items-center gap-2 rounded-full bg-[#d0ff36] px-4 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f]"
-                )
-                .children(
-                  IconMessageSquare(h, "size-4 shrink-0"),
-                  h.span.children(cta.chat)
-                ),
-              h.a
-                .attrs({
-                  href: "https://www.instagram.com/baeventos.app/",
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                })
-                .class(
-                  "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] px-4 text-sm font-medium text-[#d0ff36] hover:border-[#d0ff36] hover:bg-[#29320c]"
-                )
-                .children(
-                  IconCamera(h, "size-4 shrink-0"),
-                  h.span.children(cta.instagram),
-                  h.span.class("sr-only").children(cta.external)
-                ),
-              h.a
-                .attrs({
-                  href: "https://t.me/BAEventosBot?start=website",
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                })
-                .class(
-                  "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] px-4 text-sm font-medium text-[#d0ff36] hover:border-[#d0ff36] hover:bg-[#29320c]"
-                )
-                .on("click", () =>
-                  onTelegramClick ? onTelegramClick() : undefined
-                )
-                .children(
-                  IconSend(h, "size-4 shrink-0"),
-                  h.span.children(cta.telegram),
-                  h.span.class("sr-only").children(cta.external)
-                )
-            )
-        )
-    );
+    },
+    class: "pb-10",
+    children: h.div
+      .class(
+        "rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-6"
+      )
+      .children(
+        h.div
+          .class("space-y-1")
+          .children(
+            h.h2
+              .attr("id", "discovery-cta-heading")
+              .class("text-lg font-semibold text-foreground")
+              .children(cta.heading),
+            h.p
+              .class("text-sm text-foreground-secondary")
+              .children(cta.subtitle)
+          ),
+        h.div
+          .class("mt-4 flex flex-wrap items-center gap-3 sm:mt-0 sm:shrink-0")
+          .children(
+            BaButton(h, {
+              variant: "primary",
+              size: "pill",
+              href: "/chat",
+              children: [
+                IconMessageSquare(h, "size-4 shrink-0"),
+                h.span.children(cta.chat),
+              ],
+            }),
+            BaButton(h, {
+              variant: "tint",
+              size: "pill",
+              href: "https://www.instagram.com/baeventos.app/",
+              target: "_blank",
+              rel: "noopener noreferrer",
+              children: [
+                IconCamera(h, "size-4 shrink-0"),
+                h.span.children(cta.instagram),
+                h.span.class("sr-only").children(cta.external),
+              ],
+            }),
+            BaButton(h, {
+              variant: "tint",
+              size: "pill",
+              href: "https://t.me/BAEventosBot?start=website",
+              target: "_blank",
+              rel: "noopener noreferrer",
+              onClick: () => (onTelegramClick ? onTelegramClick() : undefined),
+              children: [
+                IconSend(h, "size-4 shrink-0"),
+                h.span.children(cta.telegram),
+                h.span.class("sr-only").children(cta.external),
+              ],
+            })
+          )
+      ),
+  });
 }
 
 export function DiscoveryFooter<M>(h: Html.H<M>): View.Content<M> {
@@ -140,7 +139,7 @@ export function DiscoveryFooter<M>(h: Html.H<M>): View.Content<M> {
             h.h2.class("text-sm font-semibold").children(group.heading),
             h.ul
               .class(
-                "mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#ccccd4]"
+                "mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"
               )
               .children(
                 group.links.map((link) =>
@@ -180,13 +179,13 @@ export function DiscoveryShell<M, R>(
 
   return h.div
     .attrs({ lang, "data-section": "discovery-page" })
-    .class("h-full overflow-y-auto bg-[#101012] text-[#eeeeef]")
+    .class("h-full overflow-y-auto bg-background text-foreground-soft")
     .children(
-      h.header
-        .class(
-          "mx-auto max-w-[90rem] space-y-2 px-4 pt-4 pb-3 sm:space-y-3 sm:px-8 sm:pt-10 sm:pb-6 lg:px-12"
-        )
-        .children(
+      PageShell(h, {
+        width: "wide",
+        tag: "header",
+        class: "space-y-2 pt-4 pb-3 sm:space-y-3 sm:pt-10 sm:pb-6",
+        children: [
           h.h1
             .class("font-display text-2xl leading-tight font-bold sm:text-4xl")
             .children(heading),
@@ -194,7 +193,7 @@ export function DiscoveryShell<M, R>(
             h.div
               .class("flex flex-wrap items-center gap-x-4 gap-y-1 text-sm")
               .children(
-                updated && h.p.class("text-[#ccccd4]").children(updated),
+                updated && h.p.class("text-muted-foreground").children(updated),
                 alternate &&
                   h.a
                     .attrs({
@@ -202,7 +201,7 @@ export function DiscoveryShell<M, R>(
                       href: alternate.href,
                     })
                     .class(
-                      "inline-flex min-h-11 items-center text-[#d0ff36] underline underline-offset-4"
+                      "inline-flex min-h-11 items-center text-primary underline underline-offset-4"
                     )
                     .children(alternate.label)
               ),
@@ -233,18 +232,20 @@ export function DiscoveryShell<M, R>(
                         .key(link.href)
                         .attr("href", link.href)
                         .class(
-                          "inline-flex min-h-11 shrink-0 items-center text-[#d0ff36] underline-offset-4 hover:underline"
+                          "inline-flex min-h-11 shrink-0 items-center text-primary underline-offset-4 hover:underline"
                         )
                         .children(link.label),
                 ])
-              )
-        ),
+              ),
+        ],
+      }),
       ...children,
-      h.footer
-        .class(
-          "mx-auto max-w-[90rem] border-t border-[#3b3b42] px-4 py-6 sm:px-8 lg:px-12"
-        )
-        .children(DiscoveryFooter(h))
+      PageShell(h, {
+        width: "wide",
+        tag: "footer",
+        class: "border-t border-border py-6",
+        children: DiscoveryFooter(h),
+      })
     );
 }
 
@@ -273,76 +274,79 @@ export function VenueProfileCard<M>(
   const venueCopy = getSurfaceCopy(lang).discovery.venueProfile;
   const newTabHint = t(lang, "event_bg_new_tab_hint");
 
-  return h.section
-    .attrs({
+  return PageShell(h, {
+    width: "wide",
+    tag: "section",
+    attrs: {
       "aria-labelledby": headingId,
       "data-section": "venue-profile",
-    })
-    .class("mx-auto mb-10 max-w-[90rem] px-4 sm:px-8 lg:px-12")
-    .children(
-      h.div.class("max-w-[68ch]").children(
-        h.h2
-          .attr("id", headingId)
+    },
+    class: "mb-10",
+    children: h.div.class("max-w-[68ch]").children(
+      h.h2
+        .attr("id", headingId)
+        .class(
+          "text-[11px] font-semibold tracking-[0.12em] text-ink-faint uppercase"
+        )
+        .children(venueCopy.heading),
+      h.p
+        .attrs(summaryLang ? { lang: summaryLang } : {})
+        .class(
+          "mt-2.5 text-sm leading-[1.68] text-foreground-secondary sm:text-[15px]"
+        )
+        .children(summary),
+      chips.length > 0 &&
+        h.ul
+          .attr("aria-label", venueCopy.featuresAria)
           .class(
-            "text-[11px] font-semibold tracking-[0.12em] text-[#8f8f9b] uppercase"
+            "mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint"
           )
-          .children(venueCopy.heading),
+          .children(
+            chips.flatMap((chip, idx) => [
+              ...(idx > 0
+                ? [
+                    h.li
+                      .key(`sep-${idx}`)
+                      .attr("aria-hidden", "true")
+                      .class("text-ink-dim select-none")
+                      .children("·"),
+                  ]
+                : []),
+              h.li.key(chip).children(chip),
+            ])
+          ),
+      profile.sources.length > 0 &&
         h.p
-          .attrs(summaryLang ? { lang: summaryLang } : {})
-          .class("mt-2.5 text-sm leading-[1.68] text-[#d5d5db] sm:text-[15px]")
-          .children(summary),
-        chips.length > 0 &&
-          h.ul
-            .attr("aria-label", venueCopy.featuresAria)
-            .class(
-              "mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9c9ca8]"
-            )
-            .children(
-              chips.flatMap((chip, idx) => [
-                ...(idx > 0
-                  ? [
-                      h.li
-                        .key(`sep-${idx}`)
-                        .attr("aria-hidden", "true")
-                        .class("text-[#5e5e69] select-none")
-                        .children("·"),
-                    ]
-                  : []),
-                h.li.key(chip).children(chip),
-              ])
-            ),
-        profile.sources.length > 0 &&
-          h.p
-            .class(
-              "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#8f8f9b]"
-            )
-            .children(
-              h.span.children(venueCopy.sourcesLabel),
-              ...profile.sources.flatMap((src, idx) => [
-                ...(idx > 0
-                  ? [
-                      h.span
-                        .key(`src-sep-${idx}`)
-                        .attr("aria-hidden", "true")
-                        .children("·"),
-                    ]
-                  : []),
-                h.a
-                  .key(src.url)
-                  .attrs({
-                    href: src.url,
-                    target: "_blank",
-                    rel: "noopener noreferrer",
-                  })
-                  .class(
-                    "underline-offset-4 transition-colors hover:text-[#ccccd4] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  )
-                  .children(
-                    src.domain,
-                    h.span.class("sr-only").children(newTabHint)
-                  ),
-              ])
-            )
-      )
-    );
+          .class(
+            "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint"
+          )
+          .children(
+            h.span.children(venueCopy.sourcesLabel),
+            ...profile.sources.flatMap((src, idx) => [
+              ...(idx > 0
+                ? [
+                    h.span
+                      .key(`src-sep-${idx}`)
+                      .attr("aria-hidden", "true")
+                      .children("·"),
+                  ]
+                : []),
+              h.a
+                .key(src.url)
+                .attrs({
+                  href: src.url,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })
+                .class(
+                  "underline-offset-4 transition-colors hover:text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                )
+                .children(
+                  src.domain,
+                  h.span.class("sr-only").children(newTabHint)
+                ),
+            ])
+          )
+    ),
+  });
 }

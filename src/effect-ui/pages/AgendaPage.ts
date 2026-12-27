@@ -102,7 +102,9 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
       onInitial: () =>
         h.div
           .attr("role", "status")
-          .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
+          .class(
+            "mx-auto max-w-[90rem] px-4 py-12 text-sm text-muted-foreground"
+          )
           .children(
             getSurfaceCopy(props.fallbackLocale).discovery.agenda.loading
           ),
@@ -110,13 +112,13 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
       onFailure: () =>
         h.section
           .class(
-            "h-full overflow-y-auto bg-[#101012] px-4 py-12 text-[#eeeeef] sm:px-8 lg:px-12"
+            "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
           )
           .children(
             h.div
               .class("mx-auto max-w-[90rem] space-y-4")
               .children(
-                h.p.class("text-sm text-[#ccccd4]").children("404"),
+                h.p.class("text-sm text-muted-foreground").children("404"),
                 h.h1
                   .class("font-display text-3xl font-bold sm:text-4xl")
                   .children(
@@ -127,7 +129,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                 h.a
                   .attr("href", "/agenda/barrios")
                   .class(
-                    "inline-flex min-h-11 items-center text-[#d0ff36] underline underline-offset-4"
+                    "inline-flex min-h-11 items-center text-primary underline underline-offset-4"
                   )
                   .children("Ver la agenda por barrio")
               )
@@ -143,7 +145,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
           children: [
             h.p
               .class(
-                "mx-auto mb-3 max-w-[90rem] px-4 text-sm leading-relaxed text-[#d5d5db] sm:mb-6 sm:px-8 sm:text-base lg:px-12"
+                "mx-auto mb-3 max-w-[90rem] px-4 text-sm leading-relaxed text-foreground-secondary sm:mb-6 sm:px-8 sm:text-base lg:px-12"
               )
               .children(CopyText(h, data.intro)),
             data.info.length > 0 &&
@@ -171,7 +173,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                                       }
                                     : {}),
                                 })
-                                .class("text-[#d0ff36] underline")
+                                .class("text-primary underline")
                                 .children(
                                   item.value,
                                   isExternal &&
@@ -226,7 +228,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                 .children(
                   h.div
                     .class(
-                      "rounded-2xl border border-[#2d2d35] bg-[#16161a] p-5 sm:flex sm:items-center sm:justify-between sm:gap-6"
+                      "rounded-2xl border border-border-subtle bg-surface-subtle p-5 sm:flex sm:items-center sm:justify-between sm:gap-6"
                     )
                     .children(
                       h.div
@@ -234,16 +236,16 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                         .children(
                           h.h2
                             .attr("id", "related-guide-heading")
-                            .class("text-base font-semibold text-[#f6f6f7]")
+                            .class("text-base font-semibold text-foreground")
                             .children(relatedGuide.parentHub.hubBannerTitle),
                           h.p
-                            .class("text-sm text-[#ccccd4]")
+                            .class("text-sm text-muted-foreground")
                             .children(relatedGuide.parentHub.hubBannerCopy)
                         ),
                       h.a
                         .attr("href", relatedGuide.path)
                         .class(
-                          "mt-4 inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-4 text-sm font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110] sm:mt-0"
+                          "mt-4 inline-flex min-h-11 shrink-0 items-center rounded-full border border-primary/60 bg-primary-tint px-4 text-sm font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-tint-hover sm:mt-0"
                         )
                         .children(
                           getSurfaceCopy(relatedGuide.lang).discovery.agenda

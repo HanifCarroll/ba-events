@@ -238,7 +238,7 @@ export function renderChatMessage<M>(
               )
               .children(
                 h.p
-                  .class("text-[11px] text-[#8f8f9b] tabular-nums")
+                  .class("text-[11px] text-ink-faint tabular-nums")
                   .children(formattedTime),
                 !isUser &&
                   !message.isStreaming &&

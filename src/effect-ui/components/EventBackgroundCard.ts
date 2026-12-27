@@ -159,7 +159,7 @@ export const AudioPreviewStrip = Html.component({
         .attr("disabled", model.audioError ? "" : undefined)
         .attr("aria-label", label)
         .class(
-          "inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[#d0ff36] text-[#171a0c] transition-colors hover:bg-[#bde62f] disabled:cursor-not-allowed disabled:bg-[#2d2d35] disabled:text-[#8f8f9b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          "inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-secondary disabled:text-ink-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         )
         .on("click", AudioStripMessage.ToggledPlay())
         .children(
@@ -171,14 +171,14 @@ export const AudioPreviewStrip = Html.component({
         h.div.class("flex items-center justify-between gap-2 text-xs").children(
           h.span
             .attr("aria-live", "polite")
-            .class("truncate font-medium text-[#f6f6f7]")
+            .class("truncate font-medium text-foreground")
             .children(
               model.audioError
                 ? t(props.locale, "event_bg_preview_unavailable")
                 : t(props.locale, "event_bg_preview_listen")
             ),
           h.span
-            .class("shrink-0 font-mono text-[11px] text-[#8f8f9b] tabular-nums")
+            .class("shrink-0 font-mono text-[11px] text-ink-faint tabular-nums")
             .children(
               `${formatClock(model.currentTime)} / ${formatClock(model.duration)}`
             )
@@ -191,11 +191,11 @@ export const AudioPreviewStrip = Html.component({
             "aria-valuemax": String(Math.round(model.duration)),
             "aria-valuenow": String(Math.round(model.currentTime)),
           })
-          .class("mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#2d2d35]")
+          .class("mt-1.5 h-1 w-full overflow-hidden rounded-full bg-secondary")
           .children(
             h.div
               .class(
-                "h-full rounded-full bg-[#d0ff36] transition-[width] duration-150"
+                "h-full rounded-full bg-primary transition-[width] duration-150"
               )
               .style({ width: `${progressPct}%` })
           )
@@ -255,19 +255,21 @@ export const EventBackgroundCard = <M>(
       h.h2
         .attr("id", headingId)
         .class(
-          "text-[11px] font-semibold tracking-[0.12em] text-[#8f8f9b] uppercase"
+          "text-[11px] font-semibold tracking-[0.12em] text-ink-faint uppercase"
         )
         .children(eyebrow),
       summary &&
         h.p
           .attrs(summaryLang ? { lang: summaryLang } : {})
-          .class("mt-2.5 text-sm leading-[1.68] text-[#d5d5db] sm:text-[15px]")
+          .class(
+            "mt-2.5 text-sm leading-[1.68] text-foreground-secondary sm:text-[15px]"
+          )
           .children(summary),
       pills.length > 0 &&
         h.ul
           .attr("aria-label", t(locale, "event_bg_details_label"))
           .class(
-            `${summary ? "mt-3.5" : "mt-2.5"} flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9c9ca8]`
+            `${summary ? "mt-3.5" : "mt-2.5"} flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint`
           )
           .children(
             pills.flatMap((pill, idx) => [
@@ -276,7 +278,7 @@ export const EventBackgroundCard = <M>(
                     h.li
                       .key(`sep-${idx}`)
                       .attr("aria-hidden", "true")
-                      .class("text-[#5e5e69] select-none")
+                      .class("text-ink-dim select-none")
                       .children("·"),
                   ]
                 : []),
@@ -300,7 +302,7 @@ export const EventBackgroundCard = <M>(
                   rel: "noopener noreferrer",
                 })
                 .class(
-                  "inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-[#d0ff36] underline-offset-4 transition-colors hover:text-[#bde62f] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  "inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 transition-colors hover:text-primary-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 )
                 .children(
                   IconPlay(h, "size-3.5"),
@@ -315,7 +317,7 @@ export const EventBackgroundCard = <M>(
                   rel: "noopener noreferrer",
                 })
                 .class(
-                  "inline-flex min-h-9 items-center gap-1 text-sm font-medium text-[#d0ff36] underline-offset-4 transition-colors hover:text-[#bde62f] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  "inline-flex min-h-9 items-center gap-1 text-sm font-medium text-primary underline-offset-4 transition-colors hover:text-primary-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 )
                 .children(
                   h.span.children("Bandcamp"),
@@ -330,7 +332,7 @@ export const EventBackgroundCard = <M>(
                   rel: "noopener noreferrer",
                 })
                 .class(
-                  "inline-flex min-h-9 items-center gap-1 text-sm font-medium text-[#d0ff36] underline-offset-4 transition-colors hover:text-[#bde62f] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  "inline-flex min-h-9 items-center gap-1 text-sm font-medium text-primary underline-offset-4 transition-colors hover:text-primary-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 )
                 .children(
                   h.span.children("Apple Music"),
@@ -341,7 +343,7 @@ export const EventBackgroundCard = <M>(
       background.sources.length > 0 &&
         h.p
           .class(
-            "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#8f8f9b]"
+            "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint"
           )
           .children(
             h.span.children(t(locale, "event_bg_sources_label")),
@@ -362,7 +364,7 @@ export const EventBackgroundCard = <M>(
                   rel: "noopener noreferrer",
                 })
                 .class(
-                  "underline-offset-4 transition-colors hover:text-[#ccccd4] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  "underline-offset-4 transition-colors hover:text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 )
                 .children(
                   src.domain,

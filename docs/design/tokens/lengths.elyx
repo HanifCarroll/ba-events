@@ -1,0 +1,29 @@
+// BA Eventos spacing, corner-radius, and page-shell tokens from src/effect-ui/app.css
+export spacing = tokens {
+  s1: 4,
+  s2: 8,
+  s3: 12,
+  s4: 16,
+  s5: 20,
+  s6: 24,
+  s8: 32,
+  s10: 40,
+  s12: 48,
+  s16: 64
+}
+
+export radius = tokens {
+  sm: 6,
+  md: 8,
+  lg: 10,
+  xl: 14,
+  xxl: 18,
+  pill: 9999
+}
+
+export shell = tokens {
+  narrow: 576,
+  reading: 768,
+  detail: 864,
+  wide: 1440
+}

@@ -24,6 +24,7 @@ export default defineConfig({
     "baeventos/require-override-reason": "error",
     "baeventos/no-effect-run-in-tests": "error",
     "baeventos/no-global-db-bindings": "error",
+    "baeventos/no-raw-design-colors": "error",
 
     // ── Vitest 4 / Effect 4 narrow overrides ─────────────────────────────────
     // Fire-and-forget async calls use void intentionally.
