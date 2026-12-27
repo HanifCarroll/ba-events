@@ -124,6 +124,7 @@ function distinctiveVenueTokens(venueName: string): string[] {
  * Checks whether an Instagram handle plausibly belongs to `venueName`
  * by normalized containment (including `cc` -> `centrocultural`) or
  * matching all distinctive non-generic tokens of the venue name.
+ * A fair's account matches only a venue that is itself a fair.
  */
 export function instagramHandleMatchesVenue(
   handle: string,
@@ -136,6 +137,8 @@ export function instagramHandleMatchesVenue(
     "centrocultural"
   );
   const rawCompact = compactAscii(venueName);
+  // A fair held at a park or square runs its own account ("feriaartesanalparquecentenario"), which isn't the place's.
+  if (account.includes("feria") && !rawCompact.includes("feria")) return false;
   const trimmedArticle = rawCompact.replace(/^(la|el|los|las)(?=.{4})/, "");
   const candidates = [rawCompact, trimmedArticle].filter(
     (name) => name.length >= 4

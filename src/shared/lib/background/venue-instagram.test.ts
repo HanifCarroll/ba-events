@@ -15,6 +15,7 @@ import {
   discoverVenueInstagramFromSerper,
   enrichVenueInstagramsBatch,
   extractInstagramHandleFromHtml,
+  instagramHandleMatchesVenue,
   matchVenueInstagramFromD1,
   normalizeInstagramHandle,
 } from "./venue-instagram.ts";
@@ -95,6 +96,26 @@ describe("extractInstagramHandleFromHtml", () => {
   });
 });
 
+describe("instagramHandleMatchesVenue", () => {
+  it.each([
+    ["feriaartesanalparquecentenario", "Parque Centenario"],
+    ["feriaartesanalparquecentenario", "Anfiteatro del Parque Centenario"],
+    ["feriaartesanalparquelezama", "Parque Lezama"],
+    ["feriadelibrosplazaitalia", "Plaza Italia"],
+  ])("rejects the fair account @%s for %s", (handle, venue) => {
+    expect(instagramHandleMatchesVenue(handle, venue)).toBe(false);
+  });
+
+  it.each([
+    ["feriademataderos", "Feria de Mataderos"],
+    ["feriadelibrosplazaitalia", "Feria de Libros Plaza Italia"],
+    ["baferialok", "BA Ferial"],
+    ["ccmacedonia", "Centro Cultural Macedonia"],
+  ])("accepts @%s for %s", (handle, venue) => {
+    expect(instagramHandleMatchesVenue(handle, venue)).toBe(true);
+  });
+});
+
 describe("matchVenueInstagramFromD1", () => {
   it("matches verified venue-authority observations and unique instagram_sources while rejecting organizer accounts", async () => {
     await db.batch([
@@ -165,6 +186,41 @@ describe("matchVenueInstagramFromD1", () => {
         sourceSet
       )
     ).toBe("ccmacedonia");
+  });
+
+  it("does not give a park the account of the fair held there", async () => {
+    const fair = "feriaartesanalparquecentenario";
+    await db.batch([
+      db.prepare(
+        "INSERT INTO venues (id, name, neighborhood) VALUES ('v-park', 'Parque Centenario', 'Caballito')"
+      ),
+      db.prepare(
+        `INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('${fair}', 'venue', 1, 'ok')`
+      ),
+      db.prepare(
+        "INSERT INTO events (id, name, starts_at, venue_id, source, status, scope) VALUES ('e-fair', 'Feria Artesanal', '2030-01-12T13:00:00.000Z', 'v-park', 'instagram', 'scheduled', 'in')"
+      ),
+      db.prepare(
+        "INSERT INTO intake_runs (id, local_date, state, reserved_usd, input) VALUES ('run-1', '2030-01-10', 'succeeded', 1.0, '{}')"
+      ),
+      db.prepare(
+        `INSERT INTO intake_observations (id, run_id, post_id, source_username, post_url, caption, content_hash) VALUES ('o-fair', 'run-1', 'p1', '${fair}', 'https://www.instagram.com/p/sc1/', 'Feria', '${"a".repeat(64)}')`
+      ),
+      db.prepare(
+        "INSERT INTO intake_candidates (id, revision, payload) VALUES ('cand-fair', 1, '{}')"
+      ),
+      db.prepare(
+        "INSERT INTO event_source_evidence (event_id, candidate_id, observation_id, revision) VALUES ('e-fair', 'cand-fair', 'o-fair', 1)"
+      ),
+    ]);
+
+    expect(
+      await matchVenueInstagramFromD1(
+        db,
+        { id: "v-park", name: "Parque Centenario" },
+        new Set([fair])
+      )
+    ).toBeNull();
   });
 });
 
