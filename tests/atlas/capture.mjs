@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash, X509Certificate } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,8 +139,16 @@ async function capture() {
   const { ids, mockChat, posters, withLocalApp } =
     await import("./local-app.mjs");
   console.error("Atlas: starting Chromium");
+  // Trust this run's self-signed certificate in Chromium's verifier. With only
+  // ignoreHTTPSErrors, every new connection reports a certificate error and
+  // restarts its request, and a busy page can lose its stylesheet that way.
+  const spki = new X509Certificate(
+    await readFile(process.env.ATLAS_CERT)
+  ).publicKey.export({ type: "spki", format: "der" });
+  const pin = createHash("sha256").update(spki).digest("base64");
   const browser = await chromium.launch({
     headless: true,
+    args: [`--ignore-certificate-errors-spki-list=${pin}`],
     ...(process.env.PLAYWRIGHT_BROWSERS_PATH ? {} : { channel: "chrome" }),
   });
   let failures;
