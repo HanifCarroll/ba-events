@@ -1184,7 +1184,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       subtitle:
         "Cada jueves al mediodía te mandamos una selección corta de planes de cultura independiente en Buenos Aires para el fin de semana, con opciones gratis.",
       emailLabel: "Tu email",
-      emailPlaceholder: "tu@email.com",
+      emailPlaceholder: "vos@email.com",
       submitButton: "Recibir los planes",
       submittingButton: "Enviando…",
       reassurance: "Un email por semana. Sin spam. Te das de baja en un clic.",
