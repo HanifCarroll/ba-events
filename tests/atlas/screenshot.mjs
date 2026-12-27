@@ -23,7 +23,7 @@ export async function waitForVisualAssets(page) {
         // A sheet may fail even when navigation reaches 'load'. Require the
         // app's theme to be applied, and every active linked sheet to be present.
         const theme = getComputedStyle(document.documentElement)
-          .getPropertyValue("--background")
+          .getPropertyValue("--color-background")
           .trim();
         return (
           theme &&

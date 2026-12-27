@@ -126,11 +126,9 @@ export const NewsletterSignupBoxNoDeps = Html.component({
             : null;
 
     const card = h.div
-<<<<<<< HEAD
-      .class("rounded-2xl border border-[#2c2c34] bg-[#16161a] p-5 sm:p-6")
-=======
-      .class("rounded-2xl border border-border bg-card p-5 sm:p-6")
->>>>>>> d9edfc45 (feat(design-system): add canonical tokens, primitives, lint enforcement, and Elyx library)
+      .class(
+        "rounded-2xl border border-border-subtle bg-surface-subtle p-5 sm:p-6"
+      )
       .children(
         model.phase === "submitted"
           ? h.div
@@ -239,8 +237,7 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                           baButtonClasses({
                             variant: "primary",
                             size: "pill",
-                            class:
-                              "cursor-pointer px-5 disabled:cursor-not-allowed disabled:opacity-60",
+                            class: "cursor-pointer px-5 disabled:opacity-60",
                           })
                         )
                         .children(

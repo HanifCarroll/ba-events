@@ -100,7 +100,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -166,7 +169,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -232,7 +238,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -299,7 +308,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -365,7 +377,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -431,7 +446,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -506,7 +524,10 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -580,7 +601,10 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -652,7 +676,10 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -718,7 +745,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -784,7 +814,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -850,7 +883,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -916,7 +952,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -982,7 +1021,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -1048,7 +1090,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -1117,7 +1162,10 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -1236,7 +1284,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -1302,7 +1353,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -1391,7 +1444,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -1489,7 +1544,11 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/Pill.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -1555,7 +1614,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -1621,7 +1683,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -1687,7 +1751,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -1752,7 +1818,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -2173,7 +2241,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -2287,7 +2358,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -2446,7 +2520,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -2574,7 +2651,10 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -2649,7 +2729,10 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -2862,7 +2945,10 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -3272,7 +3358,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -3338,7 +3427,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -3415,7 +3507,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -3481,7 +3576,10 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts"
       ]
     },
     {
@@ -3531,7 +3629,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts"
       ]
     },
     {
@@ -3766,7 +3866,11 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -3834,7 +3938,11 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -3901,7 +4009,11 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -3970,7 +4082,11 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -4032,7 +4148,10 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -4103,7 +4222,11 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -4172,7 +4295,11 @@
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
         "vite.config.ts",
-        "src/effect-ui/components/NewsletterSignupBox.ts"
+        "src/effect-ui/components/NewsletterSignupBox.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts",
+        "src/effect-ui/components/Pill.ts",
+        "src/effect-ui/components/FormField.ts"
       ]
     },
     {
@@ -4279,7 +4406,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts"
       ]
     },
     {
@@ -4331,7 +4460,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts"
       ]
     },
     {
@@ -4384,7 +4515,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts"
       ]
     },
     {
@@ -4437,7 +4570,9 @@
         "tests/atlas/screenshot.mjs",
         "tests/support/d1.ts",
         "tests/support/wrangler.d1-test.jsonc",
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/effect-ui/components/PageShell.ts",
+        "src/effect-ui/components/BaButton.ts"
       ]
     },
     {

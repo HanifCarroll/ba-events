@@ -1,5 +1,6 @@
 import "../tokens/colors.elyx" as c
 import "../tokens/lengths.elyx" as l
+import "../assets/icon-arrow-up.svg" as arrowUpIcon
 
 export darkTextInput = frame {
   meta: {code: "src/effect-ui/components/FormField.ts#formInputClasses"},
@@ -53,11 +54,10 @@ export askComposer = frame {
     corner-radius: l.radius.pill,
     children: arrow,
 
-    arrow = text {
-      fill: c.colors.primary,
-      contents: "↑",
-      font-size: 16,
-      font-style: "Bold"
+    arrow = asset {
+      width: 16px,
+      height: 16px,
+      contents: arrowUpIcon
     }
   }
 }

@@ -603,10 +603,14 @@ const plugin = {
           return {};
         }
 
-        const RAW_PALETTE_RE =
-          /\b(?:bg|text|border|ring|fill|stroke|accent|outline|divide|from|via|to|placeholder|decoration)-(?:amber|emerald|green|yellow|red|rose|orange|blue|sky|indigo|violet|purple|pink|fuchsia|lime|teal|cyan|slate|gray|zinc|neutral|stone)-\d{2,3}\b/;
-        const ARBITRARY_HEX_RE =
-          /\b(?:bg|text|border|ring|fill|stroke|accent|outline|divide|from|via|to|placeholder|decoration)-\[#[0-9a-fA-F]{3,8}\]/;
+        const COLOR_PREFIX =
+          "(?:bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|fill|stroke|accent|caret|outline|divide|shadow|from|via|to|placeholder|decoration)";
+        const RAW_PALETTE_RE = new RegExp(
+          `\\b${COLOR_PREFIX}-(?:amber|emerald|green|yellow|red|rose|orange|blue|sky|indigo|violet|purple|pink|fuchsia|lime|teal|cyan|slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe)-\\d{2,3}\\b`
+        );
+        const ARBITRARY_COLOR_RE = new RegExp(
+          `\\b${COLOR_PREFIX}-\\[(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\\([^\\]]+\\))\\]`
+        );
 
         function checkText(node, value) {
           if (typeof value !== "string") return;
@@ -618,11 +622,11 @@ const plugin = {
             });
             return;
           }
-          const hexMatch = value.match(ARBITRARY_HEX_RE);
-          if (hexMatch) {
+          const arbitraryMatch = value.match(ARBITRARY_COLOR_RE);
+          if (arbitraryMatch) {
             context.report({
               node,
-              message: `Avoid arbitrary hex color utility "${hexMatch[0]}" in Effect UI. Fix: use a semantic @theme token from src/effect-ui/app.css.`,
+              message: `Avoid arbitrary color utility "${arbitraryMatch[0]}" in Effect UI. Fix: use a semantic @theme token from src/effect-ui/app.css.`,
             });
           }
         }

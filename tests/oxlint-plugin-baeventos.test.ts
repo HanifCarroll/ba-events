@@ -246,6 +246,27 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
       expect(badPaletteRes.exitCode).not.toBe(0);
       expect(badPaletteRes.output).toContain("no-raw-design-colors");
 
+      const badEdgeCasesFile = path.join(
+        root,
+        "src/effect-ui/components/BadEdgeColors.ts"
+      );
+      writeFileSync(
+        badEdgeCasesFile,
+        [
+          `export const a = "border-l-red-400";`,
+          `export const b = "bg-mauve-700";`,
+          `export const c = "shadow-red-500";`,
+          `export const d = "ring-offset-[#abcdef]";`,
+          `export const e = "bg-[rgb(1,2,3)]";`,
+          `export const f = "caret-[#d0ff36]";`,
+        ].join("\n") + "\n"
+      );
+      const badEdgeRes = runOxlint(badEdgeCasesFile);
+      expect(badEdgeRes.exitCode).not.toBe(0);
+      expect(
+        badEdgeRes.output.match(/no-raw-design-colors/g)?.length ?? 0
+      ).toBeGreaterThanOrEqual(6);
+
       const goodFile = path.join(root, "src/effect-ui/components/GoodCard.ts");
       writeFileSync(
         goodFile,

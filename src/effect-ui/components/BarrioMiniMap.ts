@@ -58,7 +58,7 @@ function strokeFor(
 ): string {
   if (isActive) return "var(--color-field)";
   if (dimmed) return "var(--color-surface-hover)";
-  if (entry.weeklyCount > 0) return "var(--color-primary-tint-border)";
+  if (entry.weeklyCount > 0) return "var(--color-primary-tint-hover)";
   if (entry.laterCount > 0) return "var(--color-border-strong)";
   return "var(--color-border-subtle)";
 }

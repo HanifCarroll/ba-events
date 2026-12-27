@@ -38,7 +38,7 @@ Event artwork, show titles, dates, times, venues, and prices come first. Keep ca
 
 ### One clear dark palette, zero hex drift
 
-Never hardcode hex utilities (`bg-[#19191d]`, `text-[#d0ff36]`) or raw Tailwind palette classes (`bg-amber-400/10`, `text-red-400`) in UI components or pages. Always use the semantic `@theme` tokens defined in `src/effect-ui/app.css`. The Oxlint rule `baeventos/no-raw-design-colors` and `tests/design-system-tokens.test.ts` enforce this on every check.
+Never hardcode hex utilities (`bg-[#19191d]`, `text-[#d0ff36]`), arbitrary CSS color utilities (`bg-[rgb(...)]`), or raw numbered Tailwind palette classes (`bg-amber-400/10`, `text-red-400`) in UI components or pages. Always use the semantic `@theme` tokens defined in `src/effect-ui/app.css` (neutral `white`/`black` overlay utilities remain allowed for backdrops and photo overlays). The Oxlint rule `baeventos/no-raw-design-colors` and `tests/design-system-tokens.test.ts` enforce this on every check.
 
 ### Truthful practical metadata
 
@@ -56,10 +56,12 @@ Interactive controls maintain at least a `44px` (`min-h-11`) touch target on pri
 
 Use the four canonical page shells defined in `src/effect-ui/app.css` and `src/effect-ui/components/PageShell.ts`:
 
-- `ba-shell-narrow` (`36rem` / `576px`): login, newsletter confirmation, and focused single-column forms.
-- `ba-shell-reading` (`48rem` / `768px`): guides, about, static legal/privacy pages, and focused reading views.
-- `ba-shell-detail` (`54rem` / `864px`): event detail, saved events, and user profile.
-- `ba-shell-wide` (`90rem` / `1440px`): top bar, homepage agenda, discovery pages (`/agenda/*`, `/en/*`, `/agenda/barrios`, `/lugares`), discovery CTA, and footer.
+- `ba-shell-wide` (`90rem` / `1440px`): active shell for the top bar, homepage agenda, discovery pages (`/agenda/*`, `/en/*`, `/agenda/barrios`, `/lugares`), discovery CTA, newsletter band, footer, and existing guide/about/detail wrappers.
+- `ba-shell-detail` (`54rem` / `864px`): canonical width for focused event detail, saved, and profile layouts when refactored onto `PageShell`.
+- `ba-shell-reading` (`48rem` / `768px`): canonical width for narrow long-form reading layouts (guides, legal, about) when refactored onto `PageShell`.
+- `ba-shell-narrow` (`36rem` / `576px`): canonical width for focused single-column forms (login, newsletter confirmation).
+
+Keep existing live screen widths unchanged unless a change explicitly targets layout redesign.
 
 ## Visual system
 

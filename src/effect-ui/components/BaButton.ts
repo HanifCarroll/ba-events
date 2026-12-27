@@ -119,17 +119,19 @@ export function BaButton<M>(h: Html.H<M>, options: BaButtonOptions<M>) {
     return link.children(...childrenList);
   }
 
-  const pressMessage = options.onClick?.();
   let el = Button(h, {
     props: {
       type: options.type ?? "button",
       ...(options.disabled !== undefined ? { disabled: options.disabled } : {}),
     },
-    ...(pressMessage !== undefined ? { onPress: pressMessage } : {}),
   })
     .attr("data-slot", "button")
     .class(cls);
   if (options.key) el = el.key(options.key);
   if (options.attrs) el = el.attrs(options.attrs);
+  if (options.onClick && !options.disabled) {
+    const clickHandler = options.onClick;
+    el = el.on("click", () => clickHandler());
+  }
   return el.children(...childrenList);
 }
