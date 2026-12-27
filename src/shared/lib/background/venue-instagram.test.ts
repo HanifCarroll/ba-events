@@ -13,6 +13,7 @@ import {
 import { freshD1 } from "../../../../tests/support/d1.ts";
 import {
   discoverVenueInstagramFromSerper,
+  discoverVenueInstagramHandle,
   enrichVenueInstagramsBatch,
   extractInstagramHandleFromHtml,
   matchVenueInstagramFromD1,
@@ -339,5 +340,108 @@ describe("enrichVenueInstagramsBatch", () => {
       { id: "02-d1", instagram_handle: "malba_ok" },
       { id: "03-web", instagram_handle: "salaweb.ba" },
     ]);
+  });
+});
+
+describe("discoverVenueInstagramHandle at a venue that hosts a fair", () => {
+  const fair = "feriaartesanalparquecentenario";
+  const venue = (name: string, website: string | null = null) => ({
+    id: "v-host",
+    name,
+    neighborhood: "Caballito",
+    address: null,
+    website,
+  });
+  const website = (handle: string) => async () =>
+    new Response(`<a href="https://www.instagram.com/${handle}/">IG</a>`, {
+      status: 200,
+      headers: { "content-type": "text/html" },
+    });
+  const search = (handle: string, snippet: string) => async () =>
+    new Response(
+      JSON.stringify({
+        organic: [
+          {
+            title: handle,
+            link: `https://www.instagram.com/${handle}/`,
+            snippet,
+          },
+        ],
+      }),
+      { status: 200 }
+    );
+
+  it.each([
+    [fair, "Parque Centenario", null],
+    [fair, "Anfiteatro del Parque Centenario", null],
+    ["feriaartesanalparquelezama", "Parque Lezama", null],
+    ["feriadelibrosplazaitalia", "Plaza Italia", null],
+    ["feriademataderos", "Feria de Mataderos", "feriademataderos"],
+    [
+      "feriadelibrosplazaitalia",
+      "Feria de Libros Plaza Italia",
+      "feriadelibrosplazaitalia",
+    ],
+    ["colectivoperiferia", "Colectivo Periferia", "colectivoperiferia"],
+    ["periferiateatro", "Teatro", "periferiateatro"],
+  ])("resolves @%s on the website of %s to %s", async (handle, name, saved) => {
+    const found = await discoverVenueInstagramHandle(
+      db,
+      venue(name, "https://venue.example/"),
+      { fetchFn: website(handle), skipSerper: true }
+    );
+    expect(found.handle).toBe(saved);
+  });
+
+  it("rejects the fair from the watchlist and from search", async () => {
+    const park = venue("Parque Centenario");
+    expect(
+      await discoverVenueInstagramHandle(db, park, {
+        venueSourceUsernames: new Set([fair]),
+        skipSerper: true,
+      })
+    ).toMatchObject({ handle: null, source: null });
+
+    const verifyFn = vi.fn(async () => ({ handle: fair, confident: true }));
+    expect(
+      await discoverVenueInstagramHandle(db, park, {
+        serperApiKey: "test-key",
+        verifyFn,
+        fetchFn: search(fair, "Caballito, Buenos Aires."),
+      })
+    ).toMatchObject({ handle: null, source: null });
+    expect(verifyFn).not.toHaveBeenCalled();
+
+    expect(
+      await discoverVenueInstagramHandle(db, park, {
+        serperApiKey: "test-key",
+        verifyFn,
+        fetchFn: search(fair, "Artesanos los domingos."),
+      })
+    ).toMatchObject({ handle: null, source: null });
+    expect(verifyFn).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the park's saved handle empty after a batch run", async () => {
+    await db.batch([
+      db.prepare(
+        `INSERT INTO instagram_sources (username, authority, enabled, qualification) VALUES ('${fair}', 'venue', 1, 'ok')`
+      ),
+      db.prepare(
+        "INSERT INTO venues (id, name, neighborhood) VALUES ('v-park', 'Parque Centenario', 'Caballito')"
+      ),
+    ]);
+    expect(
+      await enrichVenueInstagramsBatch(db, {
+        limit: 5,
+        scope: "all",
+        skipSerper: true,
+      })
+    ).toMatchObject({ selected: 1, updated: 0, notFound: 1 });
+    expect(
+      await db
+        .prepare("SELECT instagram_handle FROM venues WHERE id = 'v-park'")
+        .first()
+    ).toEqual({ instagram_handle: null });
   });
 });
