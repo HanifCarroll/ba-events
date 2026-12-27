@@ -4622,6 +4622,42 @@
         "src/shared/copy/es.ts",
         "tests/atlas/screens.mjs"
       ]
+    },
+    {
+      "image": "shots/desktop/event-page-script-unavailable.png",
+      "id": "event-page-script-unavailable",
+      "title": "Event detail when its script cannot load",
+      "route": "/events/{eventId}",
+      "description": "A direct visit keeps the finished Event Listing and its links visible when the browser cannot load its script.",
+      "viewport": "desktop",
+      "area": "event",
+      "phone": {
+        "image": "shots/phone/event-page-script-unavailable.png"
+      },
+      "sources": [
+        "src/effect-ui/App.ts",
+        "src/effect-ui/entry.client.ts",
+        "src/effect-ui/pages/EventDetailPage.ts",
+        "tests/atlas/screens.mjs"
+      ]
+    },
+    {
+      "image": "shots/desktop/agenda-page-script-unavailable.png",
+      "id": "agenda-page-script-unavailable",
+      "title": "Barrio agenda when its script cannot load",
+      "route": "/agenda/barrio/{slug}",
+      "description": "A direct visit keeps the Barrio agenda and its links visible when the browser cannot load its script.",
+      "viewport": "desktop",
+      "area": "agenda",
+      "phone": {
+        "image": "shots/phone/agenda-page-script-unavailable.png"
+      },
+      "sources": [
+        "src/effect-ui/App.ts",
+        "src/effect-ui/entry.client.ts",
+        "src/effect-ui/pages/AgendaPage.ts",
+        "tests/atlas/screens.mjs"
+      ]
     }
   ],
   "flows": [
@@ -4715,6 +4751,12 @@
           "action": "Opens a shared link with an unknown event ID",
           "to": "event-not-found",
           "kind": "error"
+        },
+        {
+          "from": "home",
+          "action": "Opens a shared event link when the event script cannot load",
+          "to": "event-page-script-unavailable",
+          "kind": "alt"
         }
       ]
     },
@@ -4735,7 +4777,14 @@
           "to": "event-detail"
         }
       ],
-      "branches": []
+      "branches": [
+        {
+          "from": "event-past",
+          "action": "Opens the barrio agenda in a new tab when its script cannot load",
+          "to": "agenda-page-script-unavailable",
+          "kind": "alt"
+        }
+      ]
     },
     {
       "id": "ask-for-plans",

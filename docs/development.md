@@ -42,6 +42,8 @@ Bun installs locked dependencies and builds SvelteKit. Node runs the capture wit
 
 `result.json` records the commit and completed or failed states. Exit status `2` means some requested states failed; other nonzero statuses mean setup failed. Keep the output out of Git. `bun run test tests/atlas/atlas.test.js` checks the map, viewport pairs, and page and capture inventories without launching a browser.
 
+To check recovery from a missing page script, run `bun run atlas:capture --out "$output" --only event-page-script-unavailable,agenda-page-script-unavailable`. The capture blocks the route's script in the production build and checks that the page is still visible after the script fails.
+
 ## Chat diagnosis
 
 For a chat URL, extract the conversation ID from `/chat/<conversationId>` and inspect the stored transcript and execution trace:

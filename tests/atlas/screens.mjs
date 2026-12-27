@@ -147,10 +147,50 @@ function discovery(route, name) {
   };
 }
 
+function missingPageScript(chunk, route, name) {
+  return async ({ p, go, event }) => {
+    const path = route ?? event("past");
+    const asset = new RegExp(`/assets/${chunk}-[^/]+\\.js$`);
+    await p.addInitScript(() => {
+      // Capture the page after the one automatic retry has already been used.
+      sessionStorage.setItem(`ba-preload-reload:${location.pathname}`, "1");
+      window.addEventListener("vite:preloadError", () => {
+        document.documentElement.dataset.pageScriptFailed = "true";
+      });
+    });
+    await p.route(asset, (request) => request.abort());
+    const [response] = await Promise.all([
+      go(path),
+      p.waitForEvent("requestfailed", (request) => asset.test(request.url())),
+    ]);
+    assert.equal(response?.status(), 200);
+    await p.waitForSelector('html[data-page-script-failed="true"]');
+    return heading(main(p), name);
+  };
+}
+
 // Keys are the capture inventory checked by the unit runner. A scenario shares
 // its browser session and D1 only between the steps that build on one another.
 // Each step returns a locator that proves it actually reached that state.
 export const scenarios = [
+  {
+    steps: {
+      "event-page-script-unavailable": missingPageScript(
+        "EventDetailPage",
+        null,
+        "Tarde de canciones"
+      ),
+    },
+  },
+  {
+    steps: {
+      "agenda-page-script-unavailable": missingPageScript(
+        "AgendaPage",
+        "/agenda/barrio/almagro",
+        "Qué hacer en Almagro hoy y esta semana"
+      ),
+    },
+  },
   {
     steps: {
       home: async ({ p, go }) => {
