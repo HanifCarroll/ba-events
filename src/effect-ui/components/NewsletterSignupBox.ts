@@ -123,7 +123,7 @@ export const NewsletterSignupBoxNoDeps = Html.component({
             : null;
 
     const card = h.div
-      .class("rounded-2xl border border-[#3b3b42] bg-[#19191d] p-5 sm:p-6")
+      .class("rounded-2xl border border-[#2c2c34] bg-[#16161a] p-5 sm:p-6")
       .children(
         model.phase === "submitted"
           ? h.div
@@ -266,9 +266,7 @@ export const NewsletterSignupBoxNoDeps = Html.component({
               model.sampleOpen &&
                 h.div
                   .attrs({ "data-newsletter-sample": "true" })
-                  .class(
-                    "rounded-xl border border-[#2d2d35] bg-[#121216] p-4 sm:p-5"
-                  )
+                  .class("border-t border-[#27272f] pt-5")
                   .children(
                     h.p
                       .class(
@@ -279,17 +277,15 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                       .class("mt-1 text-sm font-semibold text-[#f6f6f7]")
                       .children(copy.sampleSubject),
                     h.ul
-                      .class("mt-3 space-y-2.5")
+                      .class("mt-4 divide-y divide-[#25252d]")
                       .children(
                         sampleItems.map((item) =>
                           h.li
                             .key(item.title)
-                            .class(
-                              "rounded-lg border border-[#26262e] bg-[#18181d] p-3"
-                            )
+                            .class("py-3 first:pt-0 last:pb-0")
                             .children(
                               h.p
-                                .class("text-xs font-medium text-[#b4b4be]")
+                                .class("text-xs font-medium text-[#a1a1aa]")
                                 .children(item.meta),
                               h.p
                                 .class(
@@ -303,7 +299,9 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                         )
                       ),
                     h.p
-                      .class("mt-3 text-xs text-[#a1a1aa]")
+                      .class(
+                        "mt-4 border-t border-[#25252d] pt-3 text-xs text-[#a1a1aa]"
+                      )
                       .children(copy.sampleFooterNote)
                   )
             )
