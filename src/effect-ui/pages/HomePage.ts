@@ -325,7 +325,7 @@ export const HomePageNoDeps = HomePageDef.make({
         "aria-labelledby": "home-chat-heading",
       })
       .class(
-        "rounded-2xl border border-[#3b3b42] bg-[#19191d] px-3 py-5 text-center sm:p-8"
+        "rounded-2xl border border-border bg-card px-3 py-5 text-center sm:p-8"
       )
       .children(
         h.div
@@ -338,7 +338,7 @@ export const HomePageNoDeps = HomePageDef.make({
               .children(t(locale, "home_chat_heading")),
             h.form
               .class(
-                "mt-3 flex w-full max-w-3xl items-center gap-1 rounded-2xl bg-field p-1.5 pl-2 text-field-foreground sm:gap-2 sm:pl-4 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-[#d0ff36]"
+                "mt-3 flex w-full max-w-3xl items-center gap-1 rounded-2xl bg-field p-1.5 pl-2 text-field-foreground sm:gap-2 sm:pl-4 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-primary"
               )
               .on("submit", () => HomePageMessage.SubmittedComposer())
               .children(
@@ -383,7 +383,7 @@ export const HomePageNoDeps = HomePageDef.make({
                     "aria-label": t(locale, "landing_submit"),
                   })
                   .class(
-                    "min-h-11 shrink-0 rounded-xl border border-[#171a0c] bg-[#d0ff36] text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f] max-sm:grid max-sm:min-w-11 max-sm:place-items-center sm:px-6"
+                    "min-h-11 shrink-0 rounded-xl border border-primary-foreground bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover max-sm:grid max-sm:min-w-11 max-sm:place-items-center sm:px-6"
                   )
                   .children(
                     IconSend(h, "size-4 sm:hidden"),
@@ -419,7 +419,7 @@ export const HomePageNoDeps = HomePageDef.make({
 
     return h.div
       .class(
-        "home relative flex-1 overflow-x-clip overflow-y-auto bg-[#101012] text-[#f6f6f7]"
+        "home relative flex-1 overflow-x-clip overflow-y-auto bg-background text-foreground"
       )
       .onMount(
         HomeScrollMount({ trigger: model.scrollTopTrigger }).pipe(
@@ -500,14 +500,14 @@ export const HomePageNoDeps = HomePageDef.make({
                                     popover
                                       .popup(
                                         h.div.class(
-                                          "min-w-48 rounded-xl border border-[#3b3b42] bg-[#1d1d23] p-1.5 text-sm text-[#eeeeef] shadow-xl"
+                                          "min-w-48 rounded-xl border border-border bg-popover p-1.5 text-sm text-foreground-soft shadow-xl"
                                         )
                                       )
                                       .children(
                                         h.a
                                           .attr("href", "/saved")
                                           .class(
-                                            "flex min-h-11 items-center gap-2 rounded-lg px-3 hover:bg-[#28282f]"
+                                            "flex min-h-11 items-center gap-2 rounded-lg px-3 hover:bg-secondary"
                                           )
                                           .children(
                                             IconBookmark(h, "size-4"),
@@ -516,7 +516,7 @@ export const HomePageNoDeps = HomePageDef.make({
                                         h.a
                                           .attr("href", "/profile")
                                           .class(
-                                            "flex min-h-11 items-center gap-2 rounded-lg px-3 hover:bg-[#28282f]"
+                                            "flex min-h-11 items-center gap-2 rounded-lg px-3 hover:bg-secondary"
                                           )
                                           .children(
                                             IconSettings(h, "size-4"),
@@ -529,7 +529,7 @@ export const HomePageNoDeps = HomePageDef.make({
                                             model.isSigningOut ? "" : undefined
                                           )
                                           .class(
-                                            "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-destructive hover:bg-[#28282f]"
+                                            "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-destructive hover:bg-secondary"
                                           )
                                           .on(
                                             "click",
@@ -572,7 +572,7 @@ export const HomePageNoDeps = HomePageDef.make({
                     .children(t(locale, "landing_title")),
                   h.p
                     .class(
-                      "mt-2 max-w-3xl text-sm text-[#d5d5db] max-md:text-pretty sm:text-base"
+                      "mt-2 max-w-3xl text-sm text-foreground-secondary max-md:text-pretty sm:text-base"
                     )
                     .children(t(locale, "home_intro_subtitle", { venues }))
                 ),
@@ -610,7 +610,7 @@ export const HomePageNoDeps = HomePageDef.make({
                   rel: "noopener noreferrer",
                 })
                 .class(
-                  "inline-flex min-h-11 items-center gap-2 text-sm text-[#d0ff36] hover:underline"
+                  "inline-flex min-h-11 items-center gap-2 text-sm text-primary hover:underline"
                 )
                 .on("click", HomePageMessage.ClickedInstagram())
                 .children(
@@ -627,7 +627,7 @@ export const HomePageNoDeps = HomePageDef.make({
                   rel: "noopener noreferrer",
                 })
                 .class(
-                  "inline-flex min-h-11 flex-col justify-center gap-0.5 text-sm text-[#d0ff36] hover:underline"
+                  "inline-flex min-h-11 flex-col justify-center gap-0.5 text-sm text-primary hover:underline"
                 )
                 .on("click", HomePageMessage.ClickedTelegram())
                 .children(
@@ -638,7 +638,7 @@ export const HomePageNoDeps = HomePageDef.make({
                       t(locale, "telegram_use_bot")
                     ),
                   h.span
-                    .class("text-xs text-[#d5d5db]")
+                    .class("text-xs text-foreground-secondary")
                     .children(t(locale, "telegram_start_description")),
                   h.span
                     .class("sr-only")
@@ -649,7 +649,7 @@ export const HomePageNoDeps = HomePageDef.make({
         h.footer
           .attr("data-section", "footer")
           .class(
-            "mx-auto max-w-[90rem] border-t border-[#3b3b42] px-4 py-4 sm:px-8 lg:px-12"
+            "mx-auto max-w-[90rem] border-t border-border px-4 py-4 sm:px-8 lg:px-12"
           )
           .children(
             DiscoveryFooter(h),
@@ -661,10 +661,10 @@ export const HomePageNoDeps = HomePageDef.make({
                 h.a
                   .attr("href", "/mcp")
                   .class(
-                    "inline-flex min-h-11 items-center text-sm text-[#d5d5db] underline underline-offset-4 hover:text-white"
+                    "inline-flex min-h-11 items-center text-sm text-foreground-secondary underline underline-offset-4 hover:text-white"
                   )
                   .children(t(locale, "mcp_signpost")),
-                h.p.class("text-sm text-[#ccccd4]").children(
+                h.p.class("text-sm text-muted-foreground").children(
                   t(locale, "home_built_by_prefix"),
                   h.a
                     .attrs({
@@ -689,7 +689,7 @@ export const HomePageNoDeps = HomePageDef.make({
               "aria-label": t(locale, "home_back_to_top"),
             })
             .class(
-              "fixed right-5 bottom-5 z-30 inline-flex size-11 items-center justify-center rounded-full border border-[#3b3b42] bg-[#19191d] text-[#d0ff36] shadow-lg transition-colors hover:border-[#d0ff36] hover:bg-[#29320c]"
+              "fixed right-5 bottom-5 z-30 inline-flex size-11 items-center justify-center rounded-full border border-border bg-card text-primary shadow-lg transition-colors hover:border-primary hover:bg-primary-tint"
             )
             .on("click", HomePageMessage.ClickedBackToTop())
             .children(IconArrowUp(h, "size-5"))

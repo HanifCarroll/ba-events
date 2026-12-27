@@ -211,7 +211,7 @@ export const EventCard = Html.component({
         ? h.span
             .attr("data-event-kind", event.event_kind ?? "")
             .class(
-              "inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]"
+              "inline-flex items-center rounded-sm border border-border-subtle bg-popover px-1.5 py-0.5 text-[11px] leading-none font-medium text-muted-foreground"
             )
             .children(eventKindLabel)
         : false;
@@ -237,12 +237,12 @@ export const EventCard = Html.component({
                   sizes: "96px",
                   aspectRatio: "4 / 5",
                   blurFill: true,
-                  className: "w-full rounded-none! bg-[#1d1d23]!",
+                  className: "w-full rounded-none! bg-popover!",
                 },
               })
             : h.div
                 .class(
-                  "grid aspect-[4/5] w-full place-items-center bg-[#1d1d23] text-muted-foreground"
+                  "grid aspect-[4/5] w-full place-items-center bg-popover text-muted-foreground"
                 )
                 .children(IconCalendar(h, "size-6"))
         );
@@ -261,8 +261,8 @@ export const EventCard = Html.component({
           size: "sm",
           showLabel: !compact,
           className: compact
-            ? "size-9 rounded-full border border-[#3b3b42] text-[#f6f6f7] hover:border-[#d0ff36] hover:text-[#d0ff36]"
-            : "h-10 w-auto rounded-full border border-[#3b3b42] bg-transparent px-3.5 text-xs font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]",
+            ? "size-9 rounded-full border border-border text-foreground hover:border-primary hover:text-primary"
+            : "h-10 w-auto rounded-full border border-border bg-transparent px-3.5 text-xs font-medium text-foreground hover:border-primary hover:bg-card hover:text-primary",
         },
         onEmit: {
           SaveChanged: ({ saved }) => EventCardMessage.ToggledSave({ saved }),
@@ -272,7 +272,7 @@ export const EventCard = Html.component({
     if (props.variant === "hero") {
       return h.article
         .attr("data-section", "event-card-hero")
-        .class("mt-4 border-y border-[#3b3b42] py-6")
+        .class("mt-4 border-y border-border py-6")
         .children(
           h.div
             .class(
@@ -300,7 +300,7 @@ export const EventCard = Html.component({
                         aspectRatio: "4 / 5",
                         blurFill: true,
                         loading: "eager",
-                        className: "w-full rounded-none! bg-[#1d1d23]!",
+                        className: "w-full rounded-none! bg-popover!",
                       },
                     })
                   ),
@@ -311,11 +311,11 @@ export const EventCard = Html.component({
                   )
                   .children(
                     kindChip(),
-                    h.p.class("text-[#d0ff36]").children(dateTimeStr)
+                    h.p.class("text-primary").children(dateTimeStr)
                   ),
                 h.h3
                   .class(
-                    "font-display text-2xl leading-[1.1] font-semibold tracking-tight text-[#f6f6f7] sm:text-3xl"
+                    "font-display text-2xl leading-[1.1] font-semibold tracking-tight text-foreground sm:text-3xl"
                   )
                   .children(
                     h.a
@@ -328,38 +328,38 @@ export const EventCard = Html.component({
                   ),
                 h.p
                   .class(
-                    "mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#ccccd4]"
+                    "mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"
                   )
                   .children(
                     h.span.children(placeLabel),
                     h.span
                       .attr("aria-hidden", "true")
-                      .class("text-[#6b6b75]")
+                      .class("text-ink-dim")
                       .children("·"),
                     h.span
                       .class(
                         isFree
-                          ? "font-semibold text-[#d0ff36]"
-                          : "font-medium text-[#f6f6f7]"
+                          ? "font-semibold text-primary"
+                          : "font-medium text-foreground"
                       )
                       .children(priceDisplay)
                   ),
                 recommendationReason
                   ? h.p
                       .class(
-                        "mt-3 max-w-[60ch] border-l-2 border-[#d0ff36]/60 pl-3 text-sm leading-relaxed text-[#eeeeef]"
+                        "mt-3 max-w-[60ch] border-l-2 border-primary/60 pl-3 text-sm leading-relaxed text-foreground-soft"
                       )
                       .children(recommendationReason)
                   : summaryDescription &&
                       h.p
                         .class(
-                          "mt-3 max-w-[60ch] text-sm leading-relaxed text-[#ccccd4]"
+                          "mt-3 max-w-[60ch] text-sm leading-relaxed text-muted-foreground"
                         )
                         .children(summaryDescription),
                 props.tips &&
                   props.tips.length > 0 &&
                   h.p
-                    .class("mt-2.5 text-xs text-[#ccccd4]")
+                    .class("mt-2.5 text-xs text-muted-foreground")
                     .children(props.tips[0]),
                 h.div.class("mt-5 flex flex-wrap items-center gap-2").children(
                   externalUrl &&
@@ -370,7 +370,7 @@ export const EventCard = Html.component({
                         rel: "noopener noreferrer",
                       })
                       .class(
-                        "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#171a0c] bg-[#d0ff36] px-4 text-xs font-semibold text-[#171a0c] hover:bg-[#bde62f]"
+                        "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary-foreground bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
                       )
                       .on(
                         "click",
@@ -393,11 +393,11 @@ export const EventCard = Html.component({
                         : t(locale, "event_share")
                     )
                     .class(
-                      "inline-flex h-10 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-transparent px-3.5 text-xs font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
+                      "inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-transparent px-3.5 text-xs font-medium text-foreground hover:border-primary hover:bg-card hover:text-primary"
                     )
                     .children(
                       model.copied
-                        ? IconCheck(h, "size-3.5 text-[#d0ff36]")
+                        ? IconCheck(h, "size-3.5 text-primary")
                         : IconShare2(h, "size-3.5"),
                       h.span.children(
                         model.copied
@@ -408,7 +408,7 @@ export const EventCard = Html.component({
                   h.a
                     .attr("href", detailsHref)
                     .class(
-                      "inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#d0ff36] underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      "inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     )
                     .on("click", EventCardMessage.ClickedDetails())
                     .children(
@@ -423,7 +423,7 @@ export const EventCard = Html.component({
 
     return h.div
       .attr("data-section", "event-card")
-      .class("border-b border-[#3b3b42]/70 py-4 last:border-b-0")
+      .class("border-b border-border/70 py-4 last:border-b-0")
       .children(
         // Responsive comparison row (thumbnail in chat, full details + actions)
         h.div.class("flex items-start gap-3.5 sm:gap-4.5").children(
@@ -441,20 +441,20 @@ export const EventCard = Html.component({
                       )
                       .children(
                         kindChip(),
-                        h.span.class("text-[#d0ff36]").children(dateTimeStr),
+                        h.span.class("text-primary").children(dateTimeStr),
                         h.span
                           .attr("aria-hidden", "true")
-                          .class("hidden text-[#6b6b75] sm:inline")
+                          .class("hidden text-ink-dim sm:inline")
                           .children("·"),
                         h.span
                           .class(
-                            "hidden truncate font-normal text-[#ccccd4] sm:inline"
+                            "hidden truncate font-normal text-muted-foreground sm:inline"
                           )
                           .children(placeLabel)
                       ),
                     h.h3
                       .class(
-                        "mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-[-0.01em] text-[#f6f6f7]"
+                        "mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-[-0.01em] text-foreground"
                       )
                       .children(
                         h.a
@@ -467,34 +467,34 @@ export const EventCard = Html.component({
                       ),
                     h.p
                       .class(
-                        "mt-1 flex items-center gap-1.5 text-xs text-[#ccccd4] sm:hidden"
+                        "mt-1 flex items-center gap-1.5 text-xs text-muted-foreground sm:hidden"
                       )
                       .children(
-                        IconMapPin(h, "size-3.5 shrink-0 text-[#8f8f9b]"),
+                        IconMapPin(h, "size-3.5 shrink-0 text-ink-faint"),
                         h.span.class("truncate").children(placeLabel)
                       )
                   ),
                 h.span
                   .class(
-                    `shrink-0 pt-0.5 text-sm font-semibold ${isFree ? "text-[#d0ff36]" : "text-[#f6f6f7]"}`
+                    `shrink-0 pt-0.5 text-sm font-semibold ${isFree ? "text-primary" : "text-foreground"}`
                   )
                   .children(priceDisplay)
               ),
             recommendationReason
               ? h.p
                   .class(
-                    "mt-2 border-l-2 border-[#d0ff36]/60 pl-3 text-sm leading-relaxed text-[#eeeeef]"
+                    "mt-2 border-l-2 border-primary/60 pl-3 text-sm leading-relaxed text-foreground-soft"
                   )
                   .children(recommendationReason)
               : summaryDescription &&
                   h.p
                     .class(
-                      "mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#ccccd4]"
+                      "mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground"
                     )
                     .children(summaryDescription),
             contextSegments.length > 0 &&
               h.p
-                .class("mt-1.5 text-xs text-[#8f8f9b]")
+                .class("mt-1.5 text-xs text-ink-faint")
                 .children(
                   contextSegments.flatMap((segment, index) => [
                     ...(index > 0
@@ -521,11 +521,11 @@ export const EventCard = Html.component({
                     : t(locale, "event_share")
                 )
                 .class(
-                  "inline-flex h-9 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-transparent px-3 text-xs font-medium text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
+                  "inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-transparent px-3 text-xs font-medium text-foreground-secondary hover:border-primary hover:bg-card hover:text-primary"
                 )
                 .children(
                   model.copied
-                    ? IconCheck(h, "size-3.5 text-[#d0ff36]")
+                    ? IconCheck(h, "size-3.5 text-primary")
                     : IconShare2(h, "size-3.5"),
                   h.span.children(
                     model.copied
@@ -536,7 +536,7 @@ export const EventCard = Html.component({
               h.a
                 .attr("href", detailsHref)
                 .class(
-                  "inline-flex h-9 items-center gap-1.5 rounded-full border border-[#3b3b42] bg-transparent px-3 text-xs font-medium text-[#d5d5db] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
+                  "inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-transparent px-3 text-xs font-medium text-foreground-secondary hover:border-primary hover:bg-card hover:text-primary"
                 )
                 .on("click", EventCardMessage.ClickedDetails())
                 .children(
@@ -551,7 +551,7 @@ export const EventCard = Html.component({
                     rel: "noopener noreferrer",
                   })
                   .class(
-                    "ml-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-[#d0ff36]/70 bg-transparent px-3.5 text-xs font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c]"
+                    "ml-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/70 bg-transparent px-3.5 text-xs font-medium text-primary transition-colors hover:border-primary hover:bg-primary-tint"
                   )
                   .on(
                     "click",

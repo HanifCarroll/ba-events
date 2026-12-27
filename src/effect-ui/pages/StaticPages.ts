@@ -363,21 +363,21 @@ export const NotFoundPage = Html.component({
     const props = h.props;
     return h.section
       .class(
-        "h-full overflow-y-auto bg-[#101012] px-4 py-12 text-[#eeeeef] sm:px-8 lg:px-12"
+        "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
       )
       .children(
         h.div
           .class("mx-auto max-w-[90rem] space-y-4")
           .children(
-            h.p.class("text-sm text-[#ccccd4]").children("404"),
+            h.p.class("text-sm text-muted-foreground").children("404"),
             h.h1
               .class("font-display text-3xl font-bold sm:text-4xl")
               .children(t(props.locale, "not_found_heading")),
-            h.p.class("text-sm text-[#a5a5b2]").children(props.path),
+            h.p.class("text-sm text-ink-subtle").children(props.path),
             h.a
               .attr("href", "/")
               .class(
-                "inline-flex min-h-11 items-center text-[#d0ff36] underline underline-offset-4"
+                "inline-flex min-h-11 items-center text-primary underline underline-offset-4"
               )
               .children(t(props.locale, "nav_home"))
           )

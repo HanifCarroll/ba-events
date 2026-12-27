@@ -140,7 +140,7 @@ export const GuidePage = GuidePageDef.make({
           .children(
             h.nav
               .attr("aria-label", guideCopy.breadcrumbAria)
-              .class("mb-6 text-sm text-[#a1a1ad]")
+              .class("mb-6 text-sm text-ink-subtle")
               .children(
                 h.ol.class("flex flex-wrap items-center gap-2").children(
                   h.li.children(
@@ -163,7 +163,7 @@ export const GuidePage = GuidePageDef.make({
                   h.li.attr("aria-hidden", "true").children("/"),
                   h.li
                     .attr("aria-current", "page")
-                    .class("text-[#eeeeef]")
+                    .class("text-foreground-soft")
                     .children(guide.shortLabel)
                 )
               ),
@@ -174,21 +174,23 @@ export const GuidePage = GuidePageDef.make({
               .children(
                 h.div
                   .class(
-                    "space-y-4 rounded-2xl border border-[#2d2d35] bg-[#16161a] p-5 sm:p-6"
+                    "space-y-4 rounded-2xl border border-border-subtle bg-surface-subtle p-5 sm:p-6"
                   )
                   .children(
-                    h.p.class("text-base text-[#eeeeef]").children(guide.intro),
+                    h.p
+                      .class("text-base text-foreground-soft")
+                      .children(guide.intro),
                     h.div.class("flex flex-wrap items-center gap-3").children(
                       h.a
                         .attr("href", guide.parentHub.href)
                         .class(
-                          "inline-flex min-h-11 items-center rounded-full bg-[#d0ff36] px-4 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f]"
+                          "inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                         )
                         .children(guide.parentHub.ctaLabel),
                       h.a
                         .attr("href", isEn ? "/en/venues" : "/lugares")
                         .class(
-                          "inline-flex min-h-11 items-center rounded-full border border-[#3b3b42] px-4 text-sm font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c]"
+                          "inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-primary transition-colors hover:border-primary hover:bg-primary-tint"
                         )
                         .children(guideCopy.browseActiveVenues)
                     )
@@ -203,26 +205,26 @@ export const GuidePage = GuidePageDef.make({
                       h.h2
                         .attr("id", `guide-${section.id}`)
                         .class(
-                          "font-display text-2xl font-bold text-[#f6f6f7] sm:text-[1.65rem]"
+                          "font-display text-2xl font-bold text-foreground sm:text-[1.65rem]"
                         )
                         .children(section.heading),
                       section.capsule &&
                         h.p
                           .attr("data-capsule", "true")
                           .class(
-                            "text-base font-medium leading-relaxed text-[#f6f6f7]"
+                            "text-base font-medium leading-relaxed text-foreground"
                           )
                           .children(section.capsule),
                       ...section.paragraphs.map((paragraph, index) =>
                         h.p
                           .key(`${section.id}-p-${index}`)
-                          .class("text-[#d5d5db]")
+                          .class("text-foreground-secondary")
                           .children(CopyText(h, paragraph))
                       ),
                       section.table &&
                         h.div
                           .class(
-                            "overflow-x-auto rounded-xl border border-[#26262c] bg-[#141418]"
+                            "overflow-x-auto rounded-xl border border-border-subtle bg-surface-recessed"
                           )
                           .children(
                             h.table
@@ -230,13 +232,13 @@ export const GuidePage = GuidePageDef.make({
                               .children(
                                 h.caption
                                   .class(
-                                    "border-b border-[#26262c] px-4 py-3 text-left text-xs font-medium text-[#b8b8c4]"
+                                    "border-b border-border-subtle px-4 py-3 text-left text-xs font-medium text-ink-subtle"
                                   )
                                   .children(section.table.caption),
                                 h.thead.children(
                                   h.tr
                                     .class(
-                                      "border-b border-[#26262c] bg-[#19191f]"
+                                      "border-b border-border-subtle bg-card"
                                     )
                                     .children(
                                       section.table.columns.map((column) =>
@@ -244,7 +246,7 @@ export const GuidePage = GuidePageDef.make({
                                           .key(column)
                                           .attr("scope", "col")
                                           .class(
-                                            "px-4 py-3 font-semibold text-[#f6f6f7]"
+                                            "px-4 py-3 font-semibold text-foreground"
                                           )
                                           .children(column)
                                       )
@@ -255,7 +257,7 @@ export const GuidePage = GuidePageDef.make({
                                     h.tr
                                       .key(`row-${rowIndex}`)
                                       .class(
-                                        "border-b border-[#222228] last:border-b-0"
+                                        "border-b border-border-subtle last:border-b-0"
                                       )
                                       .children(
                                         row.map((cell, cellIndex) =>
@@ -265,15 +267,15 @@ export const GuidePage = GuidePageDef.make({
                                             )
                                             .class(
                                               cellIndex === 0
-                                                ? "px-4 py-3 font-medium text-[#f6f6f7]"
-                                                : "px-4 py-3 text-[#d5d5db]"
+                                                ? "px-4 py-3 font-medium text-foreground"
+                                                : "px-4 py-3 text-foreground-secondary"
                                             )
                                             .children(
                                               cell.href
                                                 ? h.a
                                                     .attr("href", cell.href)
                                                     .class(
-                                                      "text-[#d0ff36] underline underline-offset-4 hover:text-white"
+                                                      "text-primary underline underline-offset-4 hover:text-white"
                                                     )
                                                     .children(cell.text)
                                                 : cell.text
@@ -291,7 +293,7 @@ export const GuidePage = GuidePageDef.make({
                               h.a
                                 .attr("href", venue.href)
                                 .class(
-                                  "flex h-full flex-col justify-between gap-2 rounded-xl border border-[#26262c] bg-[#16161a] p-4 transition-colors hover:border-[#d0ff36]/60 hover:bg-[#1c1c22]"
+                                  "flex h-full flex-col justify-between gap-2 rounded-xl border border-border-subtle bg-surface-subtle p-4 transition-colors hover:border-primary/60 hover:bg-popover"
                                 )
                                 .children(
                                   h.div
@@ -304,21 +306,21 @@ export const GuidePage = GuidePageDef.make({
                                         .children(
                                           h.span
                                             .class(
-                                              "font-semibold text-[#f6f6f7]"
+                                              "font-semibold text-foreground"
                                             )
                                             .children(venue.name),
                                           h.span
                                             .class(
-                                              "shrink-0 text-xs text-[#b8b8c4]"
+                                              "shrink-0 text-xs text-ink-subtle"
                                             )
                                             .children(venue.barrio)
                                         ),
                                       h.p
-                                        .class("text-sm text-[#ccccd4]")
+                                        .class("text-sm text-muted-foreground")
                                         .children(venue.note)
                                     ),
                                   h.span
-                                    .class("text-xs font-medium text-[#d0ff36]")
+                                    .class("text-xs font-medium text-primary")
                                     .children(guideCopy.upcomingScheduleLink)
                                 )
                             )
@@ -329,43 +331,45 @@ export const GuidePage = GuidePageDef.make({
 
                 h.section
                   .attr("aria-labelledby", "guide-sources-heading")
-                  .class("space-y-3 border-t border-[#26262c] pt-6")
+                  .class("space-y-3 border-t border-border-subtle pt-6")
                   .children(
                     h.h2
                       .attr("id", "guide-sources-heading")
-                      .class("text-lg font-semibold text-[#f6f6f7]")
+                      .class("text-lg font-semibold text-foreground")
                       .children(guideCopy.sourcesHeading),
-                    h.ul.class("space-y-2 text-sm text-[#ccccd4]").children(
-                      guide.sources.map((source) =>
-                        h.li.key(source.href).children(
-                          h.a
-                            .attrs({
-                              href: source.href,
-                              target: "_blank",
-                              rel: "noopener noreferrer",
-                            })
-                            .class(
-                              "inline-flex min-h-11 items-center gap-2 text-[#d0ff36] underline underline-offset-4 hover:text-white"
-                            )
-                            .children(
-                              h.span.children(source.label),
-                              h.span
-                                .class("text-xs text-[#a1a1ad] no-underline")
-                                .children(`(${source.domain})`),
-                              h.span.class("sr-only").children(newTabHint)
-                            )
+                    h.ul
+                      .class("space-y-2 text-sm text-muted-foreground")
+                      .children(
+                        guide.sources.map((source) =>
+                          h.li.key(source.href).children(
+                            h.a
+                              .attrs({
+                                href: source.href,
+                                target: "_blank",
+                                rel: "noopener noreferrer",
+                              })
+                              .class(
+                                "inline-flex min-h-11 items-center gap-2 text-primary underline underline-offset-4 hover:text-white"
+                              )
+                              .children(
+                                h.span.children(source.label),
+                                h.span
+                                  .class("text-xs text-ink-subtle no-underline")
+                                  .children(`(${source.domain})`),
+                                h.span.class("sr-only").children(newTabHint)
+                              )
+                          )
                         )
                       )
-                    )
                   ),
 
                 h.section
                   .attr("aria-labelledby", "guide-related-heading")
-                  .class("space-y-3 border-t border-[#26262c] pt-6")
+                  .class("space-y-3 border-t border-border-subtle pt-6")
                   .children(
                     h.h2
                       .attr("id", "guide-related-heading")
-                      .class("text-lg font-semibold text-[#f6f6f7]")
+                      .class("text-lg font-semibold text-foreground")
                       .children(guideCopy.moreGuidesHeading),
                     h.ul
                       .class("grid gap-3 sm:grid-cols-2")
@@ -377,14 +381,14 @@ export const GuidePage = GuidePageDef.make({
                               h.a
                                 .attr("href", item.path)
                                 .class(
-                                  "flex h-full flex-col justify-between gap-2 rounded-xl border border-[#26262c] bg-[#16161a] p-4 transition-colors hover:border-[#d0ff36]/60 hover:bg-[#1c1c22]"
+                                  "flex h-full flex-col justify-between gap-2 rounded-xl border border-border-subtle bg-surface-subtle p-4 transition-colors hover:border-primary/60 hover:bg-popover"
                                 )
                                 .children(
                                   h.span
-                                    .class("font-semibold text-[#f6f6f7]")
+                                    .class("font-semibold text-foreground")
                                     .children(item.heading),
                                   h.span
-                                    .class("text-xs font-medium text-[#d0ff36]")
+                                    .class("text-xs font-medium text-primary")
                                     .children(guideCopy.readGuideLink)
                                 )
                             )

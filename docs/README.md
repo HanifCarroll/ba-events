@@ -6,6 +6,7 @@ Start with [exploring the code](getting-started.md), [architecture](architecture
 
 ## Current
 
+- [`../DESIGN.md`](../DESIGN.md) — design system source of truth (semantic OKLCH tokens in `src/effect-ui/app.css`, shared primitives, page shells, and the synced Elyx library in `docs/design/`)
 - [`development.md`](./development.md) — stack, checks, chat diagnosis, search configuration, and canonical contracts
 - [`effect-4.md`](./effect-4.md) — version-matched Effect boundaries and deliberate exceptions
 - [`state-machines.md`](./state-machines.md) — XState ownership, audit coverage and persistence boundaries

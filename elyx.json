@@ -1,0 +1,15 @@
+{
+  "assets": {
+    "include": ["static", "docs/design/assets"]
+  },
+  "defaults": {
+    "text": {
+      "font": {
+        "family": "Helvetica Neue"
+      }
+    }
+  },
+  "git": {
+    "flow": "relaxed"
+  }
+}

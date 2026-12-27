@@ -27,7 +27,7 @@ export const HomeFlyerCollage = <M>(
               imageHeight: flyer.image_height ?? null,
               sizes: "auto, 132px",
               crop: true,
-              className: "rounded-[1px]! bg-[#1d1d23]!",
+              className: "rounded-[1px]! bg-popover!",
             },
           })
         )

@@ -18,32 +18,34 @@ export function DirectionsCard<M>(
 
   return h.div
     .attr("data-section", "directions-card")
-    .class("rounded-2xl border border-[#3b3b42] bg-[#19191d] p-4 sm:p-5")
+    .class("rounded-2xl border border-border bg-card p-4 sm:p-5")
     .children(
       h.div.class("flex items-start gap-3").children(
         h.div
           .class(
-            "flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#d0ff36]/30 bg-[#29320c] text-[#d0ff36]"
+            "flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary-tint text-primary"
           )
           .children(IconNavigation(h, "size-4")),
         h.div.class("min-w-0 flex-1").children(
           directions.eventName &&
             h.p
-              .class("mb-0.5 truncate text-xs font-medium text-[#d0ff36]")
+              .class("mb-0.5 truncate text-xs font-medium text-primary")
               .children(t(locale, "chat_directions_title")),
           h.h4
             .class(
-              "font-display text-lg leading-tight font-semibold text-[#f6f6f7] sm:text-xl"
+              "font-display text-lg leading-tight font-semibold text-foreground sm:text-xl"
             )
             .children(directions.venueName),
           h.div
-            .class("mt-1.5 flex items-start gap-2 text-sm text-[#ccccd4]")
+            .class(
+              "mt-1.5 flex items-start gap-2 text-sm text-muted-foreground"
+            )
             .children(
-              IconMapPin(h, "mt-0.5 size-4 shrink-0 text-[#8f8f9b]"),
+              IconMapPin(h, "mt-0.5 size-4 shrink-0 text-ink-faint"),
               h.span.class("leading-relaxed").children(directions.address)
             ),
           directions.origin &&
-            h.p.class("mt-1.5 text-xs font-medium text-[#b5b5c0]").children(
+            h.p.class("mt-1.5 text-xs font-medium text-ink-subtle").children(
               t(locale, "chat_directions_from", {
                 origin: directions.origin,
               })
@@ -57,7 +59,7 @@ export function DirectionsCard<M>(
           rel: "noopener noreferrer",
         })
         .class(
-          "mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#171a0c] bg-[#d0ff36] px-5 text-sm font-semibold text-[#171a0c] transition-colors hover:bg-[#bde62f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
+          "mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-primary-foreground bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto"
         )
         .on(
           "click",

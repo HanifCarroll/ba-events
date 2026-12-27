@@ -131,7 +131,9 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
       onInitial: () =>
         h.div
           .attr("role", "status")
-          .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
+          .class(
+            "mx-auto max-w-[90rem] px-4 py-12 text-sm text-muted-foreground"
+          )
           .children(getSurfaceCopy(props.lang).discovery.venueIndex.loading),
 
       onFailure: () =>
@@ -178,13 +180,15 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
               .children(
                 h.div.class("space-y-4").children(
                   h.p
-                    .class("max-w-3xl text-base leading-relaxed text-[#d5d5db]")
+                    .class(
+                      "max-w-3xl text-base leading-relaxed text-foreground-secondary"
+                    )
                     .children(data.intro),
                   h.div.class("flex flex-wrap items-center gap-3").children(
                     h.div.class("relative min-w-60 flex-1").children(
                       h.span
                         .class(
-                          "pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#9c9ca8]"
+                          "pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-faint"
                         )
                         .children(IconSearch(h, "size-4")),
                       h.input
@@ -195,7 +199,7 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                         })
                         .prop("value", model.query)
                         .class(
-                          "min-h-11 w-full rounded-full border border-[#3b3b42] bg-[#19191d] pr-10 pl-10 text-sm text-[#f6f6f7] placeholder:text-[#8f8f9b] focus:border-[#d0ff36] focus:outline-none"
+                          "min-h-11 w-full rounded-full border border-border bg-card pr-10 pl-10 text-sm text-foreground placeholder:text-ink-faint focus:border-primary focus:outline-none"
                         )
                         .on("input", (e: { readonly value: string }) =>
                           VenueIndexMessage.UpdatedQuery({ value: e.value })
@@ -207,7 +211,7 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                             "aria-label": copy.clearSearch,
                           })
                           .class(
-                            "absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-[#a5a5b2] hover:text-white"
+                            "absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle hover:text-white"
                           )
                           .on("click", VenueIndexMessage.ClearedQuery())
                           .children(IconX(h, "size-4"))
@@ -216,7 +220,7 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                       .attr("role", "group")
                       .attr("aria-label", copy.sortLabel)
                       .class(
-                        "inline-flex rounded-full border border-[#3b3b42] bg-[#19191d] p-1"
+                        "inline-flex rounded-full border border-border bg-card p-1"
                       )
                       .children(
                         h.button
@@ -228,8 +232,8 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                           .class(
                             `min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${
                               model.sortBy === "events"
-                                ? "bg-[#d0ff36] text-[#171a0c]"
-                                : "text-[#ccccd4] hover:text-white"
+                                ? "bg-primary text-primary-foreground"
+                                : "text-muted-foreground hover:text-white"
                             }`
                           )
                           .on(
@@ -246,8 +250,8 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                           .class(
                             `min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${
                               model.sortBy === "alpha"
-                                ? "bg-[#d0ff36] text-[#171a0c]"
-                                : "text-[#ccccd4] hover:text-white"
+                                ? "bg-primary text-primary-foreground"
+                                : "text-muted-foreground hover:text-white"
                             }`
                           )
                           .on(
@@ -259,7 +263,7 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                     h.a
                       .attr("href", copy.barriosHref)
                       .class(
-                        "inline-flex min-h-11 items-center text-sm font-medium text-[#d0ff36] underline underline-offset-4 hover:text-[#bde62f]"
+                        "inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
                       )
                       .children(copy.browseBarrios)
                   )
@@ -267,17 +271,17 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                 visible.length === 0
                   ? h.div
                       .class(
-                        "rounded-2xl border border-[#3b3b42] bg-[#19191d] p-6 text-center"
+                        "rounded-2xl border border-border bg-card p-6 text-center"
                       )
                       .children(
                         h.p
-                          .class("text-sm text-[#d5d5db]")
+                          .class("text-sm text-foreground-secondary")
                           .children(copy.noMatches),
                         model.query &&
                           h.button
                             .attr("type", "button")
                             .class(
-                              "mt-3 inline-flex min-h-10 items-center rounded-full border border-[#d0ff36] px-4 text-xs font-semibold text-[#d0ff36]"
+                              "mt-3 inline-flex min-h-10 items-center rounded-full border border-primary px-4 text-xs font-semibold text-primary"
                             )
                             .on("click", VenueIndexMessage.ClearedQuery())
                             .children(copy.resetFilter)
@@ -296,7 +300,7 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                               "data-venue-card": entry.slug,
                             })
                             .class(
-                              "group flex min-h-11 flex-col justify-between gap-2 rounded-xl border border-[#3b3b42] bg-[#19191d] p-4 transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217]"
+                              "group flex min-h-11 flex-col justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary hover:bg-primary-tint-subtle"
                             )
                             .children(
                               h.div
@@ -304,20 +308,20 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                                 .children(
                                   h.h2
                                     .class(
-                                      "text-base font-semibold text-[#f6f6f7] group-hover:text-[#d0ff36]"
+                                      "text-base font-semibold text-foreground group-hover:text-primary"
                                     )
                                     .children(entry.name),
                                   entry.todayCount > 0 &&
                                     h.span
                                       .class(
-                                        "shrink-0 rounded-full bg-[#29320c] px-2 py-0.5 text-[11px] font-semibold text-[#d0ff36]"
+                                        "shrink-0 rounded-full bg-primary-tint px-2 py-0.5 text-[11px] font-semibold text-primary"
                                       )
                                       .children(
                                         copy.todayBadge(entry.todayCount)
                                       )
                                 ),
                               h.p
-                                .class("text-sm text-[#d0ff36]")
+                                .class("text-sm text-primary")
                                 .children(
                                   [
                                     copy.eventCount(entry.upcomingCount),
@@ -328,7 +332,7 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                                 ),
                               entry.kinds.length > 0 &&
                                 h.p
-                                  .class("text-xs text-[#ccccd4]")
+                                  .class("text-xs text-muted-foreground")
                                   .children(
                                     entry.kinds
                                       .map((kind) => copy.kindLabel(kind))

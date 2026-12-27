@@ -136,7 +136,7 @@ export const ResponseFeedback = Html.component({
         role: "group",
         "aria-label": t(locale, "chat_helpfulness_question"),
       })
-      .class("flex items-center gap-1 text-xs text-[#8f8f9b]")
+      .class("flex items-center gap-1 text-xs text-ink-faint")
       .onMount(
         ObserveFeedbackMount({ responseId: h.props.responseId }).pipe(
           Mount.map(() => ResponseFeedbackMessage.BecameVisible())
@@ -150,7 +150,7 @@ export const ResponseFeedback = Html.component({
             "aria-pressed": model.rating === "helpful" ? "true" : "false",
           })
           .class(
-            "inline-flex size-8 items-center justify-center rounded-full border border-transparent text-[#8f8f9b] transition-colors hover:border-[#3b3b42] hover:bg-[#19191d] hover:text-[#f6f6f7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-[#d0ff36]/50 aria-pressed:bg-[#29320c] aria-pressed:text-[#d0ff36]"
+            "inline-flex size-8 items-center justify-center rounded-full border border-transparent text-ink-faint transition-colors hover:border-border hover:bg-card hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary/50 aria-pressed:bg-primary-tint aria-pressed:text-primary"
           )
           .on("click", ResponseFeedbackMessage.Rated({ rating: "helpful" }))
           .children(IconThumbsUp(h, "size-3.5")),
@@ -161,13 +161,13 @@ export const ResponseFeedback = Html.component({
             "aria-pressed": model.rating === "not_helpful" ? "true" : "false",
           })
           .class(
-            "inline-flex size-8 items-center justify-center rounded-full border border-transparent text-[#8f8f9b] transition-colors hover:border-[#3b3b42] hover:bg-[#19191d] hover:text-[#f6f6f7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-[#d0ff36]/50 aria-pressed:bg-[#29320c] aria-pressed:text-[#d0ff36]"
+            "inline-flex size-8 items-center justify-center rounded-full border border-transparent text-ink-faint transition-colors hover:border-border hover:bg-card hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary/50 aria-pressed:bg-primary-tint aria-pressed:text-primary"
           )
           .on("click", ResponseFeedbackMessage.Rated({ rating: "not_helpful" }))
           .children(IconThumbsDown(h, "size-3.5")),
         h.span
           .attr("role", "status")
-          .class("pl-1 text-[11px] text-[#ccccd4]")
+          .class("pl-1 text-[11px] text-muted-foreground")
           .children(model.rating ? t(locale, "chat_helpfulness_thanks") : "")
       );
   },

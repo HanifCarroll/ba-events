@@ -98,7 +98,9 @@ export const AboutPageNoDeps = AboutPageDef.make({
       onInitial: () =>
         h.div
           .attr("role", "status")
-          .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
+          .class(
+            "mx-auto max-w-[90rem] px-4 py-12 text-sm text-muted-foreground"
+          )
           .children(getSurfaceCopy(props.lang).discovery.about.loading),
 
       onFailure: () =>

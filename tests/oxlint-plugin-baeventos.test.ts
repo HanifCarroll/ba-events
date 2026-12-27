@@ -22,6 +22,7 @@ function runOxlint(filePath: string, extraRules: Record<string, string> = {}) {
         "baeventos/no-effect-run-in-tests": "error",
         "baeventos/no-test-landmines": "error",
         "baeventos/require-override-reason": "error",
+        "baeventos/no-raw-design-colors": "error",
         ...extraRules,
       },
     })
@@ -214,6 +215,65 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
         `import { listGuestConversations } from "#shared/lib/client-db/guest-conversations.ts";\nexport const x = listGuestConversations;\n`,
         null
       );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("rejects raw Tailwind palette classes and arbitrary hex utilities in Effect UI via no-raw-design-colors", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ba-oxlint-colors-"));
+    try {
+      const badHexFile = path.join(root, "src/effect-ui/pages/BadHexPage.ts");
+      mkdirSync(path.dirname(badHexFile), { recursive: true });
+      writeFileSync(
+        badHexFile,
+        `export const cls = "bg-[#19191d] text-[#d0ff36]";\n`
+      );
+      const badHexRes = runOxlint(badHexFile);
+      expect(badHexRes.exitCode).not.toBe(0);
+      expect(badHexRes.output).toContain("no-raw-design-colors");
+
+      const badPaletteFile = path.join(
+        root,
+        "src/effect-ui/components/BadPalette.ts"
+      );
+      mkdirSync(path.dirname(badPaletteFile), { recursive: true });
+      writeFileSync(
+        badPaletteFile,
+        `export const cls = \`border border-amber-400/30 text-red-400\`;\n`
+      );
+      const badPaletteRes = runOxlint(badPaletteFile);
+      expect(badPaletteRes.exitCode).not.toBe(0);
+      expect(badPaletteRes.output).toContain("no-raw-design-colors");
+
+      const badEdgeCasesFile = path.join(
+        root,
+        "src/effect-ui/components/BadEdgeColors.ts"
+      );
+      writeFileSync(
+        badEdgeCasesFile,
+        [
+          `export const a = "border-l-red-400";`,
+          `export const b = "bg-mauve-700";`,
+          `export const c = "shadow-red-500";`,
+          `export const d = "ring-offset-[#abcdef]";`,
+          `export const e = "bg-[rgb(1,2,3)]";`,
+          `export const f = "caret-[#d0ff36]";`,
+        ].join("\n") + "\n"
+      );
+      const badEdgeRes = runOxlint(badEdgeCasesFile);
+      expect(badEdgeRes.exitCode).not.toBe(0);
+      expect(
+        badEdgeRes.output.match(/no-raw-design-colors/g)?.length ?? 0
+      ).toBeGreaterThanOrEqual(6);
+
+      const goodFile = path.join(root, "src/effect-ui/components/GoodCard.ts");
+      writeFileSync(
+        goodFile,
+        `export const cls = "rounded-2xl border border-border bg-card text-foreground hover:text-primary";\n`
+      );
+      const goodRes = runOxlint(goodFile);
+      expect(goodRes.exitCode).toBe(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

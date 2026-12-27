@@ -582,6 +582,67 @@ const plugin = {
         };
       },
     },
+
+    "no-raw-design-colors": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Disallow raw Tailwind palette color utilities and arbitrary hex color utilities in Effect UI runtime files so all screens use semantic @theme tokens.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const filename = normalizeFilename(context);
+        const rel = extractSrcRelPath(filename);
+        if (
+          !rel ||
+          !rel.startsWith("src/effect-ui/") ||
+          isNonProductionFile(rel)
+        ) {
+          return {};
+        }
+
+        const COLOR_PREFIX =
+          "(?:bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|fill|stroke|accent|caret|outline|divide|shadow|from|via|to|placeholder|decoration)";
+        const RAW_PALETTE_RE = new RegExp(
+          `\\b${COLOR_PREFIX}-(?:amber|emerald|green|yellow|red|rose|orange|blue|sky|indigo|violet|purple|pink|fuchsia|lime|teal|cyan|slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe)-\\d{2,3}\\b`
+        );
+        const ARBITRARY_COLOR_RE = new RegExp(
+          `\\b${COLOR_PREFIX}-\\[(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\\([^\\]]+\\))\\]`
+        );
+
+        function checkText(node, value) {
+          if (typeof value !== "string") return;
+          const rawMatch = value.match(RAW_PALETTE_RE);
+          if (rawMatch) {
+            context.report({
+              node,
+              message: `Avoid raw Tailwind palette color "${rawMatch[0]}" in Effect UI. Fix: use semantic @theme tokens from src/effect-ui/app.css (for example text-primary, bg-card, text-warning, text-destructive).`,
+            });
+            return;
+          }
+          const arbitraryMatch = value.match(ARBITRARY_COLOR_RE);
+          if (arbitraryMatch) {
+            context.report({
+              node,
+              message: `Avoid arbitrary color utility "${arbitraryMatch[0]}" in Effect UI. Fix: use a semantic @theme token from src/effect-ui/app.css.`,
+            });
+          }
+        }
+
+        return {
+          Literal(node) {
+            if (typeof node.value === "string") {
+              checkText(node, node.value);
+            }
+          },
+          TemplateElement(node) {
+            checkText(node, node.value?.cooked ?? node.value?.raw ?? "");
+          },
+        };
+      },
+    },
   },
 };
 

@@ -142,7 +142,9 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
       onInitial: () =>
         h.div
           .attr("role", "status")
-          .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
+          .class(
+            "mx-auto max-w-[90rem] px-4 py-12 text-sm text-muted-foreground"
+          )
           .children(getSurfaceCopy(props.lang).discovery.barrioIndex.loading),
 
       onFailure: () =>
@@ -199,7 +201,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
             .key(entry.slug)
             .attrs({ href: entry.href, "data-barrio-card": entry.slug })
             .class(
-              "group flex min-h-11 flex-col justify-between gap-2 rounded-xl border border-[#3b3b42] bg-[#19191d] p-4 transition-colors hover:border-[#d0ff36] hover:bg-[#1f2217]"
+              "group flex min-h-11 flex-col justify-between gap-2 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary hover:bg-primary-tint-subtle"
             )
             .children(
               h.div
@@ -207,7 +209,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                 .children(
                   h.h3
                     .class(
-                      "text-base font-semibold text-[#f6f6f7] group-hover:text-[#d0ff36]"
+                      "text-base font-semibold text-foreground group-hover:text-primary"
                     )
                     .children(entry.name),
                   h.div
@@ -216,27 +218,27 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                       entry.todayCount > 0 &&
                         h.span
                           .class(
-                            "rounded-full bg-[#29320c] px-2 py-0.5 text-[11px] font-semibold text-[#d0ff36]"
+                            "rounded-full bg-primary-tint px-2 py-0.5 text-[11px] font-semibold text-primary"
                           )
                           .children(copy.todayBadge(entry.todayCount)),
                       badge &&
                         h.span
                           .class(
-                            "rounded-full border border-[#3b3b42] px-2 py-0.5 text-[11px] font-medium text-[#ccccd4]"
+                            "rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
                           )
                           .children(badge)
                     )
                 ),
-              h.p.class("text-sm text-[#d0ff36]").children(countLine),
+              h.p.class("text-sm text-primary").children(countLine),
               entry.kinds.length > 0 &&
                 h.p
-                  .class("text-xs text-[#ccccd4]")
+                  .class("text-xs text-muted-foreground")
                   .children(
                     entry.kinds.map((kind) => copy.kindLabel(kind)).join(" · ")
                   ),
               entry.sampleVenues.length > 0 &&
                 h.p
-                  .class("truncate text-xs text-[#9c9ca8]")
+                  .class("truncate text-xs text-ink-faint")
                   .children(entry.sampleVenues.join(", "))
             );
         };
@@ -263,13 +265,15 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                   .children(
                     h.div.class("space-y-6").children(
                       h.p
-                        .class("text-base leading-relaxed text-[#d5d5db]")
+                        .class(
+                          "text-base leading-relaxed text-foreground-secondary"
+                        )
                         .children(data.intro),
                       h.div.class("flex flex-wrap items-center gap-3").children(
                         h.div.class("relative min-w-60 flex-1").children(
                           h.span
                             .class(
-                              "pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#9c9ca8]"
+                              "pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-faint"
                             )
                             .children(IconSearch(h, "size-4")),
                           h.input
@@ -280,7 +284,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                             })
                             .prop("value", model.query)
                             .class(
-                              "min-h-11 w-full rounded-full border border-[#3b3b42] bg-[#19191d] pr-10 pl-10 text-sm text-[#f6f6f7] placeholder:text-[#8f8f9b] focus:border-[#d0ff36] focus:outline-none"
+                              "min-h-11 w-full rounded-full border border-border bg-card pr-10 pl-10 text-sm text-foreground placeholder:text-ink-faint focus:border-primary focus:outline-none"
                             )
                             .on("input", (e: { readonly value: string }) =>
                               BarrioIndexMessage.UpdatedQuery({
@@ -294,7 +298,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                                 "aria-label": copy.clearSearch,
                               })
                               .class(
-                                "absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-[#a5a5b2] hover:text-white"
+                                "absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle hover:text-white"
                               )
                               .on("click", BarrioIndexMessage.ClearedQuery())
                               .children(IconX(h, "size-4"))
@@ -303,7 +307,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                           .attr("role", "group")
                           .attr("aria-label", copy.sortLabel)
                           .class(
-                            "inline-flex rounded-full border border-[#3b3b42] bg-[#19191d] p-1"
+                            "inline-flex rounded-full border border-border bg-card p-1"
                           )
                           .children(
                             h.button
@@ -315,8 +319,8 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                               .class(
                                 `min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${
                                   model.sortBy === "alpha"
-                                    ? "bg-[#d0ff36] text-[#171a0c]"
-                                    : "text-[#ccccd4] hover:text-white"
+                                    ? "bg-primary text-primary-foreground"
+                                    : "text-muted-foreground hover:text-white"
                                 }`
                               )
                               .on(
@@ -335,8 +339,8 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                               .class(
                                 `min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${
                                   model.sortBy === "events"
-                                    ? "bg-[#d0ff36] text-[#171a0c]"
-                                    : "text-[#ccccd4] hover:text-white"
+                                    ? "bg-primary text-primary-foreground"
+                                    : "text-muted-foreground hover:text-white"
                                 }`
                               )
                               .on(
@@ -355,7 +359,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                           .children(
                             h.h2
                               .class(
-                                "text-xs font-semibold tracking-wider text-[#8f8f9b] uppercase"
+                                "text-xs font-semibold tracking-wider text-ink-faint uppercase"
                               )
                               .children(copy.featuredHeading),
                             h.div
@@ -375,16 +379,16 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                 filteredBarrios.length === 0
                   ? h.div
                       .class(
-                        "rounded-2xl border border-[#3b3b42] bg-[#19191d] p-6 text-center"
+                        "rounded-2xl border border-border bg-card p-6 text-center"
                       )
                       .children(
                         h.p
-                          .class("text-sm text-[#d5d5db]")
+                          .class("text-sm text-foreground-secondary")
                           .children(copy.noMatches),
                         h.button
                           .attr("type", "button")
                           .class(
-                            "mt-3 inline-flex min-h-10 items-center rounded-full border border-[#d0ff36] px-4 text-xs font-semibold text-[#d0ff36]"
+                            "mt-3 inline-flex min-h-10 items-center rounded-full border border-primary px-4 text-xs font-semibold text-primary"
                           )
                           .on("click", BarrioIndexMessage.ClearedQuery())
                           .children(copy.resetFilter)
@@ -395,7 +399,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                           .class("space-y-3")
                           .children(
                             h.h2
-                              .class("text-lg font-semibold text-[#f6f6f7]")
+                              .class("text-lg font-semibold text-foreground")
                               .children(copy.weeklyHeading),
                             h.div
                               .class(
@@ -406,7 +410,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                       laterBarrios.length > 0 &&
                         h.section.class("space-y-3").children(
                           h.h2
-                            .class("text-lg font-semibold text-[#f6f6f7]")
+                            .class("text-lg font-semibold text-foreground")
                             .children(copy.laterHeading),
                           h.div
                             .class(
@@ -421,16 +425,16 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                                     "data-barrio-card": entry.slug,
                                   })
                                   .class(
-                                    "flex min-h-11 flex-col justify-between gap-1 rounded-xl border border-[#3b3b42] bg-[#19191d] p-4 transition-colors hover:border-[#d0ff36]"
+                                    "flex min-h-11 flex-col justify-between gap-1 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary"
                                   )
                                   .children(
                                     h.h3
                                       .class(
-                                        "text-base font-semibold text-[#f6f6f7]"
+                                        "text-base font-semibold text-foreground"
                                       )
                                       .children(entry.name),
                                     h.p
-                                      .class("text-xs text-[#ccccd4]")
+                                      .class("text-xs text-muted-foreground")
                                       .children(
                                         [
                                           copy.upcomingCount(entry.laterCount),
@@ -459,7 +463,7 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                             .children(
                               h.summary
                                 .class(
-                                  "inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-[#d0ff36] hover:underline [&::-webkit-details-marker]:hidden"
+                                  "inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary hover:underline [&::-webkit-details-marker]:hidden"
                                 )
                                 .on(
                                   "click",
@@ -499,12 +503,12 @@ export const BarrioIndexPageNoDeps = BarrioIndexDef.make({
                                         "data-barrio-card": entry.slug,
                                       })
                                       .class(
-                                        "flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#2d2d34] bg-[#141418] px-4 py-2.5 text-sm text-[#ccccd4] hover:border-[#d0ff36] hover:text-white"
+                                        "flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-recessed px-4 py-2.5 text-sm text-muted-foreground hover:border-primary hover:text-white"
                                       )
                                       .children(
                                         h.span.children(entry.name),
                                         h.span
-                                          .class("text-xs text-[#8f8f9b]")
+                                          .class("text-xs text-ink-faint")
                                           .children(copy.quietBadge)
                                       )
                                   )

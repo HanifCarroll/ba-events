@@ -11,6 +11,8 @@ import {
 import type { HomeAgendaCardItem } from "../api/BaEventosApi.ts";
 import { t, type AppLocale, type MessageKey } from "../i18n.ts";
 import { HomeAgendaCard } from "./HomeAgendaCard.ts";
+import { PageShell } from "./PageShell.ts";
+import { pillClasses } from "./Pill.ts";
 
 const FILTER_LABEL_KEYS: Record<HomeFilter, MessageKey> = {
   hoy: "landing_today",
@@ -140,7 +142,7 @@ export function renderHomeAgenda<M, R = never>(
           .key(`day-${key}-${index}`)
           .attr("data-section", "day")
           .class(
-            "col-span-full border-b border-[#3b3b42] pb-1.5 text-sm font-semibold text-[#d5d5db] first-letter:uppercase md:hidden"
+            "col-span-full border-b border-border pb-1.5 text-sm font-semibold text-foreground-secondary first-letter:uppercase md:hidden"
           )
           .children(dayHeading(key))
       );
@@ -171,10 +173,12 @@ export function renderHomeAgenda<M, R = never>(
   const nextCount = view.events.length + HOME_PAGE_SIZE;
   const nextHref = buildNextHref(basePath, filter, nextCount, langParam);
 
-  return h.section
-    .attr("data-section", "agenda")
-    .class("mx-auto w-full max-w-[90rem] px-4 pb-12 sm:px-8 lg:px-12")
-    .children(
+  return PageShell(h, {
+    width: "wide",
+    tag: "section",
+    attrs: { "data-section": "agenda" },
+    class: "pb-12",
+    children: [
       !listingOnly &&
         h.nav
           .attrs({
@@ -194,11 +198,13 @@ export function renderHomeAgenda<M, R = never>(
                   ...(isCurrent ? { "aria-current": "true" } : {}),
                 })
                 .class(
-                  `inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#d0ff36] px-3.5 text-sm whitespace-nowrap max-[360px]:px-2.5 ${
-                    isCurrent
-                      ? "bg-[#d0ff36] font-bold text-[#171a0c]"
-                      : "font-medium text-[#d0ff36] hover:bg-[#29320c]"
-                  }`
+                  pillClasses({
+                    variant: isCurrent ? "primary" : "default",
+                    size: "md",
+                    class: isCurrent
+                      ? "shrink-0 border border-primary font-bold whitespace-nowrap max-[360px]:px-2.5"
+                      : "shrink-0 border-primary bg-transparent text-primary whitespace-nowrap hover:bg-primary-tint max-[360px]:px-2.5",
+                  })
                 )
                 .children(t(locale, FILTER_LABEL_KEYS[key]));
             }),
@@ -208,7 +214,12 @@ export function renderHomeAgenda<M, R = never>(
                 locale === "en" ? "/en/neighborhoods" : "/agenda/barrios"
               )
               .class(
-                "inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#3b3b42] px-3.5 text-sm font-medium whitespace-nowrap text-[#d5d5db] hover:border-[#6e6e78] hover:text-white max-[360px]:px-2.5"
+                pillClasses({
+                  variant: "default",
+                  size: "md",
+                  class:
+                    "shrink-0 bg-transparent whitespace-nowrap hover:border-input hover:bg-transparent hover:text-white max-[360px]:px-2.5",
+                })
               )
               .children(t(locale, "home_filter_neighborhoods"))
           ),
@@ -217,7 +228,7 @@ export function renderHomeAgenda<M, R = never>(
           .attr("aria-live", "polite")
           .class(
             view.empty
-              ? "mb-6 border-l-2 border-[#d0ff36] py-2 pl-4 text-[#eeeeef]"
+              ? "mb-6 border-l-2 border-primary py-2 pl-4 text-foreground-soft"
               : "sr-only"
           )
           .children(view.empty ? t(locale, EMPTY_COPY_KEYS[view.empty]) : ""),
@@ -244,7 +255,7 @@ export function renderHomeAgenda<M, R = never>(
           .children(
             h.p
               .attr("aria-live", "polite")
-              .class("text-sm text-[#d5d5db]")
+              .class("text-sm text-foreground-secondary")
               .children(
                 t(locale, "home_showing_count", {
                   shown: view.events.length,
@@ -255,7 +266,7 @@ export function renderHomeAgenda<M, R = never>(
               h.a
                 .attr("href", nextHref)
                 .class(
-                  "inline-flex min-h-11 items-center rounded-full border border-[#d0ff36] px-5 text-sm font-medium text-[#d0ff36] hover:bg-[#29320c]"
+                  "inline-flex min-h-11 items-center rounded-full border border-primary px-5 text-sm font-medium text-primary hover:bg-primary-tint"
                 )
                 .on(
                   "click",
@@ -275,6 +286,7 @@ export function renderHomeAgenda<M, R = never>(
                   { preventDefault: true }
                 )
                 .children(t(locale, "home_show_more"))
-          )
-    );
+          ),
+    ],
+  });
 }

@@ -1190,7 +1190,7 @@ export const ChatPageNoDeps = Html.component({
                         h.div
                           .attr("data-section", "pinned-event")
                           .class(
-                            "flex items-center gap-3.5 rounded-2xl border border-[#3b3b42] bg-[#19191d] p-3.5 sm:gap-4 sm:p-4"
+                            "flex items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5 sm:gap-4 sm:p-4"
                           )
                           .children(
                             pinnedEvent.image_url
@@ -1213,13 +1213,13 @@ export const ChatPageNoDeps = Html.component({
                               : h.div
                                   .attr("aria-hidden", "true")
                                   .class(
-                                    "flex aspect-[4/5] w-14 shrink-0 items-center justify-center rounded-lg bg-[#24242a] text-[#9b9ba6] sm:w-16"
+                                    "flex aspect-[4/5] w-14 shrink-0 items-center justify-center rounded-lg bg-surface-hover text-ink-faint sm:w-16"
                                   )
                                   .children(IconCalendar(h, "size-5")),
                             h.div.class("min-w-0 flex-1").children(
                               h.p
                                 .class(
-                                  "text-[11px] font-semibold tracking-[0.08em] text-[#d0ff36] uppercase"
+                                  "text-[11px] font-semibold tracking-[0.08em] text-primary uppercase"
                                 )
                                 .children(t(locale, "chat_asking_about")),
                               h.a
@@ -1236,13 +1236,13 @@ export const ChatPageNoDeps = Html.component({
                                   }`
                                 )
                                 .class(
-                                  "mt-0.5 block truncate text-base font-semibold text-[#f6f6f7] hover:underline sm:text-lg"
+                                  "mt-0.5 block truncate text-base font-semibold text-foreground hover:underline sm:text-lg"
                                 )
                                 .children(pinnedEvent.name),
                               pinnedEventMeta &&
                                 h.p
                                   .class(
-                                    "mt-0.5 line-clamp-2 text-xs text-[#b5b5c0] sm:text-sm"
+                                    "mt-0.5 line-clamp-2 text-xs text-ink-subtle sm:text-sm"
                                   )
                                   .children(pinnedEventMeta)
                             ),
@@ -1252,7 +1252,7 @@ export const ChatPageNoDeps = Html.component({
                                 "aria-label": t(locale, "chat_pinned_dismiss"),
                               })
                               .class(
-                                "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-[#3b3b42] bg-[#101012] text-[#b5b5c0] transition-colors hover:border-[#6e6e78] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                                "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-border bg-background text-ink-subtle transition-colors hover:border-input hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                               )
                               .on(
                                 "click",
@@ -1262,19 +1262,19 @@ export const ChatPageNoDeps = Html.component({
                           ),
                         h.h1
                           .class(
-                            "font-display mt-7 text-3xl leading-[1.08] font-semibold tracking-tight text-balance text-[#f6f6f7] sm:text-4xl"
+                            "font-display mt-7 text-3xl leading-[1.08] font-semibold tracking-tight text-balance text-foreground sm:text-4xl"
                           )
                           .children(t(locale, "chat_pinned_heading")),
                         h.p
                           .class(
-                            "mt-2 max-w-[56ch] text-sm leading-relaxed text-[#ccccd4] sm:text-base"
+                            "mt-2 max-w-[56ch] text-sm leading-relaxed text-muted-foreground sm:text-base"
                           )
                           .children(t(locale, "chat_pinned_subtitle")),
                         h.div.class("mt-5 flex flex-wrap gap-2").children(
                           h.button
                             .attr("type", "button")
                             .class(
-                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#d0ff36]/50 bg-[#29320c]/60 px-4 text-sm font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-primary/50 bg-primary-tint/60 px-4 text-sm font-medium text-primary transition-colors hover:border-primary hover:bg-primary-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             )
                             .on(
                               "click",
@@ -1297,7 +1297,7 @@ export const ChatPageNoDeps = Html.component({
                           h.button
                             .attr("type", "button")
                             .class(
-                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground-soft transition-colors hover:border-primary hover:bg-primary-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             )
                             .on(
                               "click",
@@ -1312,10 +1312,7 @@ export const ChatPageNoDeps = Html.component({
                               })
                             )
                             .children(
-                              IconNavigation(
-                                h,
-                                "size-4 shrink-0 text-[#d0ff36]"
-                              ),
+                              IconNavigation(h, "size-4 shrink-0 text-primary"),
                               h.span.children(
                                 t(locale, "chat_pinned_chip_directions_label")
                               )
@@ -1323,7 +1320,7 @@ export const ChatPageNoDeps = Html.component({
                           h.button
                             .attr("type", "button")
                             .class(
-                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground-soft transition-colors hover:border-primary hover:bg-primary-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             )
                             .on(
                               "click",
@@ -1338,7 +1335,7 @@ export const ChatPageNoDeps = Html.component({
                               })
                             )
                             .children(
-                              IconSparkles(h, "size-4 shrink-0 text-[#d0ff36]"),
+                              IconSparkles(h, "size-4 shrink-0 text-primary"),
                               h.span.children(
                                 t(locale, "chat_pinned_chip_similar_label")
                               )
@@ -1352,19 +1349,19 @@ export const ChatPageNoDeps = Html.component({
                       .children(
                         h.h1
                           .class(
-                            "font-display text-3xl leading-[1.08] font-semibold tracking-tight text-balance text-[#f6f6f7] sm:text-4xl"
+                            "font-display text-3xl leading-[1.08] font-semibold tracking-tight text-balance text-foreground sm:text-4xl"
                           )
                           .children(t(locale, "home_chat_heading")),
                         h.p
                           .class(
-                            "mt-2 max-w-[56ch] text-sm leading-relaxed text-[#ccccd4] sm:text-base"
+                            "mt-2 max-w-[56ch] text-sm leading-relaxed text-muted-foreground sm:text-base"
                           )
                           .children(t(locale, "chat_empty_subtitle")),
                         h.div.class("mt-6 flex flex-wrap gap-2").children(
                           h.button
                             .attr("type", "button")
                             .class(
-                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground-soft transition-colors hover:border-primary hover:bg-primary-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             )
                             .on(
                               "click",
@@ -1374,7 +1371,7 @@ export const ChatPageNoDeps = Html.component({
                               })
                             )
                             .children(
-                              IconMapPin(h, "size-4 shrink-0 text-[#d0ff36]"),
+                              IconMapPin(h, "size-4 shrink-0 text-primary"),
                               h.span.children(
                                 t(locale, "home_prompt_chip_1_label")
                               )
@@ -1382,7 +1379,7 @@ export const ChatPageNoDeps = Html.component({
                           h.button
                             .attr("type", "button")
                             .class(
-                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground-soft transition-colors hover:border-primary hover:bg-primary-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             )
                             .on(
                               "click",
@@ -1392,7 +1389,7 @@ export const ChatPageNoDeps = Html.component({
                               })
                             )
                             .children(
-                              IconMusic(h, "size-4 shrink-0 text-[#d0ff36]"),
+                              IconMusic(h, "size-4 shrink-0 text-primary"),
                               h.span.children(
                                 t(locale, "home_prompt_chip_2_label")
                               )
@@ -1400,7 +1397,7 @@ export const ChatPageNoDeps = Html.component({
                           h.button
                             .attr("type", "button")
                             .class(
-                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-[#19191d] px-4 text-sm font-medium text-[#e4e4e9] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] hover:text-[#d0ff36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground-soft transition-colors hover:border-primary hover:bg-primary-tint hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             )
                             .on(
                               "click",
@@ -1410,7 +1407,7 @@ export const ChatPageNoDeps = Html.component({
                               })
                             )
                             .children(
-                              IconTicket(h, "size-4 shrink-0 text-[#d0ff36]"),
+                              IconTicket(h, "size-4 shrink-0 text-primary"),
                               h.span.children(
                                 t(locale, "home_prompt_chip_3_label")
                               )
@@ -1418,7 +1415,7 @@ export const ChatPageNoDeps = Html.component({
                           h.button
                             .attr("type", "button")
                             .class(
-                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#d0ff36]/50 bg-[#29320c]/60 px-4 text-sm font-medium text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#29320c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              "inline-flex min-h-11 items-center gap-2 rounded-full border border-primary/50 bg-primary-tint/60 px-4 text-sm font-medium text-primary transition-colors hover:border-primary hover:bg-primary-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             )
                             .on(
                               "click",

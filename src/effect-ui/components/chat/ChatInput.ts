@@ -406,7 +406,7 @@ export const ChatInput = Html.component({
                         })
                         .attr("disabled", canSubmit ? undefined : "")
                         .class(
-                          "inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#171a0c] text-[#d0ff36] transition-colors hover:bg-[#29320c] disabled:opacity-40"
+                          "inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-foreground text-primary transition-colors hover:bg-primary-tint disabled:opacity-40"
                         )
                         .on("click", ChatInputMessage.ClickedSend())
                         .children(IconSend(h, "size-4"))

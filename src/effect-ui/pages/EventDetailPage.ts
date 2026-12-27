@@ -240,26 +240,28 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
       onInitial: () =>
         h.div
           .attr("role", "status")
-          .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-[#ccccd4]")
+          .class(
+            "mx-auto max-w-[90rem] px-4 py-12 text-sm text-muted-foreground"
+          )
           .children(t(props.locale, "event_loading")),
 
       onFailure: () =>
         h.section
           .class(
-            "h-full overflow-y-auto bg-[#101012] px-4 py-12 text-[#eeeeef] sm:px-8 lg:px-12"
+            "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
           )
           .children(
             h.div
               .class("mx-auto max-w-[90rem] space-y-4")
               .children(
-                h.p.class("text-sm text-[#ccccd4]").children("404"),
+                h.p.class("text-sm text-muted-foreground").children("404"),
                 h.h1
                   .class("font-display text-3xl font-bold sm:text-4xl")
                   .children(t(props.locale, "event_not_found")),
                 h.a
                   .attr("href", "/")
                   .class(
-                    "inline-flex min-h-11 items-center text-[#d0ff36] underline underline-offset-4"
+                    "inline-flex min-h-11 items-center text-primary underline underline-offset-4"
                   )
                   .children(t(props.locale, "nav_home"))
               )
@@ -335,25 +337,25 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const descriptionBody = h.div
           .attrs({ "data-section": "event-description" })
           .class(
-            "prose prose-warm max-w-[64ch] text-base leading-[1.68] text-[#d5d5db] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_ol]:my-4 [&_p]:my-4 [&_strong]:font-semibold [&_strong]:text-[#f6f6f7] [&_ul]:my-4"
+            "prose prose-warm max-w-[64ch] text-base leading-[1.68] text-foreground-secondary [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_ol]:my-4 [&_p]:my-4 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:my-4"
           )
           .children(renderMarkdownView(h, displayDescription));
 
         const agendaLinkNode = h.div
           .class(
             followUp.ended
-              ? "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-[#3b3b42] bg-[#19191d] px-4 py-2"
+              ? "flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-4 py-2"
               : ""
           )
           .children(
             followUp.ended &&
               h.p
-                .class("text-sm text-[#ccccd4]")
+                .class("text-sm text-muted-foreground")
                 .children(t(locale, "event_ended")),
             h.a
               .attrs({ href: followUp.href, hreflang: "es" })
               .class(
-                "inline-flex min-h-11 items-center text-sm font-medium text-[#d0ff36] underline underline-offset-4 hover:text-[#bde62f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                "inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               )
               .on(
                 "click",
@@ -413,14 +415,14 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                   h.h2
                     .attr("id", "related-events-heading")
                     .class(
-                      "font-display text-2xl font-semibold tracking-tight text-[#f6f6f7] sm:text-3xl"
+                      "font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
                     )
                     .children(heading),
                   !followUp.ended &&
                     h.a
                       .attrs({ href: relatedHref, hreflang: "es" })
                       .class(
-                        "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#d0ff36] underline-offset-4 transition-colors hover:text-[#bde62f] hover:underline"
+                        "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 transition-colors hover:text-primary-hover hover:underline"
                       )
                       .on(
                         "click",
@@ -487,8 +489,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                   sizes: HOME_ARTWORK_SIZES,
                                   aspectRatio: "4 / 5",
                                   blurFill: true,
-                                  className:
-                                    "w-full rounded-none! bg-[#1d1d23]!",
+                                  className: "w-full rounded-none! bg-popover!",
                                 },
                               }),
                             h.div
@@ -503,7 +504,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                       h.span
                                         .attr("data-event-kind", itemKind)
                                         .class(
-                                          "inline-flex items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#ccccd4]"
+                                          "inline-flex items-center rounded-sm border border-border-subtle bg-popover px-1.5 py-0.5 text-[11px] leading-none font-medium text-muted-foreground"
                                         )
                                         .children(
                                           formatEventKindForLocale(
@@ -512,7 +513,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                           )
                                         ),
                                     h.p
-                                      .class("text-[#d0ff36]")
+                                      .class("text-primary")
                                       .children(
                                         formatShortDateForLocale(
                                           item.starts_at,
@@ -525,11 +526,13 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                   ),
                                 h.h3
                                   .class(
-                                    "line-clamp-2 text-base leading-tight font-semibold text-[#f6f6f7] group-hover:underline"
+                                    "line-clamp-2 text-base leading-tight font-semibold text-foreground group-hover:underline"
                                   )
                                   .children(item.name),
                                 h.p
-                                  .class("truncate text-xs text-[#ccccd4]")
+                                  .class(
+                                    "truncate text-xs text-muted-foreground"
+                                  )
                                   .children(
                                     itemVenue,
                                     itemPrice ? ` · ${itemPrice}` : ""
@@ -543,7 +546,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         };
 
         return h.div
-          .class("h-full overflow-y-auto bg-[#101012] text-[#f6f6f7]")
+          .class("h-full overflow-y-auto bg-background text-foreground")
           .children(
             h.div
               .class(
@@ -563,7 +566,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                           : "/"
                       )
                       .class(
-                        "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[#ccccd4] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       )
                       .children(
                         IconArrowLeft(h, "size-4 shrink-0"),
@@ -582,33 +585,33 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                               "data-event-kind": eventKind ?? "",
                             })
                             .class(
-                              "inline-flex min-h-8 shrink-0 items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-2.5 text-xs font-medium whitespace-nowrap text-[#ccccd4] transition-colors hover:border-[#d0ff36] hover:text-[#d0ff36]"
+                              "inline-flex min-h-8 shrink-0 items-center rounded-sm border border-border-subtle bg-popover px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:border-primary hover:text-primary"
                             )
                             .children(eventKindLabel)
                         : h.span
                             .attr("data-event-kind", eventKind ?? "")
                             .class(
-                              "inline-flex min-h-7 shrink-0 items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-2.5 text-xs font-medium whitespace-nowrap text-[#ccccd4]"
+                              "inline-flex min-h-7 shrink-0 items-center rounded-sm border border-border-subtle bg-popover px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground"
                             )
                             .children(eventKindLabel)
                       : event.categories.map((cat) =>
                           h.span
                             .key(cat)
                             .class(
-                              "inline-flex min-h-7 shrink-0 items-center rounded-sm border border-[#2d2d35] bg-[#1d1d23] px-2.5 text-xs font-medium whitespace-nowrap text-[#ccccd4]"
+                              "inline-flex min-h-7 shrink-0 items-center rounded-sm border border-border-subtle bg-popover px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground"
                             )
                             .children(formatCategoryLabelForLocale(cat, locale))
                         ),
                     sourceLabel &&
                       h.span
-                        .class("text-xs text-[#8f8f9b]")
+                        .class("text-xs text-ink-faint")
                         .children(
                           t(locale, "event_via_source", { source: sourceLabel })
                         ),
                     !hasDescription &&
                       h.span
                         .class(
-                          "inline-flex items-center rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-xs font-medium text-amber-300"
+                          "inline-flex items-center rounded-md border border-warning-border bg-warning-surface px-2 py-0.5 text-xs font-medium text-warning"
                         )
                         .children(t(locale, "event_limited_info"))
                   ),
@@ -635,7 +638,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                             alt: event.name,
                             loading: "eager",
                             fetchpriority: "high",
-                            className: "w-full rounded-none! bg-[#1d1d23]!",
+                            className: "w-full rounded-none! bg-popover!",
                           },
                         })
                       ),
@@ -645,7 +648,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                       .children(
                         h.p
                           .class(
-                            "text-sm font-medium tabular-nums text-[#d0ff36] sm:text-base"
+                            "text-sm font-medium tabular-nums text-primary sm:text-base"
                           )
                           .children(
                             event.time_tba
@@ -675,7 +678,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                   ),
                                   event.doors_at &&
                                     h.span
-                                      .class("text-[#ccccd4]")
+                                      .class("text-muted-foreground")
                                       .children(
                                         " · ",
                                         h.time
@@ -693,7 +696,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                         h.h1
                           .attr("id", "event-title")
                           .class(
-                            "mt-2 font-display text-3xl leading-[1.06] font-semibold tracking-tight text-balance text-[#f6f6f7] sm:text-4xl lg:text-5xl"
+                            "mt-2 font-display text-3xl leading-[1.06] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl"
                           )
                           .children(event.name),
                         hasFacts &&
@@ -706,7 +709,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                 h.div.class("min-w-0").children(
                                   h.dt
                                     .class(
-                                      "text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase"
+                                      "text-[11px] font-semibold tracking-wider text-ink-faint uppercase"
                                     )
                                     .children(t(locale, "event_venue_label")),
                                   h.dd
@@ -714,13 +717,15 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                     .children(
                                       event.location_hidden
                                         ? h.span
-                                            .class("text-[#d5d5db]")
+                                            .class("text-foreground-secondary")
                                             .children(
                                               t(locale, "event_location_hidden")
                                             )
                                         : event.location_tba
                                           ? h.span
-                                              .class("text-[#d5d5db]")
+                                              .class(
+                                                "text-foreground-secondary"
+                                              )
                                               .children(
                                                 t(
                                                   locale,
@@ -730,7 +735,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                           : [
                                               h.span
                                                 .class(
-                                                  "block font-medium text-[#f6f6f7]"
+                                                  "block font-medium text-foreground"
                                                 )
                                                 .children(
                                                   event.venue_name ||
@@ -742,7 +747,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                 venueInstagramUrl) &&
                                                 h.span
                                                   .class(
-                                                    "mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-[#ccccd4]"
+                                                    "mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground"
                                                   )
                                                   .children(
                                                     distinctVenueAddress &&
@@ -756,7 +761,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                           "aria-hidden",
                                                           "true"
                                                         )
-                                                        .class("text-[#6b6b75]")
+                                                        .class("text-ink-dim")
                                                         .children("·"),
                                                     mapUrl &&
                                                       h.button
@@ -768,7 +773,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                           ),
                                                         })
                                                         .class(
-                                                          "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-[#d0ff36] underline-offset-4 hover:underline"
+                                                          "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-primary underline-offset-4 hover:underline"
                                                         )
                                                         .on(
                                                           "click",
@@ -798,7 +803,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                               "true"
                                                             )
                                                             .class(
-                                                              "text-[#6b6b75]"
+                                                              "text-ink-dim"
                                                             )
                                                             .children("·"),
                                                         h.a
@@ -822,7 +827,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                             ),
                                                           })
                                                           .class(
-                                                            "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-[#d0ff36] underline-offset-4 hover:underline"
+                                                            "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-primary underline-offset-4 hover:underline"
                                                           )
                                                           .children(
                                                             h.span.children(
@@ -844,24 +849,24 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                   .children(
                                     h.dt
                                       .class(
-                                        "text-[11px] font-semibold tracking-wider text-[#8f8f9b] uppercase"
+                                        "text-[11px] font-semibold tracking-wider text-ink-faint uppercase"
                                       )
                                       .children(t(locale, "event_price_label")),
                                     h.dd
                                       .class(
-                                        "mt-1 text-base font-semibold text-[#f6f6f7] sm:text-lg"
+                                        "mt-1 text-base font-semibold text-foreground sm:text-lg"
                                       )
                                       .children(priceDisplay)
                                   ),
                               event.organizer_name &&
                                 h.div
                                   .class(
-                                    "flex items-start gap-2.5 text-sm text-[#ccccd4] sm:col-span-2"
+                                    "flex items-start gap-2.5 text-sm text-muted-foreground sm:col-span-2"
                                   )
                                   .children(
                                     IconUsersRound(
                                       h,
-                                      "mt-0.5 size-4 shrink-0 text-[#8f8f9b]"
+                                      "mt-0.5 size-4 shrink-0 text-ink-faint"
                                     ),
                                     h.dd.children(
                                       t(locale, "event_organized_by", {
@@ -872,12 +877,12 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                               performerNames &&
                                 h.div
                                   .class(
-                                    "flex items-start gap-2.5 text-sm text-[#ccccd4] sm:col-span-2"
+                                    "flex items-start gap-2.5 text-sm text-muted-foreground sm:col-span-2"
                                   )
                                   .children(
                                     IconMic(
                                       h,
-                                      "mt-0.5 size-4 shrink-0 text-[#8f8f9b]"
+                                      "mt-0.5 size-4 shrink-0 text-ink-faint"
                                     ),
                                     h.dd.children(
                                       t(locale, "event_with_performers", {
@@ -902,7 +907,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                 : undefined,
                             })
                               .class(
-                                "inline-flex min-h-11 items-center gap-2 rounded-full border border-[#171a0c] bg-[#d0ff36] px-6 text-sm font-semibold text-[#171a0c] hover:bg-[#bde62f] disabled:opacity-50"
+                                "inline-flex min-h-11 items-center gap-2 rounded-full border border-primary-foreground bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
                               )
                               .children(
                                 h.span.children(sourceCtaLabel),
@@ -916,7 +921,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                 }),
                               })
                               .class(
-                                "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[#d0ff36]/60 bg-[#29320c] px-5 text-sm font-semibold text-[#d0ff36] transition-colors hover:border-[#d0ff36] hover:bg-[#354110]"
+                                "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-primary/60 bg-primary-tint px-5 text-sm font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-tint-hover"
                               )
                               .on(
                                 "click",
@@ -961,7 +966,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                 source: "event_detail",
                                 showLabel: true,
                                 className:
-                                  "h-11 w-auto rounded-full border border-[#3b3b42] bg-transparent px-5 text-sm font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]",
+                                  "h-11 w-auto rounded-full border border-border bg-transparent px-5 text-sm font-medium text-foreground hover:border-primary hover:bg-card hover:text-primary",
                               },
                             }),
                             Button(h, {
@@ -978,14 +983,11 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                   : t(locale, "event_share")
                               )
                               .class(
-                                "inline-flex h-11 items-center gap-2 rounded-full border border-[#3b3b42] bg-transparent px-5 text-sm font-medium text-[#f6f6f7] hover:border-[#d0ff36] hover:bg-[#19191d] hover:text-[#d0ff36]"
+                                "inline-flex h-11 items-center gap-2 rounded-full border border-border bg-transparent px-5 text-sm font-medium text-foreground hover:border-primary hover:bg-card hover:text-primary"
                               )
                               .children(
                                 model.copied
-                                  ? IconCheck(
-                                      h,
-                                      "size-4 shrink-0 text-[#d0ff36]"
-                                    )
+                                  ? IconCheck(h, "size-4 shrink-0 text-primary")
                                   : IconShare2(h, "size-4 shrink-0"),
                                 h.span.children(
                                   model.copied

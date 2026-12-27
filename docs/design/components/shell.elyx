@@ -1,0 +1,133 @@
+import "../tokens/colors.elyx" as c
+import "../tokens/lengths.elyx" as l
+import "./buttons.elyx" as btn
+import "static/logo.svg" as brandLogo
+
+export topBar = frame {
+  meta: {code: "src/effect-ui/components/MainLayout.ts#MainLayoutChromeNoDeps"},
+  left: 40px,
+  top: 40px,
+  width: 1440px,
+  height: 68px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: c.colors.background,
+  border: {color: c.colors.border-subtle, sides: .bottom},
+  children: inner,
+
+  inner = frame {
+    width: 1344px,
+    height: 67px,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [logo, navLinks, actions],
+
+    logo = asset {
+      width: 164px,
+      height: 36px,
+      contents: brandLogo
+    }
+
+    navLinks = frame {
+      layout: {stack: {align-items: .center, item-gap: 24px}},
+      children: [navHoy, navFinde, navGratis, navBarrios],
+
+      navHoy = text {
+        fill: c.colors.primary,
+        contents: "Hoy",
+        font-size: 14,
+        font-style: "Bold"
+      }
+
+      navFinde = text {
+        fill: c.colors.foreground-secondary,
+        contents: "Este finde",
+        font-size: 14,
+        font-style: "Medium"
+      }
+
+      navGratis = text {
+        fill: c.colors.foreground-secondary,
+        contents: "Gratis",
+        font-size: 14,
+        font-style: "Medium"
+      }
+
+      navBarrios = text {
+        fill: c.colors.foreground-secondary,
+        contents: "Barrios",
+        font-size: 14,
+        font-style: "Medium"
+      }
+    }
+
+    actions = frame {
+      layout: {stack: {align-items: .center, item-gap: 12px}},
+      children: [langToggle, chatCta],
+
+      langToggle = frame : btn.outlineButton {
+        left: 0px,
+        top: 0px
+      }
+
+      chatCta = frame : btn.primaryPillButton {
+        left: 0px,
+        top: 0px,
+
+        label {
+          contents: "Chat"
+        }
+      }
+    }
+  }
+}
+
+export discoveryCtaBand = frame {
+  meta: {code: "src/effect-ui/components/DiscoveryComponents.ts#DiscoveryCta"},
+  left: 40px,
+  top: 200px,
+  width: 1344px,
+  layout: {
+    stack: {
+      justify-content: .space-between,
+      align-items: .center,
+      item-gap: 24px
+    }
+  },
+  fill: c.colors.card,
+  border: c.colors.border,
+  corner-radius: l.radius.xxl,
+  padding: 24px,
+  children: [copy, actions],
+
+  copy = frame {
+    layout: {stack: {direction: .column, item-gap: 6px}},
+    children: [heading, subtitle],
+
+    heading = text {
+      fill: c.colors.foreground,
+      contents: "¿Buscás algo distinto hoy?",
+      font-size: 18,
+      font-style: "Bold"
+    }
+
+    subtitle = text {
+      fill: c.colors.foreground-secondary,
+      contents: "Preguntale al chat por barrio, género o precio.",
+      font-size: 14
+    }
+  }
+
+  actions = frame {
+    layout: {stack: {align-items: .center, item-gap: 12px}},
+    children: [chatButton, igButton],
+
+    chatButton = frame : btn.primaryPillButton {
+      left: 0px,
+      top: 0px
+    }
+
+    igButton = frame : btn.tintPillButton {
+      left: 0px,
+      top: 0px
+    }
+  }
+}

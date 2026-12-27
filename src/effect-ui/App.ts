@@ -168,18 +168,18 @@ export const AppNoDeps = AppDef.make({
       result._tag === "Failure"
         ? h.div
             .class(
-              "mx-auto flex h-full max-w-md flex-col items-center justify-center gap-3 px-6 text-center text-sm text-[#ccccd4]"
+              "mx-auto flex h-full max-w-md flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground"
             )
             .children(
               h.p.children(t(locale, "app_load_view_error")),
               h.a
                 .attr("href", AppRoute.print(model.route))
                 .class(
-                  "inline-flex min-h-10 items-center rounded-full border border-[#3b3b42] px-4 text-xs font-medium text-[#f6f6f7] hover:border-[#d0ff36]"
+                  "inline-flex min-h-10 items-center rounded-full border border-border px-4 text-xs font-medium text-foreground hover:border-primary"
                 )
                 .children(t(locale, "app_reload"))
             )
-        : h.div.attr("aria-busy", "true").class("h-full w-full bg-[#101012]");
+        : h.div.attr("aria-busy", "true").class("h-full w-full bg-background");
 
     const renderPage = () =>
       AppRoute.match(model.route, {
@@ -545,7 +545,7 @@ export const AppNoDeps = AppDef.make({
             .class("mx-auto max-w-4xl space-y-6 px-4 py-8")
             .children(
               h.h1
-                .class("font-display text-3xl font-semibold text-[#f6f6f7]")
+                .class("font-display text-3xl font-semibold text-foreground")
                 .children(
                   search.q
                     ? `${t(locale, "nav_saved")}: ${search.q}`
@@ -553,15 +553,13 @@ export const AppNoDeps = AppDef.make({
                 ),
               filtered.length === 0
                 ? h.p
-                    .class("text-sm text-[#ccccd4]")
+                    .class("text-sm text-muted-foreground")
                     .children(t(locale, "home_empty_feed"))
                 : h.ul.class("grid gap-4 sm:grid-cols-2").children(
                     filtered.map((item) =>
                       h.li
                         .key(item.id)
-                        .class(
-                          "rounded-xl border border-[#3b3b42] bg-[#19191d] p-4"
-                        )
+                        .class("rounded-xl border border-border bg-card p-4")
                         .children(
                           h.a
                             .attr(
@@ -569,11 +567,11 @@ export const AppNoDeps = AppDef.make({
                               `/events/${encodeURIComponent(item.id)}`
                             )
                             .class(
-                              "font-semibold text-[#f6f6f7] hover:text-[#d0ff36]"
+                              "font-semibold text-foreground hover:text-primary"
                             )
                             .children(item.title),
                           h.p
-                            .class("mt-1 text-xs text-[#ccccd4]")
+                            .class("mt-1 text-xs text-muted-foreground")
                             .children(
                               [item.venueName, item.neighborhood]
                                 .filter(Boolean)
@@ -667,7 +665,7 @@ export const AppNoDeps = AppDef.make({
       view: (toastProvider) =>
         h.div
           .attr("data-ba-shell", "effect-ui")
-          .class("relative flex h-full flex-col overflow-hidden bg-[#101012]")
+          .class("relative flex h-full flex-col overflow-hidden bg-background")
           .children(
             ToasterRelay(h, {}),
             MainLayoutChrome(h, {
@@ -694,7 +692,7 @@ export const AppNoDeps = AppDef.make({
                   toastProvider
                     .root({
                       element: h.div.class(
-                        "rounded-xl border border-[#3b3b42] bg-[#19191d] px-4 py-3 text-sm text-[#f6f6f7] shadow-xl"
+                        "rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground shadow-xl"
                       ),
                       toast,
                     })
@@ -706,7 +704,7 @@ export const AppNoDeps = AppDef.make({
                       toast.description !== undefined &&
                         toastProvider
                           .description({
-                            element: h.p.class("text-xs text-[#ccccd4]"),
+                            element: h.p.class("text-xs text-muted-foreground"),
                             toast,
                           })
                           .children(toast.description)
