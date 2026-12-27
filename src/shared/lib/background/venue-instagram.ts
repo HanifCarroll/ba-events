@@ -121,6 +121,15 @@ function distinctiveVenueTokens(venueName: string): string[] {
 }
 
 /**
+ * True for a fair's account at a venue that isn't a fair. A fair held at a park or square runs its own account
+ * ("feriaartesanalparquecentenario"), which isn't the place's. "Periferia" isn't a fair.
+ */
+function isHostedFairAccount(handle: string, venueName: string): boolean {
+  const namesFair = (text: string) => /(?<!peri)feria/.test(compactAscii(text));
+  return namesFair(handle) && !namesFair(venueName);
+}
+
+/**
  * Checks whether an Instagram handle plausibly belongs to `venueName`
  * by normalized containment (including `cc` -> `centrocultural`) or
  * matching all distinctive non-generic tokens of the venue name.
@@ -131,14 +140,13 @@ export function instagramHandleMatchesVenue(
   venueName: string
 ): boolean {
   const normalizedHandle = normalizeInstagramHandle(handle);
-  if (!normalizedHandle) return false;
+  if (!normalizedHandle || isHostedFairAccount(normalizedHandle, venueName))
+    return false;
   const account = compactAscii(normalizedHandle).replace(
     /^cc/,
     "centrocultural"
   );
   const rawCompact = compactAscii(venueName);
-  // A fair held at a park or square runs its own account ("feriaartesanalparquecentenario"), which isn't the place's.
-  if (account.includes("feria") && !rawCompact.includes("feria")) return false;
   const trimmedArticle = rawCompact.replace(/^(la|el|los|las)(?=.{4})/, "");
   const candidates = [rawCompact, trimmedArticle].filter(
     (name) => name.length >= 4
@@ -188,7 +196,9 @@ export function extractInstagramHandleFromHtml(
     instagramHandleMatchesVenue(h, venueName)
   );
   if (matched) return matched;
-  return handles.length === 1 ? handles[0]! : null;
+  return handles.length === 1 && !isHostedFairAccount(handles[0]!, venueName)
+    ? handles[0]!
+    : null;
 }
 
 /**
@@ -408,6 +418,7 @@ export async function discoverVenueInstagramFromSerper(
     if (
       !handle ||
       PLATFORM_IGNORED_HANDLES.has(handle) ||
+      isHostedFairAccount(handle, venue.name) ||
       seenHandles.has(handle)
     )
       continue;
