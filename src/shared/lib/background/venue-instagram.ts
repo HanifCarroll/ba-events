@@ -121,27 +121,16 @@ function distinctiveVenueTokens(venueName: string): string[] {
 }
 
 /**
- * True for a fair's account at a venue that isn't a fair. A fair held at a park or square runs its own account
- * ("feriaartesanalparquecentenario"), which isn't the place's. "Periferia" isn't a fair.
- */
-function isHostedFairAccount(handle: string, venueName: string): boolean {
-  const namesFair = (text: string) => /(?<!peri)feria/.test(compactAscii(text));
-  return namesFair(handle) && !namesFair(venueName);
-}
-
-/**
  * Checks whether an Instagram handle plausibly belongs to `venueName`
  * by normalized containment (including `cc` -> `centrocultural`) or
  * matching all distinctive non-generic tokens of the venue name.
- * A fair's account matches only a venue that is itself a fair.
  */
 export function instagramHandleMatchesVenue(
   handle: string,
   venueName: string
 ): boolean {
   const normalizedHandle = normalizeInstagramHandle(handle);
-  if (!normalizedHandle || isHostedFairAccount(normalizedHandle, venueName))
-    return false;
+  if (!normalizedHandle) return false;
   const account = compactAscii(normalizedHandle).replace(
     /^cc/,
     "centrocultural"
@@ -196,9 +185,7 @@ export function extractInstagramHandleFromHtml(
     instagramHandleMatchesVenue(h, venueName)
   );
   if (matched) return matched;
-  return handles.length === 1 && !isHostedFairAccount(handles[0]!, venueName)
-    ? handles[0]!
-    : null;
+  return handles.length === 1 ? handles[0]! : null;
 }
 
 /**
@@ -418,7 +405,6 @@ export async function discoverVenueInstagramFromSerper(
     if (
       !handle ||
       PLATFORM_IGNORED_HANDLES.has(handle) ||
-      isHostedFairAccount(handle, venue.name) ||
       seenHandles.has(handle)
     )
       continue;
@@ -460,24 +446,52 @@ export async function discoverVenueInstagramFromSerper(
   return { handle: verifiedHandle };
 }
 
-/** Runs D1 -> official website HTML -> Serper cascade to find a venue's Instagram handle. */
-export async function discoverVenueInstagramHandle(
-  db: D1Database,
-  venue: VenueInstagramCandidate,
-  options: {
-    venueSourceUsernames?: ReadonlySet<string> | undefined;
-    fetchFn?: FetchLike | undefined;
-    abortSignal?: AbortSignal | undefined;
-    serperApiKey?: string | undefined;
-    skipSerper?: boolean | undefined;
-    verifyFn?: VerifyVenueInstagramFn | undefined;
-  } = {}
-): Promise<{
+interface DiscoverVenueInstagramOptions {
+  venueSourceUsernames?: ReadonlySet<string> | undefined;
+  fetchFn?: FetchLike | undefined;
+  abortSignal?: AbortSignal | undefined;
+  serperApiKey?: string | undefined;
+  skipSerper?: boolean | undefined;
+  verifyFn?: VerifyVenueInstagramFn | undefined;
+}
+
+interface DiscoveredVenueInstagram {
   handle: string | null;
   source: "d1" | "website" | "serper" | null;
   skippedAddress?: boolean | undefined;
   serperExhausted?: boolean | undefined;
-}> {
+}
+
+/**
+ * True for a fair's account at a venue that isn't a fair. A fair held at a park or square runs its own account
+ * ("feriaartesanalparquecentenario"), which isn't the place's. "Periferia" isn't a fair.
+ */
+function isHostedFairAccount(handle: string, venueName: string): boolean {
+  const namesFair = (text: string) => /(?<!peri)feria/.test(compactAscii(text));
+  return namesFair(handle) && !namesFair(venueName);
+}
+
+/**
+ * Finds a venue's Instagram handle, or none when the lookup lands on the account of a fair held there. The check runs
+ * on the final answer so it covers every lookup step and changes no search or verifier request.
+ */
+export async function discoverVenueInstagramHandle(
+  db: D1Database,
+  venue: VenueInstagramCandidate,
+  options: DiscoverVenueInstagramOptions = {}
+): Promise<DiscoveredVenueInstagram> {
+  const found = await lookUpVenueInstagramHandle(db, venue, options);
+  return found.handle && isHostedFairAccount(found.handle, venue.name)
+    ? { ...found, handle: null, source: null }
+    : found;
+}
+
+/** Runs D1 -> official website HTML -> Serper cascade to find a venue's Instagram handle. */
+async function lookUpVenueInstagramHandle(
+  db: D1Database,
+  venue: VenueInstagramCandidate,
+  options: DiscoverVenueInstagramOptions
+): Promise<DiscoveredVenueInstagram> {
   options.abortSignal?.throwIfAborted();
   const skippable = isSkippableVenueName(venue.name);
 
