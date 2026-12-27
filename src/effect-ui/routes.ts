@@ -92,6 +92,12 @@ export const AppRoute = Route.union(
         lang: Schema.optional(LocaleSchema),
       },
     }),
+    NewsletterConfirm: Route.make("/newsletter/confirm", {
+      search: {
+        token: Schema.optional(Schema.String),
+        lang: Schema.optional(LocaleSchema),
+      },
+    }),
     Mcp: Route.make("/mcp", {
       search: {
         lang: Schema.optional(LocaleSchema),
@@ -204,6 +210,8 @@ export const withRouteLocale = (
     EventDetail: ({ params, search }) =>
       AppRoute.EventDetail({ params, search: { ...search, lang: nextLocale } }),
     Privacy: () => AppRoute.Privacy({ search: { lang: nextLocale } }),
+    NewsletterConfirm: ({ search }) =>
+      AppRoute.NewsletterConfirm({ search: { ...search, lang: nextLocale } }),
     Mcp: () => AppRoute.Mcp({ search: { lang: nextLocale } }),
     Login: ({ search }) =>
       AppRoute.Login({ search: { ...search, lang: nextLocale } }),

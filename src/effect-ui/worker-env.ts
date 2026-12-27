@@ -54,6 +54,11 @@ export interface WorkerBindingsEnv {
   readonly LANGFUSE_BASE_URL?: string | undefined;
   readonly LANGFUSE_TRACING_ENVIRONMENT?: string | undefined;
   readonly LANGFUSE_RELEASE?: string | undefined;
+  readonly RESEND_API_KEY?: string | undefined;
+  readonly RESEND_WEBHOOK_SECRET?: string | undefined;
+  readonly RESEND_SEGMENT_ES?: string | undefined;
+  readonly RESEND_SEGMENT_EN?: string | undefined;
+  readonly NEWSLETTER_PUBLISH_TOKEN?: string | undefined;
 }
 
 export class BaEventosWorkerEnv extends Context.Service<

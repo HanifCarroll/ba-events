@@ -1,5 +1,5 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
-import { Clock, Effect, Layer } from "effect";
+import { Clock, Effect, Layer, Schema } from "effect";
 
 import { checkApiRateLimit } from "#features/auth/api/rate-limit.server.ts";
 import { d1UserStore } from "#features/auth/api/user-store.server.ts";
@@ -48,12 +48,23 @@ import {
   selectHomeView,
   type HomeAgendaEvent,
 } from "#features/events/lib/home-feed.ts";
+import {
+  confirmNewsletterSubscription,
+  createNewsletterDeps,
+  handleResendWebhook,
+  publishWeeklyNewsletter,
+  resolveResendConfig,
+  subscribeToNewsletter,
+  updateNewsletterPreferences,
+} from "#features/newsletter/api/newsletter-service.server.ts";
+import { makeD1NewsletterStore } from "#features/newsletter/api/newsletter-store.server.ts";
 import { readSitemapUrls } from "#features/sitemap/api/sitemap-urls.server.ts";
 import { renderSitemapXml } from "#features/sitemap/lib/sitemap-xml.ts";
 import {
   parseDeliveryIdentity,
   verifyChatExecution,
 } from "#shared/contracts/chat-delivery.ts";
+import { NewsletterPublishBodySchema } from "#shared/contracts/newsletter.ts";
 import { isUuid } from "#shared/contracts/primitives.ts";
 import { toPublicRichEvent } from "#shared/contracts/public-catalog.ts";
 import { redactEventLocation } from "#shared/domain/public-location.ts";
@@ -1054,6 +1065,231 @@ export function makeBaEventosBackendLive(
           );
         }
       ),
+
+      subscribeNewsletter: Effect.fn("BaEventosBackend.subscribeNewsletter")(
+        function* ({ ip, origin, payload }) {
+          return yield* withResolvedBindings((env) =>
+            Effect.gen(function* () {
+              const limit = yield* Effect.tryPromise({
+                try: () => checkApiRateLimit(ip),
+                catch: () => null,
+              }).pipe(Effect.orElseSucceed(() => null));
+              if (!limit) {
+                return {
+                  status: 503 as const,
+                  error: "Newsletter signup is temporarily unavailable.",
+                };
+              }
+              if (!limit.success) {
+                return {
+                  status: 429 as const,
+                  error: "Too many signup attempts. Try again shortly.",
+                };
+              }
+              const db = resolveD1(env);
+              if (!db || !env?.EMAIL) {
+                return {
+                  status: 503 as const,
+                  error: "Newsletter signup is temporarily unavailable.",
+                };
+              }
+              const resendConfig = resolveResendConfig(env);
+              const outcome = yield* subscribeToNewsletter({
+                store: makeD1NewsletterStore(db),
+                mailer: env.EMAIL,
+                ...(resendConfig
+                  ? {
+                      resend: createNewsletterDeps(db, resendConfig).resend,
+                    }
+                  : {}),
+                body: payload,
+                origin,
+              });
+              if (outcome.status === 200) {
+                return { status: 200 as const, body: { ok: true as const } };
+              }
+              return { status: outcome.status, error: outcome.error };
+            })
+          );
+        }
+      ),
+
+      confirmNewsletter: Effect.fn("BaEventosBackend.confirmNewsletter")(
+        function* ({ token }) {
+          return yield* withResolvedBindings((env) =>
+            Effect.gen(function* () {
+              const db = resolveD1(env);
+              const resendConfig = env ? resolveResendConfig(env) : null;
+              if (!db || !resendConfig) {
+                return {
+                  status: 503 as const,
+                  error: "Confirmation is temporarily unavailable.",
+                };
+              }
+              const { store, resend } = createNewsletterDeps(db, resendConfig);
+              const outcome = yield* confirmNewsletterSubscription({
+                store,
+                resend,
+                token,
+              });
+              if (outcome.status === 200) {
+                return {
+                  status: 200 as const,
+                  body: {
+                    ok: true as const,
+                    locale: outcome.locale,
+                    prefsToken: outcome.prefsToken,
+                    preferences: outcome.preferences,
+                  },
+                };
+              }
+              return { status: outcome.status, error: outcome.error };
+            })
+          );
+        }
+      ),
+
+      updateNewsletterPreferences: Effect.fn(
+        "BaEventosBackend.updateNewsletterPreferences"
+      )(function* ({ payload }) {
+        return yield* withResolvedBindings((env) =>
+          Effect.gen(function* () {
+            const db = resolveD1(env);
+            if (!db) {
+              return {
+                status: 503 as const,
+                error: "Could not save preferences right now.",
+              };
+            }
+            const outcome = yield* updateNewsletterPreferences({
+              store: makeD1NewsletterStore(db),
+              prefsToken: payload.prefsToken,
+              preferences: {
+                barrios: payload.barrios,
+                kinds: payload.kinds,
+                preferFree: payload.preferFree,
+              },
+            });
+            if (outcome.status === 200) {
+              return {
+                status: 200 as const,
+                body: { ok: true as const, preferences: outcome.preferences },
+              };
+            }
+            return { status: outcome.status, error: outcome.error };
+          })
+        );
+      }),
+
+      passthroughNewsletterWebhook: Effect.fn(
+        "BaEventosBackend.passthroughNewsletterWebhook"
+      )(function* (request) {
+        return yield* withResolvedBindings((env) =>
+          Effect.gen(function* () {
+            const db = resolveD1(env);
+            const webhookSecret = env?.RESEND_WEBHOOK_SECRET?.trim();
+            if (!db || !webhookSecret) {
+              return Response.json(
+                { error: "Newsletter webhook unavailable" },
+                { status: 503 }
+              );
+            }
+            const rawBody = yield* Effect.tryPromise({
+              try: () => request.text(),
+              catch: () => "",
+            }).pipe(Effect.orElseSucceed(() => ""));
+            const outcome = yield* handleResendWebhook({
+              store: makeD1NewsletterStore(db),
+              rawBody,
+              svixId: request.headers.get("svix-id"),
+              svixTimestamp: request.headers.get("svix-timestamp"),
+              svixSignature: request.headers.get("svix-signature"),
+              webhookSecret,
+            });
+            if (outcome.status === 200) {
+              return Response.json(
+                { ok: true, handled: outcome.handled },
+                { status: 200 }
+              );
+            }
+            return Response.json(
+              { error: outcome.error },
+              { status: outcome.status }
+            );
+          })
+        );
+      }),
+
+      passthroughNewsletterPublish: Effect.fn(
+        "BaEventosBackend.passthroughNewsletterPublish"
+      )(function* (request) {
+        return yield* withResolvedBindings((env) =>
+          Effect.gen(function* () {
+            const expectedToken = env?.NEWSLETTER_PUBLISH_TOKEN?.trim();
+            if (!expectedToken) {
+              return Response.json(
+                { error: "Newsletter publish auth not configured" },
+                { status: 403 }
+              );
+            }
+            const authHeader = request.headers.get("authorization") ?? "";
+            const prefix = "Bearer ";
+            const supplied = authHeader.startsWith(prefix)
+              ? authHeader.slice(prefix.length).trim()
+              : "";
+            if (supplied.length !== expectedToken.length) {
+              return Response.json({ error: "Forbidden" }, { status: 403 });
+            }
+            let diff = 0;
+            for (let i = 0; i < expectedToken.length; i++) {
+              diff |=
+                (expectedToken.codePointAt(i) ?? 0) ^
+                (supplied.codePointAt(i) ?? 0);
+            }
+            if (diff !== 0) {
+              return Response.json({ error: "Forbidden" }, { status: 403 });
+            }
+
+            const db = resolveD1(env);
+            const resendConfig = env ? resolveResendConfig(env) : null;
+            if (!db || !resendConfig) {
+              return Response.json(
+                { error: "Newsletter publish service unavailable" },
+                { status: 503 }
+              );
+            }
+
+            const rawJson: unknown = yield* Effect.tryPromise({
+              try: () => request.json(),
+              catch: () => null,
+            }).pipe(Effect.orElseSucceed(() => null));
+
+            const decoded = Schema.decodeUnknownResult(
+              NewsletterPublishBodySchema
+            )(rawJson);
+            if (decoded._tag === "Failure") {
+              return Response.json(
+                { error: "Invalid publish payload" },
+                { status: 400 }
+              );
+            }
+
+            const { store, resend } = createNewsletterDeps(db, resendConfig);
+            const outcome = yield* publishWeeklyNewsletter({
+              store,
+              resend,
+              body: decoded.success,
+            });
+            if (outcome.status === "error") {
+              return Response.json(
+                { ...outcome, error: outcome.reason ?? "Newsletter error" },
+                { status: 503 }
+              );
+            }
+            return Response.json(outcome, { status: 200 });
+          })
+        );
+      }),
     })
   );
 }

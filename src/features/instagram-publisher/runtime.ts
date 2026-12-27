@@ -155,6 +155,11 @@ export interface Config {
   /** The Reel's music directory (tracks.json and the audio files), outside the repo. */
   reel: { musicDir: string };
   review: ReviewConfig;
+  newsletter?: {
+    enabled: boolean;
+    endpoint: string;
+    tokenFile: string;
+  };
 }
 
 export const DEFAULT_REVIEW: ReviewConfig = {
@@ -173,6 +178,7 @@ interface RawPublisherConfig {
   review?: { model?: unknown; keyFile?: unknown };
   slack?: { channel?: unknown };
   linkStickers?: { hoy?: unknown };
+  newsletter?: { enabled?: unknown; endpoint?: unknown; tokenFile?: unknown };
 }
 
 export function readConfig(path = CONFIG_FILE): Config {
@@ -216,6 +222,19 @@ export function readConfig(path = CONFIG_FILE): Config {
   const channel =
     (typeof raw.slack?.channel === "string" && raw.slack.channel.trim()) ||
     SLACK_ALERTS_CHANNEL;
+  const newsletter = {
+    enabled: raw.newsletter?.enabled === true,
+    endpoint:
+      typeof raw.newsletter?.endpoint === "string" &&
+      raw.newsletter.endpoint.trim()
+        ? raw.newsletter.endpoint.trim()
+        : "https://baeventos.com/api/newsletter/publish",
+    tokenFile:
+      typeof raw.newsletter?.tokenFile === "string" &&
+      raw.newsletter.tokenFile.trim()
+        ? raw.newsletter.tokenFile.trim().replace(/^~(?=\/)/, HOME)
+        : join(HOME, ".config/ba-events/newsletter-publish-token"),
+  };
   return {
     auto,
     linkStickers: { hoy: raw.linkStickers?.hoy === true },
@@ -224,6 +243,7 @@ export function readConfig(path = CONFIG_FILE): Config {
     r2,
     reel: { musicDir },
     review,
+    newsletter,
   };
 }
 

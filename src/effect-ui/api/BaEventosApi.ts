@@ -9,6 +9,18 @@ import {
 } from "effect/http-api";
 
 import {
+  NewsletterConfirmResponseSchema,
+  NewsletterPreferencesBodySchema,
+  NewsletterPreferencesResponseSchema,
+  NewsletterSubscribeBodySchema,
+  NewsletterSubscribeResponseSchema,
+  type NewsletterConfirmResponse,
+  type NewsletterPreferencesBody,
+  type NewsletterPreferencesResponse,
+  type NewsletterSubscribeBody,
+  type NewsletterSubscribeResponse,
+} from "#shared/contracts/newsletter.ts";
+import {
   CompactEventSchema,
   EventDetailSchema,
   FeedbackBodySchema,
@@ -31,6 +43,11 @@ export {
   EventDetailSchema,
   FeedbackBodySchema,
   FeedbackResponseSchema,
+  NewsletterConfirmResponseSchema,
+  NewsletterPreferencesBodySchema,
+  NewsletterPreferencesResponseSchema,
+  NewsletterSubscribeBodySchema,
+  NewsletterSubscribeResponseSchema,
   PublicRichEventSchema,
   ReportEventIssueBodySchema,
   ReportEventIssueResponseSchema,
@@ -38,6 +55,11 @@ export {
   SessionUserSchema,
   type CompactEvent,
   type EventDetail,
+  type NewsletterConfirmResponse,
+  type NewsletterPreferencesBody,
+  type NewsletterPreferencesResponse,
+  type NewsletterSubscribeBody,
+  type NewsletterSubscribeResponse,
   type PublicRichEvent,
   type ReportEventIssueBody,
   type ReportEventIssueResponse,
@@ -512,6 +534,47 @@ export class BaEventosApi extends HttpApi.make("ba-events")
         ],
       })
     )
+  )
+  .add(
+    HttpApiGroup.make("newsletter")
+      .add(
+        HttpApiEndpoint.post("subscribe", "/api/newsletter/subscribe", {
+          payload: NewsletterSubscribeBodySchema,
+          success: NewsletterSubscribeResponseSchema,
+          error: [
+            ApiValidationError.pipe(HttpApiSchema.status(400)),
+            ApiRateLimitError.pipe(HttpApiSchema.status(429)),
+            ApiUnavailableError.pipe(HttpApiSchema.status(503)),
+          ],
+        })
+      )
+      .add(
+        HttpApiEndpoint.post("confirm", "/api/newsletter/confirm", {
+          payload: Schema.Struct({
+            token: Schema.String.check(
+              Schema.isMinLength(16),
+              Schema.isMaxLength(160)
+            ),
+          }),
+          success: NewsletterConfirmResponseSchema,
+          error: [
+            ApiValidationError.pipe(HttpApiSchema.status(400)),
+            ApiNotFoundError.pipe(HttpApiSchema.status(404)),
+            ApiUnavailableError.pipe(HttpApiSchema.status(503)),
+          ],
+        })
+      )
+      .add(
+        HttpApiEndpoint.post("preferences", "/api/newsletter/preferences", {
+          payload: NewsletterPreferencesBodySchema,
+          success: NewsletterPreferencesResponseSchema,
+          error: [
+            ApiValidationError.pipe(HttpApiSchema.status(400)),
+            ApiNotFoundError.pipe(HttpApiSchema.status(404)),
+            ApiUnavailableError.pipe(HttpApiSchema.status(503)),
+          ],
+        })
+      )
   )
   .annotateMerge(
     OpenApi.annotations({

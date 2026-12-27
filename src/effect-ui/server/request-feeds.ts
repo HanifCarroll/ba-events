@@ -156,6 +156,69 @@ export function makeRequestCatalogFeedLayer(
               )
             )
       ),
+      subscribeNewsletter: Effect.fn("RequestCatalogFeed.subscribeNewsletter")(
+        (payload: Parameters<CatalogFeedService["subscribeNewsletter"]>[0]) =>
+          backend
+            .subscribeNewsletter({
+              ip:
+                options.request.headers.get("cf-connecting-ip") ?? "127.0.0.1",
+              origin: new URL(options.request.url).origin,
+              payload,
+            })
+            .pipe(
+              Effect.flatMap((outcome) =>
+                outcome.status === 200
+                  ? Effect.void
+                  : Effect.fail(
+                      new FeedbackFailedError({
+                        message:
+                          outcome.status === 429
+                            ? "rate_limited"
+                            : outcome.status === 400
+                              ? "invalid_email"
+                              : outcome.error,
+                      })
+                    )
+              )
+            )
+      ),
+      confirmNewsletter: Effect.fn("RequestCatalogFeed.confirmNewsletter")(
+        ({ token }: Parameters<CatalogFeedService["confirmNewsletter"]>[0]) =>
+          backend.confirmNewsletter({ token }).pipe(
+            Effect.flatMap((outcome) =>
+              outcome.status === 200
+                ? Effect.succeed(outcome.body)
+                : Effect.fail(
+                    new FeedbackFailedError({
+                      message:
+                        outcome.status === 400 || outcome.status === 404
+                          ? "invalid_token"
+                          : "temporary_error",
+                    })
+                  )
+            )
+          )
+      ),
+      updateNewsletterPreferences: Effect.fn(
+        "RequestCatalogFeed.updateNewsletterPreferences"
+      )(
+        (
+          payload: Parameters<
+            CatalogFeedService["updateNewsletterPreferences"]
+          >[0]
+        ) =>
+          backend
+            .updateNewsletterPreferences({ payload })
+            .pipe(
+              Effect.flatMap((outcome) =>
+                outcome.status === 200
+                  ? Effect.succeed(outcome.body)
+                  : Effect.fail(
+                      new FeedbackFailedError({ message: outcome.error })
+                    )
+              )
+            )
+      ),
       signOut: backend.signOut(options.request).pipe(Effect.asVoid),
       updateLocalePreference: Effect.fn(
         "RequestCatalogFeed.updateLocalePreference"
