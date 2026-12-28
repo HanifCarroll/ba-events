@@ -2,6 +2,8 @@
 
 Use the [BA Eventos glossary](GLOSSARY.md) when naming domain concepts in plans, tickets, code, or documentation, and [DESIGN.md](DESIGN.md) for visual tokens, page shells, shared UI primitives, and the synced Elyx library under `docs/design/` (enforced by `baeventos/no-raw-design-colors` and `tests/design-system-tokens.test.ts`).
 
+- Before writing or editing user-facing UI copy, onboarding, empty states, error messages, transactional emails, SEO metadata, or bot replies, read [VOICE.md](VOICE.md) (and [GLOSSARY.md](GLOSSARY.md) for canonical domain terms).
+
 ## Effect, Alchemy, Traits, and Tear
 
 - **Effect 4.2.1:** Read [the installed Effect guide](node_modules/effect/AGENTS.md) and [Effect 4 architecture](docs/effect-4.md) before writing or refactoring services, layers, schemas, HTTP clients, SQL repositories, or Durable Objects. Reference upstream source in `~/projects/.refs/effect` when installed types leave a detail unclear.
