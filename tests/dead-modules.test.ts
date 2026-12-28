@@ -226,19 +226,30 @@ describe("dead module reachability", () => {
       EXTERNAL_ROOT_PREFIXES.some((prefix) => rel.startsWith(prefix))
     );
 
-    const files = new Map<string, string>();
-    for (const rel of [...srcFiles, ...externalFiles]) {
-      files.set(rel, readFileSync(path.join(repoRoot, rel), "utf8"));
+    // Scan every git-tracked JS/TS file (including root configs like vite.config.ts) for paraglide imports.
+    const allTrackedFiles = new Map<string, string>();
+    for (const rel of tracked) {
+      allTrackedFiles.set(rel, readFileSync(path.join(repoRoot, rel), "utf8"));
     }
-
-    // Ensure no tracked source/script/test imports legacy paraglide runtime.
-    for (const [rel, content] of files) {
+    for (const [rel, content] of allTrackedFiles) {
       if (rel === "tests/dead-modules.test.ts") continue;
       for (const spec of extractSpecifiers(rel, content)) {
         expect(spec, `unexpected paraglide import in ${rel}`).not.toContain(
           "paraglide"
         );
       }
+    }
+
+    for (const root of ENTRY_ROOTS) {
+      expect(
+        allTrackedFiles.has(root),
+        `stale ENTRY_ROOTS entry (not tracked): ${root}`
+      ).toBe(true);
+    }
+
+    const files = new Map<string, string>();
+    for (const rel of [...srcFiles, ...externalFiles]) {
+      files.set(rel, allTrackedFiles.get(rel)!);
     }
 
     const seeds = [
