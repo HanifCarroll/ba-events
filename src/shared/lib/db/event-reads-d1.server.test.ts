@@ -1086,4 +1086,123 @@ describe("public event reads on D1", () => {
     expect(events[0]).not.toHaveProperty("search_document");
     expect(await getEventsWithVenues(1)).toHaveLength(1);
   });
+
+  it.effect(
+    "bounds related-event D1 reads on a dense current-week catalog with repeated performances and hidden venues",
+    () =>
+      Effect.gen(function* () {
+        const now = Date.parse("2026-11-27T20:00:00.000Z");
+        yield* TestClock.setTime(now);
+        const current = yield* Effect.promise(async () => {
+          const room = await venue("Sala Central", { neighborhood: "Palermo" });
+          const other = await venue("Espacio Norte", {
+            neighborhood: "Palermo",
+          });
+          const fallback = await venue("Centro Sur", {
+            neighborhood: "San Telmo",
+          });
+          const currentId = await event("Show Principal", {
+            starts_at: "2026-11-27T23:00:00.000Z",
+            scope: "in",
+            venue_id: room,
+          });
+          // Dense same-week events, repeated performances, ongoing exhibitions, hidden venues, and sparse fallback barrio.
+          const writes: D1PreparedStatement[] = [];
+          for (let i = 0; i < 40; i++) {
+            const starts = `2026-11-28T${String((i % 12) + 10).padStart(2, "0")}:00:00.000Z`;
+            writes.push(
+              db
+                .prepare(
+                  `INSERT INTO events (id, name, source, starts_at, scope, venue_id, image_url)
+                   VALUES (?, ?, 'luma', ?, 'in', ?, 'flyer')`
+                )
+                .bind(
+                  `dense-${i}`,
+                  i < 10 ? "Ciclo Repetido" : `Evento ${i}`,
+                  starts,
+                  i % 3 === 0 ? room : other
+                )
+            );
+          }
+          for (let i = 0; i < 8; i++) {
+            writes.push(
+              db
+                .prepare(
+                  `INSERT INTO events (id, name, source, starts_at, ends_at, scope, venue_id, image_url)
+                   VALUES (?, ?, 'luma', '2026-11-20T12:00:00.000Z', '2026-12-05T23:00:00.000Z', 'in', ?, 'flyer')`
+                )
+                .bind(`expo-${i}`, `Muestra ${i}`, other)
+            );
+          }
+          for (let i = 0; i < 6; i++) {
+            writes.push(
+              db
+                .prepare(
+                  `INSERT INTO events (id, name, source, starts_at, scope, venue_id, image_url, location_hidden)
+                   VALUES (?, ?, 'luma', '2026-11-28T20:00:00.000Z', 'in', ?, 'flyer', 1)`
+                )
+                .bind(`hidden-${i}`, `Secreto ${i}`, room)
+            );
+          }
+          writes.push(
+            db
+              .prepare(
+                `INSERT INTO events (id, name, source, starts_at, scope, venue_id, image_url)
+                 VALUES ('fallback-1', 'San Telmo Vivo', 'luma', '2026-11-28T22:00:00.000Z', 'in', ?, 'flyer')`
+              )
+              .bind(fallback)
+          );
+          // 200 out-of-week future events (Jan-Jun 2027) must not be scanned by the current-week query.
+          for (let i = 0; i < 200; i++) {
+            const month = String((i % 6) + 1).padStart(2, "0");
+            const day = String((i % 28) + 1).padStart(2, "0");
+            writes.push(
+              db
+                .prepare(
+                  `INSERT INTO events (id, name, source, starts_at, scope, venue_id, image_url)
+                   VALUES (?, ?, 'luma', ?, 'in', ?, 'flyer')`
+                )
+                .bind(
+                  `future-${i}`,
+                  `Futuro ${i}`,
+                  `2027-${month}-${day}T21:00:00.000Z`,
+                  other
+                )
+            );
+          }
+          await db.batch(writes);
+          return currentId;
+        });
+
+        const statements: D1PreparedStatement[] = [];
+        const DB = {
+          batch: db.batch.bind(db),
+          prepare(sql: string) {
+            const statement = db.prepare(sql);
+            return {
+              bind(...values: unknown[]) {
+                const bound = statement.bind(...values);
+                statements.push(bound);
+                return bound;
+              },
+            };
+          },
+        };
+        const fullAgenda = yield* Effect.promise(() =>
+          readDiscoveryAgenda(new Date(now))
+        );
+        const detail = yield* withRequestBindingsEffect(
+          { DB },
+          getStandaloneEventDetailDataEffect(current)
+        );
+        const expected = selectRelatedEventCards(fullAgenda, detail.event, 4);
+        expect(detail.relatedAgenda).toEqual(expected);
+        expect(detail.relatedAgenda?.cards).toHaveLength(4);
+        expect(statements).toHaveLength(3);
+        const results = yield* Effect.promise(() => db.batch(statements));
+        const rowsRead = results.reduce((sum, r) => sum + r.meta.rows_read, 0);
+        // Measured 509 rows_read with 40 current-week + 8 ongoing expos + 6 hidden + 1 fallback + 200 out-of-week future events.
+        expect(rowsRead).toBeLessThan(650);
+      })
+  );
 });
