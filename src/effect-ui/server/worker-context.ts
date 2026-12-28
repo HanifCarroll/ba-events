@@ -100,9 +100,9 @@ export const withResolvedBindings = <A, E, R>(
         ? Effect.gen(function* () {
             const services = yield* Effect.context<R>();
             const runExit = Effect.runPromiseExitWith(services);
-            const exit = yield* Effect.promise(() =>
+            const exit = yield* Effect.promise((signal) =>
               workerEnvStorage.run(env as BaseWorkerBindingsEnv, () =>
-                withRequestBindings(env, () => runExit(build(env)))
+                withRequestBindings(env, () => runExit(build(env), { signal }))
               )
             );
             return yield* exit;

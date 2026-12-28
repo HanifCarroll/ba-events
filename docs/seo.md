@@ -133,7 +133,11 @@ Disallow: /register
 - Seasonal event roundups
 
 #### 12. Shareable Event Links
-Implemented at `/events/:id` with event-specific Open Graph metadata.
+`/events/:id` provides event-specific Open Graph metadata. Scheduled, past, canceled, and postponed events return `200`. Canceled and postponed pages keep `EventCancelled` and `EventPostponed` in their structured data. Events pending review and unknown IDs return `404`. This detail rule does not change which events appear in the Agenda, Search, or the sitemap.
+
+A failed or timed-out catalog read returns `503` with `Cache-Control: no-store` and `Retry-After: 30`. The page asks visitors to retry and does not send `noindex`. The same status rules and retry headers apply to `/api/events/:id` and `/api/discovery/event/:id`. A page can still load without optional related listings or cultural background.
+
+In Workers Logs, look for `Public event read failed` to distinguish page, compact JSON, and full JSON reads. The record uses fixed reason labels for known Cloudflare failures such as overload, connection loss, resets, quota limits, cross-request I/O, timeouts, and missing bindings. It follows up to eight errors in a cause chain and stops at cycles. Even for an `unrecognized` reason, it keeps an allowlisted error type, up to three recognized D1 or SQLite codes, and up to six safe source locations. It removes the complete stack header before accepting frames, including every line of a multiline message. It does not log raw messages, arbitrary error names, full paths, or request data. `Page render failed` uses the same diagnostic fields.
 
 ---
 
@@ -152,7 +156,7 @@ Implemented at `/events/:id` with event-specific Open Graph metadata.
 ```
 
 ### Meta Tag Implementation Location
-Default metadata lives in `src/routes/+layout.svelte`; event-specific metadata lives in `src/routes/events/[id]/+page.svelte`.
+The app shell in `src/effect-ui/App.ts` sets default metadata, and `src/effect-ui/pages/EventDetailPage.ts` sets event-specific metadata.
 
 ### Language Detection
 Current implementation resolves locale from the route path (`/en/*`), signed-in profile preference, the `PARAGLIDE_LOCALE` cookie (`src/shared/copy/locale.ts`), and `Accept-Language` header, defaulting to Spanish (`es`). Ensure URL structure or headers communicate language to crawlers.

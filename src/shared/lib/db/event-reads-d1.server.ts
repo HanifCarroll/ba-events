@@ -22,6 +22,7 @@ import { EVENT_KIND_SQL, eventColumnsWith } from "./event-columns.ts";
 import {
   sqlAgendaEligible,
   sqlDisplayableStatus,
+  sqlPublicEventDetailStatus,
   sqlPublicLocation,
   sqlScheduledInScope,
 } from "./event-visibility.ts";
@@ -32,22 +33,28 @@ const DETAIL_COLUMNS = eventColumnsWith("public", "detail")
   .map((column) => `e.${column}`)
   .join(", ");
 
-/** Events visible to the public. */
 const DISPLAYABLE = sqlDisplayableStatus("e");
+const detailStatusFilters = {
+  displayable: DISPLAYABLE,
+  "public-detail": sqlPublicEventDetailStatus("e"),
+};
 
 const PRICE_NOTE = intakePriceNote("e");
 
-/** One event with its venue, or null. `displayableOnly` keeps it to scheduled and past events. */
+/** One event with its venue, or null. No visibility filter for private readers. */
 export async function eventByIdD1(
   db: D1Database,
   id: string,
-  displayableOnly = false
+  visibility?: keyof typeof detailStatusFilters
 ) {
+  const statusFilter = visibility
+    ? ` AND ${detailStatusFilters[visibility]}`
+    : "";
   const row = await db
     .prepare(`SELECT ${EVENT_COLUMNS},
     v.instagram_handle AS venue_instagram_handle,
     ${PRICE_NOTE} AS priceNote, ${intakePriceAdvance("e")} AS priceAdvance, ${DETAIL_COLUMNS}
-    FROM ${FROM_EVENTS} WHERE e.id = ?${displayableOnly ? ` AND ${DISPLAYABLE}` : ""}`)
+    FROM ${FROM_EVENTS} WHERE e.id = ?${statusFilter}`)
     .bind(id)
     .first<{
       priceNote: string | null;

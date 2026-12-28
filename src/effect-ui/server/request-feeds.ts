@@ -3,10 +3,7 @@ import { Effect, Layer, Stream } from "effect";
 
 import type { EventWithVenue } from "#shared/lib/types.ts";
 
-import type {
-  DiscoveryAgendaPayload,
-  FullEventDetailPayload,
-} from "../api/BaEventosApi.ts";
+import type { DiscoveryAgendaPayload } from "../api/BaEventosApi.ts";
 import { AuthActionError, AuthFeed } from "../services/AuthClient.ts";
 import {
   CatalogFeed,
@@ -22,6 +19,7 @@ import {
   type ChatBackendService,
 } from "../services/ChatRuntime.ts";
 import type { BaEventosBackendService, SessionActor } from "./backend-types.ts";
+import { readEventForResponse } from "./event-response.ts";
 
 export function makeRequestCatalogFeedLayer(
   backend: BaEventosBackendService,
@@ -30,6 +28,7 @@ export function makeRequestCatalogFeedLayer(
     readonly locale: "es" | "en";
     readonly session: SessionActor | null;
     readonly onNotFound?: () => void;
+    readonly onEventRead?: (status: 200 | 404 | 503) => void;
   }
 ): Layer.Layer<CatalogFeed> {
   return Layer.succeed(
@@ -66,14 +65,19 @@ export function makeRequestCatalogFeedLayer(
       ),
       getEventDetail: Effect.fn("RequestCatalogFeed.getEventDetail")(
         ({ id }: Parameters<CatalogFeedService["getEventDetail"]>[0]) =>
-          backend.getFullEventDetail(id).pipe(
-            Effect.filterOrFail(
-              (detail): detail is FullEventDetailPayload => detail !== null,
-              () => {
-                options.onNotFound?.();
+          readEventForResponse(
+            () => backend.getFullEventDetail(id),
+            "page"
+          ).pipe(
+            Effect.tap(() => Effect.sync(() => options.onEventRead?.(200))),
+            Effect.mapError((error) => {
+              if (error._tag === "PublicEventNotFound") {
+                options.onEventRead?.(404);
                 return new CatalogNotFoundError({ message: "Event not found" });
               }
-            )
+              options.onEventRead?.(503);
+              return error;
+            })
           )
       ),
       getSession: Effect.succeed(options.session),

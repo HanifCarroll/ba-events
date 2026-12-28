@@ -129,7 +129,7 @@ export async function getDisplayableEventById(
   abortSignal?: AbortSignal
 ): Promise<PublicEventRecord | null> {
   const row = await withReadSignal(
-    () => eventByIdD1(boundCatalogD1(), id, true),
+    () => eventByIdD1(boundCatalogD1(), id, "displayable"),
     abortSignal
   );
   return row ? pickColumns<PublicEventRecord>(row, PUBLIC_EVENT_COLUMNS) : null;

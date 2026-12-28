@@ -375,29 +375,23 @@ export function makeBaEventosBackendLive(
         return yield* withResolvedBindings(() =>
           getEventDetailDataEffect(id)
         ).pipe(
-          Effect.map((detail): EventDetail | null =>
-            detail
-              ? {
-                  id: detail.event.id,
-                  title: detail.event.name,
-                  description:
-                    detail.event.description_display_es ??
-                    detail.event.description_es ??
-                    null,
-                  venueName: detail.event.venue_name ?? null,
-                  neighborhood: detail.event.venue_neighborhood ?? null,
-                  address: detail.event.venue_address ?? null,
-                  startsAt: detail.event.starts_at,
-                  endsAt: detail.event.ends_at ?? null,
-                  category: detail.event.event_kind ?? null,
-                  isFree: Boolean(detail.event.is_free),
-                  ticketUrl: detail.event.ticket_url ?? null,
-                  artworkUrl: detail.event.image_url ?? null,
-                }
-              : null
-          ),
-          Effect.catchDefect(() => Effect.succeed(null)),
-          Effect.orElseSucceed(() => null)
+          Effect.map((detail): EventDetail => ({
+            id: detail.event.id,
+            title: detail.event.name,
+            description:
+              detail.event.description_display_es ??
+              detail.event.description_es ??
+              null,
+            venueName: detail.event.venue_name ?? null,
+            neighborhood: detail.event.venue_neighborhood ?? null,
+            address: detail.event.venue_address ?? null,
+            startsAt: detail.event.starts_at,
+            endsAt: detail.event.ends_at ?? null,
+            category: detail.event.event_kind ?? null,
+            isFree: Boolean(detail.event.is_free),
+            ticketUrl: detail.event.ticket_url ?? null,
+            artworkUrl: detail.event.image_url ?? null,
+          }))
         );
       }),
 
@@ -412,9 +406,7 @@ export function makeBaEventosBackendLive(
                   ...detail,
                   event: toPublicRichEvent(detail.event),
                 }) as unknown as FullEventDetailPayload
-            ),
-            Effect.catchDefect(() => Effect.succeed(null)),
-            Effect.orElseSucceed(() => null)
+            )
           );
         }
       ),

@@ -329,6 +329,8 @@ export const UI_MESSAGES_ES = {
   event_all_day: "Todo el día",
   event_loading: "Cargando evento...",
   event_not_found: "No encontramos ese evento.",
+  page_unavailable:
+    "No pudimos cargar el contenido. Probá de nuevo en un momento.",
   event_image_alt: "Imagen de {name}",
   event_related_barrio: "Próximos eventos en {barrio}",
   event_related_nearby: "Cerca de {barrio} esta semana",

@@ -1,7 +1,7 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted Effect UI SSR HttpRouter boundary (see docs/effect-4.md) */
 import { Router } from "@effect/ui";
 import { HtmlServer } from "@effect/ui/html";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Exit, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { document } from "virtual:@effect/ui/document";
 
@@ -11,7 +11,7 @@ import { parseLocaleCookie } from "#shared/copy/index.ts";
 import { renderCloudflareBeaconTag } from "#shared/lib/cf-web-analytics.ts";
 
 import { App } from "./App.ts";
-import type { AppLocale } from "./i18n.ts";
+import { t, type AppLocale } from "./i18n.ts";
 import { AppRoute, wrongDateBookstoreNightPath } from "./routes.ts";
 import {
   BaEventosBackend,
@@ -23,6 +23,10 @@ import {
   makeRequestChatBackendLayer,
   type SessionActor,
 } from "./server/BaEventosServerLive.ts";
+import {
+  describeFailureCause,
+  UNAVAILABLE_HEADERS,
+} from "./server/event-response.ts";
 import { AuthFeed } from "./services/AuthClient.ts";
 import { CatalogFeed } from "./services/CatalogFeed.ts";
 import { ChatBackend } from "./services/ChatRuntime.ts";
@@ -81,7 +85,15 @@ const responseHeadersForRoute = (
   return {};
 };
 
-const PagesLayer = HttpRouter.use(
+function unavailablePage(locale: AppLocale) {
+  // Use a standalone document when SSR cannot produce the app shell.
+  return HttpServerResponse.text(
+    `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>503 | BA Eventos</title></head><body><main><p>503</p><h1>${t(locale, "page_unavailable")}</h1><a href="/">${t(locale, "nav_home")}</a></main></body></html>`,
+    { status: 503, contentType: "text/html", headers: UNAVAILABLE_HEADERS }
+  );
+}
+
+export const PagesLayer = HttpRouter.use(
   Effect.fn(function* (router) {
     const backend = yield* BaEventosBackend;
 
@@ -150,6 +162,7 @@ const PagesLayer = HttpRouter.use(
         const locale = resolveRequestLocale(webRequest, url.pathname, session);
 
         let queryNotFound = false;
+        const eventRead = { status: Option.none<200 | 404 | 503>() };
         const feedLayer = isStaticPrerender
           ? CatalogFeed.layerSample
           : makeRequestCatalogFeedLayer(backend, {
@@ -159,9 +172,12 @@ const PagesLayer = HttpRouter.use(
               onNotFound: () => {
                 queryNotFound = true;
               },
+              onEventRead: (status) => {
+                eventRead.status = Option.some(status);
+              },
             });
 
-        const rendered = yield* HtmlServer.renderToHtml(
+        const renderExit = yield* HtmlServer.renderToHtml(
           App,
           Router.props(AppRoute),
           {
@@ -184,16 +200,52 @@ const PagesLayer = HttpRouter.use(
               GuestChatStore.layerSample,
               PwaController.layerSample
             )
-          )
+          ),
+          Effect.exit
         );
 
-        const hasNotFoundFailure = rendered.failures.length > 0;
+        if (Exit.isFailure(renderExit)) {
+          yield* Effect.logError("Page render failed", {
+            route: route._tag,
+            cause: JSON.stringify(describeFailureCause(renderExit.cause)),
+          });
+          return notFound
+            ? HttpServerResponse.text("Not found", { status: 404 })
+            : unavailablePage(locale);
+        }
+        const rendered = renderExit.value;
+        if (rendered.failures.length > 0) {
+          yield* Effect.logError("Page render failed", {
+            route: route._tag,
+            failures: JSON.stringify(
+              rendered.failures.map(({ in: phase, cause }) => ({
+                phase,
+                cause: describeFailureCause(cause),
+              }))
+            ),
+          });
+          if (!notFound) return unavailablePage(locale);
+        }
+        if (
+          !isStaticPrerender &&
+          route._tag === "EventDetail" &&
+          Option.isNone(eventRead.status)
+        ) {
+          yield* Effect.logError(
+            "Public event read did not settle before prerender finished"
+          );
+          return unavailablePage(locale);
+        }
         const status =
-          notFound || hasNotFoundFailure || queryNotFound ? 404 : 200;
+          notFound || queryNotFound
+            ? 404
+            : Option.getOrElse(eventRead.status, () => 200);
         const headers =
-          status === 200
-            ? responseHeadersForRoute(route, Boolean(session))
-            : { "cache-control": "no-store" };
+          status === 503
+            ? UNAVAILABLE_HEADERS
+            : status === 404
+              ? { "cache-control": "no-store" }
+              : responseHeadersForRoute(route, Boolean(session));
         const cfBeaconToken = isStaticPrerender
           ? undefined
           : yield* backend.getCfBeaconToken;

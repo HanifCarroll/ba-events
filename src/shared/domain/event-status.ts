@@ -17,6 +17,14 @@ export const DISPLAYABLE_EVENT_STATUSES = [
   "past",
 ] as const satisfies readonly EventStatus[];
 
+/** Existing public links stay readable after an event is canceled or postponed. */
+export const PUBLIC_EVENT_DETAIL_STATUSES = [
+  "scheduled",
+  "past",
+  "canceled",
+  "postponed",
+] as const satisfies readonly EventStatus[];
+
 export type DisplayableEventStatus =
   (typeof DISPLAYABLE_EVENT_STATUSES)[number];
 

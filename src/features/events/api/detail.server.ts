@@ -13,16 +13,8 @@ import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { readEventBackground } from "#shared/lib/background/store.server.ts";
 import type { StoredEventBackground } from "#shared/lib/background/types.ts";
 import { currentRequestD1 } from "#shared/lib/db/request-bindings.server.ts";
-import { error } from "#shared/lib/http/request-event.ts";
 
 import { getEventWithVenueByIdEffect } from "./crud.server.ts";
-
-function readEventDetail(id: string) {
-  return Effect.match(getEventWithVenueByIdEffect(id), {
-    onFailure: () => error(404, "Event not found"),
-    onSuccess: (event) => event,
-  });
-}
 
 async function readEventBackgroundFailOpen(
   id: string
@@ -61,7 +53,7 @@ export function getEventDetailDataEffect(id: string) {
   return Effect.flatMap(
     Effect.all(
       [
-        readEventDetail(id),
+        getEventWithVenueByIdEffect(id),
         Effect.promise(() => readEventBackgroundFailOpen(id)),
       ],
       {
@@ -82,7 +74,7 @@ export function getStandaloneEventDetailBaseEffect(id: string) {
   return Effect.flatMap(
     Effect.all(
       [
-        readEventDetail(id),
+        getEventWithVenueByIdEffect(id),
         Effect.promise(() => readEventBackgroundFailOpen(id)),
       ],
       {

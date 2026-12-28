@@ -1,8 +1,14 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api server layer (see docs/effect-4.md) */
 import { Effect, Layer } from "effect";
-import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  HttpEffect,
+  HttpServer,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
+import type { PublicEventReadError } from "#features/events/api/crud.server.ts";
 import { HOME_FEED_HEADERS } from "#features/events/lib/home-feed.ts";
 import { MAX_FEEDBACK_LENGTH } from "#shared/contracts/public-catalog.ts";
 
@@ -15,12 +21,37 @@ import {
   ApiValidationError,
   BaEventosApi,
   type DiscoveryAgendaPayload,
-  type EventDetail,
-  type FullEventDetailPayload,
 } from "../api/BaEventosApi.ts";
 import { BaEventosBackend } from "./backend-types.ts";
+import {
+  EVENT_UNAVAILABLE_MESSAGE,
+  readEventForResponse,
+  UNAVAILABLE_HEADERS,
+} from "./event-response.ts";
 
 const MAX_SAVED_IDS = 100;
+
+function eventDetailResponse<A>(
+  read: () => Effect.Effect<A, PublicEventReadError>,
+  surface: "api" | "discovery-api"
+) {
+  return readEventForResponse(read, surface).pipe(
+    Effect.catchTags({
+      PublicEventNotFound: () =>
+        Effect.fail(new ApiNotFoundError({ error: "Event not found" })),
+      CatalogUnavailableError: Effect.fnUntraced(function* () {
+        yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+          Effect.succeed(
+            HttpServerResponse.setHeaders(response, UNAVAILABLE_HEADERS)
+          )
+        );
+        return yield* new ApiUnavailableError({
+          error: EVENT_UNAVAILABLE_MESSAGE,
+        });
+      }),
+    })
+  );
+}
 
 const SystemHandlers = HttpApiBuilder.group(
   BaEventosApi,
@@ -97,19 +128,12 @@ const EventsHandlers = HttpApiBuilder.group(
           );
       })
       .handle("byId", ({ params }) =>
-        backend.getEventById(params.id).pipe(
-          Effect.filterOrFail(
-            (detail): detail is EventDetail => detail !== null,
-            () => new ApiNotFoundError({ error: "Event not found" })
-          )
-        )
+        eventDetailResponse(() => backend.getEventById(params.id), "api")
       )
       .handle("discoveryEvent", ({ params }) =>
-        backend.getFullEventDetail(params.id).pipe(
-          Effect.filterOrFail(
-            (detail): detail is FullEventDetailPayload => detail !== null,
-            () => new ApiNotFoundError({ error: "Event not found" })
-          )
+        eventDetailResponse(
+          () => backend.getFullEventDetail(params.id),
+          "discovery-api"
         )
       )
       .handle("reportIssue", ({ params, payload, request }) =>

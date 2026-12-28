@@ -304,6 +304,19 @@ export const scenarios = [
           "No pudimos cargar la agenda. Probá de nuevo en un rato."
         );
       },
+      "event-unavailable": async ({ p, go, event }) => {
+        const response = await go(event());
+        assert.equal(response?.status(), 503);
+        assert.equal(response.headers()["retry-after"], "30");
+        assert.equal(
+          await p.locator('meta[name="robots"][content*="noindex"]').count(),
+          0
+        );
+        return heading(
+          main(p),
+          "No pudimos cargar el contenido. Probá de nuevo en un momento."
+        );
+      },
     },
   },
   {

@@ -1222,6 +1222,39 @@
       ]
     },
     {
+      "image": "shots/desktop/event-unavailable.png",
+      "id": "event-unavailable",
+      "title": "Event temporarily unavailable",
+      "route": "/events/{eventId}",
+      "description": "A valid event link asks the visitor to retry when the catalog cannot be read.",
+      "notes": "The capture removes the fixture’s database binding and verifies HTTP 503 and Retry-After.",
+      "viewport": "desktop",
+      "area": "event",
+      "phone": {
+        "image": "shots/phone/event-unavailable.png"
+      },
+      "sources": [
+        "atlas/capture.sh",
+        "index.html",
+        "src/effect-ui/app.css",
+        "src/effect-ui/App.ts",
+        "src/effect-ui/components/MainLayout.ts",
+        "src/effect-ui/entry.server.ts",
+        "src/effect-ui/pages/EventDetailPage.ts",
+        "src/effect-ui/server/backend-live.ts",
+        "src/effect-ui/server/event-response.ts",
+        "src/effect-ui/server/request-feeds.ts",
+        "src/effect-ui/services/CatalogFeed.ts",
+        "src/features/events/api/crud.server.ts",
+        "src/shared/copy/en.ts",
+        "src/shared/copy/es.ts",
+        "tests/atlas/capture.mjs",
+        "tests/atlas/local-app.mjs",
+        "tests/atlas/screens.mjs",
+        "tests/atlas/screenshot.mjs"
+      ]
+    },
+    {
       "image": "shots/desktop/home-chat-composer.png",
       "id": "home-chat-composer",
       "title": "Search prompt on the home agenda",
@@ -4752,6 +4785,12 @@
           "from": "home",
           "action": "Opens a shared link with an unknown event ID",
           "to": "event-not-found",
+          "kind": "error"
+        },
+        {
+          "from": "home",
+          "action": "Opens a valid event link during a catalog outage",
+          "to": "event-unavailable",
           "kind": "error"
         },
         {
