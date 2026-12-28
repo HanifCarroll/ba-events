@@ -133,9 +133,11 @@ Disallow: /register
 - Seasonal event roundups
 
 #### 12. Shareable Event Links
-Implemented at `/events/:id` with event-specific Open Graph metadata. A missing event or an event outside the public statuses (`scheduled` and `past`) returns `404`. A failed or timed-out catalog read returns `503` with `Cache-Control: no-store` and `Retry-After: 30`; the page asks visitors to retry and does not send `noindex`. The same status and retry headers apply to `/api/events/:id` and `/api/discovery/event/:id`. Optional related listings and cultural background can still be omitted without failing the page.
+`/events/:id` provides event-specific Open Graph metadata. Scheduled, past, canceled, and postponed events return `200`. Canceled and postponed pages keep `EventCancelled` and `EventPostponed` in their structured data. Events pending review and unknown IDs return `404`. This detail rule does not change which events appear in the Agenda, Search, or the sitemap.
 
-In Workers Logs, look for `Public event read failed` to distinguish the page, compact JSON, and full JSON reads. The record includes the exception type, available D1/SQLite error codes, and call frames, but not the request, database values, or exception text. `Page render failed` identifies rendering errors separately.
+A failed or timed-out catalog read returns `503` with `Cache-Control: no-store` and `Retry-After: 30`. The page asks visitors to retry and does not send `noindex`. The same status rules and retry headers apply to `/api/events/:id` and `/api/discovery/event/:id`. A page can still load without optional related listings or cultural background.
+
+In Workers Logs, look for `Public event read failed` to distinguish page, compact JSON, and full JSON reads. The record classifies known causes such as overload, connection loss, storage reset, cross-request I/O, timeout, and missing bindings. It checks nested causes up to a fixed depth and marks unknown messages `unrecognized`. It does not log request data, raw exception text, or stacks, which can also contain exception text. `Page render failed` identifies rendering errors separately.
 
 ---
 

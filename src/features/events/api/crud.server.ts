@@ -22,7 +22,7 @@ export const getEventWithVenueByIdEffect = Effect.fn(
   "Events.getPublicEventWithVenue"
 )(function* (id: string) {
   const row = yield* Effect.tryPromise({
-    try: () => eventByIdD1(requireRequestD1(), id, true),
+    try: () => eventByIdD1(requireRequestD1(), id, "public-detail"),
     catch: (cause) => new EventReadError({ cause }),
   });
   if (!row) return yield* new PublicEventNotFound();

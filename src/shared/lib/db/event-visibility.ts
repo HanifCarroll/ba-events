@@ -1,6 +1,8 @@
 import {
   DISPLAYABLE_EVENT_STATUSES,
+  PUBLIC_EVENT_DETAIL_STATUSES,
   UNKNOWN_END_DURATION_MS,
+  type EventStatus,
 } from "#shared/domain/event-status.ts";
 
 /**
@@ -15,12 +17,17 @@ type EventAlias = "e" | "events" | "";
 const col = (alias: EventAlias, name: string) =>
   alias ? `${alias}.${name}` : name;
 
-const DISPLAYABLE_STATUS_SQL = DISPLAYABLE_EVENT_STATUSES.map(
-  (status) => `'${status}'`
-).join(", ");
+const statusList = (statuses: readonly EventStatus[]) =>
+  statuses.map((status) => `'${status}'`).join(", ");
+
+const DISPLAYABLE_STATUS_SQL = statusList(DISPLAYABLE_EVENT_STATUSES);
+const PUBLIC_EVENT_DETAIL_STATUS_SQL = statusList(PUBLIC_EVENT_DETAIL_STATUSES);
 
 export const sqlDisplayableStatus = (alias: EventAlias = "e") =>
   `${col(alias, "status")} IN (${DISPLAYABLE_STATUS_SQL})`;
+
+export const sqlPublicEventDetailStatus = (alias: EventAlias = "e") =>
+  `${col(alias, "status")} IN (${PUBLIC_EVENT_DETAIL_STATUS_SQL})`;
 
 export const sqlInScope = (alias: EventAlias = "e") =>
   `${col(alias, "scope")} = 'in'`;

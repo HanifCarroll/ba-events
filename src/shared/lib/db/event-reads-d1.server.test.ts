@@ -646,7 +646,7 @@ describe("public event reads on D1", () => {
       })
   );
 
-  it("event page and chat tools: any status, decoded like events_with_venues, missing ids throw", async () => {
+  it("chat tools: any status, decoded like events_with_venues, missing ids throw", async () => {
     const bar = await venue("Bar Sintético", { address: "Calle Falsa 123" });
     const past = await event("Ya pasó", { venue_id: bar, status: "past" });
     const row = await getEventWithVenue(past);
