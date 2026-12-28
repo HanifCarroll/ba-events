@@ -8,7 +8,7 @@ export const UI_MESSAGES_ES = {
   chat_helpfulness_yes: "Me sirvió",
   chat_helpfulness_no: "No me sirvió",
   chat_helpfulness_thanks: "Gracias por tu opinión.",
-  nav_new_chat: "Nuevo Chat",
+  nav_new_chat: "Nuevo chat",
   nav_ask_chat: "Preguntar en el chat",
   nav_chat_short: "Chat",
   nav_home: "Inicio",
@@ -20,7 +20,7 @@ export const UI_MESSAGES_ES = {
   nav_mobile_menu: "Menú principal",
   nav_instagram: "Instagram",
   nav_telegram: "Telegram",
-  nav_saved: "Eventos Guardados",
+  nav_saved: "Eventos guardados",
   nav_settings: "Perfil",
   nav_account: "Cuenta",
   nav_sign_in: "Entrar",
@@ -43,14 +43,14 @@ export const UI_MESSAGES_ES = {
   auth_sign_out: "Cerrar sesión",
   auth_signing_out: "Cerrando sesión...",
   auth_sign_in: "Iniciar sesión",
-  login_welcome: "Bienvenido",
-  login_subtitle: "Iniciá sesión para descubrir Buenos Aires",
-  login_email: "Correo electrónico",
-  login_magic_submit: "Enviar enlace mágico",
+  login_welcome: "Iniciá sesión",
+  login_subtitle: "Guardá eventos y retomá tus chats en cualquier dispositivo.",
+  login_email: "Email",
+  login_magic_submit: "Enviar enlace",
   login_magic_description:
-    "Te enviaremos un enlace mágico para iniciar sesión al instante — sin contraseña.",
+    "Te mandamos un enlace a tu email para entrar sin contraseña.",
   login_check_email: "Revisá tu correo",
-  login_magic_sent: "Enviamos un enlace mágico a {email}",
+  login_magic_sent: "Te mandamos un enlace de acceso a {email}",
   login_send_another: "Enviar otro enlace",
   login_google_submit: "Continuar con Google",
   login_or: "o",
@@ -176,7 +176,7 @@ export const UI_MESSAGES_ES = {
   chat_venue_website: "Sitio web",
   chat_venue_listings: "Ver agenda del lugar",
   chat_rate_limit:
-    "Alcanzaste el límite de solicitudes ({count} por hora). Intentá de nuevo después de las {time}.",
+    "Llegaste al máximo de mensajes por ahora ({count} por hora). Volvé a escribirnos después de las {time}, o seguí mirando la agenda.",
   chat_conversation_not_found: "No se pudo encontrar esta conversación.",
   chat_guest_conversation_not_found:
     "Las conversaciones como invitado se guardan solo en el navegador donde se crearon. Esta conversación no está disponible acá.",
@@ -191,7 +191,7 @@ export const UI_MESSAGES_ES = {
     "Acceso al micrófono denegado. Permitilo en la configuración del navegador.",
   chat_dictate_install_error:
     "El reconocimiento de voz no está disponible en este momento",
-  saved_title: "Eventos Guardados",
+  saved_title: "Eventos guardados",
   saved_back: "Volver a descubrir",
   saved_none: "Ningún evento guardado aún",
   saved_count: "{count} evento guardado",
@@ -204,10 +204,10 @@ export const UI_MESSAGES_ES = {
   saved_no_upcoming_desc:
     "No tenés eventos próximos guardados. Descubrí nuevos eventos para agregar a tu lista.",
   saved_no_past_desc: "No tenés eventos pasados en tu lista guardada.",
-  saved_empty_title: "Sin eventos guardados aún",
+  saved_empty_title: "Todavía no guardaste eventos",
   saved_empty_desc:
-    "Cuando encuentres eventos que te interesen, guardalos acá para tener todo en un solo lugar.",
-  saved_discover: "Descubrir Eventos",
+    "Guardá los planes que te interesen para tener fechas, horarios y links a mano.",
+  saved_discover: "Explorar la agenda",
   context_tonight: "Esta noche",
   context_weekend: "Este finde",
   context_surprise_submit: "Sorprendeme ahora",
@@ -817,10 +817,10 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       subject: "Tu enlace para entrar a BA Eventos",
       title: "Iniciá sesión en tu cuenta",
       body: (minutes: number) =>
-        `Tocá el botón para entrar a BA Eventos de forma segura. Este enlace vence en ${minutes} minutos y sirve una sola vez.`,
-      button: "Entrar a BA Eventos",
+        `Tocá el botón para iniciar sesión en BA Eventos. El enlace vence en ${minutes} minutos y sirve una sola vez.`,
+      button: "Iniciar sesión en BA Eventos",
       ignore: "Si no pediste este correo, podés ignorarlo.",
-      footer: "Descubrí los mejores eventos de Buenos Aires",
+      footer: "BA Eventos · Cultura independiente en Buenos Aires",
     },
   },
   telegram: {
@@ -840,7 +840,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
     pickLead: "Mi recomendación principal:",
     commands: {
       start:
-        "¡Hola! Uso IA para ayudarte a encontrar eventos en Buenos Aires. Los chats pueden guardarse hasta 30 días. Usá /delete cuando quieras. Al continuar, aceptás la política de privacidad.",
+        "¡Hola! Preguntame qué hay para hacer en Buenos Aires por barrio, día o presupuesto. Uso IA para buscar en la agenda y los chats pueden guardarse hasta 30 días (usá /delete cuando quieras). Al seguir, aceptás la política de privacidad.",
       promptQueries: {
         chill: "¿Algo tranqui para hoy?",
         weekend: "¿Qué hay este finde?",
@@ -1124,7 +1124,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
     email: "Email",
     displayName: "Nombre para mostrar",
     displayNamePlaceholder: "Escribí tu nombre",
-    displayNameInvalid: "Nombre inválido",
+    displayNameInvalid: "Escribí un nombre de hasta 80 caracteres.",
     displayNameUpdated: "¡Nombre actualizado!",
     save: "Guardar",
     language: "Idioma",
@@ -1211,7 +1211,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       confirmButton: "Confirmar suscripción",
       loadingTitle: "Confirmando tu suscripción…",
       loadingBody: "Un segundo mientras activamos tu envío de los jueves.",
-      confirmedTitle: "¡Listo! Ya estás anotado para este jueves",
+      confirmedTitle: "¡Listo! Ya estás en la lista para este jueves",
       confirmedBody:
         "Cada jueves al mediodía vas a recibir nuestra selección semanal de cultura independiente en Buenos Aires. Podés darte de baja cuando quieras con un clic.",
       invalidTitle: "Este enlace venció o ya fue usado",

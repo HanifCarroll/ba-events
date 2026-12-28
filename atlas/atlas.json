@@ -4892,7 +4892,7 @@
         },
         {
           "from": "app-menu-guest",
-          "action": "Taps Nuevo Chat to open a blank chat",
+          "action": "Taps Nuevo chat to open a blank chat",
           "to": "chat-new",
           "kind": "alt"
         },
@@ -4923,7 +4923,7 @@
         },
         {
           "from": "login",
-          "action": "Enters an email address and taps Enviar enlace mágico",
+          "action": "Enters an email address and taps Enviar enlace",
           "to": "login-link-sent"
         },
         {
@@ -4989,7 +4989,7 @@
         },
         {
           "from": "saved-empty",
-          "action": "Taps Descubrir Eventos to return to the agenda",
+          "action": "Taps Explorar la agenda to return to the agenda",
           "to": "home-signed-in"
         },
         {
@@ -5004,7 +5004,7 @@
         },
         {
           "from": "app-menu-account",
-          "action": "Taps Eventos Guardados",
+          "action": "Taps Eventos guardados",
           "to": "saved-upcoming"
         },
         {
@@ -5022,7 +5022,7 @@
         },
         {
           "from": "event-past",
-          "action": "Saves the event, returns to Eventos Guardados, and taps Pasados",
+          "action": "Saves the event, returns to Eventos guardados, and taps Pasados",
           "to": "saved-past",
           "kind": "alt"
         },
@@ -5034,7 +5034,7 @@
         },
         {
           "from": "app-menu-account",
-          "action": "Opens Eventos Guardados when the saved list cannot load",
+          "action": "Opens Eventos guardados when the saved list cannot load",
           "to": "saved-error",
           "kind": "error"
         },
@@ -5077,7 +5077,7 @@
         },
         {
           "from": "profile-updated",
-          "action": "Taps Delete Account to read the confirmation",
+          "action": "Taps Delete account to read the confirmation",
           "to": "profile-delete",
           "kind": "alt"
         },

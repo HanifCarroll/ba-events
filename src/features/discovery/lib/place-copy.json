@@ -55,11 +55,11 @@
     "heading": "Things to do in {{barrio}} today and this week",
     "updated": "Updated {{updated_at}}",
     "intro": "Through {{last_day}}, BA Eventos lists {{n_events}} at {{n_venues}} in {{barrio}} (most listings keep their Spanish titles). {{frase_hoy}}",
-    "empty": "BA Eventos has no events listed in {{barrio}} between today, {{today}}, and {{last_day}}. On BA Eventos, the next date with events in {{barrio}} is {{next_date}}. Meanwhile, check what's on in {{other_barrios}}, or see [things to do this weekend](/en/things-to-do-this-weekend).",
+    "empty": "BA Eventos has no events listed in {{barrio}} between today, {{today}}, and {{last_day}}. On BA Eventos, the next date with events in {{barrio}} is {{next_date}}. Meanwhile, check events in {{other_barrios}}, or see [things to do this weekend](/en/things-to-do-this-weekend).",
     "faq": [
       {
         "question": "What is there to do tonight in {{barrio}}?",
-        "answer": "The {{barrio}} agenda on BA Eventos shows today's events first and drops events that have already ended. For something specific, ask the chat in English, for example «What's on tonight in {{barrio}}?»."
+        "answer": "The {{barrio}} listings on BA Eventos show today's events first and drop events that have already ended. For something specific, ask the chat in English, for example «What's happening tonight in {{barrio}}?»."
       },
       {
         "question": "How does BA Eventos know which neighborhood an event is in?",

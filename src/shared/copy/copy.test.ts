@@ -261,6 +261,12 @@ const AI_CLICHE_PATTERNS: ReadonlyArray<{
   { label: "please wait", pattern: /\bplease wait\b/i },
   { label: "validation error", pattern: /\bvalidation error\b/i },
   { label: "invalid input", pattern: /\binvalid input\b/i },
+  { label: "invalid display name", pattern: /\binvalid display name\b/i },
+  { label: "nombre inválido", pattern: /\bnombre inválido\b/i },
+  {
+    label: "feedback submission failed",
+    pattern: /\bfeedback submission failed\b/i,
+  },
   {
     label: "your inquiry is important",
     pattern: /\byour inquiry is important\b/i,
@@ -268,6 +274,53 @@ const AI_CLICHE_PATTERNS: ReadonlyArray<{
   {
     label: "query produced no results",
     pattern: /\bquery produced no results\b/i,
+  },
+  { label: "rate limit", pattern: /\brate limit\b/i },
+  { label: "límite de solicitudes", pattern: /\blímite de solicitudes\b/i },
+  { label: "securely sign in", pattern: /\bsecurely sign in\b/i },
+  { label: "de forma segura", pattern: /\bde forma segura\b/i },
+  {
+    label: "suscripción confirmada con éxito",
+    pattern: /\bsuscripción confirmada con éxito\b/i,
+  },
+];
+
+/**
+ * Enforces VOICE.md anti-vocabulary: clickbait hype, Britishisms, vague filler
+ * adverbs, and masculine-only Spanish defaults.
+ */
+const VOICE_ANTI_VOCABULARY_PATTERNS: ReadonlyArray<{
+  readonly label: string;
+  readonly locale?: AppLocale;
+  readonly pattern: RegExp;
+}> = [
+  {
+    label: "what's on / what is on",
+    locale: "en",
+    pattern: /\bwhat(?:['’]s|\s+is)\s+on\b/i,
+  },
+  { label: "the best events", locale: "en", pattern: /\bthe best events\b/i },
+  { label: "don't miss", locale: "en", pattern: /\bdon['’]t miss\b/i },
+  {
+    label: "los mejores eventos",
+    locale: "es",
+    pattern: /\blos mejores eventos\b/i,
+  },
+  { label: "imperdible", locale: "es", pattern: /\bimperdible\b/i },
+  {
+    label: "aventura cultural",
+    locale: "es",
+    pattern: /\baventura cultural\b/i,
+  },
+  {
+    label: "vague filler adverb",
+    locale: "en",
+    pattern: /\b(?:cleanly|smoothly|seamlessly|neatly)\b/i,
+  },
+  {
+    label: "masculine-only default (bienvenido / anotado)",
+    locale: "es",
+    pattern: /(?:^|[^\p{L}])(?:bienvenido|anotado)(?=$|[^\p{L}])/iu,
   },
 ];
 
@@ -287,6 +340,10 @@ const NON_RIOPLATENSE_PATTERNS: ReadonlyArray<{
     pattern: /(?:^|[^\p{L}])(?:para|a|de|sin|con)\s+ti(?=$|[^\p{L}])/iu,
   },
   { label: "aquí (use acá)", pattern: /(?:^|[^\p{L}])aquí(?=$|[^\p{L}])/iu },
+  {
+    label: "stiff enviaremos (use mandamos / vamos a mandar)",
+    pattern: /(?:^|[^\p{L}])enviaremos(?=$|[^\p{L}])/iu,
+  },
   {
     label: "tú present verb",
     pattern:
@@ -378,6 +435,19 @@ describe("shared copy catalog", () => {
       for (const { label, pattern } of AI_CLICHE_PATTERNS) {
         if (pattern.test(value)) {
           failures.push(`[${locale}] ${key} matched "${label}": ${value}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("blocks VOICE.md anti-vocabulary, hype, and gendered defaults", () => {
+    const failures: string[] = [];
+    for (const { locale, key, value } of allEntries()) {
+      for (const rule of VOICE_ANTI_VOCABULARY_PATTERNS) {
+        if (rule.locale && rule.locale !== locale) continue;
+        if (rule.pattern.test(value)) {
+          failures.push(`[${locale}] ${key} matched "${rule.label}": ${value}`);
         }
       }
     }

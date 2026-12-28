@@ -39,7 +39,7 @@ The flyer, poster, or photo selected to represent an **Event** in its **Event Li
 _Avoid_: Artwork, flyer when the image may be a photo
 
 **Saved Event**:
-An **Event** someone has bookmarked in BA Eventos (“Eventos Guardados”), not a booking or a confirmation of attendance.
+An **Event** someone has bookmarked in BA Eventos (“Eventos guardados”), not a booking or a confirmation of attendance.
 _Avoid_: Booking, RSVP
 
 **Event Chat**:

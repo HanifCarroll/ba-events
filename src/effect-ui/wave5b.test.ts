@@ -268,7 +268,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
           const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
 
           yield* play.click(
-            HtmlLocator.role("button", { name: "Send Magic Link" })
+            HtmlLocator.role("button", { name: "Send sign-in link" })
           );
           expect(sentTo).toBeUndefined();
 
@@ -277,7 +277,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
             "hanif@baeventos.com"
           );
           yield* play.click(
-            HtmlLocator.role("button", { name: "Send Magic Link" })
+            HtmlLocator.role("button", { name: "Send sign-in link" })
           );
           expect(sentTo).toBe("hanif@baeventos.com");
           yield* play.expect(Locator.text("Check your email")).toExist();
@@ -291,7 +291,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
             "hanif@baeventos.com"
           );
           yield* play.click(
-            HtmlLocator.role("button", { name: "Send Magic Link" })
+            HtmlLocator.role("button", { name: "Send sign-in link" })
           );
           yield* play.expect(Locator.text("Rate limit reached")).toExist();
 
@@ -323,7 +323,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
   );
 
   it.effect(
-    "ProfilePage validates display name, updates locale, and handles Delete Account partial sign-out retry",
+    "ProfilePage validates display name, updates locale, and handles Delete account partial sign-out retry",
     () =>
       Effect.gen(function* () {
         let updatedName: string | undefined;
@@ -364,7 +364,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
           const router = yield* Router.Router;
 
           yield* play.type(
-            HtmlLocator.role("textbox", { name: "Display Name" }),
+            HtmlLocator.role("textbox", { name: "Display name" }),
             "Lucia Updated"
           );
           yield* play.click(HtmlLocator.role("button", { name: "Save" }));
