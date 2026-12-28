@@ -71,7 +71,8 @@
     "format:check": "oxfmt --check src scripts evals vite.config.ts oxlint.config.ts oxfmt.config.ts alchemy.run.ts",
     "test:tear": "tear test tests/tear/chat-delivery.system.ts --runs 200 && tear test tests/tear/telegram-inbox.system.ts --runs 200 && tear test tests/tear/chat-delivery-client-system.system.ts --runs 200",
     "test:effect-ui": "vitest run --project=server src/effect-ui",
-    "test:stories": "vitest run --project=server src/effect-ui/stories"
+    "test:stories": "vitest run --project=server src/effect-ui/stories",
+    "test:browser:recovery": "bun scripts/check-page-script-recovery-browser.mjs"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.37",

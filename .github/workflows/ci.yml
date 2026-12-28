@@ -19,7 +19,8 @@ concurrency:
 jobs:
   checks:
     name: Tests, types, and build
-    runs-on: ubuntu-latest
+    # Pinned to ubuntu-24.04 because playwright@1.57.0 rejects ubuntu-26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     # Run 50357833632 spent 8m on setup and regular checks, then hit 20m during the third Tear suite.
     timeout-minutes: 30
     steps:
@@ -47,6 +48,15 @@ jobs:
           PUBLIC_POSTHOG_KEY: ''
           PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
           PUBLIC_CF_BEACON_TOKEN: ''
+      - name: Cache Playwright Chromium browser
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+      - name: Install Playwright Chromium for recovery smoke
+        run: bunx --no-install playwright install --with-deps chromium
+      - name: Verify page script recovery in Chromium
+        run: bun run test:browser:recovery
 
   secrets:
     name: Secret scan
