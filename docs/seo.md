@@ -137,7 +137,7 @@ Disallow: /register
 
 A failed or timed-out catalog read returns `503` with `Cache-Control: no-store` and `Retry-After: 30`. The page asks visitors to retry and does not send `noindex`. The same status rules and retry headers apply to `/api/events/:id` and `/api/discovery/event/:id`. A page can still load without optional related listings or cultural background.
 
-In Workers Logs, look for `Public event read failed` to distinguish page, compact JSON, and full JSON reads. The record classifies known causes such as overload, connection loss, storage reset, cross-request I/O, timeout, and missing bindings. It checks nested causes up to a fixed depth and marks unknown messages `unrecognized`. It does not log request data, raw exception text, or stacks, which can also contain exception text. `Page render failed` identifies rendering errors separately.
+In Workers Logs, look for `Public event read failed` to distinguish page, compact JSON, and full JSON reads. The record uses fixed reason labels for known Cloudflare failures such as overload, connection loss, resets, quota limits, cross-request I/O, timeouts, and missing bindings. It follows up to eight errors in a cause chain and stops at cycles. Even for an `unrecognized` reason, it keeps an allowlisted error type, up to three recognized D1 or SQLite codes, and up to six safe source locations. It removes the complete stack header before accepting frames, including every line of a multiline message. It does not log raw messages, arbitrary error names, full paths, or request data. `Page render failed` uses the same diagnostic fields.
 
 ---
 
