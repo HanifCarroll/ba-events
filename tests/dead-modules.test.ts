@@ -1,6 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
@@ -17,7 +19,7 @@ const ENTRY_ROOTS = [
   "src/telegram-worker/index.ts",
 ];
 
-const EXTERNAL_ROOT_DIRS = ["scripts", "evals", "tests", "atlas"];
+const EXTERNAL_ROOT_PREFIXES = ["scripts/", "evals/", "tests/", "atlas/"];
 
 const ALIAS_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ["#shared/", "src/shared/"],
@@ -30,7 +32,6 @@ const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".mts", ".cts"];
 
 // Pre-existing unreferenced legacy files tracked for Wave 2 cleanup; no new unreachable files may be added.
 const ALLOWLIST = new Set<string>([
-  "src/effect-ui/app.css",
   "src/features/auth/hooks/better-auth-session-sync.ts",
   "src/features/chat/lib/landing-prompt.ts",
   "src/features/chat/lib/messages.ts",
@@ -43,27 +44,6 @@ const ALLOWLIST = new Set<string>([
   "src/shared/lib/utils/index.ts",
 ]);
 
-function walkFiles(dir: string, out: string[] = []): string[] {
-  if (!existsSync(dir)) return out;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (
-      entry.name === "node_modules" ||
-      entry.name === "dist" ||
-      entry.name === ".git" ||
-      entry.name === ".worktrees"
-    ) {
-      continue;
-    }
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walkFiles(full, out);
-    } else {
-      out.push(path.relative(repoRoot, full).replaceAll("\\", "/"));
-    }
-  }
-  return out;
-}
-
 function isProductionSrcFile(rel: string): boolean {
   if (!rel.startsWith("src/")) return false;
   if (/\.(test|spec|fixture|d)\.[cm]?[jt]sx?$/.test(rel)) return false;
@@ -72,20 +52,52 @@ function isProductionSrcFile(rel: string): boolean {
   if (
     /-fixture\.[cm]?[jt]s$/.test(rel) ||
     path.posix.basename(rel).startsWith("fake-")
-  )
+  ) {
     return false;
+  }
   return /\.[cm]?[jt]sx?$/.test(rel);
 }
 
-const IMPORT_RE =
-  /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)/g;
+function scriptKindFor(fileName: string): ts.ScriptKind {
+  if (fileName.endsWith(".tsx")) return ts.ScriptKind.TSX;
+  if (fileName.endsWith(".jsx")) return ts.ScriptKind.JSX;
+  if (/\.[cm]?js$/.test(fileName)) return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
+}
 
-function extractSpecifiers(content: string): string[] {
+export function extractSpecifiers(fileName: string, content: string): string[] {
+  const sf = ts.createSourceFile(
+    fileName,
+    content,
+    ts.ScriptTarget.Latest,
+    false,
+    scriptKindFor(fileName)
+  );
   const specs: string[] = [];
-  for (const match of content.matchAll(IMPORT_RE)) {
-    const spec = match[1] ?? match[2];
-    if (spec) specs.push(spec);
-  }
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteralLike(node.moduleSpecifier)
+    ) {
+      specs.push(node.moduleSpecifier.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      specs.push(node.arguments[0].text);
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteralLike(node.argument.literal)
+    ) {
+      specs.push(node.argument.literal.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
   return specs;
 }
 
@@ -112,15 +124,9 @@ function resolveSpecifier(
   spec: string,
   allFiles: Set<string>
 ): string | null {
-  if (spec === "#lib") return resolveFile("src/lib", allFiles);
-  if (spec === "#effect-ui-server")
-    return resolveFile("src/effect-ui/server", allFiles);
-  for (const [alias, target] of ALIAS_PREFIXES) {
-    if (spec.startsWith(alias)) {
-      return resolveFile(
-        path.posix.normalize(target + spec.slice(alias.length)),
-        allFiles
-      );
+  for (const [prefix, targetPrefix] of ALIAS_PREFIXES) {
+    if (spec.startsWith(prefix)) {
+      return resolveFile(targetPrefix + spec.slice(prefix.length), allFiles);
     }
   }
   if (spec.startsWith(".")) {
@@ -132,10 +138,10 @@ function resolveSpecifier(
   return null;
 }
 
-export function findUnreachableModules(
+export function findReachableModules(
   files: ReadonlyMap<string, string>,
   seeds: readonly string[]
-): string[] {
+): Set<string> {
   const fileSet = new Set(files.keys());
   const visited = new Set<string>();
   const queue: string[] = seeds.filter((s) => fileSet.has(s));
@@ -144,62 +150,116 @@ export function findUnreachableModules(
     if (visited.has(current)) continue;
     visited.add(current);
     const content = files.get(current) ?? "";
-    for (const spec of extractSpecifiers(content)) {
+    for (const spec of extractSpecifiers(current, content)) {
       const target = resolveSpecifier(current, spec, fileSet);
       if (target && !visited.has(target)) {
         queue.push(target);
       }
     }
   }
-  return [...fileSet]
+  return visited;
+}
+
+export function findUnreachableModules(
+  files: ReadonlyMap<string, string>,
+  seeds: readonly string[],
+  allowlist: ReadonlySet<string> = ALLOWLIST
+): string[] {
+  const visited = findReachableModules(files, seeds);
+  return [...files.keys()]
     .filter(
       (rel) =>
-        isProductionSrcFile(rel) && !ALLOWLIST.has(rel) && !visited.has(rel)
+        isProductionSrcFile(rel) && !allowlist.has(rel) && !visited.has(rel)
     )
     .sort();
 }
 
 describe("dead module reachability", () => {
-  it("flags an unreferenced module in a synthetic graph", () => {
+  it("flags an unreferenced module and handles comments, side-effect imports, and dynamic imports accurately", () => {
     const graph = new Map<string, string>([
       [
         "src/effect-ui/worker.ts",
-        'import { live } from "./live.ts"; export { live };',
+        [
+          '// import { commented } from "./commented.ts";',
+          '/* export { blockCommented } from "./commented.ts"; */',
+          'import "./side-effect.ts";',
+          'import { live } from "./live.ts";',
+          'export const loadLazy = () => import("./lazy.ts");',
+          'export { other } from "./other.ts";',
+          "export { live };",
+        ].join("\n"),
       ],
+      ["src/effect-ui/side-effect.ts", "export const side = true;"],
       ["src/effect-ui/live.ts", "export const live = 1;"],
-      ["src/lib/paraglide/runtime.js", "export const dead = 2;"],
+      ["src/effect-ui/lazy.ts", "export const lazy = 2;"],
+      ["src/effect-ui/other.ts", "export const other = 3;"],
+      ["src/effect-ui/commented.ts", "export const commented = 4;"],
+      ["src/lib/paraglide/runtime.js", "export const dead = 5;"],
     ]);
     expect(findUnreachableModules(graph, ["src/effect-ui/worker.ts"])).toEqual([
+      "src/effect-ui/commented.ts",
       "src/lib/paraglide/runtime.js",
     ]);
   });
 
-  it("keeps dead legacy src/lib/paraglide removed and all src production files reachable", () => {
-    expect(existsSync(path.join(repoRoot, "src/lib/paraglide"))).toBe(false);
-    const srcFiles = walkFiles(path.join(repoRoot, "src"));
-    const externalFiles = EXTERNAL_ROOT_DIRS.flatMap((dir) =>
-      walkFiles(path.join(repoRoot, dir)).filter((rel) =>
-        /\.[cm]?[jt]sx?$/.test(rel)
-      )
+  it("keeps legacy src/lib/paraglide untracked and all git-tracked src production files reachable", () => {
+    const trackedParaglide = execFileSync(
+      "git",
+      ["ls-files", "src/lib/paraglide"],
+      { cwd: repoRoot, encoding: "utf8" }
+    )
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    expect(trackedParaglide).toEqual([]);
+
+    const tracked = execFileSync("git", ["ls-files"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    })
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((rel) => /\.[cm]?[jt]sx?$/.test(rel));
+
+    const srcFiles = tracked.filter((rel) => rel.startsWith("src/"));
+    const externalFiles = tracked.filter((rel) =>
+      EXTERNAL_ROOT_PREFIXES.some((prefix) => rel.startsWith(prefix))
     );
+
     const files = new Map<string, string>();
     for (const rel of [...srcFiles, ...externalFiles]) {
-      if (!/\.[cm]?[jt]sx?$/.test(rel)) continue;
       files.set(rel, readFileSync(path.join(repoRoot, rel), "utf8"));
     }
+
+    // Ensure no tracked source/script/test imports legacy paraglide runtime.
+    for (const [rel, content] of files) {
+      if (rel === "tests/dead-modules.test.ts") continue;
+      for (const spec of extractSpecifiers(rel, content)) {
+        expect(spec, `unexpected paraglide import in ${rel}`).not.toContain(
+          "paraglide"
+        );
+      }
+    }
+
     const seeds = [
       ...ENTRY_ROOTS,
-      ...srcFiles.filter(
-        (rel) => !isProductionSrcFile(rel) && /\.[cm]?[jt]sx?$/.test(rel)
-      ),
+      ...srcFiles.filter((rel) => !isProductionSrcFile(rel)),
       ...externalFiles,
     ];
+    const visited = findReachableModules(files, seeds);
+
+    // Every allowlisted legacy file must still exist and remain unreachable (no stale entries).
     for (const allowed of ALLOWLIST) {
       expect(
         existsSync(path.join(repoRoot, allowed)),
-        `stale allowlist entry: ${allowed}`
+        `stale allowlist entry (deleted): ${allowed}`
       ).toBe(true);
+      expect(
+        visited.has(allowed),
+        `stale allowlist entry (now reachable): ${allowed}`
+      ).toBe(false);
     }
+
     expect(findUnreachableModules(files, seeds)).toEqual([]);
   });
 });
