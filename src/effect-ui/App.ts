@@ -2,11 +2,12 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Toaster, ToasterRelay, ToastProvider } from "@effect/ui-kit";
 import { Html, HtmlHead } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
+import { Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { MainLayoutChrome } from "./components/MainLayout.ts";
 import { t, type AppLocale } from "./i18n.ts";
+import { clearPageReloadAttempt, reloadPageOnce } from "./page-script-retry.ts";
 import {
   AppRoute,
   homeFilterOfRoute,
@@ -25,10 +26,23 @@ const lazyPage = <C extends Component.Any>(
   load: () => Promise<C>
 ) => {
   let imported: Promise<C> | undefined;
-  const page = Component.lazy(
-    name,
-    () => (imported = Promise.resolve().then(load))
-  );
+  const page = Component.lazy(name, (): Promise<C> => {
+    imported = Promise.resolve()
+      .then(load)
+      .then(
+        (component) => {
+          const pathname = pathnameForPage(page);
+          if (pathname !== undefined) clearPageReloadAttempt(pathname);
+          return component;
+        },
+        (error: unknown) => {
+          const pathname = pathnameForPage(page);
+          if (pathname !== undefined) reloadPageOnce(pathname);
+          throw error;
+        }
+      );
+    return imported;
+  });
   return Object.assign(page, {
     async loadInitial() {
       // The framework's preload settles even if the import rejects.
@@ -137,6 +151,14 @@ const Pages = {
   AppRoute["_tag"],
   { loadInitial: () => Promise<void> } | null
 >;
+
+const pathnameForPage = (page: object) => {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  const route = AppRoute.parse(pathname + search);
+  // A script can settle after the visitor moves to a different page.
+  if (Option.isSome(route) && Pages[route.value._tag] === page) return pathname;
+};
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },

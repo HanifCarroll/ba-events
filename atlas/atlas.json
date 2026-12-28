@@ -4637,6 +4637,7 @@
       "sources": [
         "src/effect-ui/App.ts",
         "src/effect-ui/entry.client.ts",
+        "src/effect-ui/page-script-retry.ts",
         "src/effect-ui/pages/EventDetailPage.ts",
         "tests/atlas/screens.mjs"
       ]
@@ -4646,7 +4647,7 @@
       "id": "agenda-page-script-unavailable",
       "title": "Barrio agenda when its script cannot load",
       "route": "/agenda/barrio/{slug}",
-      "description": "The reload link opens a fresh Barrio agenda document and keeps it visible even when the browser still cannot load its script.",
+      "description": "After the Barrio agenda uses its one automatic retry, Recargar opens a fresh document and keeps it visible even when the script still cannot load.",
       "viewport": "desktop",
       "area": "agenda",
       "phone": {
@@ -4655,6 +4656,7 @@
       "sources": [
         "src/effect-ui/App.ts",
         "src/effect-ui/entry.client.ts",
+        "src/effect-ui/page-script-retry.ts",
         "src/effect-ui/pages/AgendaPage.ts",
         "tests/atlas/screens.mjs"
       ]
@@ -4780,7 +4782,7 @@
       "branches": [
         {
           "from": "event-past",
-          "action": "Follows the barrio agenda link, then taps Recargar when its script cannot load",
+          "action": "Follows the barrio agenda link after the tab used its automatic retry, then taps Recargar",
           "to": "agenda-page-script-unavailable",
           "kind": "alt"
         }

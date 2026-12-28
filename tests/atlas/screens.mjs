@@ -195,6 +195,13 @@ export const scenarios = [
                 `ba-preload-reload:${location.pathname}`
               ) === null
           );
+          // This destination already used its automatic retry in this tab.
+          await p.evaluate(() => {
+            sessionStorage.setItem(
+              "ba-preload-reload:/agenda/barrio/almagro",
+              "1"
+            );
+          });
           await barrioAgenda(p).click();
           await visible(copy(main(p), "No pudimos cargar esta vista."));
           const [response] = await Promise.all([

@@ -26,7 +26,9 @@ Cloudflare platform primitives remain the durability authority:
 
 ### Initial page hydration
 
-The browser loads the page for the current route before it starts hydration. If the page script fails, the browser keeps the server-rendered HTML and metadata, including the canonical link and JSON-LD. Native links still work, but controls that need JavaScript do not. The browser retries once by reloading the URL if session storage can record the attempt. A successful page script load resets that allowance. When an in-app navigation fails to load a page script, the existing error and reload link let the visitor request a fresh document.
+The browser loads the page for the current route before it starts hydration. If the page script still fails after recovery, or the browser cannot record a retry, it keeps the server-rendered HTML and metadata, including the canonical link and JSON-LD. Native links still work, but controls that need JavaScript do not.
+
+The same lazy page loader handles failures on direct visits, in-app links, and Back and Forward navigation. It retries by reloading the current destination once per pathname in the tab. It records the attempt in session storage before reloading and does not reload if the attempt already exists, storage is unavailable, or the current route no longer needs the failed page script. An in-app failure that cannot retry shows the existing error and **Recargar** link, which requests a fresh document. A successful page script load clears the flag for the current destination only, so a later deploy can recover without a persistent missing script causing a reload loop.
 
 ## Unstable-module allowlist
 

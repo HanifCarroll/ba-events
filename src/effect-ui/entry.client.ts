@@ -105,26 +105,13 @@ const start = async () => {
   const { pathname, search } = window.location;
   const route = AppRoute.parse(pathname + search);
   if (Option.isNone(route)) return;
-  const retryKey = `ba-preload-reload:${pathname}`;
   try {
     await preloadInitialPage(route.value);
   } catch {
-    // Keep the server page and its native links if a reload cannot recover it.
-    try {
-      if (sessionStorage.getItem(retryKey) === "1") return;
-      sessionStorage.setItem(retryKey, "1");
-    } catch {
-      return;
-    }
-    window.location.reload();
+    // The page loader owns the retry. Leave the server document intact.
     return;
   }
 
-  try {
-    sessionStorage.removeItem(retryKey);
-  } catch {
-    // Storage is optional and does not gate hydration.
-  }
   Effect.runFork(Layer.launch(hydrationLayer(container, state)));
 };
 
