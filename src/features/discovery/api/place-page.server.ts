@@ -78,7 +78,7 @@ export async function loadBarrioPage(
         empty:
           lang === "en"
             ? page.empty.replace(
-                "check what's on in {{other_barrios}}, or see",
+                "check events in {{other_barrios}}, or see",
                 "see"
               )
             : page.empty.replace(

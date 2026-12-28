@@ -60,7 +60,7 @@
     "empty": "BA Eventos has no events listed between today, {{today}}, and {{last_day}}. The next date with events on BA Eventos is {{next_date}}. Check back soon or ask the chat in English.",
     "faq": [
       {
-        "question": "What is on in Buenos Aires this week?",
+        "question": "What's happening in Buenos Aires this week?",
         "answer": "BA Eventos lists upcoming theater, live music, fairs, exhibitions, and readings across independent venues and cultural centers over the next 7 days. Each listing links straight to the venue post or ticket page."
       },
       {

@@ -66,6 +66,13 @@ describe("discovery copy read out of context", () => {
     expect(undated).toEqual([]);
   });
 
+  it("never uses banned English phrasing such as 'what's on'", () => {
+    const banned = /\bwhat(?:['’]s|\s+is)\s+on\b/i;
+    expect(
+      copy.filter(([, text]) => banned.test(text)).map(([path]) => path)
+    ).toEqual([]);
+  });
+
   it("names BA Eventos in every sentence that states a count or the next date", () => {
     const next = /\{\{(proxima_fecha|next_date)\}\}/;
     const unnamed = copy.flatMap(([path, text]) =>
@@ -110,7 +117,7 @@ describe("barrio empty text", () => {
 
   it("keeps every English barrio empty sentence and names BA Eventos, the barrio, and the dates", () => {
     const template = places["/en/{barrio}"].empty.replace(
-      "check what's on in {{other_barrios}}, or see",
+      "check events in {{other_barrios}}, or see",
       "see"
     );
     const values: Record<string, string> = {

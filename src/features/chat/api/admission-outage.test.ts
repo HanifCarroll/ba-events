@@ -87,10 +87,10 @@ describe("web chat admission outage", () => {
       const body = await result.text();
       expect(body).toContain('"type":"error"');
       if (locale === "en") {
-        expect(body).toContain("You've reached the rate limit");
+        expect(body).toContain("You've hit the message limit for now");
         expect(body).toContain("4:00 PM");
       } else {
-        expect(body).toContain("Alcanzaste el límite de solicitudes");
+        expect(body).toContain("Llegaste al máximo de mensajes por ahora");
         expect(body).toContain("16:00");
       }
     });

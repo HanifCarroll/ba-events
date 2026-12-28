@@ -36,8 +36,8 @@ const noChat = (p) =>
     "No encontré eventos de ópera submarina. Probá con otra actividad o ampliá las fechas.",
     { exact: true }
   );
-const loginEmail = (p) => main(p).getByLabel("Correo electrónico");
-const sendLink = (p) => button(main(p), "Enviar enlace mágico");
+const loginEmail = (p) => main(p).getByLabel("Email");
+const sendLink = (p) => button(main(p), "Enviar enlace");
 const eventTitle = (p) => heading(main(p), featured);
 const barrioAgenda = (p) => link(main(p), "Ver qué hay en Almagro");
 const barrioMore = (p) => link(main(p), "Ver todo en Almagro");
@@ -89,7 +89,7 @@ async function requestLink(p, email) {
   await sendLink(p).click();
 }
 
-const signInTitle = (p) => heading(main(p), "Bienvenido");
+const signInTitle = (p) => heading(main(p), "Iniciá sesión");
 const receipt = (p) => heading(main(p), "Revisá tu correo");
 const account = (p) => button(homeNav(p), "visitante");
 
@@ -516,12 +516,12 @@ export const scenarios = [
         const menu = accountMenu(p);
         await visible(link(menu, "Perfil"));
         await visible(button(menu, "Cerrar sesión"));
-        return overlay(link(menu, "Eventos Guardados"));
+        return overlay(link(menu, "Eventos guardados"));
       },
       "saved-empty": async ({ p }) => {
-        await link(accountMenu(p), "Eventos Guardados").click();
+        await link(accountMenu(p), "Eventos guardados").click();
         await p.waitForURL("**/saved");
-        return heading(main(p), "Sin eventos guardados aún");
+        return heading(main(p), "Todavía no guardaste eventos");
       },
     },
   },
@@ -536,11 +536,11 @@ export const scenarios = [
       },
       "app-menu-account": async (env) => {
         const menu = await nav(env);
-        const proof = link(menu, "Eventos Guardados");
+        const proof = link(menu, "Eventos guardados");
         return overlay(proof);
       },
       "saved-upcoming": async ({ p }) => {
-        await link(drawer(p), "Eventos Guardados").click();
+        await link(drawer(p), "Eventos guardados").click();
         await p.waitForURL((url) => url.pathname === "/saved");
         const page = main(p);
         await visible(
@@ -573,7 +573,7 @@ export const scenarios = [
         await p.route(`${origin}/api/saved`, (route) =>
           route.fulfill({ status: 503 })
         );
-        await link(await nav(env), "Eventos Guardados").click();
+        await link(await nav(env), "Eventos guardados").click();
         await p.waitForURL("**/saved");
         return copy(
           savedError(p),
