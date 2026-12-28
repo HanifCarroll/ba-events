@@ -2,61 +2,12 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Toaster, ToasterRelay, ToastProvider } from "@effect/ui-kit";
 import { Html, HtmlHead } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
+import { Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { MainLayoutChrome } from "./components/MainLayout.ts";
 import { t, type AppLocale } from "./i18n.ts";
-const HomePage = Component.lazy("HomePage", () =>
-  import("./pages/HomePage.ts").then((m) => m.HomePage)
-);
-const AgendaPage = Component.lazy("AgendaPage", () =>
-  import("./pages/AgendaPage.ts").then((m) => m.AgendaPage)
-);
-const BarrioIndexPage = Component.lazy("BarrioIndexPage", () =>
-  import("./pages/BarrioIndexPage.ts").then((m) => m.BarrioIndexPage)
-);
-const VenueIndexPage = Component.lazy("VenueIndexPage", () =>
-  import("./pages/VenueIndexPage.ts").then((m) => m.VenueIndexPage)
-);
-const AboutPage = Component.lazy("AboutPage", () =>
-  import("./pages/AboutPage.ts").then((m) => m.AboutPage)
-);
-const GuidePage = Component.lazy("GuidePage", () =>
-  import("./pages/GuidePage.ts").then((m) => m.GuidePage)
-);
-const EventDetailPage = Component.lazy("EventDetailPage", () =>
-  import("./pages/EventDetailPage.ts").then((m) => m.EventDetailPage)
-);
-const ChatPage = Component.lazy("ChatPage", () =>
-  import("./pages/ChatPage.ts").then((m) => m.ChatPage)
-);
-const LoginPage = Component.lazy("LoginPage", () =>
-  import("./pages/LoginPage.ts").then((m) => m.LoginPage)
-);
-const AuthCallbackPage = Component.lazy("AuthCallbackPage", () =>
-  import("./pages/AuthCallbackPage.ts").then((m) => m.AuthCallbackPage)
-);
-const ProfilePage = Component.lazy("ProfilePage", () =>
-  import("./pages/ProfilePage.ts").then((m) => m.ProfilePage)
-);
-const SavedPage = Component.lazy("SavedPage", () =>
-  import("./pages/SavedPage.ts").then((m) => m.SavedPage)
-);
-const PrivacyPage = Component.lazy("PrivacyPage", () =>
-  import("./pages/StaticPages.ts").then((m) => m.PrivacyPage)
-);
-const NewsletterConfirmPage = Component.lazy("NewsletterConfirmPage", () =>
-  import("./pages/NewsletterConfirmPage.ts").then(
-    (m) => m.NewsletterConfirmPage
-  )
-);
-const McpPage = Component.lazy("McpPage", () =>
-  import("./pages/StaticPages.ts").then((m) => m.McpPage)
-);
-const NotFoundPage = Component.lazy("NotFoundPage", () =>
-  import("./pages/StaticPages.ts").then((m) => m.NotFoundPage)
-);
+import { clearPageReloadAttempt, reloadPageOnce } from "./page-script-retry.ts";
 import {
   AppRoute,
   homeFilterOfRoute,
@@ -69,6 +20,145 @@ import {
   LocalePreferenceQuery,
   SessionStatusQuery,
 } from "./services/CatalogFeed.ts";
+
+const lazyPage = <C extends Component.Any>(
+  name: string,
+  load: () => Promise<C>
+) => {
+  let imported: Promise<C> | undefined;
+  const page = Component.lazy(name, (): Promise<C> => {
+    imported = Promise.resolve()
+      .then(load)
+      .then(
+        (component) => {
+          const pathname = pathnameForPage(page);
+          if (pathname !== undefined) clearPageReloadAttempt(pathname);
+          return component;
+        },
+        (error: unknown) => {
+          const pathname = pathnameForPage(page);
+          if (pathname !== undefined) reloadPageOnce(pathname);
+          throw error;
+        }
+      );
+    return imported;
+  });
+  return Object.assign(page, {
+    async loadInitial() {
+      // The framework's preload settles even if the import rejects.
+      await page.preload();
+      await imported;
+    },
+  });
+};
+
+const HomePage = lazyPage("HomePage", () =>
+  import("./pages/HomePage.ts").then((m) => m.HomePage)
+);
+const AgendaPage = lazyPage("AgendaPage", () =>
+  import("./pages/AgendaPage.ts").then((m) => m.AgendaPage)
+);
+const BarrioIndexPage = lazyPage("BarrioIndexPage", () =>
+  import("./pages/BarrioIndexPage.ts").then((m) => m.BarrioIndexPage)
+);
+const VenueIndexPage = lazyPage("VenueIndexPage", () =>
+  import("./pages/VenueIndexPage.ts").then((m) => m.VenueIndexPage)
+);
+const AboutPage = lazyPage("AboutPage", () =>
+  import("./pages/AboutPage.ts").then((m) => m.AboutPage)
+);
+const GuidePage = lazyPage("GuidePage", () =>
+  import("./pages/GuidePage.ts").then((m) => m.GuidePage)
+);
+const EventDetailPage = lazyPage("EventDetailPage", () =>
+  import("./pages/EventDetailPage.ts").then((m) => m.EventDetailPage)
+);
+const ChatPage = lazyPage("ChatPage", () =>
+  import("./pages/ChatPage.ts").then((m) => m.ChatPage)
+);
+const LoginPage = lazyPage("LoginPage", () =>
+  import("./pages/LoginPage.ts").then((m) => m.LoginPage)
+);
+const AuthCallbackPage = lazyPage("AuthCallbackPage", () =>
+  import("./pages/AuthCallbackPage.ts").then((m) => m.AuthCallbackPage)
+);
+const ProfilePage = lazyPage("ProfilePage", () =>
+  import("./pages/ProfilePage.ts").then((m) => m.ProfilePage)
+);
+const SavedPage = lazyPage("SavedPage", () =>
+  import("./pages/SavedPage.ts").then((m) => m.SavedPage)
+);
+const PrivacyPage = lazyPage("PrivacyPage", () =>
+  import("./pages/StaticPages.ts").then((m) => m.PrivacyPage)
+);
+const NewsletterConfirmPage = lazyPage("NewsletterConfirmPage", () =>
+  import("./pages/NewsletterConfirmPage.ts").then(
+    (m) => m.NewsletterConfirmPage
+  )
+);
+const McpPage = lazyPage("McpPage", () =>
+  import("./pages/StaticPages.ts").then((m) => m.McpPage)
+);
+const NotFoundPage = lazyPage("NotFoundPage", () =>
+  import("./pages/StaticPages.ts").then((m) => m.NotFoundPage)
+);
+
+const Pages = {
+  Home: HomePage,
+  AgendaSlug: AgendaPage,
+  AgendaBarrios: BarrioIndexPage,
+  AgendaBarrio: AgendaPage,
+  EnAbout: AboutPage,
+  EnFreeEvents: AgendaPage,
+  EnNeighborhoods: BarrioIndexPage,
+  EnVenues: VenueIndexPage,
+  EnLiveMusic: AgendaPage,
+  EnJazz: AgendaPage,
+  EnMarkets: AgendaPage,
+  EnTheater: AgendaPage,
+  EnArtExhibitions: AgendaPage,
+  EnPalermo: AgendaPage,
+  EnRecoleta: AgendaPage,
+  EnSanTelmo: AgendaPage,
+  EnVillaCrespo: AgendaPage,
+  EnLaBoca: AgendaPage,
+  EnPuertoMadero: AgendaPage,
+  EnWeekend: AgendaPage,
+  EnToday: AgendaPage,
+  EnThisWeek: AgendaPage,
+  EventDetail: EventDetailPage,
+  GuideTeatroEs: GuidePage,
+  GuideMusicaEs: GuidePage,
+  GuideGratisEs: GuidePage,
+  EnGuideTheater: GuidePage,
+  EnGuideLiveMusic: GuidePage,
+  EnGuideFreeCulture: GuidePage,
+  VenueIndexEs: VenueIndexPage,
+  VenueDetail: AgendaPage,
+  AboutEs: AboutPage,
+  Privacy: PrivacyPage,
+  NewsletterConfirm: NewsletterConfirmPage,
+  Mcp: McpPage,
+  Login: LoginPage,
+  AuthCallback: AuthCallbackPage,
+  Profile: ProfilePage,
+  Saved: SavedPage,
+  Chat: ChatPage,
+  ChatConversation: ChatPage,
+  NotFound: NotFoundPage,
+  Events: null,
+} satisfies Record<
+  AppRoute["_tag"],
+  { loadInitial: () => Promise<void> } | null
+>;
+
+const pathnameForPage = (page: object) => {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  const route = AppRoute.parse(pathname + search);
+  // A script can settle after the visitor moves to a different page.
+  if (Option.isSome(route) && Pages[route.value._tag] === page) return pathname;
+};
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -174,6 +264,8 @@ export const AppNoDeps = AppDef.make({
               h.p.children(t(locale, "app_load_view_error")),
               h.a
                 .attr("href", AppRoute.print(model.route))
+                // Bypass the router so the link requests a fresh document.
+                .attr("target", "_top")
                 .class(
                   "inline-flex min-h-10 items-center rounded-full border border-border px-4 text-xs font-medium text-foreground hover:border-primary"
                 )
@@ -184,7 +276,7 @@ export const AppNoDeps = AppDef.make({
     const renderPage = () =>
       AppRoute.match(model.route, {
         Home: ({ search }) =>
-          HomePage(h, {
+          Pages.Home(h, {
             key: `home-${locale}-${search.f ?? "all"}-${search.n ?? "24"}`,
             props: {
               filter: homeFilterOfRoute(model.route),
@@ -203,7 +295,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         AgendaSlug: ({ params }) =>
-          AgendaPage(h, {
+          Pages.AgendaSlug(h, {
             key: `agenda-${params.slug}`,
             props: {
               kind: "agenda",
@@ -214,14 +306,14 @@ export const AppNoDeps = AppDef.make({
           }),
 
         AgendaBarrios: () =>
-          BarrioIndexPage(h, {
+          Pages.AgendaBarrios(h, {
             key: "barrios-es",
             props: { lang: "es" },
             fallback: lazyFallback,
           }),
 
         AgendaBarrio: ({ params }) =>
-          AgendaPage(h, {
+          Pages.AgendaBarrio(h, {
             key: `barrio-${params.slug}`,
             props: {
               kind: "barrio",
@@ -232,14 +324,14 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnAbout: () =>
-          AboutPage(h, {
+          Pages.EnAbout(h, {
             key: "about-en",
             props: { lang: "en" },
             fallback: lazyFallback,
           }),
 
         EnFreeEvents: () =>
-          AgendaPage(h, {
+          Pages.EnFreeEvents(h, {
             key: "en-free",
             props: {
               kind: "agenda",
@@ -250,21 +342,21 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnNeighborhoods: () =>
-          BarrioIndexPage(h, {
+          Pages.EnNeighborhoods(h, {
             key: "barrios-en",
             props: { lang: "en" },
             fallback: lazyFallback,
           }),
 
         EnVenues: () =>
-          VenueIndexPage(h, {
+          Pages.EnVenues(h, {
             key: "venues-en",
             props: { lang: "en" },
             fallback: lazyFallback,
           }),
 
         EnLiveMusic: () =>
-          AgendaPage(h, {
+          Pages.EnLiveMusic(h, {
             key: "en-live-music",
             props: {
               kind: "agenda",
@@ -275,7 +367,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnJazz: () =>
-          AgendaPage(h, {
+          Pages.EnJazz(h, {
             key: "en-jazz",
             props: {
               kind: "agenda",
@@ -286,7 +378,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnMarkets: () =>
-          AgendaPage(h, {
+          Pages.EnMarkets(h, {
             key: "en-markets",
             props: {
               kind: "agenda",
@@ -297,7 +389,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnTheater: () =>
-          AgendaPage(h, {
+          Pages.EnTheater(h, {
             key: "en-theater",
             props: {
               kind: "agenda",
@@ -308,7 +400,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnArtExhibitions: () =>
-          AgendaPage(h, {
+          Pages.EnArtExhibitions(h, {
             key: "en-art-exhibitions",
             props: {
               kind: "agenda",
@@ -319,7 +411,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnPalermo: () =>
-          AgendaPage(h, {
+          Pages.EnPalermo(h, {
             key: "en-palermo",
             props: {
               kind: "en-barrio",
@@ -330,7 +422,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnRecoleta: () =>
-          AgendaPage(h, {
+          Pages.EnRecoleta(h, {
             key: "en-recoleta",
             props: {
               kind: "en-barrio",
@@ -341,7 +433,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnSanTelmo: () =>
-          AgendaPage(h, {
+          Pages.EnSanTelmo(h, {
             key: "en-san-telmo",
             props: {
               kind: "en-barrio",
@@ -352,7 +444,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnVillaCrespo: () =>
-          AgendaPage(h, {
+          Pages.EnVillaCrespo(h, {
             key: "en-villa-crespo",
             props: {
               kind: "en-barrio",
@@ -363,7 +455,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnLaBoca: () =>
-          AgendaPage(h, {
+          Pages.EnLaBoca(h, {
             key: "en-la-boca",
             props: {
               kind: "en-barrio",
@@ -374,7 +466,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnPuertoMadero: () =>
-          AgendaPage(h, {
+          Pages.EnPuertoMadero(h, {
             key: "en-puerto-madero",
             props: {
               kind: "en-barrio",
@@ -385,7 +477,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnWeekend: () =>
-          AgendaPage(h, {
+          Pages.EnWeekend(h, {
             key: "en-weekend",
             props: {
               kind: "agenda",
@@ -396,7 +488,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnToday: () =>
-          AgendaPage(h, {
+          Pages.EnToday(h, {
             key: "en-today",
             props: {
               kind: "agenda",
@@ -407,7 +499,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EnThisWeek: () =>
-          AgendaPage(h, {
+          Pages.EnThisWeek(h, {
             key: "en-week",
             props: {
               kind: "agenda",
@@ -418,7 +510,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         EventDetail: ({ params, search }) =>
-          EventDetailPage(h, {
+          Pages.EventDetail(h, {
             key: `event-${params.id}-${locale}`,
             props: {
               eventId: params.id,
@@ -435,56 +527,56 @@ export const AppNoDeps = AppDef.make({
           }),
 
         GuideTeatroEs: () =>
-          GuidePage(h, {
+          Pages.GuideTeatroEs(h, {
             key: "guide-teatro-es",
             props: { path: "/guia/teatro-independiente-buenos-aires" },
             fallback: lazyFallback,
           }),
 
         GuideMusicaEs: () =>
-          GuidePage(h, {
+          Pages.GuideMusicaEs(h, {
             key: "guide-musica-es",
             props: { path: "/guia/salas-musica-en-vivo-buenos-aires" },
             fallback: lazyFallback,
           }),
 
         GuideGratisEs: () =>
-          GuidePage(h, {
+          Pages.GuideGratisEs(h, {
             key: "guide-gratis-es",
             props: { path: "/guia/agenda-cultural-gratis-buenos-aires" },
             fallback: lazyFallback,
           }),
 
         EnGuideTheater: () =>
-          GuidePage(h, {
+          Pages.EnGuideTheater(h, {
             key: "guide-theater-en",
             props: { path: "/en/guides/independent-theater-buenos-aires" },
             fallback: lazyFallback,
           }),
 
         EnGuideLiveMusic: () =>
-          GuidePage(h, {
+          Pages.EnGuideLiveMusic(h, {
             key: "guide-live-music-en",
             props: { path: "/en/guides/buenos-aires-live-music-venues" },
             fallback: lazyFallback,
           }),
 
         EnGuideFreeCulture: () =>
-          GuidePage(h, {
+          Pages.EnGuideFreeCulture(h, {
             key: "guide-free-culture-en",
             props: { path: "/en/guides/free-culture-buenos-aires" },
             fallback: lazyFallback,
           }),
 
         VenueIndexEs: () =>
-          VenueIndexPage(h, {
+          Pages.VenueIndexEs(h, {
             key: "venues-es",
             props: { lang: "es" },
             fallback: lazyFallback,
           }),
 
         VenueDetail: ({ params }) =>
-          AgendaPage(h, {
+          Pages.VenueDetail(h, {
             key: `venue-${params.slug}`,
             props: {
               kind: "venue",
@@ -495,21 +587,21 @@ export const AppNoDeps = AppDef.make({
           }),
 
         AboutEs: () =>
-          AboutPage(h, {
+          Pages.AboutEs(h, {
             key: "about-es",
             props: { lang: "es" },
             fallback: lazyFallback,
           }),
 
         Privacy: () =>
-          PrivacyPage(h, {
+          Pages.Privacy(h, {
             key: `privacy-${locale}`,
             props: { locale },
             fallback: lazyFallback,
           }),
 
         NewsletterConfirm: ({ search }) =>
-          NewsletterConfirmPage(h, {
+          Pages.NewsletterConfirm(h, {
             key: `newsletter-confirm-${search.token ?? "none"}`,
             props: {
               locale,
@@ -519,7 +611,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         Mcp: () =>
-          McpPage(h, {
+          Pages.Mcp(h, {
             key: `mcp-${locale}`,
             props: { locale },
             fallback: lazyFallback,
@@ -584,7 +676,7 @@ export const AppNoDeps = AppDef.make({
         },
 
         Login: ({ search }) =>
-          LoginPage(h, {
+          Pages.Login(h, {
             key: `login-${locale}`,
             props: {
               locale,
@@ -593,7 +685,7 @@ export const AppNoDeps = AppDef.make({
             fallback: lazyFallback,
           }),
         AuthCallback: ({ search }) =>
-          AuthCallbackPage(h, {
+          Pages.AuthCallback(h, {
             key: `auth-callback-${locale}`,
             props: {
               locale,
@@ -602,19 +694,19 @@ export const AppNoDeps = AppDef.make({
             fallback: lazyFallback,
           }),
         Profile: () =>
-          ProfilePage(h, {
+          Pages.Profile(h, {
             key: `profile-${user?.id ?? "anon"}-${locale}`,
             props: { user, locale },
             fallback: lazyFallback,
           }),
         Saved: () =>
-          SavedPage(h, {
+          Pages.Saved(h, {
             key: `saved-${user?.id ?? "anon"}-${locale}`,
             props: { user, locale },
             fallback: lazyFallback,
           }),
         Chat: ({ search }) =>
-          ChatPage(h, {
+          Pages.Chat(h, {
             key: `chat-${model.chatResetKey}`,
             props: {
               conversationId: null,
@@ -630,7 +722,7 @@ export const AppNoDeps = AppDef.make({
             },
           }),
         ChatConversation: ({ params }) =>
-          ChatPage(h, {
+          Pages.ChatConversation(h, {
             key: `chat-${model.chatResetKey}`,
             props: {
               conversationId: params.conversationId,
@@ -647,7 +739,7 @@ export const AppNoDeps = AppDef.make({
           }),
 
         NotFound: () =>
-          NotFoundPage(h, {
+          Pages.NotFound(h, {
             key: `not-found-${AppRoute.printPath(model.route)}`,
             props: {
               path: AppRoute.printPath(model.route),
@@ -720,21 +812,12 @@ export const App = AppNoDeps.pipe(
   Component.provide(Layer.mergeAll(CatalogQueriesLayer, Toaster.layer))
 );
 
+export const preloadInitialPage = (route: AppRoute) =>
+  Pages[route._tag]?.loadInitial();
+
 export const preloadLazyRoutesForTest = () =>
-  Promise.all([
-    HomePage.preload(),
-    AgendaPage.preload(),
-    BarrioIndexPage.preload(),
-    VenueIndexPage.preload(),
-    AboutPage.preload(),
-    GuidePage.preload(),
-    EventDetailPage.preload(),
-    ChatPage.preload(),
-    LoginPage.preload(),
-    AuthCallbackPage.preload(),
-    ProfilePage.preload(),
-    SavedPage.preload(),
-    PrivacyPage.preload(),
-    McpPage.preload(),
-    NotFoundPage.preload(),
-  ]);
+  Promise.all(
+    Array.from(new Set(Object.values(Pages))).flatMap((page) =>
+      page ? [page.loadInitial()] : []
+    )
+  );

@@ -1,7 +1,7 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted @effect/ui client hydration entrypoint (see docs/effect-4.md) */
 import { Router } from "@effect/ui";
 import { BrowserRouter, HtmlHydrate } from "@effect/ui/html";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
@@ -10,7 +10,7 @@ import {
   syncPageAnalytics,
 } from "#shared/lib/analytics.ts";
 
-import { App } from "./App.ts";
+import { App, preloadInitialPage } from "./App.ts";
 import { AppRoute } from "./routes.ts";
 import { AuthFeed } from "./services/AuthClient.ts";
 import { CatalogFeed } from "./services/CatalogFeed.ts";
@@ -26,57 +26,41 @@ if (fontPreload && fontPreload.rel !== "stylesheet") {
   fontPreload.rel = "stylesheet";
 }
 
-window.addEventListener("vite:preloadError", (event) => {
-  const key = `ba-preload-reload:${window.location.pathname}`;
-  try {
-    if (sessionStorage.getItem(key) === "1") return;
-    sessionStorage.setItem(key, "1");
-  } catch {
-    return;
-  }
-  event.preventDefault();
-  window.location.reload();
-});
-
-const Main = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const appElement = document.getElementById("app");
-    const stateElement = document.getElementById("state");
-    if (!appElement || !stateElement?.textContent) return;
-    const root = yield* HtmlHydrate.hydrateEffect(
-      App,
-      Router.props(AppRoute),
-      appElement,
-      JSON.parse(stateElement.textContent) as Parameters<
-        typeof HtmlHydrate.hydrateEffect
-      >[3]
-    );
-    yield* root.adopted;
-  })
-).pipe(
-  Layer.provide([
-    BrowserRouter.layer({ routes: AppRoute }),
-    CatalogFeed.layerHttp.pipe(Layer.provide(FetchHttpClient.layer)),
-    AuthFeed.layerHttp.pipe(
-      Layer.provide([
-        FetchHttpClient.layer,
-        RpcClient.layerProtocolHttp({ url: "/api/rpc" }).pipe(
-          Layer.provide([FetchHttpClient.layer, RpcSerialization.layerJson])
-        ),
-      ])
-    ),
-    ChatBackend.layerHttp.pipe(
-      Layer.provide([
-        FetchHttpClient.layer,
-        RpcClient.layerProtocolHttp({ url: "/api/rpc" }).pipe(
-          Layer.provide([FetchHttpClient.layer, RpcSerialization.layerJson])
-        ),
-      ])
-    ),
-    GuestChatStore.layerBrowser,
-    PwaController.layerBrowser,
-  ])
-);
+const hydrationLayer = (container: Element, state: string) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const root = yield* HtmlHydrate.hydrateEffect(
+        App,
+        Router.props(AppRoute),
+        container,
+        JSON.parse(state) as Parameters<typeof HtmlHydrate.hydrateEffect>[3]
+      );
+      yield* root.adopted;
+    })
+  ).pipe(
+    Layer.provide([
+      BrowserRouter.layer({ routes: AppRoute }),
+      CatalogFeed.layerHttp.pipe(Layer.provide(FetchHttpClient.layer)),
+      AuthFeed.layerHttp.pipe(
+        Layer.provide([
+          FetchHttpClient.layer,
+          RpcClient.layerProtocolHttp({ url: "/api/rpc" }).pipe(
+            Layer.provide([FetchHttpClient.layer, RpcSerialization.layerJson])
+          ),
+        ])
+      ),
+      ChatBackend.layerHttp.pipe(
+        Layer.provide([
+          FetchHttpClient.layer,
+          RpcClient.layerProtocolHttp({ url: "/api/rpc" }).pipe(
+            Layer.provide([FetchHttpClient.layer, RpcSerialization.layerJson])
+          ),
+        ])
+      ),
+      GuestChatStore.layerBrowser,
+      PwaController.layerBrowser,
+    ])
+  );
 
 const posthogKey =
   document
@@ -113,4 +97,22 @@ history.replaceState = (...args: Parameters<History["replaceState"]>) => {
 };
 window.addEventListener("popstate", syncCurrentPath);
 
-Effect.runFork(Layer.launch(Main));
+const start = async () => {
+  const container = document.getElementById("app");
+  const state = document.getElementById("state")?.textContent;
+  if (!container || !state) return;
+
+  const { pathname, search } = window.location;
+  const route = AppRoute.parse(pathname + search);
+  if (Option.isNone(route)) return;
+  try {
+    await preloadInitialPage(route.value);
+  } catch {
+    // The page loader owns the retry. Leave the server document intact.
+    return;
+  }
+
+  Effect.runFork(Layer.launch(hydrationLayer(container, state)));
+};
+
+void start();
