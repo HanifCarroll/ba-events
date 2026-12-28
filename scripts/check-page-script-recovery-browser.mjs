@@ -10,7 +10,6 @@ import { ids, posters, withLocalApp } from "../tests/atlas/local-app.mjs";
 
 const site = "https://baeventos.com";
 const eventPath = `/events/${ids.featured}`;
-const barrioPath = "/agenda/barrio/almagro";
 const gratisPath = "/agenda/gratis";
 
 const assetsDir = join(process.cwd(), "dist", "client", "assets");
@@ -28,6 +27,13 @@ const findChunk = (prefix) => {
 
 const eventChunk = findChunk("EventDetailPage");
 const agendaChunk = findChunk("AgendaPage");
+
+function isClosedTargetError(error) {
+  return (
+    error?.name === "TargetClosedError" ||
+    String(error).includes("Target page, context or browser has been closed")
+  );
+}
 
 const scratch = await mkdtemp(join(tmpdir(), "ba-script-recovery-"));
 let browser;
@@ -75,6 +81,7 @@ try {
           await context.routeWebSocket("**/*", (socket) => socket.close());
           await check(context);
         } finally {
+          await context.unrouteAll({ behavior: "ignoreErrors" });
           await context.close();
         }
       }
@@ -86,23 +93,37 @@ try {
           if (reqUrl.pathname.startsWith("/_m/")) {
             return route.fulfill({ json: {} });
           }
-          const handled = await intercept(route, reqUrl);
-          if (handled) return;
-          const response = await route.fetch({
-            url: origin + reqUrl.pathname + reqUrl.search,
-            maxRedirects: 0,
-          });
           try {
-            return await route.fulfill({ response });
-          } finally {
-            await response.dispose();
+            const handled = await intercept(route, reqUrl);
+            if (handled) return;
+            const response = await route.fetch({
+              url: origin + reqUrl.pathname + reqUrl.search,
+              maxRedirects: 0,
+            });
+            try {
+              return await route.fulfill({ response });
+            } finally {
+              await response.dispose();
+            }
+          } catch (error) {
+            if (!isClosedTargetError(error)) throw error;
           }
         });
       }
 
-      // 1. Direct visit + transient chunk failure (fails once, succeeds on single reload).
+      async function waitForCondition(predicate, timeoutMs, message) {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          if (predicate()) return;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        assert.fail(message);
+      }
+
+      // 1. Direct visit + transient chunk failure (fails once, succeeds on single reload, clears retry flag).
       await withContext({}, async (context) => {
         let docRequests = 0;
+        let chunkRequests = 0;
         let chunkFails = 0;
         await routeLocal(context, async (route, reqUrl) => {
           if (
@@ -111,16 +132,25 @@ try {
           ) {
             docRequests += 1;
           }
-          if (reqUrl.pathname === eventChunk && chunkFails === 0) {
-            chunkFails += 1;
-            await route.fulfill({ status: 404, body: "missing chunk" });
-            return true;
+          if (reqUrl.pathname === eventChunk) {
+            chunkRequests += 1;
+            if (chunkFails === 0) {
+              chunkFails += 1;
+              await route.fulfill({ status: 404, body: "missing chunk" });
+              return true;
+            }
           }
           return false;
         });
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         await page.goto(site + eventPath);
+        await waitForCondition(
+          () => docRequests >= 2 && chunkRequests >= 2,
+          8000,
+          "expected reload document and second chunk fetch after transient 404"
+        );
+        await page.waitForLoadState("load");
         await page.waitForFunction(
           (key) =>
             sessionStorage.getItem(key) === null &&
@@ -155,6 +185,7 @@ try {
       // 2. Direct visit + persistent chunk failure (stops at 1 reload, preserves SSR + canonical).
       await withContext({}, async (context) => {
         let docRequests = 0;
+        let chunkRequests = 0;
         await routeLocal(context, async (route, reqUrl) => {
           if (
             route.request().resourceType() === "document" &&
@@ -163,6 +194,7 @@ try {
             docRequests += 1;
           }
           if (reqUrl.pathname === eventChunk) {
+            chunkRequests += 1;
             await route.fulfill({ status: 404, body: "missing chunk" });
             return true;
           }
@@ -171,6 +203,12 @@ try {
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         await page.goto(site + eventPath);
+        await waitForCondition(
+          () => docRequests >= 2 && chunkRequests >= 2,
+          8000,
+          "expected one reload and second chunk attempt on persistent failure"
+        );
+        await page.waitForLoadState("load");
         await page.waitForFunction(
           (key) => sessionStorage.getItem(key) === "1",
           `ba-preload-reload:${eventPath}`
@@ -197,7 +235,7 @@ try {
         );
       });
 
-      // 3. In-app navigation (transient recovery, then persistent fallback + Back without loop).
+      // 3. In-app navigation (transient recovery, hydrated Back/Forward verification, then persistent guard).
       await withContext(
         {
           viewport: { width: 1280, height: 800 },
@@ -206,6 +244,8 @@ try {
         },
         async (context) => {
           const docCounts = new Map();
+          let eventChunkRequests = 0;
+          let agendaChunkRequests = 0;
           let failEventChunkOnce = true;
           let alwaysFailAgendaChunk = false;
           await routeLocal(context, async (route, reqUrl) => {
@@ -215,26 +255,48 @@ try {
                 (docCounts.get(reqUrl.pathname) ?? 0) + 1
               );
             }
-            if (reqUrl.pathname === eventChunk && failEventChunkOnce) {
-              failEventChunkOnce = false;
-              await route.fulfill({ status: 404, body: "transient chunk 404" });
-              return true;
+            if (reqUrl.pathname === eventChunk) {
+              eventChunkRequests += 1;
+              if (failEventChunkOnce) {
+                failEventChunkOnce = false;
+                await route.fulfill({
+                  status: 404,
+                  body: "transient chunk 404",
+                });
+                return true;
+              }
             }
-            if (reqUrl.pathname === agendaChunk && alwaysFailAgendaChunk) {
-              await route.fulfill({
-                status: 404,
-                body: "persistent agenda 404",
-              });
-              return true;
+            if (reqUrl.pathname === agendaChunk) {
+              agendaChunkRequests += 1;
+              if (alwaysFailAgendaChunk) {
+                await route.fulfill({
+                  status: 404,
+                  body: "persistent agenda 404",
+                });
+                return true;
+              }
             }
             return false;
           });
           const page = await context.newPage();
           page.setDefaultTimeout(8000);
+
           await page.goto(site + "/");
+          const homeHeading = (
+            await page.locator("h1").first().textContent()
+          )?.trim();
+          assert.ok(homeHeading, "expected non-empty home heading");
           await page.locator(`a[href="${eventPath}"]`).first().waitFor();
           await page.locator(`a[href="${eventPath}"]`).first().click();
+
+          await waitForCondition(
+            () =>
+              (docCounts.get(eventPath) ?? 0) >= 1 && eventChunkRequests >= 2,
+            8000,
+            "expected reload and second event chunk load after in-app transient 404"
+          );
           await page.waitForURL((u) => u.pathname === eventPath);
+          await page.waitForLoadState("load");
           await page.waitForFunction(
             (key) =>
               sessionStorage.getItem(key) === null &&
@@ -247,50 +309,98 @@ try {
             1,
             "expected single reload on in-app nav transient failure"
           );
-
-          // Persistent Agenda chunk failure on a second route (via in-app navigation if link exists, else pushState + popstate/reload path).
-          alwaysFailAgendaChunk = true;
-          const agendaLink = page
-            .locator(
-              `a[href="${barrioPath}"]:visible, a[href="${gratisPath}"]:visible`
-            )
-            .first();
-          const targetPath =
-            (await agendaLink.count()) > 0
-              ? await agendaLink.getAttribute("href")
-              : barrioPath;
-          if ((await agendaLink.count()) > 0) {
-            await agendaLink.click();
-          } else {
-            await page.goto(site + targetPath);
-          }
-          await page.waitForFunction(
-            (key) => sessionStorage.getItem(key) === "1",
-            `ba-preload-reload:${targetPath}`
-          );
-          await page.waitForTimeout(500);
-          const targetDocs = docCounts.get(targetPath) ?? 0;
-          assert.ok(
-            targetDocs <= 2,
-            `expected at most 2 document requests on ${targetPath}, got ${targetDocs}`
-          );
-          const targetHeading = (
+          const eventHeading = (
             await page.locator("h1").first().textContent()
           )?.trim();
           assert.ok(
-            targetHeading,
-            "expected SSR h1 intact on persistent failure target route"
+            eventHeading && eventHeading !== homeHeading,
+            `expected event heading distinct from home heading, got ${eventHeading}`
+          );
+          const eventCanonical = await page
+            .locator('link[rel="canonical"]')
+            .getAttribute("href");
+          assert.ok(
+            eventCanonical?.includes(eventPath),
+            `expected event canonical for ${eventPath}, got ${eventCanonical}`
           );
 
+          // Back from recovered event page to home restores home URL, heading, and canonical without looping.
           await page.goBack();
+          await page.waitForURL((u) => u.pathname === "/");
+          await page.waitForFunction(
+            (expected) =>
+              document.querySelector("h1")?.textContent?.trim() === expected,
+            homeHeading
+          );
+          const backCanonical = await page
+            .locator('link[rel="canonical"]')
+            .getAttribute("href");
+          assert.equal(
+            new URL(backCanonical ?? "").pathname,
+            "/",
+            `expected home canonical after Back, got ${backCanonical}`
+          );
+
+          // Forward back to the event page restores event URL, heading, and canonical cleanly.
+          await page.goForward();
+          await page.waitForURL((u) => u.pathname === eventPath);
+          await page.waitForFunction(
+            (expected) =>
+              document.querySelector("h1")?.textContent?.trim() === expected,
+            eventHeading
+          );
+          const forwardCanonical = await page
+            .locator('link[rel="canonical"]')
+            .getAttribute("href");
+          assert.ok(
+            forwardCanonical?.includes(eventPath),
+            `expected event canonical after Forward, got ${forwardCanonical}`
+          );
+
+          // Persistent Agenda chunk failure on a real visible in-app link triggers exactly 1 reload and stops.
+          alwaysFailAgendaChunk = true;
+          const agendaLink = page
+            .locator(`a[href="${gratisPath}"]:visible`)
+            .first();
+          assert.equal(
+            await agendaLink.count(),
+            1,
+            `expected visible link to ${gratisPath} on event page`
+          );
+          await agendaLink.click();
+          await waitForCondition(
+            () =>
+              (docCounts.get(gratisPath) ?? 0) >= 1 && agendaChunkRequests >= 2,
+            8000,
+            "expected single reload and second agenda chunk attempt on persistent failure"
+          );
+          await page.waitForLoadState("load");
+          await page.waitForFunction(
+            (key) => sessionStorage.getItem(key) === "1",
+            `ba-preload-reload:${gratisPath}`
+          );
           await page.waitForTimeout(500);
           assert.equal(
-            docCounts.get(eventPath) ?? 0,
+            docCounts.get(gratisPath) ?? 0,
             1,
-            "expected Back navigation not to trigger a reload loop"
+            `expected exactly 1 reload document request on ${gratisPath}`
+          );
+          const agendaHeading = (
+            await page.locator("h1").first().textContent()
+          )?.trim();
+          assert.ok(
+            agendaHeading && agendaHeading !== eventHeading,
+            `expected SSR agenda h1 intact on persistent failure, got ${agendaHeading}`
+          );
+          const agendaCanonical = await page
+            .locator('link[rel="canonical"]')
+            .getAttribute("href");
+          assert.ok(
+            agendaCanonical?.includes(gratisPath),
+            `expected canonical for ${gratisPath}, got ${agendaCanonical}`
           );
           console.log(
-            "PASS in-app navigation transient recovery, persistent guard, and Back"
+            "PASS in-app navigation transient recovery, Back/Forward, and persistent guard"
           );
         }
       );
@@ -298,6 +408,7 @@ try {
       // 4. Throwing sessionStorage + chunk failure (0 reloads, SSR + canonical survive).
       await withContext({}, async (context) => {
         let docRequests = 0;
+        let chunkRequests = 0;
         await context.addInitScript(() => {
           Object.defineProperty(window, "sessionStorage", {
             configurable: true,
@@ -314,6 +425,7 @@ try {
             docRequests += 1;
           }
           if (reqUrl.pathname === eventChunk) {
+            chunkRequests += 1;
             await route.fulfill({ status: 404, body: "missing chunk" });
             return true;
           }
@@ -322,7 +434,12 @@ try {
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         await page.goto(site + eventPath);
-        await page.waitForTimeout(600);
+        await waitForCondition(
+          () => chunkRequests >= 1,
+          8000,
+          "expected initial chunk request when sessionStorage throws"
+        );
+        await page.waitForTimeout(500);
         assert.equal(
           docRequests,
           1,

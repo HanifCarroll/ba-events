@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  citesClock,
-  citesDateAndClock,
-  clockTokens,
-} from "./clock-evidence.ts";
+import { citesClock, citesDateAndClock } from "./clock-evidence.ts";
 import { clockPairs } from "./clock-pairs.fixture.ts";
 
 const SEPARATORS = [" ", "  ", "\u00a0", "\t"] as const;
@@ -59,23 +55,29 @@ const MIDNIGHT_AND_DATE_CASES = [
 
 describe("generated intake clock and calendar counterexample matrix", () => {
   it("preserves all paired accepted and rejected clock fixtures across source kinds", () => {
-    for (const pair of clockPairs) {
-      expect(
-        citesClock(
-          pair.accepted.quote,
-          pair.accepted.time,
-          pair.accepted.source ?? pair.accepted.quote
-        ),
-        `accepted pair failed: ${pair.name}`
-      ).toBe(true);
-      expect(
-        citesClock(
-          pair.rejected.quote,
-          pair.rejected.time,
-          pair.rejected.source ?? pair.rejected.quote
-        ),
-        `rejected pair accepted: ${pair.name}`
-      ).toBe(false);
+    for (const sourceKind of SOURCE_KINDS) {
+      for (const pair of clockPairs) {
+        expect(
+          citesClock(
+            pair.accepted.quote,
+            pair.accepted.time,
+            pair.accepted.source ?? pair.accepted.quote,
+            1,
+            sourceKind
+          ),
+          `accepted pair failed (${sourceKind}): ${pair.name}`
+        ).toBe(true);
+        expect(
+          citesClock(
+            pair.rejected.quote,
+            pair.rejected.time,
+            pair.rejected.source ?? pair.rejected.quote,
+            1,
+            sourceKind
+          ),
+          `rejected pair accepted (${sourceKind}): ${pair.name}`
+        ).toBe(false);
+      }
     }
   });
 
@@ -110,26 +112,19 @@ describe("generated intake clock and calendar counterexample matrix", () => {
     expect(checked).toBeGreaterThan(300);
   });
 
-  it("never lets a range closing time establish an opening time across separators and source kinds", () => {
+  it("accepts range opening times and rejects range closing times across separators and source kinds", () => {
     for (const r of OPENING_CLOSING_RANGES) {
       for (const sep of SEPARATORS) {
         const source = r.text.replaceAll(" ", sep);
         for (const sourceKind of SOURCE_KINDS) {
-          const tokens = [
-            ...clockTokens(
-              source,
-              sourceKind === "caption",
-              sourceKind === "caption",
-              sourceKind !== "plain"
-            ),
-          ];
-          const closingTokens = tokens.filter((t) => t.time === r.close);
-          if (closingTokens.length > 0) {
-            expect(
-              citesClock(source, r.close, source, 1, sourceKind),
-              `closing time accepted as opening: kind=${sourceKind} source=${JSON.stringify(source)}`
-            ).toBe(false);
-          }
+          expect(
+            citesClock(source, r.open, source, 1, sourceKind),
+            `opening time rejected: kind=${sourceKind} source=${JSON.stringify(source)}`
+          ).toBe(true);
+          expect(
+            citesClock(source, r.close, source, 1, sourceKind),
+            `closing time accepted as opening: kind=${sourceKind} source=${JSON.stringify(source)}`
+          ).toBe(false);
         }
       }
     }
