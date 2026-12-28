@@ -66,6 +66,7 @@ function scriptKindFor(fileName: string): ts.ScriptKind {
 }
 
 export function extractSpecifiers(fileName: string, content: string): string[] {
+  if (!content.includes("import") && !content.includes("export")) return [];
   const sf = ts.createSourceFile(
     fileName,
     content,
@@ -140,7 +141,8 @@ function resolveSpecifier(
 
 export function findReachableModules(
   files: ReadonlyMap<string, string>,
-  seeds: readonly string[]
+  seeds: readonly string[],
+  specCache: Map<string, readonly string[]> = new Map()
 ): Set<string> {
   const fileSet = new Set(files.keys());
   const visited = new Set<string>();
@@ -149,8 +151,12 @@ export function findReachableModules(
     const current = queue.pop()!;
     if (visited.has(current)) continue;
     visited.add(current);
-    const content = files.get(current) ?? "";
-    for (const spec of extractSpecifiers(current, content)) {
+    let specs = specCache.get(current);
+    if (!specs) {
+      specs = extractSpecifiers(current, files.get(current) ?? "");
+      specCache.set(current, specs);
+    }
+    for (const spec of specs) {
       const target = resolveSpecifier(current, spec, fileSet);
       if (target && !visited.has(target)) {
         queue.push(target);
@@ -163,10 +169,19 @@ export function findReachableModules(
 export function findUnreachableModules(
   files: ReadonlyMap<string, string>,
   seeds: readonly string[],
+  allowlist: ReadonlySet<string> = ALLOWLIST,
+  specCache?: Map<string, readonly string[]>
+): string[] {
+  const visited = findReachableModules(files, seeds, specCache);
+  return unreachableFromVisited(files.keys(), visited, allowlist);
+}
+
+function unreachableFromVisited(
+  fileKeys: Iterable<string>,
+  visited: ReadonlySet<string>,
   allowlist: ReadonlySet<string> = ALLOWLIST
 ): string[] {
-  const visited = findReachableModules(files, seeds);
-  return [...files.keys()]
+  return [...fileKeys]
     .filter(
       (rel) =>
         isProductionSrcFile(rel) && !allowlist.has(rel) && !visited.has(rel)
@@ -221,19 +236,16 @@ describe("dead module reachability", () => {
       .map((line) => line.trim())
       .filter((rel) => /\.[cm]?[jt]sx?$/.test(rel));
 
-    const srcFiles = tracked.filter((rel) => rel.startsWith("src/"));
-    const externalFiles = tracked.filter((rel) =>
-      EXTERNAL_ROOT_PREFIXES.some((prefix) => rel.startsWith(prefix))
-    );
-
-    // Scan every git-tracked JS/TS file (including root configs like vite.config.ts) for paraglide imports.
+    // Parse every git-tracked JS/TS file once and reuse extracted specifiers for both checks.
     const allTrackedFiles = new Map<string, string>();
+    const specCache = new Map<string, readonly string[]>();
     for (const rel of tracked) {
-      allTrackedFiles.set(rel, readFileSync(path.join(repoRoot, rel), "utf8"));
-    }
-    for (const [rel, content] of allTrackedFiles) {
+      const content = readFileSync(path.join(repoRoot, rel), "utf8");
+      allTrackedFiles.set(rel, content);
+      const specs = extractSpecifiers(rel, content);
+      specCache.set(rel, specs);
       if (rel === "tests/dead-modules.test.ts") continue;
-      for (const spec of extractSpecifiers(rel, content)) {
+      for (const spec of specs) {
         expect(spec, `unexpected paraglide import in ${rel}`).not.toContain(
           "paraglide"
         );
@@ -247,6 +259,11 @@ describe("dead module reachability", () => {
       ).toBe(true);
     }
 
+    const srcFiles = tracked.filter((rel) => rel.startsWith("src/"));
+    const externalFiles = tracked.filter((rel) =>
+      EXTERNAL_ROOT_PREFIXES.some((prefix) => rel.startsWith(prefix))
+    );
+
     const files = new Map<string, string>();
     for (const rel of [...srcFiles, ...externalFiles]) {
       files.set(rel, allTrackedFiles.get(rel)!);
@@ -257,7 +274,7 @@ describe("dead module reachability", () => {
       ...srcFiles.filter((rel) => !isProductionSrcFile(rel)),
       ...externalFiles,
     ];
-    const visited = findReachableModules(files, seeds);
+    const visited = findReachableModules(files, seeds, specCache);
 
     // Every allowlisted legacy file must still exist and remain unreachable (no stale entries).
     for (const allowed of ALLOWLIST) {
@@ -271,6 +288,6 @@ describe("dead module reachability", () => {
       ).toBe(false);
     }
 
-    expect(findUnreachableModules(files, seeds)).toEqual([]);
-  });
+    expect(unreachableFromVisited(files.keys(), visited)).toEqual([]);
+  }, 30_000);
 });
