@@ -329,6 +329,7 @@ export const UI_MESSAGES_EN = {
   event_all_day: "All day",
   event_loading: "Loading event...",
   event_not_found: "Event not found.",
+  page_unavailable: "We couldn’t load the content. Try again in a moment.",
   event_image_alt: "Image for {name}",
   event_related_barrio: "Upcoming in {barrio}",
   event_related_nearby: "Near {barrio} this week",

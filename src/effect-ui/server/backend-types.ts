@@ -2,6 +2,10 @@
 import { Context, Effect, Layer } from "effect";
 
 import type { listConversationsEffect } from "#features/chat/api/conversations.server.ts";
+import {
+  PublicEventNotFound,
+  type PublicEventReadError,
+} from "#features/events/api/crud.server.ts";
 import type { HomeAgendaEvent } from "#features/events/lib/home-feed.ts";
 import type {
   NewsletterConfirmResponse,
@@ -59,10 +63,12 @@ export interface BaEventosBackendService {
     readonly category?: string | undefined;
     readonly limit?: number | undefined;
   }) => Effect.Effect<ReadonlyArray<CompactEvent>>;
-  readonly getEventById: (id: string) => Effect.Effect<EventDetail | null>;
+  readonly getEventById: (
+    id: string
+  ) => Effect.Effect<EventDetail, PublicEventReadError>;
   readonly getFullEventDetail: (
     id: string
-  ) => Effect.Effect<FullEventDetailPayload | null>;
+  ) => Effect.Effect<FullEventDetailPayload, PublicEventReadError>;
   readonly getSitemapXml: Effect.Effect<string>;
   readonly listSaved: (input: {
     readonly userId: string;
@@ -353,11 +359,11 @@ export class BaEventosBackend extends Context.Service<
           Effect.succeed([])
         ),
         getEventById: Effect.fn("BaEventosBackend.test.getEventById")(() =>
-          Effect.succeed(null)
+          Effect.fail(new PublicEventNotFound())
         ),
         getFullEventDetail: Effect.fn(
           "BaEventosBackend.test.getFullEventDetail"
-        )(() => Effect.succeed(null)),
+        )(() => Effect.fail(new PublicEventNotFound())),
         getSitemapXml: Effect.succeed(
           '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
         ),

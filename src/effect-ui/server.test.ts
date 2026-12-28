@@ -3,6 +3,7 @@ import { Context, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
+import { PublicEventNotFound } from "#features/events/api/crud.server.ts";
 import {
   currentRequestD1,
   withRequestBindingsEffect,
@@ -55,24 +56,22 @@ function makeTestWebApp(actor: SessionActor | null = testActor) {
           },
         ]),
         getEventById: (id) =>
-          Effect.succeed(
-            id === "evt-1"
-              ? {
-                  id: "evt-1",
-                  title: "Milonga en San Telmo",
-                  description: "Clase y milonga",
-                  venueName: "La Viruta",
-                  neighborhood: "San Telmo",
-                  address: "Armenia 1366",
-                  startsAt: "2026-12-12T23:00:00.000Z",
-                  endsAt: null,
-                  category: "danza",
-                  isFree: false,
-                  ticketUrl: null,
-                  artworkUrl: null,
-                }
-              : null
-          ),
+          id === "evt-1"
+            ? Effect.succeed({
+                id: "evt-1",
+                title: "Milonga en San Telmo",
+                description: "Clase y milonga",
+                venueName: "La Viruta",
+                neighborhood: "San Telmo",
+                address: "Armenia 1366",
+                startsAt: "2026-12-12T23:00:00.000Z",
+                endsAt: null,
+                category: "danza",
+                isFree: false,
+                ticketUrl: null,
+                artworkUrl: null,
+              })
+            : Effect.fail(new PublicEventNotFound()),
         listSaved: () =>
           Effect.succeed({
             events: [...saved].map((id) => ({

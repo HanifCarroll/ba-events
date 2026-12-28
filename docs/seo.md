@@ -133,7 +133,9 @@ Disallow: /register
 - Seasonal event roundups
 
 #### 12. Shareable Event Links
-Implemented at `/events/:id` with event-specific Open Graph metadata.
+Implemented at `/events/:id` with event-specific Open Graph metadata. A missing event or an event outside the public statuses (`scheduled` and `past`) returns `404`. A failed or timed-out catalog read returns `503` with `Cache-Control: no-store` and `Retry-After: 30`; the page asks visitors to retry and does not send `noindex`. The same status and retry headers apply to `/api/events/:id` and `/api/discovery/event/:id`. Optional related listings and cultural background can still be omitted without failing the page.
+
+In Workers Logs, look for `Public event read failed` to distinguish the page, compact JSON, and full JSON reads. The record includes the exception type, available D1/SQLite error codes, and call frames, but not the request, database values, or exception text. `Page render failed` identifies rendering errors separately.
 
 ---
 
@@ -152,7 +154,7 @@ Implemented at `/events/:id` with event-specific Open Graph metadata.
 ```
 
 ### Meta Tag Implementation Location
-Default metadata lives in `src/routes/+layout.svelte`; event-specific metadata lives in `src/routes/events/[id]/+page.svelte`.
+The app shell in `src/effect-ui/App.ts` sets default metadata, and `src/effect-ui/pages/EventDetailPage.ts` sets event-specific metadata.
 
 ### Language Detection
 Current implementation resolves locale from the route path (`/en/*`), signed-in profile preference, the `PARAGLIDE_LOCALE` cookie (`src/shared/copy/locale.ts`), and `Accept-Language` header, defaulting to Spanish (`es`). Ensure URL structure or headers communicate language to crawlers.

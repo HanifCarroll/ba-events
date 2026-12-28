@@ -2,7 +2,7 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Button } from "@effect/ui-kit";
 import { Html, HtmlHead } from "@effect/ui/html";
-import { Effect, Schema } from "effect";
+import { Cause, Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { barrioPaths } from "#features/discovery/lib/place-pages.ts";
@@ -245,8 +245,11 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           )
           .children(t(props.locale, "event_loading")),
 
-      onFailure: () =>
-        h.section
+      onFailure: ({ cause }) => {
+        const error = Cause.findErrorOption(cause);
+        const notFound =
+          Option.isSome(error) && error.value._tag === "CatalogNotFoundError";
+        return h.section
           .class(
             "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
           )
@@ -254,10 +257,17 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
             h.div
               .class("mx-auto max-w-[90rem] space-y-4")
               .children(
-                h.p.class("text-sm text-muted-foreground").children("404"),
+                h.p
+                  .class("text-sm text-muted-foreground")
+                  .children(notFound ? "404" : "503"),
                 h.h1
                   .class("font-display text-3xl font-bold sm:text-4xl")
-                  .children(t(props.locale, "event_not_found")),
+                  .children(
+                    t(
+                      props.locale,
+                      notFound ? "event_not_found" : "page_unavailable"
+                    )
+                  ),
                 h.a
                   .attr("href", "/")
                   .class(
@@ -265,7 +275,8 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                   )
                   .children(t(props.locale, "nav_home"))
               )
-          ),
+          );
+      },
 
       onSuccess: ({ value: data }) => {
         const locale: AppLocale = props.locale;

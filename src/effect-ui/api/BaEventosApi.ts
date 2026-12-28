@@ -418,7 +418,10 @@ export class BaEventosApi extends HttpApi.make("ba-events")
             id: Schema.String,
           },
           success: EventDetailSchema,
-          error: [ApiNotFoundError.pipe(HttpApiSchema.status(404))],
+          error: [
+            ApiNotFoundError.pipe(HttpApiSchema.status(404)),
+            ApiUnavailableError.pipe(HttpApiSchema.status(503)),
+          ],
         })
       )
       .add(
@@ -427,7 +430,10 @@ export class BaEventosApi extends HttpApi.make("ba-events")
             id: Schema.String,
           },
           success: FullEventDetailPayloadSchema,
-          error: [ApiNotFoundError.pipe(HttpApiSchema.status(404))],
+          error: [
+            ApiNotFoundError.pipe(HttpApiSchema.status(404)),
+            ApiUnavailableError.pipe(HttpApiSchema.status(503)),
+          ],
         })
       )
       .add(
