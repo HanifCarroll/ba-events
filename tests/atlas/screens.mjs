@@ -147,10 +147,76 @@ function discovery(route, name) {
   };
 }
 
+function missingPageScript(chunk, name, open) {
+  return async (env) => {
+    const { p } = env;
+    const asset = new RegExp(`/assets/${chunk}-[^/]+\\.js$`);
+    await p.addInitScript(() => {
+      // Capture the page after the one automatic retry has already been used.
+      sessionStorage.setItem(`ba-preload-reload:${location.pathname}`, "1");
+      window.addEventListener("vite:preloadError", () => {
+        document.documentElement.dataset.pageScriptFailed = "true";
+      });
+    });
+    await p.route(asset, (request) => request.abort());
+    const [response] = await Promise.all([
+      open(env),
+      p.waitForEvent("requestfailed", (request) => asset.test(request.url())),
+    ]);
+    assert.equal(response?.status(), 200);
+    await p.waitForSelector('html[data-page-script-failed="true"]');
+    return heading(main(p), name);
+  };
+}
+
 // Keys are the capture inventory checked by the unit runner. A scenario shares
 // its browser session and D1 only between the steps that build on one another.
 // Each step returns a locator that proves it actually reached that state.
 export const scenarios = [
+  {
+    steps: {
+      "event-page-script-unavailable": missingPageScript(
+        "EventDetailPage",
+        "Tarde de canciones",
+        ({ go, event }) => go(event("past"))
+      ),
+    },
+  },
+  {
+    steps: {
+      "agenda-page-script-unavailable": missingPageScript(
+        "AgendaPage",
+        "Qué hacer en Almagro hoy y esta semana",
+        async ({ p, go, event }) => {
+          assert.equal((await go(event("past")))?.status(), 200);
+          await p.waitForFunction(
+            () =>
+              sessionStorage.getItem(
+                `ba-preload-reload:${location.pathname}`
+              ) === null
+          );
+          // This destination already used its automatic retry in this tab.
+          await p.evaluate(() => {
+            sessionStorage.setItem(
+              "ba-preload-reload:/agenda/barrio/almagro",
+              "1"
+            );
+          });
+          await barrioAgenda(p).click();
+          await visible(copy(main(p), "No pudimos cargar esta vista."));
+          const [response] = await Promise.all([
+            p.waitForResponse(
+              (res) =>
+                res.request().isNavigationRequest() &&
+                new URL(res.url()).pathname === "/agenda/barrio/almagro"
+            ),
+            link(main(p), "Recargar").click(),
+          ]);
+          return response;
+        }
+      ),
+    },
+  },
   {
     steps: {
       home: async ({ p, go }) => {

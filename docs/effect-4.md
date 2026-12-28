@@ -24,6 +24,12 @@ Cloudflare platform primitives remain the durability authority:
 - **Workflows & Queues:** Do not wrap Cloudflare Workflow `step.do` callbacks or Queue consumers in `Effect.retry(...)` or `Schedule` repeat loops; let errors surface so Cloudflare owns durable step retries, backoff, and checkpoints. Use bounded `Effect.retry` / `HttpClient.retryTransient` only on proven-idempotent request-scoped HTTP leaves.
 - **Durable Objects & Effect UI target architecture:** DO storage, alarms, and request fences own server-side persistence, while pure transition helpers model explicit state machines without a competing effect runtime. On the frontend, BA Eventos targets `@effect/ui`, `@effect/ui-kit`, and `@effect/ui-devtools` (replacing Svelte 5 runes and XState v6 client actors route-by-route): components declare `Schema`-backed props, Model, messages, and events with pure `init`/`update`/`view`, side effects run as `Command.Service` / `Query.Service` layers, HTTP/RPC boundaries use `effect/http-api` and `effect/rpc`, SSR/hydration runs via `HtmlServerVite` + `HtmlServerHttp`, and behavior is verified with Story/Scene/Play tests (`@effect/ui/testing` and `@effect/ui/html/testing`).
 
+### Initial page hydration
+
+The browser loads the page for the current route before it starts hydration. If the page script still fails after recovery, or the browser cannot record a retry, it keeps the server-rendered HTML and metadata, including the canonical link and JSON-LD. Native links still work, but controls that need JavaScript do not.
+
+The same lazy page loader handles failures on direct visits, in-app links, and Back and Forward navigation. It retries by reloading the current destination once per pathname in the tab. It records the attempt in session storage before reloading and does not reload if the attempt already exists, storage is unavailable, or the current route no longer needs the failed page script. An in-app failure that cannot retry shows the existing error and **Recargar** link, which requests a fresh document. A successful page script load clears the flag for the current destination only, so a later deploy can recover without a persistent missing script causing a reload loop.
+
 ## Unstable-module allowlist
 
 `@effect/tsgo` replaces the old `effect/unstable/*` text rule with the type-aware `effecttsgo/unstable-api-usage` rule. Experimental/unstable modules are disallowed in `src/` unless explicitly allowlisted in `oxlint.config.ts` with a documented rationale:
