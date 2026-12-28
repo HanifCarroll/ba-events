@@ -6,6 +6,7 @@ import {
   HOME_DOORS_ONLY_DURATION_MS,
   HOME_EVENT_DEFAULT_DURATION_MS,
   HOME_FALLBACK_LIMIT,
+  RELATED_EVENT_LIMIT,
   homeWindow,
   occurrenceEnd,
   type HomeAgendaEvent,
@@ -214,6 +215,18 @@ type DiscoveryRow = AgendaRow &
     facets: string;
   };
 
+const AGENDA_CARD_COLUMNS = `e.id, e.name, e.description_es, e.starts_at, e.ends_at, e.doors_at, e.time_tba, e.is_all_day, e.image_url, e.image_width, e.image_height,
+      CASE WHEN ${sqlPublicLocation("e")} THEN v.id END AS venue_id,
+      CASE WHEN ${sqlPublicLocation("e")} THEN v.name END AS venue_name,
+      CASE WHEN ${sqlPublicLocation("e")} THEN v.neighborhood END AS venue_neighborhood,
+      e.location_hidden, e.location_tba, e.price, e.is_free, ${EVENT_KIND_SQL} AS event_kind,
+      (${EVENT_KIND_SQL} = 'music'
+        OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.eventType') WHERE value = 'concert')
+        OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.activities') WHERE value = 'live-music')) AS music,
+      (SELECT o.post_url FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id
+        WHERE x.event_id = e.id ORDER BY o.observed_at DESC, o.id DESC LIMIT 1) AS sourceUrl,
+      ${PRICE_NOTE} AS priceNote, ${intakePriceAdvance("e")} AS priceAdvance`;
+
 async function selectAgendaRows<T extends AgendaRow>(
   db: D1Database,
   window: HomeWindow,
@@ -232,17 +245,7 @@ async function selectAgendaRows<T extends AgendaRow>(
       UNION ALL
       SELECT id FROM tail WHERE ? OR day_rank <= ?
     )
-    SELECT ${discovery ? "e.updated_at, e.source, e.ticket_url, e.facets, e.description_en, e.description_display_es, e.description_display_en, e.description_summary_es, e.description_summary_en," : ""} e.id, e.name, e.description_es, e.starts_at, e.ends_at, e.doors_at, e.time_tba, e.is_all_day, e.image_url, e.image_width, e.image_height,
-      CASE WHEN ${sqlPublicLocation("e")} THEN v.id END AS venue_id,
-      CASE WHEN ${sqlPublicLocation("e")} THEN v.name END AS venue_name,
-      CASE WHEN ${sqlPublicLocation("e")} THEN v.neighborhood END AS venue_neighborhood,
-      e.location_hidden, e.location_tba, e.price, e.is_free, ${EVENT_KIND_SQL} AS event_kind,
-      (${EVENT_KIND_SQL} = 'music'
-        OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.eventType') WHERE value = 'concert')
-        OR EXISTS (SELECT 1 FROM json_each(e.facets, '$.activities') WHERE value = 'live-music')) AS music,
-      (SELECT o.post_url FROM event_source_evidence x JOIN intake_observations o ON o.id = x.observation_id
-        WHERE x.event_id = e.id ORDER BY o.observed_at DESC, o.id DESC LIMIT 1) AS sourceUrl,
-      ${PRICE_NOTE} AS priceNote, ${intakePriceAdvance("e")} AS priceAdvance
+    SELECT ${discovery ? "e.updated_at, e.source, e.ticket_url, e.facets, e.description_en, e.description_display_es, e.description_display_en, e.description_summary_es, e.description_summary_en," : ""} ${AGENDA_CARD_COLUMNS}
     FROM selected JOIN events e ON e.id = selected.id LEFT JOIN venues v ON v.id = e.venue_id
     ORDER BY e.starts_at, e.id
   `)
@@ -287,6 +290,53 @@ function toAgendaEvent({
     payWhatYouCan: isPayWhatYouCan(card.name, description_es, priceNote),
     sourceUrl: sourceUrl && INSTAGRAM_POST.test(sourceUrl) ? sourceUrl : null,
   };
+}
+
+/** Keep whole Buenos Aires days through the fourth guaranteed card, not just the first four slots. */
+export async function relatedAgendaD1(
+  db: D1Database,
+  asOf: number,
+  event: Pick<HomeAgendaEvent, "id" | "venue_id" | "venue_neighborhood">,
+  adjacent: readonly string[]
+) {
+  const now = new Date(asOf);
+  const window = homeWindow(now);
+  // A future show at another venue cannot be the current show. Distinct venue-days
+  // cannot group together. If there are fewer than four, keep the entire eligible week.
+  const { results } = await db
+    .prepare(`
+      WITH candidates AS MATERIALIZED (
+        SELECT e.id, e.venue_id, e.starts_at, e.ends_at, date(e.starts_at, '-3 hours') AS day,
+          CASE WHEN v.neighborhood = ? THEN 0
+            WHEN v.neighborhood IN (SELECT value FROM json_each(?)) THEN 1
+            ELSE 2 END AS priority
+        FROM events e LEFT JOIN venues v ON v.id = e.venue_id
+        WHERE ${AGENDA_ELIGIBLE} AND ${sqlPublicLocation("e")} AND e.id <> ?
+          AND e.starts_at < ? AND (e.starts_at >= ? OR ${POSSIBLY_ONGOING})
+      ), cutoff AS (
+        SELECT DISTINCT priority, day, venue_id FROM candidates
+        WHERE venue_id IS NOT ? AND starts_at > ? AND (ends_at IS NULL OR ends_at > ?)
+        ORDER BY priority, day LIMIT 1 OFFSET ${RELATED_EVENT_LIMIT - 1}
+      )
+      SELECT ${AGENDA_CARD_COLUMNS}
+      FROM candidates c LEFT JOIN cutoff b ON true
+      JOIN events e ON e.id = c.id LEFT JOIN venues v ON v.id = e.venue_id
+      WHERE b.priority IS NULL OR (c.priority, c.day) <= (b.priority, b.day)
+      ORDER BY e.starts_at, e.id
+    `)
+    .bind(
+      event.venue_neighborhood,
+      JSON.stringify(adjacent),
+      event.id,
+      window.end,
+      window.start,
+      ...ongoingCandidateBounds(window.start),
+      event.venue_id,
+      now.toISOString(),
+      now.toISOString()
+    )
+    .all<AgendaRow>();
+  return { asOf, window, events: results.map(toAgendaEvent) };
 }
 
 /** Ongoing events and the local week, plus four later dates for the homepage fallback. */

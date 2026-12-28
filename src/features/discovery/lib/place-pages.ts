@@ -6,9 +6,11 @@ import {
   homeDay,
   occurrenceEnd,
   selectHomeEvents,
+  type HomeAgenda,
   type HomeAgendaCardEvent,
   type HomeAgendaEvent,
 } from "#features/events/lib/home-feed.ts";
+import { RELATED_EVENT_LIMIT } from "#shared/contracts/agenda.ts";
 import type { DiscoveryVenue } from "#shared/contracts/venue.ts";
 import {
   barrioPaths,
@@ -664,7 +666,7 @@ export type RelatedEventAgenda = {
 };
 
 export function selectRelatedEventCards(
-  snapshot: DiscoverySnapshot,
+  snapshot: HomeAgenda,
   event: Pick<
     HomeAgendaEvent,
     | "id"
@@ -675,20 +677,22 @@ export function selectRelatedEventCards(
     | "location_tba"
     | "venue_neighborhood"
   >,
-  limit = 4
+  limit = RELATED_EVENT_LIMIT
 ): RelatedEventAgenda | null {
   const currentTitle = normalizeText(event.name);
   const currentDay = homeDay(event.starts_at);
-  const isSameShow = (item: AgendaListing) =>
+  const isSameShow = (item: HomeAgendaEvent) =>
     item.id === event.id ||
     (Boolean(event.venue_id) &&
       item.venue_id === event.venue_id &&
       normalizeText(item.name) === currentTitle &&
       homeDay(item.starts_at) === currentDay);
 
-  const candidates = selectHomeEvents(snapshot, null).filter(
-    (item) => publicLocation(item) && !isSameShow(item)
-  );
+  const candidates = selectHomeEvents<
+    HomeAgendaEvent & { details?: AgendaListing["details"] }
+  >(snapshot, null)
+    .filter((item) => publicLocation(item) && !isSameShow(item))
+    .map(({ details: _, ...row }) => row);
   if (!candidates.length) return null;
 
   const publicBarrio =
@@ -699,10 +703,7 @@ export function selectRelatedEventCards(
       : null;
 
   if (!publicBarrio) {
-    const cards = groupOccurrences(
-      candidates.map(({ details: _, ...row }) => row),
-      snapshot.asOf
-    ).slice(0, limit);
+    const cards = groupOccurrences(candidates, snapshot.asOf).slice(0, limit);
     if (!cards.length) return null;
     return {
       scope: "city",
@@ -716,10 +717,7 @@ export function selectRelatedEventCards(
   const sameBarrio = candidates.filter(
     (item) => item.venue_neighborhood === publicBarrio
   );
-  const sameCards = groupOccurrences(
-    sameBarrio.map(({ details: _, ...row }) => row),
-    snapshot.asOf
-  );
+  const sameCards = groupOccurrences(sameBarrio, snapshot.asOf);
   const seenRowIds = new Set(sameBarrio.map((item) => item.id));
 
   const neighborSet = new Set<string>(ADJACENT_BARRIOS[publicBarrio]);
@@ -729,17 +727,11 @@ export function selectRelatedEventCards(
       neighborSet.has(item.venue_neighborhood) &&
       !seenRowIds.has(item.id)
   );
-  const adjacentCards = groupOccurrences(
-    adjacentRows.map(({ details: _, ...row }) => row),
-    snapshot.asOf
-  );
+  const adjacentCards = groupOccurrences(adjacentRows, snapshot.asOf);
   for (const item of adjacentRows) seenRowIds.add(item.id);
 
   const cityRows = candidates.filter((item) => !seenRowIds.has(item.id));
-  const cityCards = groupOccurrences(
-    cityRows.map(({ details: _, ...row }) => row),
-    snapshot.asOf
-  );
+  const cityCards = groupOccurrences(cityRows, snapshot.asOf);
 
   const combined = [...sameCards, ...adjacentCards, ...cityCards].slice(
     0,
