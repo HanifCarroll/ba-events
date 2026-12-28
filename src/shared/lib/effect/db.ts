@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted @effect/sql-d1 service adapter */
 import type {
   D1Database,
   D1PreparedStatement,

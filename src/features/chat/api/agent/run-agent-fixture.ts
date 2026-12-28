@@ -1,8 +1,10 @@
 import { runJsonFixture } from "../../../../../tests/support/run-fixture.ts";
 
-// oxlint-disable-next-line typescript/no-explicit-any -- fixture tests read heterogeneous JSON payloads from isolated subprocess scripts
-export function runAgentFixture(script: URL, ...args: string[]): any {
-  return runJsonFixture(
+export function runAgentFixture<T = Record<string, unknown>>(
+  script: URL,
+  ...args: string[]
+): T {
+  return runJsonFixture<T>(
     script,
     args,
     { AI_API_KEY: "test-only-key", LANGFUSE_TRACING_ENABLED: "false" },

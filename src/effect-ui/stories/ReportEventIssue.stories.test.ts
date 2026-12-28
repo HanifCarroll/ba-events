@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import { Component } from "@effect/ui";
 import { HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";

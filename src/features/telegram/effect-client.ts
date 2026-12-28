@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- uses effect/http HttpClient */
 import { Context, Effect, Layer, Schema } from "effect";
 
 import { fetchFromHttpClient, HttpClient } from "#shared/lib/effect/http.ts";

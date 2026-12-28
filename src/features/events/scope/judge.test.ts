@@ -126,12 +126,11 @@ describe("scope judgment", () => {
 
   it("requests native strict JSON with no reasoning, tools, or storage", () => {
     // Bun's module mocks can leak between suites; verify the real SDK in a fresh process.
-    const { body, calls, judgments } = runJsonFixture(
-      new URL("./judge-wire.fixture.ts", import.meta.url),
-      [],
-      {},
-      4000
-    );
+    const { body, calls, judgments } = runJsonFixture<{
+      body: Record<string, unknown>;
+      calls: number;
+      judgments: unknown[];
+    }>(new URL("./judge-wire.fixture.ts", import.meta.url), [], {}, 4000);
     expect(body).toMatchObject({
       model: SCOPE_MODEL,
       response_format: { type: "json_schema", json_schema: { strict: true } },

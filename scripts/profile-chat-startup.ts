@@ -38,10 +38,11 @@ async function trial(early: boolean) {
     id: "fixture-answer",
     content: "Fixture answer",
   });
-  // oxlint-disable-next-line prefer-const -- assigned later in setup callback
-  let object!: ChatDelivery;
+  const holder: { object?: ChatDelivery } = {};
   const control = async (stage: "generate" | "commit") =>
-    object.fetch(await workflowRequest("fixture-secret", name, "run", stage));
+    holder.object!.fetch(
+      await workflowRequest("fixture-secret", name, "run", stage)
+    );
   const env: ChatDeliveryEnv = {
     CHAT_DELIVERY_SECRET: "fixture-secret",
     ...(early
@@ -49,7 +50,7 @@ async function trial(early: boolean) {
       : {}),
     CHAT_DELIVERY: {
       idFromName: (value) => value,
-      get: () => ({ fetch: (request) => object.fetch(request) }),
+      get: () => ({ fetch: (request) => holder.object!.fetch(request) }),
     },
     CHAT_RESPONSE_WORKFLOW: {
       async create() {
@@ -78,7 +79,7 @@ async function trial(early: boolean) {
           generations++;
           generationStart = performance.now();
           await delay(injected.generationMs);
-          const checkpoint = await object.fetch(
+          const checkpoint = await holder.object!.fetch(
             new Request("https://fixture/checkpoint", {
               method: "POST",
               headers: request.headers,
@@ -91,7 +92,7 @@ async function trial(early: boolean) {
           );
         }
         commits++;
-        const accepted = await object.fetch(
+        const accepted = await holder.object!.fetch(
           new Request("https://fixture/commit", {
             method: "POST",
             headers: request.headers,
@@ -105,7 +106,7 @@ async function trial(early: boolean) {
       },
     },
   };
-  object = new ChatDelivery(
+  holder.object = new ChatDelivery(
     {
       storage: {
         async get<T>(key: string) {
@@ -138,7 +139,7 @@ async function trial(early: boolean) {
     env
   );
   const started = performance.now();
-  const response = await object.fetch(
+  const response = await holder.object!.fetch(
     new Request("https://fixture/start", {
       method: "POST",
       headers: {

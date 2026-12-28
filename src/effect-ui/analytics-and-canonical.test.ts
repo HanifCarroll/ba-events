@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-/* oxlint-disable no-redeclare, effecttsgo/experimental-api-usage -- Effect UI test harness uses experimental SSR testing APIs and Schema value/type pairs */
 import { Router } from "@effect/ui";
 import { HtmlServer } from "@effect/ui/html";
 import { describe, expect, it } from "@effect/vitest";

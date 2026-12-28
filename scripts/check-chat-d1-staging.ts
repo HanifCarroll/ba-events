@@ -125,18 +125,19 @@ try {
     if (!refused) throw new Error("a write got through");
   });
 
-  let conversations = 0,
-    messages = 0,
-    turns = 0,
-    replies = 0,
-    searchHits = 0;
+  const stats = {
+    conversations: 0,
+    messages: 0,
+    turns: 0,
+    replies: 0,
+    searchHits: 0,
+  };
   for (const owner of owners) {
-    // oxlint-disable-next-line no-loop-func -- sequential smoke loop
     await attempt("remote: owned readers decode every row", async () => {
       const page = await chat.listConversations(remote, owner, 500, 0);
       if (page.total !== page.conversations.length)
         throw new Error("list total differs from page");
-      conversations += page.total;
+      stats.conversations += page.total;
       for (const item of page.conversations) {
         const full = await chat.getConversation(remote, owner, item.id);
         if (!full || full.user_id !== owner)
@@ -144,7 +145,7 @@ try {
         const own = await chat.getMessages(remote, owner, item.id);
         if (own.length !== full.messages.length)
           throw new Error("getMessages differs from getConversation");
-        messages += own.length;
+        stats.messages += own.length;
         for (const message of own.filter((m) => m.client_message_id)) {
           if (
             (await chat.findOwnMessageId(
@@ -157,11 +158,11 @@ try {
             throw new Error("findOwnMessageId mismatch");
         }
         for (const turn of await chat.listTurns(remote, owner, item.id)) {
-          turns++;
+          stats.turns++;
           if (turn.assistant_message_id) {
             if (!(await chat.getTurnAssistantMessage(remote, owner, turn)))
               throw new Error("reply of a completed turn not found");
-            replies++;
+            stats.replies++;
           }
         }
         const word = full.messages
@@ -174,7 +175,7 @@ try {
             (r) => r.conversation_id === item.id
           )
         )
-          searchHits++;
+          stats.searchHits++;
       }
     });
     await attempt(
@@ -197,7 +198,7 @@ try {
   check(
     "remote: coverage",
     true,
-    `${owners.length} owners, ${conversations} conversations, ${messages} messages, ${turns} turns, ${replies} replies, search found ${searchHits}`
+    `${owners.length} owners, ${stats.conversations} conversations, ${stats.messages} messages, ${stats.turns} turns, ${stats.replies} replies, search found ${stats.searchHits}`
   );
   await attempt("remote: soft-deleted conversations stay hidden", async () => {
     const deleted = (
@@ -337,8 +338,8 @@ try {
             status: string;
           }>()
       ).results;
-      let completed = 0,
-        refused = 0;
+      let completed = 0;
+      const refusedCount = { value: 0 };
       for (const row of rows) {
         const claimId = crypto.randomUUID();
         const turn = await chat.claimTurn(
@@ -362,8 +363,9 @@ try {
             () => {
               throw new Error("stale completion accepted");
             },
-            // oxlint-disable-next-line no-loop-func -- sequential smoke loop
-            () => refused++
+            () => {
+              refusedCount.value++;
+            }
           );
           continue;
         }
@@ -396,7 +398,7 @@ try {
           );
         completed++;
       }
-      return `${rows.length} turns: ${completed} completed on a fresh claim, ${refused} already-completed refused a stale claim`;
+      return `${rows.length} turns: ${completed} completed on a fresh claim, ${refusedCount.value} already-completed refused a stale claim`;
     }
   );
 

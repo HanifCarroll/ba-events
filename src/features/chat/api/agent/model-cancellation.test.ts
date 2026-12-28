@@ -7,7 +7,11 @@ const fixture = new URL("./model-cancellation.fixture.ts", import.meta.url);
 describe("production model runner cancellation", () => {
   it("keeps production thinking enabled and fingerprints the explicitly injected disabled evaluation", () => {
     const receipts = ["default", "disabled", "low"].map((mode) =>
-      runAgentFixture(fixture, "thinking", mode)
+      runAgentFixture<Record<string, Record<string, unknown>>>(
+        fixture,
+        "thinking",
+        mode
+      )
     );
     expect(receipts[0]).toMatchObject({
       wireThinking: { type: "enabled" },

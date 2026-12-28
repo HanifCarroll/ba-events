@@ -1,3 +1,4 @@
+import type { UIMessage } from "ai";
 /**
  * Grouped follow-up context + untrusted canonical rehydration.
  *
@@ -19,8 +20,6 @@
  * - Authenticated history: current saved membership is rehydrated from the
  *   database (one bounded membership query) and is authoritative.
  */
-
-import type { UIMessage } from "ai";
 import { Data, Effect, Schema } from "effect";
 
 import { adaptStoredMessageToCanonical } from "#shared/contracts/canonical-chat.ts";
@@ -32,6 +31,7 @@ import type {
   ResponseKind,
   SavedMembershipResult,
 } from "#shared/lib/types.ts";
+import { stripControlChars } from "#shared/lib/utils/control-chars.ts";
 
 // ============================================================================
 // BOUNDS
@@ -260,11 +260,7 @@ export function parseDataResponseHint(data: unknown): DataResponseHint | null {
 
 /** Strip control characters, collapse whitespace, and cap a string. */
 export function sanitizeText(value: string, max = MAX_NAME_STRING): string {
-  const cleaned = value
-    // oxlint-disable-next-line no-control-regex -- intentional control-character strip
-    .replace(/[\u0000-\u001F\u007F]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const cleaned = stripControlChars(value, " ").replace(/\s+/g, " ").trim();
   return cleaned.length > max ? `${cleaned.slice(0, max - 1)}…` : cleaned;
 }
 

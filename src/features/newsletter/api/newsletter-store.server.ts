@@ -1,4 +1,3 @@
-/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import type { D1Database } from "@cloudflare/workers-types";
 import { Context, Data, Effect, Layer, Option, Schema } from "effect";
 

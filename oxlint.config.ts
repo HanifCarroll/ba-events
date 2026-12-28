@@ -25,6 +25,9 @@ export default defineConfig({
     "baeventos/no-effect-run-in-tests": "error",
     "baeventos/no-global-db-bindings": "error",
     "baeventos/no-raw-design-colors": "error",
+    "baeventos/no-module-level-mutable-state": "error",
+    "baeventos/effect-try-needs-catch": "error",
+    "baeventos/no-inline-bilingual-copy": "error",
 
     // ── Vitest 4 / Effect 4 narrow overrides ─────────────────────────────────
     // Fire-and-forget async calls use void intentionally.
@@ -57,6 +60,8 @@ export default defineConfig({
     "no-nested-ternary": "off",
     "no-param-reassign": "off",
     "no-plusplus": "off",
+    // TypeScript enforces invalid redeclarations; Effect Schema exports value and type with the same name.
+    "no-redeclare": "off",
     "no-promise-executor-return": "off",
     "no-shadow": "off",
     "no-use-before-define": "off",
@@ -167,10 +172,27 @@ export default defineConfig({
         "src/effect-ui/**/*.{ts,js}",
         "tests/effect-ui/**/*.{ts,js}",
         "alchemy.run.ts",
+        "vite.config.ts",
+        "src/effect-ui/analytics-and-canonical.test.ts",
+        "src/features/events/lib/home-artwork-ssr.test.ts",
       ],
       rules: {
         // Wave 4+ Effect UI (@effect/ui, @effect/ui-kit, @effect/ui-devtools), effect/http-api, effect/rpc, and Alchemy foundation.
         "effecttsgo/experimental-api-usage": "off",
+        "effecttsgo/unstable-api-usage": "off",
+      },
+    },
+    {
+      files: [
+        "src/features/telegram/effect-client.ts",
+        "src/shared/lib/effect/db.ts",
+        "src/shared/lib/effect/http.ts",
+        "src/shared/runtime/background.ts",
+        "src/shared/runtime/do-runtime.ts",
+        "src/shared/runtime/worker-runtime.ts",
+      ],
+      rules: {
+        // Narrow exact-file allowlist for Effect 4.2.x unstable HTTP / SQL / runtime boundary modules.
         "effecttsgo/unstable-api-usage": "off",
       },
     },

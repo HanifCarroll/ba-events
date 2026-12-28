@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 
 import type { EventColumn } from "#shared/lib/db/event-columns.ts";
+import { hasControlChar } from "#shared/lib/utils/control-chars.ts";
 
 import { baLocal } from "./format.ts";
 
@@ -11,8 +12,9 @@ export const line = (max: number) =>
   Schema.Trim.check(
     Schema.isMinLength(1),
     Schema.isMaxLength(max),
-    // oxlint-disable-next-line no-control-regex -- intentional control-character rejection
-    Schema.isPattern(/^[^\x00-\x1f\x7f]+$/u)
+    Schema.makeFilter((value) => !hasControlChar(value), {
+      title: "no-control-chars",
+    })
   );
 export const fixFields = [
   "description_display_es",

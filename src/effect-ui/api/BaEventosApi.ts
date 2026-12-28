@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api contract (see docs/effect-4.md) */
 import { Schema } from "effect";
 import {
   HttpApi,

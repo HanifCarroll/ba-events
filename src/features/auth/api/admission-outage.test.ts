@@ -4,7 +4,10 @@ import { runJsonFixture } from "../../../../tests/support/run-fixture.ts";
 
 describe("real feedback/report route admission", () => {
   it("returns 503 without external network calls when database/limiter bindings are unavailable", () => {
-    const result = runJsonFixture(
+    const result = runJsonFixture<{
+      networkCalls: number;
+      results: Array<{ name: string; status: number }>;
+    }>(
       new URL("./admission-outage.fixture.ts", import.meta.url),
       [],
       {},

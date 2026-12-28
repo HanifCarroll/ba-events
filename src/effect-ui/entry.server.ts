@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted Effect UI SSR HttpRouter boundary (see docs/effect-4.md) */
 import { Router } from "@effect/ui";
 import { HtmlServer } from "@effect/ui/html";
 import { Effect, Exit, Layer, Option } from "effect";

@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 
 import { extractVisibleTextFromUIMessageParts } from "#features/chat/lib/extract-visible-text.ts";
 import type { Message } from "#shared/lib/types.ts";
+import { stripControlChars } from "#shared/lib/utils/control-chars.ts";
 
 export const MAX_AGENT_HISTORY_MESSAGES = 12;
 export const MAX_AGENT_HISTORY_TEXT = 2000;
@@ -16,9 +17,7 @@ function bounded(
   role: AgentHistoryMessage["role"],
   content: string
 ): AgentHistoryMessage | null {
-  const text = content
-    // oxlint-disable-next-line no-control-regex -- intentional control-character strip
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
+  const text = stripControlChars(content, " ")
     .trim()
     .slice(0, MAX_AGENT_HISTORY_TEXT);
   return text ? { role, content: text } : null;

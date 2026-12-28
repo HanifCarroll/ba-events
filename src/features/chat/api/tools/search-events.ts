@@ -437,69 +437,66 @@ The result includes coverage metadata: the window you searched, total matches, a
                 ? applyDiversity(reranked, displayLimit)
                 : reranked.slice(0, displayLimit);
           }
+        } else if (objective === "surprise") {
+          // Surprise: no query, no hard must. Rank the filtered upcoming set by
+          // quality + near-term decay (NOT chronological "soonest"), return one.
+          searchMode = "surprise";
+          const rankStartedAt = performance.now();
+          const ranked = surpriseRank(candidates, getNowInBA().getTime());
+          // Surprise always returns exactly 1, ignoring displayLimit.
+          results = ranked.slice(0, 1);
+          logger.debug("[search_events] Using surprise ranking", {
+            candidates: candidates.length,
+            rankMs: Math.round(performance.now() - rankStartedAt),
+          });
+        } else if (query) {
+          searchMode = "semantic";
+          logger.debug("[search_events] Using hybrid search");
+          // Retrieve CANDIDATE_LIMIT nearest vector neighbors, then rerank
+          // them with the hosted reranker (input order = fused retrieval order
+          // = baseRank) before the diversity pass. Ranking only — never drops
+          // events, and never applies to the surprise path.
+          const genreResult = filterNamedGenre(candidates, namedGenre);
+          eligible = genreResult.candidates;
+          if (genreResult.mismatch) genreMismatch = namedGenre;
+          const { ordered: reranked, meta } = await rerankEvents(
+            genreResult.candidates,
+            {
+              semanticQuery: query,
+              prefer: intent.prefer,
+              avoid: rerankAvoid,
+            },
+            context.abortSignal
+          );
+          rerankMeta = meta;
+          results =
+            displayLimit > 1
+              ? applyDiversity(reranked, displayLimit)
+              : reranked.slice(0, displayLimit);
         } else {
-          // oxlint-disable-next-line no-lonely-if -- distinct fallback branch for clarity
-          if (objective === "surprise") {
-            // Surprise: no query, no hard must. Rank the filtered upcoming set by
-            // quality + near-term decay (NOT chronological "soonest"), return one.
-            searchMode = "surprise";
-            const rankStartedAt = performance.now();
-            const ranked = surpriseRank(candidates, getNowInBA().getTime());
-            // Surprise always returns exactly 1, ignoring displayLimit.
-            results = ranked.slice(0, 1);
-            logger.debug("[search_events] Using surprise ranking", {
-              candidates: candidates.length,
-              rankMs: Math.round(performance.now() - rankStartedAt),
-            });
-          } else if (query) {
-            searchMode = "semantic";
-            logger.debug("[search_events] Using hybrid search");
-            // Retrieve CANDIDATE_LIMIT nearest vector neighbors, then rerank
-            // them with the hosted reranker (input order = fused retrieval order
-            // = baseRank) before the diversity pass. Ranking only — never drops
-            // events, and never applies to the surprise path.
-            const genreResult = filterNamedGenre(candidates, namedGenre);
-            eligible = genreResult.candidates;
-            if (genreResult.mismatch) genreMismatch = namedGenre;
-            const { ordered: reranked, meta } = await rerankEvents(
-              genreResult.candidates,
-              {
-                semanticQuery: query,
-                prefer: intent.prefer,
-                avoid: rerankAvoid,
-              },
-              context.abortSignal
-            );
-            rerankMeta = meta;
-            results =
-              displayLimit > 1
-                ? applyDiversity(reranked, displayLimit)
-                : reranked.slice(0, displayLimit);
-          } else {
-            // No semantic text left after canonicalize — filter-only search
-            // (chronological), reranked by the hosted reranker when a non-empty
-            // prefer gives it signal (e.g. "jazz tonight"), then list diversity
-            // applied when displaying >1. Nothing subjective → no-op, stays
-            // chronological.
-            logger.debug("[search_events] Using filter-only search");
-            const genreResult = filterNamedGenre(candidates, namedGenre);
-            eligible = genreResult.candidates;
-            if (genreResult.mismatch) genreMismatch = namedGenre;
-            const { ordered: reranked, meta } = await rerankEvents(
-              eligible,
-              {
-                semanticQuery: query,
-                prefer: intent.prefer,
-                avoid: rerankAvoid,
-              },
-              context.abortSignal
-            );
-            rerankMeta = meta;
-            results =
-              displayLimit > 1
-                ? applyDiversity(reranked, displayLimit)
-                : reranked.slice(0, displayLimit);
-          }
+          // No semantic text left after canonicalize — filter-only search
+          // (chronological), reranked by the hosted reranker when a non-empty
+          // prefer gives it signal (e.g. "jazz tonight"), then list diversity
+          // applied when displaying >1. Nothing subjective → no-op, stays
+          // chronological.
+          logger.debug("[search_events] Using filter-only search");
+          const genreResult = filterNamedGenre(candidates, namedGenre);
+          eligible = genreResult.candidates;
+          if (genreResult.mismatch) genreMismatch = namedGenre;
+          const { ordered: reranked, meta } = await rerankEvents(
+            eligible,
+            {
+              semanticQuery: query,
+              prefer: intent.prefer,
+              avoid: rerankAvoid,
+            },
+            context.abortSignal
+          );
+          rerankMeta = meta;
+          results =
+            displayLimit > 1
+              ? applyDiversity(reranked, displayLimit)
+              : reranked.slice(0, displayLimit);
         }
         return { results, totalMatches, searchMode, rerankMeta, eligible };
       };

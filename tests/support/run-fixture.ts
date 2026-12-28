@@ -28,13 +28,13 @@ export function runFixture(
 }
 
 /** Read the fixture result only after a successful exit; stdout is not a reliable fixture data channel. */
-export function runJsonFixture(
+export function runJsonFixture<T = unknown>(
   script: URL,
   args: string[],
   env: Record<string, string>,
   timeoutMs: number,
   runtime?: "bun" | "node"
-) {
+): T {
   const dir = mkdtempSync(join(tmpdir(), "ba-fixture-"));
   try {
     const output = join(dir, "result.json");
@@ -45,7 +45,7 @@ export function runJsonFixture(
       timeoutMs,
       runtime
     );
-    return JSON.parse(readFileSync(output, "utf8"));
+    return JSON.parse(readFileSync(output, "utf8")) as T;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

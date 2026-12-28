@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http worker entrypoint boundary */
 import type { R2Bucket, VectorizeIndex } from "@cloudflare/workers-types";
 import { Effect, Layer } from "effect";
 
