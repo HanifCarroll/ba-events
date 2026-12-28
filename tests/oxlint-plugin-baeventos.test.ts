@@ -23,6 +23,9 @@ function runOxlint(filePath: string, extraRules: Record<string, string> = {}) {
         "baeventos/no-test-landmines": "error",
         "baeventos/require-override-reason": "error",
         "baeventos/no-raw-design-colors": "error",
+        "baeventos/no-module-level-mutable-state": "error",
+        "baeventos/effect-try-needs-catch": "error",
+        "baeventos/no-inline-bilingual-copy": "error",
         ...extraRules,
       },
     })
@@ -274,6 +277,71 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
       );
       const goodRes = runOxlint(goodFile);
       expect(goodRes.exitCode).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("enforces no-module-level-mutable-state, effect-try-needs-catch, and no-inline-bilingual-copy", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ba-oxlint-wave1-"));
+    try {
+      const check = (
+        rel: string,
+        code: string,
+        expectedRule: string | null
+      ) => {
+        const file = path.join(root, rel);
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, code);
+        const res = runOxlint(file);
+        if (expectedRule) {
+          expect(res.exitCode, `${rel}: ${res.output}`).not.toBe(0);
+          expect(res.output, rel).toContain(expectedRule);
+        } else {
+          expect(res.exitCode, `${rel}: ${res.output}`).toBe(0);
+        }
+      };
+
+      check(
+        "src/effect-ui/server/bad-state.ts",
+        `let leaked = 0;\nexport const read = () => leaked;\n`,
+        "no-module-level-mutable-state"
+      );
+      check(
+        "src/effect-ui/server/good-state.ts",
+        `export const read = () => 1;\n`,
+        null
+      );
+      check(
+        "src/features/events/api/bad-try.ts",
+        `import { Effect } from "effect";\nexport const x = Effect.tryPromise(() => Promise.resolve(1));\n`,
+        "effect-try-needs-catch"
+      );
+      check(
+        "src/features/events/api/good-try.ts",
+        `import { Effect } from "effect";\nexport const x = Effect.tryPromise({ try: () => Promise.resolve(1), catch: (cause) => cause });\n`,
+        null
+      );
+      check(
+        "src/effect-ui/components/BadCopy.ts",
+        `export const label = (lang: "es" | "en") => (lang === "en" ? "Save event" : "Guardar evento");\n`,
+        "no-inline-bilingual-copy"
+      );
+      check(
+        "src/effect-ui/components/BadCopyObj.ts",
+        `export const label = { es: "Guardar", en: "Save" };\n`,
+        "no-inline-bilingual-copy"
+      );
+      check(
+        "src/effect-ui/components/GoodLocaleTag.ts",
+        `export const tag = (locale: "es" | "en") => (locale === "es" ? "es-AR" : "en-US");\n`,
+        null
+      );
+      check(
+        "src/shared/copy/good-copy.ts",
+        `export const label = { es: "Guardar", en: "Save" };\n`,
+        null
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

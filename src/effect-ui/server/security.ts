@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http server security boundary (see docs/effect-4.md) */
 import { readOnlyResponse } from "#shared/lib/db/read-only.ts";
 import { isRetiredBloggerPath } from "#shared/lib/posthog-proxy.server.ts";
 

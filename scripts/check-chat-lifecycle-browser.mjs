@@ -21,8 +21,10 @@ import { GuestChatStore } from "${root}/src/effect-ui/services/GuestChatStore.ts
 import { PwaController } from "${root}/src/effect-ui/services/PwaInstall.ts";
 import { getGuestConversationWithMessages } from "${root}/src/shared/lib/client-db/guest-conversations.ts";
 
-(window as any).analytics = [];
-(window as any).getStored = getGuestConversationWithMessages;
+Object.assign(window, {
+  analytics: [],
+  getStored: getGuestConversationWithMessages,
+});
 
 const container = document.createElement("div");
 container.id = "app";

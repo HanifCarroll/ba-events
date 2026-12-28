@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import { Router } from "@effect/ui";
 import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { TestHost } from "@effect/ui/testing";

@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/experimental-api-usage -- allowlisted Effect UI SSR & DevTools Vite plugins (see docs/effect-4.md) */
 import fs from "node:fs";
 import path from "node:path";
 

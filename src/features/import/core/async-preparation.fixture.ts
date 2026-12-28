@@ -159,10 +159,9 @@ for (mode of [
 ]) {
   started = [];
   writes = [];
-  // oxlint-disable-next-line no-loop-func -- sequential fixture loop
-  gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const deferred = Promise.withResolvers<void>();
+  gate = deferred.promise;
+  release = deferred.resolve;
   let settled = false;
   const running = Effect.runPromise(
     coordinator(client as never, {

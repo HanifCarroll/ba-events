@@ -4,6 +4,7 @@ import { readFileSync, statSync } from "node:fs";
 import { Schema } from "effect";
 
 import { toStrictJsonSchema } from "#shared/contracts/primitives.ts";
+import { hasControlOrNewline } from "#shared/lib/utils/control-chars.ts";
 
 import type { FormatKey } from "./formats.ts";
 import type { Investigation } from "./investigation.ts";
@@ -91,8 +92,7 @@ export function validateReview<T extends ReviewOutput>(
       text !== null &&
       text.length <= max &&
       text.trim() !== "" &&
-      // oxlint-disable-next-line no-control-regex -- intentional control-character rejection
-      !/[\r\n\x00-\x1f\x7f]/u.test(text);
+      !hasControlOrNewline(text);
     if (item.verdict === "ok")
       return (
         item.field === null && item.reason === null && item.question === null

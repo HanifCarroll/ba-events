@@ -1,5 +1,7 @@
 import { Marked, Renderer, type Tokens } from "marked";
 
+import { stripControlChars } from "#shared/lib/utils/control-chars.ts";
+
 const HTML_ESCAPE_MAP: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",
@@ -18,8 +20,7 @@ function safeUrl(
 ): string | null {
   if (!raw) return null;
   // Strip ASCII control characters and surrounding whitespace before URL parsing.
-  // oxlint-disable-next-line no-control-regex -- intentional control-character strip
-  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+  const cleaned = stripControlChars(raw, "").trim();
   if (!cleaned) return null;
   try {
     const url = new URL(cleaned);

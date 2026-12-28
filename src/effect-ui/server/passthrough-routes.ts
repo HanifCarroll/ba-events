@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http router boundary (see docs/effect-4.md) */
 import { Effect } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 

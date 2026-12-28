@@ -1,5 +1,3 @@
-/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/rpc contract (see docs/effect-4.md) */
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 

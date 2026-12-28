@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http service boundary */
 import { Clock, Context, Effect, Layer, Option } from "effect";
 import {
   FetchHttpClient,

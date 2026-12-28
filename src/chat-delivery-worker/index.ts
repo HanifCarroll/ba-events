@@ -777,6 +777,40 @@ export class ChatDelivery {
       const decoder = new TextDecoder();
       const events = new ChatEventDecoder();
       try {
+        const handleFrame = async (data: string, currentFence: number) => {
+          const metadata =
+            await this.state.storage.get<StoredMetadata>("metadata");
+          if (
+            metadata &&
+            metadata.phase !== "expired" &&
+            !terminal(metadata) &&
+            metadata.fence === currentFence
+          ) {
+            if (stage === "commit") {
+              batchBytes += encoder.encode(data).byteLength;
+              if (batchBytes > 512 * 1024)
+                throw new Error("Final response exceeds delivery limit");
+              batch.push(data);
+              const parsedChunk = parseChunk(data);
+              if (parsedChunk.type === "finish") {
+                await this.publishFinal(metadata, batch);
+                timing.mark("final_published");
+                completed = true;
+              }
+            } else {
+              await this.append(metadata, data);
+              completed ||= terminal(metadata);
+              const parsedChunk = parseChunk(data);
+              if (
+                !previewPublished &&
+                parsedChunk.type === CHAT_PROGRESS_CHUNK
+              ) {
+                previewPublished = true;
+                timing.mark("first_preview_published");
+              }
+            }
+          }
+        };
         while (!controller.signal.aborted) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -786,41 +820,7 @@ export class ChatDelivery {
             const data = eventData(frame);
             const currentFence = fence;
             if (data && data !== CHAT_DONE)
-              // oxlint-disable-next-line no-loop-func -- sequential serialize() awaited per frame
-              await this.serialize(async () => {
-                const metadata =
-                  await this.state.storage.get<StoredMetadata>("metadata");
-                if (
-                  metadata &&
-                  metadata.phase !== "expired" &&
-                  !terminal(metadata) &&
-                  metadata.fence === currentFence
-                ) {
-                  if (stage === "commit") {
-                    batchBytes += encoder.encode(data).byteLength;
-                    if (batchBytes > 512 * 1024)
-                      throw new Error("Final response exceeds delivery limit");
-                    batch.push(data);
-                    const parsedChunk = parseChunk(data);
-                    if (parsedChunk.type === "finish") {
-                      await this.publishFinal(metadata, batch);
-                      timing.mark("final_published");
-                      completed = true;
-                    }
-                  } else {
-                    await this.append(metadata, data);
-                    completed ||= terminal(metadata);
-                    const parsedChunk = parseChunk(data);
-                    if (
-                      !previewPublished &&
-                      parsedChunk.type === CHAT_PROGRESS_CHUNK
-                    ) {
-                      previewPublished = true;
-                      timing.mark("first_preview_published");
-                    }
-                  }
-                }
-              });
+              await this.serialize(() => handleFrame(data, currentFence));
           }
         }
       } finally {

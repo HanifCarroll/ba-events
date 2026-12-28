@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api OpenApi boundary (see docs/effect-4.md) */
 import { OpenApi } from "effect/http-api";
 
 import {
@@ -11,15 +10,16 @@ import {
 
 import { BaEventosApi } from "../api/BaEventosApi.ts";
 
-let cachedOpenApiJson: string | undefined;
-
-export function buildOpenApiJson(): string {
-  if (!cachedOpenApiJson) {
-    const spec = OpenApi.fromApi(BaEventosApi);
-    cachedOpenApiJson = JSON.stringify(spec, null, 2);
-  }
-  return cachedOpenApiJson;
-}
+export const buildOpenApiJson: () => string = (() => {
+  let cachedOpenApiJson: string | undefined;
+  return () => {
+    if (!cachedOpenApiJson) {
+      const spec = OpenApi.fromApi(BaEventosApi);
+      cachedOpenApiJson = JSON.stringify(spec, null, 2);
+    }
+    return cachedOpenApiJson;
+  };
+})();
 
 export function buildMcpDiscoveryDocument(appOrigin = PUBLIC_APP_URL) {
   const origin = appOrigin.replace(/\/+$/, "");

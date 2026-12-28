@@ -1,4 +1,3 @@
-/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import { Context, Effect, Layer, Schema } from "effect";
 
 import { getFallbackConversationTitle } from "#features/chat/lib/title.ts";

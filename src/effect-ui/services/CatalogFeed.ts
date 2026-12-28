@@ -1,5 +1,3 @@
-/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http client boundary (see docs/effect-4.md) */
 import { Command, Query } from "@effect/ui";
 import { Context, Effect, Layer, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";

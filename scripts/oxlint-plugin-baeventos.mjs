@@ -643,6 +643,215 @@ const plugin = {
         };
       },
     },
+
+    "no-module-level-mutable-state": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Disallow top-level let/var declarations in server/Worker runtime modules because module state leaks across requests.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const filename = normalizeFilename(context);
+        const rel = extractSrcRelPath(filename);
+        if (!rel || isNonProductionFile(rel)) return {};
+        const isServerWorkerRuntime =
+          rel.startsWith("src/effect-ui/server/") ||
+          rel === "src/effect-ui/worker.ts" ||
+          rel === "src/effect-ui/entry.server.ts" ||
+          rel.startsWith("src/chat-delivery-worker/") ||
+          rel.startsWith("src/jobs-worker/") ||
+          rel.startsWith("src/mcp-worker/") ||
+          rel.startsWith("src/telegram-worker/") ||
+          rel.startsWith("src/shared/runtime/") ||
+          rel.startsWith("src/shared/lib/db/");
+        if (!isServerWorkerRuntime) return {};
+        // Test-only ambient binding hook lives in request-bindings.server.ts.
+        if (rel === "src/shared/lib/db/request-bindings.server.ts") return {};
+        return {
+          VariableDeclaration(node) {
+            if (node.kind !== "let" && node.kind !== "var") return;
+            const parent = node.parent;
+            const isTopLevel =
+              parent?.type === "Program" ||
+              (parent?.type === "ExportNamedDeclaration" &&
+                parent.parent?.type === "Program");
+            if (!isTopLevel) return;
+            context.report({
+              node,
+              message:
+                "Top-level mutable state leaks across Worker requests and isolates. Use const, request-scoped AsyncLocalStorage/Layer, or Effect Ref instead.",
+            });
+          },
+        };
+      },
+    },
+
+    "effect-try-needs-catch": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Require Effect.try and Effect.tryPromise to pass { try, catch } with an explicit error mapper in runtime files.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const filename = normalizeFilename(context);
+        const rel = extractSrcRelPath(filename);
+        if (!rel || isNonProductionFile(rel)) return {};
+        return {
+          CallExpression(node) {
+            if (
+              node.callee?.type !== "MemberExpression" ||
+              node.callee.object?.type !== "Identifier" ||
+              node.callee.object.name !== "Effect" ||
+              node.callee.property?.type !== "Identifier" ||
+              (node.callee.property.name !== "try" &&
+                node.callee.property.name !== "tryPromise")
+            ) {
+              return;
+            }
+            const firstArg = node.arguments[0];
+            if (!firstArg) return;
+            if (firstArg.type !== "ObjectExpression") {
+              context.report({
+                node,
+                message: `Effect.${node.callee.property.name} without an explicit catch produces UnknownException. Pass { try: () => ..., catch: (cause) => ... }.`,
+              });
+              return;
+            }
+            const hasCatch = firstArg.properties.some(
+              (prop) =>
+                prop.type === "Property" &&
+                ((prop.key?.type === "Identifier" &&
+                  prop.key.name === "catch") ||
+                  (prop.key?.type === "Literal" && prop.key.value === "catch"))
+            );
+            if (!hasCatch) {
+              context.report({
+                node,
+                message: `Effect.${node.callee.property.name} object form requires a catch handler.`,
+              });
+            }
+          },
+        };
+      },
+    },
+
+    "no-inline-bilingual-copy": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Keep bilingual UI/bot/email copy inside src/shared/copy/ instead of inline locale ternaries or { es, en } string maps.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const filename = normalizeFilename(context);
+        const rel = extractSrcRelPath(filename);
+        if (!rel || isNonProductionFile(rel)) return {};
+        if (
+          rel.startsWith("src/shared/copy/") ||
+          rel.startsWith("src/shared/lib/background/providers/") ||
+          rel.startsWith("src/features/discovery/lib/guide-pages") ||
+          rel === "src/features/discovery/lib/seo-schema.ts" ||
+          rel === "src/features/chat/api/agent/orchestrate.ts" ||
+          rel === "src/effect-ui/i18n.ts"
+        ) {
+          return {};
+        }
+
+        const isLocaleToken = (str) => {
+          const trimmed = str.trim();
+          if (
+            trimmed === "" ||
+            trimmed.startsWith("/") ||
+            trimmed.startsWith("https://")
+          ) {
+            return true;
+          }
+          if (/^(?:es|en)(?:[-_][A-Z]{2})?$/.test(trimmed)) return true;
+          if (/^(?:h12|h23|numeric|2-digit)$/.test(trimmed)) return true;
+          if (
+            trimmed === "d 'de' MMM" ||
+            trimmed === "MMM d" ||
+            trimmed === "EEEE d 'de' MMMM" ||
+            trimmed === "EEEE, MMMM d" ||
+            trimmed === "d 'de' MMMM 'de' yyyy 'a las' HH:mm" ||
+            trimmed === "MMMM d, yyyy, h:mm aaa"
+          ) {
+            return true;
+          }
+          return false;
+        };
+
+        const isLangComparison = (test) => {
+          if (!test || test.type !== "BinaryExpression") return false;
+          if (test.operator !== "===" && test.operator !== "!==") return false;
+          const isLangId = (node) =>
+            (node?.type === "Identifier" &&
+              (node.name === "lang" || node.name === "locale")) ||
+            (node?.type === "MemberExpression" &&
+              node.property?.type === "Identifier" &&
+              (node.property.name === "lang" ||
+                node.property.name === "locale"));
+          const isLocaleLit = (node) =>
+            node?.type === "Literal" &&
+            (node.value === "es" || node.value === "en");
+          return (
+            (isLangId(test.left) && isLocaleLit(test.right)) ||
+            (isLangId(test.right) && isLocaleLit(test.left))
+          );
+        };
+
+        const stringLit = (node) =>
+          node?.type === "Literal" && typeof node.value === "string"
+            ? node.value
+            : null;
+
+        return {
+          ConditionalExpression(node) {
+            if (!isLangComparison(node.test)) return;
+            const left = stringLit(node.consequent);
+            const right = stringLit(node.alternate);
+            if (left === null || right === null) return;
+            if (isLocaleToken(left) && isLocaleToken(right)) return;
+            context.report({
+              node,
+              message:
+                "Move inline bilingual copy into src/shared/copy/ instead of branching on lang/locale with string literals.",
+            });
+          },
+          ObjectExpression(node) {
+            const props = node.properties.filter((p) => p.type === "Property");
+            if (props.length !== 2) return;
+            const byKey = new Map();
+            for (const prop of props) {
+              const key =
+                prop.key?.type === "Identifier"
+                  ? prop.key.name
+                  : prop.key?.type === "Literal"
+                    ? String(prop.key.value)
+                    : null;
+              if (key) byKey.set(key, prop.value);
+            }
+            const esVal = stringLit(byKey.get("es"));
+            const enVal = stringLit(byKey.get("en"));
+            if (esVal === null || enVal === null) return;
+            if (isLocaleToken(esVal) && isLocaleToken(enVal)) return;
+            context.report({
+              node,
+              message:
+                "Move inline { es, en } bilingual copy object into src/shared/copy/.",
+            });
+          },
+        };
+      },
+    },
   },
 };
 

@@ -23,7 +23,8 @@
     "todayHeading": "Hoy en {{barrio}}",
     "weekHeading": "Esta semana en {{barrio}}",
     "nearbyHeading": "Cerca de {{barrio}} esta semana",
-    "cityFallbackHeading": "Más eventos esta semana en Buenos Aires"
+    "cityFallbackHeading": "Más eventos esta semana en Buenos Aires",
+    "emptyDescription": "Agenda cultural en {{barrio}}, Buenos Aires: teatro, música en vivo, ferias y actividades gratis hoy y esta semana en BA Eventos."
   },
   "/lugares/{slug}": {
     "title": "{{venue}}: agenda y próximos eventos | BA Eventos",
@@ -73,6 +74,7 @@
     "todayHeading": "Today in {{barrio}}",
     "weekHeading": "This week in {{barrio}}",
     "nearbyHeading": "Near {{barrio}} this week",
-    "cityFallbackHeading": "More events this week in Buenos Aires"
+    "cityFallbackHeading": "More events this week in Buenos Aires",
+    "emptyDescription": "Live music, independent theater, fairs, and free cultural events in {{barrio}}, Buenos Aires today and this week on BA Eventos."
   }
 }

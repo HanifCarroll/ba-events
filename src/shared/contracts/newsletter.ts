@@ -1,4 +1,3 @@
-/* oxlint-disable no-redeclare -- Effect Schema exports value and type with the same name */
 import { Schema } from "effect";
 
 import { EVENT_KINDS } from "#shared/lib/event-kind.ts";

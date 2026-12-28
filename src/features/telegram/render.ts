@@ -12,6 +12,7 @@ import type {
   CanonicalChatResponse,
   CanonicalChatEventPayload,
 } from "#shared/lib/types.ts";
+import { stripNonWhitespaceControlChars } from "#shared/lib/utils/control-chars.ts";
 
 import type { TelegramInlineKeyboardMarkup } from "./client.ts";
 
@@ -23,20 +24,19 @@ export interface TelegramRenderedMessage {
 }
 
 function plain(value: string, max = 500): string {
-  return (
+  return stripNonWhitespaceControlChars(
     value
       .replace(/<[^>]*>/g, "")
       .replace(/[\\*_`~#[\]>]/g, "")
-      .replace(/\r\n?/g, "\n")
-      // oxlint-disable-next-line no-control-regex -- intentional control-character strip
-      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
-      .split("\n")
-      .map((line) => line.replace(/[ \t]+/g, " ").trim())
-      .join("\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim()
-      .slice(0, max)
-  );
+      .replace(/\r\n?/g, "\n"),
+    " "
+  )
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, max);
 }
 
 function httpsUrl(value: string | null | undefined): string | null {

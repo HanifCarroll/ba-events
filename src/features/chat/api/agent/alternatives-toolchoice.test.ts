@@ -3,7 +3,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { runAgentFixture } from "./run-agent-fixture.ts";
 
 describe("alternatives over the DeepSeek HTTP transport", () => {
-  let results: ReturnType<typeof runAgentFixture>;
+  let results: Record<
+    string,
+    {
+      prompt: string;
+      first: Record<string, unknown>;
+      repeat: Record<string, unknown>;
+    }
+  >;
   beforeAll(() => {
     results = runAgentFixture(
       new URL("./alternatives-toolchoice.fixture.ts", import.meta.url)

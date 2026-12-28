@@ -1,4 +1,5 @@
 import { getSurfaceCopy } from "#shared/copy/index.ts";
+import { hasControlChar } from "#shared/lib/utils/control-chars.ts";
 
 export interface RecommendationFraming {
   acknowledgement: string;
@@ -18,8 +19,6 @@ const REASON_MARKER = /^REASON_(\d+)\s*:/i;
 const BULLET = /^(?:[-*•]|\d+[.)])\s*/;
 const DIGIT = /\d/;
 const CURRENCY = /[$€£¥]|\b(?:ARS|USD)\b/i;
-// oxlint-disable-next-line no-control-regex -- intentional control-character strip
-const CONTROL = /[\u0000-\u001F\u007F]/;
 
 export function warmRecommendationFallback(
   locale: "en" | "es",
@@ -60,7 +59,7 @@ function validLine(
   return (
     value.length > 0 &&
     value.length <= MAX_LINE &&
-    !CONTROL.test(value) &&
+    !hasControlChar(value) &&
     !URL.test(value) &&
     !DIGIT.test(value) &&
     !CURRENCY.test(value) &&
@@ -74,7 +73,7 @@ export function isValidRecommendationReason(value: unknown): value is string {
     typeof value === "string" &&
     value.length > 0 &&
     value.length <= MAX_REASON &&
-    !CONTROL.test(value) &&
+    !hasControlChar(value) &&
     !URL.test(value) &&
     !CURRENCY.test(value) &&
     !BULLET.test(value)
@@ -86,7 +85,7 @@ function normalizeRecommendationReason(value: string): string | null {
   if (
     !cleaned ||
     cleaned.length > MAX_LINE ||
-    CONTROL.test(cleaned) ||
+    hasControlChar(cleaned) ||
     URL.test(cleaned) ||
     CURRENCY.test(cleaned) ||
     BULLET.test(cleaned)
@@ -112,7 +111,7 @@ function extractFramingLines(
   if (
     ack.length !== 1 ||
     next.length !== 1 ||
-    lines.some((line) => CONTROL.test(line))
+    lines.some((line) => hasControlChar(line))
   )
     return null;
   const acknowledgement = cleanLine(ack[0].replace(/^ACK\s*:\s*/i, ""));
@@ -160,7 +159,7 @@ export function extractRecommendationResponse(
   const reasons = new Map<number, string>();
   for (const line of lines.filter((candidate) => !MARKER.test(candidate))) {
     const marker = line.match(REASON_MARKER);
-    if (!marker || CONTROL.test(line)) return null;
+    if (!marker || hasControlChar(line)) return null;
     const ordinal = Number(marker[1]);
     const reason = normalizeRecommendationReason(
       line.replace(REASON_MARKER, "")
@@ -195,7 +194,7 @@ export function extractRecommendationReasons(
   const reasons: string[] = [];
   for (const [index, line] of lines.entries()) {
     const marker = line.match(REASON_MARKER);
-    if (!marker || Number(marker[1]) !== index + 1 || CONTROL.test(line))
+    if (!marker || Number(marker[1]) !== index + 1 || hasControlChar(line))
       return null;
     const reason = normalizeRecommendationReason(
       line.replace(REASON_MARKER, "")

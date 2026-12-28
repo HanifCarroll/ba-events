@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Data, Effect, Schema } from "effect";
 
 import {
   foldDiacritics,
@@ -218,32 +218,39 @@ export function usigMatchesStreet(
   return true;
 }
 
+class UsigLookupError extends Data.TaggedError("UsigLookupError")<{
+  readonly cause: unknown;
+}> {}
+
 /** USIG can suggest fuzzy matches. Confirm the exact CABA street and height before reading their barrio. */
 export function lookupUsig(address: string, key: string, explicit: boolean) {
   const height = Number(key.split(" ").at(-1));
-  return Effect.tryPromise(async () => {
-    const candidates = Schema.decodeUnknownResult(usigAddresses)(
-      await readUsig("https://servicios.usig.buenosaires.gob.ar/normalizar", {
-        direccion: address,
-      })
-    );
-    if (candidates._tag !== "Success") return null;
-    const exact = candidates.success.direccionesNormalizadas.filter(
-      (item) =>
-        item.altura === height && usigMatchesStreet(item.nombre_calle, key)
-    );
-    const city = exact.filter((item) => item.cod_partido === "caba");
-    if (!city.length) return null;
-    if (!explicit && city.length !== exact.length)
-      return "provincia-namesake" as const;
-    if (new Set(city.map((item) => item.cod_calle)).size > 1)
-      return "ambiguous" as const;
-    const area = Schema.decodeUnknownResult(usigArea)(
-      await readUsig("https://ws.usig.buenosaires.gob.ar/datos_utiles", {
-        calle: city[0].nombre_calle,
-        altura: String(height),
-      })
-    );
-    return area._tag === "Success" ? barrio(area.success.barrio) : null;
+  return Effect.tryPromise({
+    try: async () => {
+      const candidates = Schema.decodeUnknownResult(usigAddresses)(
+        await readUsig("https://servicios.usig.buenosaires.gob.ar/normalizar", {
+          direccion: address,
+        })
+      );
+      if (candidates._tag !== "Success") return null;
+      const exact = candidates.success.direccionesNormalizadas.filter(
+        (item) =>
+          item.altura === height && usigMatchesStreet(item.nombre_calle, key)
+      );
+      const city = exact.filter((item) => item.cod_partido === "caba");
+      if (!city.length) return null;
+      if (!explicit && city.length !== exact.length)
+        return "provincia-namesake" as const;
+      if (new Set(city.map((item) => item.cod_calle)).size > 1)
+        return "ambiguous" as const;
+      const area = Schema.decodeUnknownResult(usigArea)(
+        await readUsig("https://ws.usig.buenosaires.gob.ar/datos_utiles", {
+          calle: city[0].nombre_calle,
+          altura: String(height),
+        })
+      );
+      return area._tag === "Success" ? barrio(area.success.barrio) : null;
+    },
+    catch: (cause) => new UsigLookupError({ cause }),
   }).pipe(Effect.orElseSucceed(() => null));
 }

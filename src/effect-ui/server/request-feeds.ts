@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
 import { Effect, Layer, Stream } from "effect";
 
 import type { EventWithVenue } from "#shared/lib/types.ts";

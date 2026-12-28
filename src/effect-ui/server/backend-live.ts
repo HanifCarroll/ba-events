@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- allowlisted effect/http-api + effect/rpc server layer (see docs/effect-4.md) */
 import { Clock, Effect, Layer, Schema } from "effect";
 
 import { checkApiRateLimit } from "#features/auth/api/rate-limit.server.ts";
