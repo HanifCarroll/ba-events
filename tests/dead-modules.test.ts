@@ -30,19 +30,8 @@ const ALIAS_PREFIXES: ReadonlyArray<readonly [string, string]> = [
 
 const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".mts", ".cts"];
 
-// Pre-existing unreferenced legacy files tracked for Wave 2 cleanup; no new unreachable files may be added.
-const ALLOWLIST = new Set<string>([
-  "src/features/auth/hooks/better-auth-session-sync.ts",
-  "src/features/chat/lib/landing-prompt.ts",
-  "src/features/chat/lib/messages.ts",
-  "src/features/chat/lib/speech-recognition.ts",
-  "src/features/events/lib/saved.ts",
-  "src/features/import/config/enrichment-config.ts",
-  "src/features/import/scrapers/meetup/venue-enrichment.ts",
-  "src/lib/index.ts",
-  "src/shared/lib/utils/debounce.ts",
-  "src/shared/lib/utils/index.ts",
-]);
+// All legacy unreachable modules have been removed; no unreachable src/ modules are allowed.
+const ALLOWLIST = new Set<string>();
 
 function isProductionSrcFile(rel: string): boolean {
   if (!rel.startsWith("src/")) return false;
