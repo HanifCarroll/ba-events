@@ -147,9 +147,9 @@ function discovery(route, name) {
   };
 }
 
-function missingPageScript(chunk, route, name) {
-  return async ({ p, go, event }) => {
-    const path = route ?? event("past");
+function missingPageScript(chunk, name, open) {
+  return async (env) => {
+    const { p } = env;
     const asset = new RegExp(`/assets/${chunk}-[^/]+\\.js$`);
     await p.addInitScript(() => {
       // Capture the page after the one automatic retry has already been used.
@@ -160,7 +160,7 @@ function missingPageScript(chunk, route, name) {
     });
     await p.route(asset, (request) => request.abort());
     const [response] = await Promise.all([
-      go(path),
+      open(env),
       p.waitForEvent("requestfailed", (request) => asset.test(request.url())),
     ]);
     assert.equal(response?.status(), 200);
@@ -177,8 +177,8 @@ export const scenarios = [
     steps: {
       "event-page-script-unavailable": missingPageScript(
         "EventDetailPage",
-        null,
-        "Tarde de canciones"
+        "Tarde de canciones",
+        ({ go, event }) => go(event("past"))
       ),
     },
   },
@@ -186,8 +186,27 @@ export const scenarios = [
     steps: {
       "agenda-page-script-unavailable": missingPageScript(
         "AgendaPage",
-        "/agenda/barrio/almagro",
-        "Qué hacer en Almagro hoy y esta semana"
+        "Qué hacer en Almagro hoy y esta semana",
+        async ({ p, go, event }) => {
+          assert.equal((await go(event("past")))?.status(), 200);
+          await p.waitForFunction(
+            () =>
+              sessionStorage.getItem(
+                `ba-preload-reload:${location.pathname}`
+              ) === null
+          );
+          await barrioAgenda(p).click();
+          await visible(copy(main(p), "No pudimos cargar esta vista."));
+          const [response] = await Promise.all([
+            p.waitForResponse(
+              (res) =>
+                res.request().isNavigationRequest() &&
+                new URL(res.url()).pathname === "/agenda/barrio/almagro"
+            ),
+            link(main(p), "Recargar").click(),
+          ]);
+          return response;
+        }
       ),
     },
   },

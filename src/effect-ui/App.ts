@@ -242,6 +242,8 @@ export const AppNoDeps = AppDef.make({
               h.p.children(t(locale, "app_load_view_error")),
               h.a
                 .attr("href", AppRoute.print(model.route))
+                // Bypass the router so the link requests a fresh document.
+                .attr("target", "_top")
                 .class(
                   "inline-flex min-h-10 items-center rounded-full border border-border px-4 text-xs font-medium text-foreground hover:border-primary"
                 )

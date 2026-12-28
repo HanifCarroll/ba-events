@@ -4646,7 +4646,7 @@
       "id": "agenda-page-script-unavailable",
       "title": "Barrio agenda when its script cannot load",
       "route": "/agenda/barrio/{slug}",
-      "description": "A direct visit keeps the Barrio agenda and its links visible when the browser cannot load its script.",
+      "description": "The reload link opens a fresh Barrio agenda document and keeps it visible even when the browser still cannot load its script.",
       "viewport": "desktop",
       "area": "agenda",
       "phone": {
@@ -4780,7 +4780,7 @@
       "branches": [
         {
           "from": "event-past",
-          "action": "Opens the barrio agenda in a new tab when its script cannot load",
+          "action": "Follows the barrio agenda link, then taps Recargar when its script cannot load",
           "to": "agenda-page-script-unavailable",
           "kind": "alt"
         }
