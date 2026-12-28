@@ -1,4 +1,7 @@
-import type { D1Database } from "@cloudflare/workers-types";
+import type {
+  D1Database,
+  D1PreparedStatement,
+} from "@cloudflare/workers-types";
 /**
  * The public catalog reads on real Miniflare D1, through the same `client.server.ts` functions the routes call, with
  * the env's `DB` recorded by `bindTestRequestBindings` as the SvelteKit hook and the MCP Worker do.
@@ -12,7 +15,11 @@ import {
   it,
 } from "@effect/vitest";
 import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 
+import { readDiscoveryAgenda } from "#features/discovery/api/read-agenda.server.ts";
+import { getStandaloneEventDetailDataEffect } from "#features/discovery/api/standalone-event-detail.server.ts";
+import { selectRelatedEventCards } from "#features/discovery/lib/place-pages.ts";
 import { serveArtwork } from "#features/events/api/artwork.server.ts";
 import { getEventDetailDataEffect } from "#features/events/api/detail.server.ts";
 import { homeWindow, selectHomeView } from "#features/events/lib/home-feed.ts";
@@ -37,7 +44,10 @@ import {
 } from "./client.server.ts";
 import { discoveryAgendaD1, eventsByIdsD1 } from "./event-reads-d1.server.ts";
 import { intakePriceAdvance } from "./intake-admission.ts";
-import { bindTestRequestBindings } from "./request-bindings.server.ts";
+import {
+  bindTestRequestBindings,
+  withRequestBindingsEffect,
+} from "./request-bindings.server.ts";
 let db: D1Database;
 let dispose: () => Promise<void>;
 beforeAll(async () => {
@@ -168,6 +178,134 @@ async function linkIntakeEvidence(
 }
 
 describe("public event reads on D1", () => {
+  it.effect("does not read the full Agenda for each event detail", () =>
+    Effect.gen(function* () {
+      const now = Date.parse("2026-11-27T20:00:00.000Z");
+      yield* TestClock.setTime(now);
+      const current = yield* Effect.promise(() =>
+        event("Actual", { starts_at: new Date(now).toISOString() })
+      );
+      const related = yield* Effect.promise(() =>
+        event("Hoy", { starts_at: "2026-11-27T22:00:00.000Z", scope: "in" })
+      );
+      yield* Effect.promise(() =>
+        db
+          .prepare(`WITH RECURSIVE later(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM later WHERE n<500)
+          INSERT INTO events (id, name, source, starts_at, scope, image_url)
+          SELECT 'later-'||n, 'Otra semana', 'luma', '2027-03-01T18:00:00.000Z', 'in', 'flyer' FROM later`)
+          .run()
+      );
+      const statements: D1PreparedStatement[] = [];
+      const DB = {
+        batch: db.batch.bind(db),
+        prepare(sql: string) {
+          const statement = db.prepare(sql);
+          return {
+            bind(...values: unknown[]) {
+              const bound = statement.bind(...values);
+              statements.push(bound);
+              return bound;
+            },
+          };
+        },
+      };
+      const detail = yield* withRequestBindingsEffect(
+        { DB },
+        getStandaloneEventDetailDataEffect(current)
+      );
+      expect(statements).toHaveLength(3);
+      // Replay the exact reads together because D1's first() omits row counts.
+      const results = yield* Effect.promise(() => db.batch(statements));
+      expect(results.reduce((n, r) => n + r.meta.rows_read, 0)).toBeLessThan(
+        100
+      );
+      expect(detail.relatedAgenda?.cards.map((card) => card.id)).toEqual([
+        related,
+      ]);
+    })
+  );
+
+  it.effect.each([
+    { scenario: "fewer than four", barrio: "Núñez", extra: 0, count: 2 },
+    { scenario: "same barrio", barrio: "Núñez", extra: 6, count: 4 },
+    { scenario: "adjacent barrios", barrio: "Belgrano", extra: 6, count: 4 },
+    { scenario: "city fallback", barrio: "San Telmo", extra: 6, count: 4 },
+    { scenario: "hidden location", barrio: null, extra: 6, count: 4 },
+  ])("matches the full Agenda for $scenario", ({ barrio, extra, count }) =>
+    Effect.gen(function* () {
+      const now = new Date("2026-11-27T20:00:00.000Z");
+      yield* TestClock.setTime(now.getTime());
+      const current = yield* Effect.promise(async () => {
+        const room = await venue("Sala", { neighborhood: "Núñez" });
+        const fields = {
+          starts_at: "2026-11-27T23:00:00.000Z",
+          scope: "in",
+          venue_id: room,
+        } as const;
+        const currentId = await event("Señal", {
+          ...fields,
+          location_hidden: !barrio,
+        });
+        const other = await venue("Otro espacio", { neighborhood: "Núñez" });
+        const show = (name: string, venue_id: string, start: string) =>
+          event(name, {
+            ...fields,
+            venue_id,
+            starts_at: `2026-11-${start}:00.000Z`,
+          });
+        await show("SENAL!", room, "28T01:00");
+        await show("Señal", room, "28T23:00");
+        // The first slot has started. Four future slots still yield only one card.
+        await show("Función", other, "27T19:00");
+        const slot = await show("FUNCION", other, "28T01:00");
+        await show("Función", other, "28T01:30");
+        await show("Función", other, "28T02:00");
+        await show("Función", other, "28T02:30");
+        await linkIntakeEvidence([slot]);
+        await db
+          .prepare("UPDATE events SET scope = 'in' WHERE id = ?")
+          .bind(slot)
+          .run();
+        const early = { ...fields, starts_at: "2026-11-27T21:00:00.000Z" };
+        await event("Cancelado", { ...early, status: "canceled" });
+        await event("Postergado", { ...early, status: "postponed" });
+        await event("Oculto", { ...early, location_hidden: true });
+        await event("Sin confirmar", { ...early, location_tba: true });
+        await show("Terminado", room, "27T17:00");
+        if (extra) {
+          await event("Muestra en curso", {
+            ...fields,
+            starts_at: "2026-11-25T12:00:00.000Z",
+            ends_at: "2026-11-28T23:00:00.000Z",
+          });
+        }
+        await event("Sin foto", { ...early, image_url: null });
+        await event("Fuera", { ...early, scope: "out" });
+        const ties = Array.from({ length: extra }, (_, i) => {
+          const venueId = id();
+          return [
+            db
+              .prepare(
+                "INSERT INTO venues (id, name, neighborhood) VALUES (?, ?, ?)"
+              )
+              .bind(venueId, `Sala ${i}`, barrio ?? "San Telmo"),
+            db
+              .prepare(`INSERT INTO events (id, name, source, starts_at, scope, venue_id, image_url)
+              VALUES (?, ?, 'luma', ?, 'in', ?, 'flyer')`)
+              .bind(id(), `Empate ${i}`, fields.starts_at, venueId),
+          ];
+        });
+        if (ties.length) await db.batch(ties.flat());
+        return currentId;
+      });
+      const previous = yield* Effect.promise(() => readDiscoveryAgenda(now));
+      const detail = yield* getStandaloneEventDetailDataEffect(current);
+      const expected = selectRelatedEventCards(previous, detail.event, 4);
+      expect(expected?.cards).toHaveLength(count);
+      expect(detail.relatedAgenda).toEqual(expected);
+    })
+  );
+
   it("looks up the agenda price qualifier by event ID instead of scanning intake plans per event", async () => {
     const { results } = await db
       .prepare(

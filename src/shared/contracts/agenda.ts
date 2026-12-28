@@ -35,6 +35,7 @@ export type HomeAgendaEvent = HomeEventCard & {
 };
 
 export const HOME_FALLBACK_LIMIT = 4;
+export const RELATED_EVENT_LIMIT = 4;
 export const HOME_EVENT_DEFAULT_DURATION_MS = UNKNOWN_END_DURATION_MS;
 // The catalog's date-only night ends at 04:00 Buenos Aires time (28 hours from local midnight).
 export const HOME_DOORS_ONLY_DURATION_MS = 28 * 60 * 60 * 1000;
