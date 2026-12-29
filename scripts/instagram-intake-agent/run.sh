@@ -6,8 +6,8 @@
 # exception report to a file, which goes to #alerts unless it is exactly NOTHING TO REPORT. A model's stdout is never
 # the report. Review sessions list the observations they leave pending in a per-run deferral file, and later
 # batches skip them. Every collect, review, and venues session writes a completion note to its own .done file.
-# A failed phase, a missing completion note, a failed pending count, or a missing report raises pro/ba-events-intake on the VPS's
-# shared alert list, naming what failed; a good run clears it.
+# A failed phase, a missing phase or completion note, a failed pending count, or a missing report raises
+# pro/ba-events-intake on the VPS's shared alert list, naming what failed; a good run clears it.
 # The report phase also writes the fixes for Hermes (tool bugs and verified catalog errors the operator can't fix)
 # to a per-run fixes file. When it isn't empty, run.sh raises the separate key pro/ba-events-intake/fixes, whose
 # Hermes triage fixes them; otherwise it resolves that key quietly. The fixes key never fails the run, and a run
@@ -225,11 +225,18 @@ fail() { # fail <phase> <why>: record a failure for the alert and for the report
 
 ba_time() { TZ=America/Argentina/Buenos_Aires date +%H:%M; }
 
+has_phase_note() { # has_phase_note <phase> <notes file> <first new byte>
+  # Read the whole append: grep -q could close the pipe early and fail tail under pipefail.
+  tail -c "+$3" "$2" | grep -Ev \
+    -e '^[[:space:]]*$' -e "^[[:space:]]*\[$1([[:space:]][^]]*)?\][[:space:]]*$" >/dev/null
+}
+
 phase() { # phase <name> <minutes> [batch number] [slice file] [notes override] [deferred override] [export out]
-  local name="$1" minutes="$2" label="$1${3:+ $3}" rc
+  local name="$1" minutes="$2" label="$1${3:+ $3}" rc first_byte
   local done_file="$state/runs/$day.$name${3:+-$3}.done"
   local slice_file="${4:-}" notes_file="${5:-$notes}" deferred_file="${6:-$deferred}" export_out="${7:-}"
   rm -f "$done_file"
+  first_byte=$(( $(wc -c <"$notes_file") + 1 ))
   echo "phase $label start $(date -u +%FT%TZ) limit=${minutes}m" >>"$log"
   INTAKE_PHASE="$name" INTAKE_DAY="$day" INTAKE_BATCH="$batch" INTAKE_MEMORY="$state/memory.md" \
     INTAKE_NOTES="$notes_file" INTAKE_REPORT="$report" INTAKE_FIXES="$fixes" INTAKE_DEFERRED="$deferred_file" \
@@ -246,6 +253,8 @@ phase() { # phase <name> <minutes> [batch number] [slice file] [notes override] 
   # through its report file instead.
   elif [ "$name" != report ] && [ -z "$(tr -d '[:space:]' <"$done_file" 2>/dev/null)" ]; then
     fail "$label" "no completion note"; rc=1
+  elif [ "$name" != report ] && ! has_phase_note "$name" "$notes_file" "$first_byte"; then
+    fail "$label" "no phase note"; rc=1
   fi
   return "$rc"
 }
@@ -389,6 +398,7 @@ if counts=$(pending_count); then
       else
         pids=""
         first_b=$(( batches + 1 ))
+        first_byte=$(( $(wc -c <"$notes") + 1 )) # every worker starts with a copy of these notes
         idx=0
         while [ "$idx" -lt "$wave_n" ]; do
           bnum=$(( first_b + idx ))
@@ -396,6 +406,7 @@ if counts=$(pending_count); then
           nfile="$state/runs/$day.notes.$bnum.part"
           dfile="$state/runs/$day.deferred.$bnum.part"
           efile="$state/runs/$day.export.$bnum.json"
+          rm -f "$state/runs/$day.review-$bnum.done"
           cp "$notes" "$nfile" 2>/dev/null || : >"$nfile"
           : >"$dfile"
           (
@@ -413,7 +424,6 @@ if counts=$(pending_count); then
           idx=$(( idx + 1 ))
         done
         for pid in $pids; do wait "$pid"; done
-        orig_lines=$(wc -l <"$notes" | tr -d ' ')
         idx=0
         while [ "$idx" -lt "$wave_n" ]; do
           bnum=$(( first_b + idx ))
@@ -425,7 +435,7 @@ if counts=$(pending_count); then
           efile="$state/runs/$day.export.$bnum.json"
           echo "phase review $bnum end $(date -u +%FT%TZ) rc=$rc" >>"$log"
           if [ -f "$nfile" ]; then
-            tail -n +"$(( orig_lines + 1 ))" "$nfile" >>"$notes"
+            tail -c "+$first_byte" "$nfile" >>"$notes"
           fi
           if [ -s "$dfile" ]; then
             cat "$dfile" >>"$deferred"
@@ -433,6 +443,7 @@ if counts=$(pending_count); then
           if [ "$rc" -eq 124 ]; then fail "review $bnum" "hit the ${session_min}-minute limit"
           elif [ "$rc" -ne 0 ]; then fail "review $bnum" "exited with code $rc"
           elif [ -z "$(tr -d '[:space:]' <"$done_file" 2>/dev/null)" ]; then fail "review $bnum" "no completion note"
+          elif ! has_phase_note review "$nfile" "$first_byte"; then fail "review $bnum" "no phase note"
           fi
           rm -f "$nfile" "$dfile" "$sfile" "$efile" "$state/runs/$day.review-$bnum.rc"
           idx=$(( idx + 1 ))
