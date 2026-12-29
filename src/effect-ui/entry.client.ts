@@ -104,10 +104,20 @@ const start = async () => {
   const { pathname, search } = window.location;
   const route = AppRoute.parse(pathname + search);
   if (Option.isNone(route)) return;
+  const initialLocation = pathname + search;
   try {
     await preloadInitialPage(route.value);
   } catch {
-    // The page loader owns the retry. Leave the server document intact.
+    // The page loader owns the retry. Leave the server document intact, and reload on Back/Forward
+    // because BrowserRouter never mounted to handle popstate.
+    window.addEventListener("popstate", () => {
+      if (
+        window.location.pathname + window.location.search !==
+        initialLocation
+      ) {
+        window.location.reload();
+      }
+    });
     return;
   }
 
