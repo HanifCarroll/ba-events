@@ -456,7 +456,6 @@ const holdsCatalogWrite = (investigation?: Investigation) =>
   investigation?.failure === UNACKNOWLEDGED_FIX ||
   investigation?.failure === UNREADABLE_FIX_LOG;
 const REVIEW_ALERT_LEAD_MS = 30 * 60_000;
-/** States a tick no longer advances (a pending notification is still delivered). */
 
 type DelegatedAction = keyof typeof delegatedReply;
 type PreviewShare = {
@@ -692,7 +691,7 @@ export class Job {
       to: built.window.to,
       revision,
       layout: LAYOUT_VERSION,
-      state: "previewing",
+      state: current ? current.state : "previewing",
       exclude,
       events: built.events,
       caption: built.caption,
@@ -740,7 +739,10 @@ export class Job {
       await this.deliver(id);
       return this.loadDraft(id)!;
     }
-    if (current) this.prepareCardChanges(current, draft);
+    if (current) {
+      transitionDraftState(draft, "previewing");
+      this.prepareCardChanges(current, draft);
+    }
     this.queueRebuiltReply(draft);
     this.prepareRevision(
       draft,
@@ -2873,8 +2875,8 @@ export class Job {
     text: string | null,
     extra: Partial<Draft> = {}
   ) {
-    Object.assign(draft, extra);
     transitionDraftState(draft, state);
+    Object.assign(draft, extra);
     const rebuilt = draft.notify?.rebuilt ? `${draft.notify.text}\n` : "";
     const instagram = this.previewThreads(draft).findLast(
       (preview) => preview.instagram && preview.revision === draft.revision

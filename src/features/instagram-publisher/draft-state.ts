@@ -24,48 +24,34 @@ export type DraftPhase = Data.TaggedEnum<{
 
 export const DraftPhase = Data.taggedEnum<DraftPhase>();
 
+const DRAFT_STATE_TO_PHASE: Readonly<Record<DraftState, () => DraftPhase>> = {
+  previewing: () => DraftPhase.Previewing(),
+  previewed: () => DraftPhase.Previewed(),
+  publishing: () => DraftPhase.Publishing(),
+  published: () => DraftPhase.Published(),
+  skipped: () => DraftPhase.Skipped(),
+  failed: () => DraftPhase.Failed(),
+  held: () => DraftPhase.Held(),
+  rebuilding: () => DraftPhase.Rebuilding(),
+};
+
 /** Convert a persisted JSON `DraftState` string losslessly into its `DraftPhase` tagged variant. */
 export function toDraftPhase(state: DraftState): DraftPhase {
-  switch (state) {
-    case "previewing":
-      return DraftPhase.Previewing();
-    case "previewed":
-      return DraftPhase.Previewed();
-    case "publishing":
-      return DraftPhase.Publishing();
-    case "published":
-      return DraftPhase.Published();
-    case "skipped":
-      return DraftPhase.Skipped();
-    case "failed":
-      return DraftPhase.Failed();
-    case "held":
-      return DraftPhase.Held();
-    case "rebuilding":
-      return DraftPhase.Rebuilding();
-  }
+  return DRAFT_STATE_TO_PHASE[state]();
 }
 
 /** Convert a `DraftPhase` tagged variant back to its exact persisted JSON `DraftState` string. */
 export function fromDraftPhase(phase: DraftPhase): DraftState {
-  switch (phase._tag) {
-    case "Previewing":
-      return "previewing";
-    case "Previewed":
-      return "previewed";
-    case "Publishing":
-      return "publishing";
-    case "Published":
-      return "published";
-    case "Skipped":
-      return "skipped";
-    case "Failed":
-      return "failed";
-    case "Held":
-      return "held";
-    case "Rebuilding":
-      return "rebuilding";
-  }
+  return DraftPhase.$match(phase, {
+    Previewing: (): DraftState => "previewing",
+    Previewed: (): DraftState => "previewed",
+    Publishing: (): DraftState => "publishing",
+    Published: (): DraftState => "published",
+    Skipped: (): DraftState => "skipped",
+    Failed: (): DraftState => "failed",
+    Held: (): DraftState => "held",
+    Rebuilding: (): DraftState => "rebuilding",
+  });
 }
 
 /** States a tick no longer advances (a pending notification is still delivered). */
@@ -77,19 +63,16 @@ export const SETTLED_DRAFT_STATES: readonly DraftState[] = [
 ];
 
 export function isSettledDraftState(state: DraftState): boolean {
-  const phase = toDraftPhase(state);
-  switch (phase._tag) {
-    case "Published":
-    case "Skipped":
-    case "Failed":
-    case "Held":
-      return true;
-    case "Previewing":
-    case "Previewed":
-    case "Publishing":
-    case "Rebuilding":
-      return false;
-  }
+  return DraftPhase.$match(toDraftPhase(state), {
+    Published: () => true,
+    Skipped: () => true,
+    Failed: () => true,
+    Held: () => true,
+    Previewing: () => false,
+    Previewed: () => false,
+    Publishing: () => false,
+    Rebuilding: () => false,
+  });
 }
 
 /**
@@ -123,7 +106,7 @@ export const ALLOWED_DRAFT_TRANSITIONS: Readonly<
   rebuilding: ["rebuilding", "previewing", "skipped", "failed"],
   skipped: ["skipped", "rebuilding"],
   failed: ["failed", "rebuilding"],
-  held: ["held", "skipped", "rebuilding"],
+  held: ["held", "rebuilding"],
   published: ["published"],
 };
 
