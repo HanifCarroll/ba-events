@@ -12,7 +12,6 @@ const protocol = "shared/contracts/chat-delivery.ts";
 const aliases = {
   "#features/": "features/",
   "#shared/": "shared/",
-  "#lib/": "lib/",
   "$lib/": "lib/",
 };
 

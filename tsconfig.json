@@ -16,8 +16,6 @@
     "strict": true,
     "exactOptionalPropertyTypes": true,
     "paths": {
-      "#lib": ["./src/lib/index.ts"],
-      "#lib/*": ["./src/lib/*"],
       "#shared/*": ["./src/shared/*"],
       "#features/*": ["./src/features/*"],
       "#effect-ui/*": ["./src/effect-ui/*"],
