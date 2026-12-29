@@ -400,14 +400,14 @@ describe("dispatchWeeklyNewsletters", () => {
     });
     expect(firstTick.alerts).toHaveLength(0);
 
-    // Tick 20 (boundary): even with failures=2, must NOT increment failures or alert.
+    // Tick 20 (boundary): even with failures=3, must NOT increment failures or alert.
     const tick20 = createHarness({
       drafts: [
         makeDraft({
           newsletter: {
             status: "failed",
             at: "2027-01-01T15:00:00.000Z",
-            failures: 2,
+            failures: 3,
             backfillTicks: 19,
           },
         }),
@@ -424,20 +424,20 @@ describe("dispatchWeeklyNewsletters", () => {
     expect(tick20.saved[0]?.newsletter).toEqual({
       status: "failed",
       at: BEFORE_DEADLINE.toISOString(),
-      failures: 2,
+      failures: 3,
       backfillTicks: 20,
       reason: "Backfilling",
     });
     expect(tick20.alerts).toHaveLength(0);
 
-    // Tick 21 with failures=0 increments to 1 but stays silent below failure threshold 3.
+    // Tick 21 with failures=1 increments to 2 but stays silent below failure threshold 3.
     const tick21LowFailures = createHarness({
       drafts: [
         makeDraft({
           newsletter: {
             status: "failed",
             at: "2027-01-01T15:00:00.000Z",
-            failures: 0,
+            failures: 1,
             backfillTicks: 20,
           },
         }),
@@ -454,7 +454,7 @@ describe("dispatchWeeklyNewsletters", () => {
     expect(tick21LowFailures.saved[0]?.newsletter).toEqual({
       status: "failed",
       at: BEFORE_DEADLINE.toISOString(),
-      failures: 1,
+      failures: 2,
       backfillTicks: 21,
       reason: "Still syncing",
     });
@@ -833,5 +833,119 @@ describe("dispatchWeeklyNewsletters", () => {
         text: "✅ Weekly newsletter for 2027-01-08 settled (sent).",
       },
     ]);
+  });
+
+  it("preserves non-null held reasons on post-cutoff retries and keeps below-threshold throws silent", async () => {
+    // Non-null held reason fails initial alert delivery, preserves prior failures=2,
+    // and retries cleanly after the Friday 18:00 BA cutoff with exact body and fingerprint.
+    let deliverHeld = false;
+    let clock = BEFORE_DEADLINE;
+    const heldWithReason = createHarness({
+      drafts: [
+        makeDraft({
+          newsletter: {
+            status: "failed",
+            at: "2027-01-01T15:00:00.000Z",
+            failures: 2,
+          },
+        }),
+      ],
+      publishNewsletter: async () =>
+        makeResponse({
+          status: "held",
+          reason: "Only 2 live events",
+          editions: [],
+        }),
+      alertResult: async () => deliverHeld,
+    });
+    heldWithReason.host.now = () => clock;
+
+    await dispatchWeeklyNewsletters(heldWithReason.host);
+    expect(heldWithReason.saved).toHaveLength(1);
+    expect(heldWithReason.saved[0]?.newsletter).toEqual({
+      status: "held",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 2,
+      reason: "Only 2 live events",
+      alertPending: true,
+    });
+
+    deliverHeld = true;
+    clock = new Date("2027-01-01T22:00:00.000Z"); // after Friday 18:00 BA cutoff
+    await dispatchWeeklyNewsletters(heldWithReason.host);
+    expect(heldWithReason.publishCalls).toHaveLength(1);
+    expect(heldWithReason.alerts).toHaveLength(2);
+    expect(heldWithReason.alerts[1]).toEqual({
+      key: EXPECTED_KEY,
+      title: `${EXPECTED_TITLE_PREFIX} newsletter held`,
+      text: "Weekly newsletter for 2027-01-01 was held before sending.\n\nOnly 2 live events\n\ndraft=finde-2027-01-01",
+      fingerprint: "held:2027-01-01:Only 2 live events",
+    });
+    expect(heldWithReason.saved).toHaveLength(2);
+    expect(heldWithReason.saved[1]?.newsletter?.alertPending).toBe(false);
+    expect(heldWithReason.saved[1]?.newsletter?.failures).toBe(2);
+
+    // Thrown publish error at failures 1 -> 2 persists without alerting.
+    const silentThrow = createHarness({
+      drafts: [
+        makeDraft({
+          newsletter: {
+            status: "failed",
+            at: "2027-01-01T15:00:00.000Z",
+            failures: 1,
+          },
+        }),
+      ],
+      publishNewsletter: async () => {
+        throw new Error("socket hang up");
+      },
+    });
+    await dispatchWeeklyNewsletters(silentThrow.host);
+    expect(silentThrow.saved).toHaveLength(1);
+    expect(silentThrow.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 2,
+      reason: "socket hang up",
+    });
+    expect(silentThrow.logs).toEqual([
+      "finde-2027-01-01: newsletter publish failed: socket hang up",
+    ]);
+    expect(silentThrow.alerts).toHaveLength(0);
+
+    // Stalled backfill alert with null reason formats empty detail cleanly,
+    // and completed response with empty editions settles as "sent".
+    const stalledNullReason = createHarness({
+      drafts: [
+        makeDraft({
+          newsletter: {
+            status: "failed",
+            at: "2027-01-01T15:00:00.000Z",
+            failures: 2,
+            backfillTicks: 20,
+          },
+        }),
+      ],
+      publishNewsletter: async () =>
+        makeResponse({ status: "syncing", reason: null, editions: [] }),
+    });
+    await dispatchWeeklyNewsletters(stalledNullReason.host);
+    expect(stalledNullReason.alerts).toEqual([
+      {
+        key: EXPECTED_KEY,
+        title: `${EXPECTED_TITLE_PREFIX} newsletter sync stalled`,
+        text: "Weekly newsletter for 2027-01-01 is still backfilling contacts after 21 ticks.\n\n\n\ndraft=finde-2027-01-01",
+        fingerprint: "syncing:2027-01-01",
+      },
+    ]);
+
+    const emptyCompleted = createHarness({
+      drafts: [makeDraft()],
+      publishNewsletter: async () =>
+        makeResponse({ status: "completed", editions: [] }),
+    });
+    await dispatchWeeklyNewsletters(emptyCompleted.host);
+    expect(emptyCompleted.saved[0]?.newsletter?.status).toBe("sent");
+    expect(emptyCompleted.saved[0]?.newsletter?.editions).toEqual([]);
   });
 });
