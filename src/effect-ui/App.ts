@@ -20,6 +20,10 @@ import {
   SessionStatusQuery,
 } from "./services/CatalogFeed.ts";
 
+interface LazyPage {
+  readonly loadInitial: () => Promise<void>;
+}
+
 const lazyPage = <C extends Component.Any>(
   name: string,
   load: () => Promise<C>
@@ -102,61 +106,270 @@ const NotFoundPage = lazyPage("NotFoundPage", () =>
   import("./pages/StaticPages.ts").then((m) => m.NotFoundPage)
 );
 
-const Pages = {
-  Home: HomePage,
-  AgendaSlug: AgendaPage,
-  AgendaBarrios: BarrioIndexPage,
-  AgendaBarrio: AgendaPage,
-  EnAbout: AboutPage,
-  EnFreeEvents: AgendaPage,
-  EnNeighborhoods: BarrioIndexPage,
-  EnVenues: VenueIndexPage,
-  EnLiveMusic: AgendaPage,
-  EnJazz: AgendaPage,
-  EnMarkets: AgendaPage,
-  EnTheater: AgendaPage,
-  EnArtExhibitions: AgendaPage,
-  EnPalermo: AgendaPage,
-  EnRecoleta: AgendaPage,
-  EnSanTelmo: AgendaPage,
-  EnVillaCrespo: AgendaPage,
-  EnLaBoca: AgendaPage,
-  EnPuertoMadero: AgendaPage,
-  EnWeekend: AgendaPage,
-  EnToday: AgendaPage,
-  EnThisWeek: AgendaPage,
-  EventDetail: EventDetailPage,
-  GuideTeatroEs: GuidePage,
-  GuideMusicaEs: GuidePage,
-  GuideGratisEs: GuidePage,
-  EnGuideTheater: GuidePage,
-  EnGuideLiveMusic: GuidePage,
-  EnGuideFreeCulture: GuidePage,
-  VenueIndexEs: VenueIndexPage,
-  VenueDetail: AgendaPage,
-  AboutEs: AboutPage,
-  Privacy: PrivacyPage,
-  NewsletterConfirm: NewsletterConfirmPage,
-  Mcp: McpPage,
-  Login: LoginPage,
-  AuthCallback: AuthCallbackPage,
-  Profile: ProfilePage,
-  Saved: SavedPage,
-  Chat: ChatPage,
-  ChatConversation: ChatPage,
-  NotFound: NotFoundPage,
-  Events: null,
-} satisfies Record<
-  AppRoute["_tag"],
-  { loadInitial: () => Promise<void> } | null
->;
+type GuidePath =
+  | "/guia/teatro-independiente-buenos-aires"
+  | "/guia/salas-musica-en-vivo-buenos-aires"
+  | "/guia/agenda-cultural-gratis-buenos-aires"
+  | "/en/guides/independent-theater-buenos-aires"
+  | "/en/guides/buenos-aires-live-music-venues"
+  | "/en/guides/free-culture-buenos-aires";
+
+type RouteSpec =
+  | {
+      readonly mode: "static-agenda";
+      readonly page: typeof AgendaPage;
+      readonly key: string;
+      readonly props: {
+        readonly kind: "agenda" | "en-barrio";
+        readonly slug: string;
+        readonly fallbackLocale: "es" | "en";
+      };
+    }
+  | {
+      readonly mode: "guide";
+      readonly page: typeof GuidePage;
+      readonly key: string;
+      readonly path: GuidePath;
+    }
+  | {
+      readonly mode: "barrio-index";
+      readonly page: typeof BarrioIndexPage;
+      readonly key: string;
+      readonly lang: "es" | "en";
+    }
+  | {
+      readonly mode: "venue-index";
+      readonly page: typeof VenueIndexPage;
+      readonly key: string;
+      readonly lang: "es" | "en";
+    }
+  | {
+      readonly mode: "about";
+      readonly page: typeof AboutPage;
+      readonly key: string;
+      readonly lang: "es" | "en";
+    }
+  | {
+      readonly mode: "locale-page";
+      readonly page: typeof PrivacyPage | typeof McpPage;
+      readonly keyPrefix: "privacy" | "mcp";
+    }
+  | {
+      readonly mode: "user-page";
+      readonly page: typeof ProfilePage | typeof SavedPage;
+      readonly keyPrefix: "profile" | "saved";
+    }
+  | {
+      readonly mode: "dynamic";
+      readonly page: LazyPage | null;
+    };
+
+// Single exhaustive registry pairing each AppRoute tag with its lazy chunk loader and route descriptor.
+const RouteTable = {
+  Home: { mode: "dynamic", page: HomePage },
+  AgendaSlug: { mode: "dynamic", page: AgendaPage },
+  AgendaBarrios: {
+    mode: "barrio-index",
+    page: BarrioIndexPage,
+    key: "barrios-es",
+    lang: "es",
+  },
+  AgendaBarrio: { mode: "dynamic", page: AgendaPage },
+  EnAbout: {
+    mode: "about",
+    page: AboutPage,
+    key: "about-en",
+    lang: "en",
+  },
+  EnFreeEvents: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-free",
+    props: {
+      kind: "agenda",
+      slug: "/en/free-events-this-week",
+      fallbackLocale: "en",
+    },
+  },
+  EnNeighborhoods: {
+    mode: "barrio-index",
+    page: BarrioIndexPage,
+    key: "barrios-en",
+    lang: "en",
+  },
+  EnVenues: {
+    mode: "venue-index",
+    page: VenueIndexPage,
+    key: "venues-en",
+    lang: "en",
+  },
+  EnLiveMusic: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-live-music",
+    props: { kind: "agenda", slug: "/en/live-music", fallbackLocale: "en" },
+  },
+  EnJazz: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-jazz",
+    props: { kind: "agenda", slug: "/en/jazz", fallbackLocale: "en" },
+  },
+  EnMarkets: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-markets",
+    props: { kind: "agenda", slug: "/en/markets", fallbackLocale: "en" },
+  },
+  EnTheater: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-theater",
+    props: { kind: "agenda", slug: "/en/theater", fallbackLocale: "en" },
+  },
+  EnArtExhibitions: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-art-exhibitions",
+    props: {
+      kind: "agenda",
+      slug: "/en/art-exhibitions",
+      fallbackLocale: "en",
+    },
+  },
+  EnPalermo: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-palermo",
+    props: { kind: "en-barrio", slug: "palermo", fallbackLocale: "en" },
+  },
+  EnRecoleta: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-recoleta",
+    props: { kind: "en-barrio", slug: "recoleta", fallbackLocale: "en" },
+  },
+  EnSanTelmo: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-san-telmo",
+    props: { kind: "en-barrio", slug: "san-telmo", fallbackLocale: "en" },
+  },
+  EnVillaCrespo: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-villa-crespo",
+    props: { kind: "en-barrio", slug: "villa-crespo", fallbackLocale: "en" },
+  },
+  EnLaBoca: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-la-boca",
+    props: { kind: "en-barrio", slug: "la-boca", fallbackLocale: "en" },
+  },
+  EnPuertoMadero: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-puerto-madero",
+    props: { kind: "en-barrio", slug: "puerto-madero", fallbackLocale: "en" },
+  },
+  EnWeekend: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-weekend",
+    props: {
+      kind: "agenda",
+      slug: "/en/things-to-do-this-weekend",
+      fallbackLocale: "en",
+    },
+  },
+  EnToday: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-today",
+    props: {
+      kind: "agenda",
+      slug: "/en/things-to-do-today",
+      fallbackLocale: "en",
+    },
+  },
+  EnThisWeek: {
+    mode: "static-agenda",
+    page: AgendaPage,
+    key: "en-week",
+    props: { kind: "agenda", slug: "/en/this-week", fallbackLocale: "en" },
+  },
+  EventDetail: { mode: "dynamic", page: EventDetailPage },
+  GuideTeatroEs: {
+    mode: "guide",
+    page: GuidePage,
+    key: "guide-teatro-es",
+    path: "/guia/teatro-independiente-buenos-aires",
+  },
+  GuideMusicaEs: {
+    mode: "guide",
+    page: GuidePage,
+    key: "guide-musica-es",
+    path: "/guia/salas-musica-en-vivo-buenos-aires",
+  },
+  GuideGratisEs: {
+    mode: "guide",
+    page: GuidePage,
+    key: "guide-gratis-es",
+    path: "/guia/agenda-cultural-gratis-buenos-aires",
+  },
+  EnGuideTheater: {
+    mode: "guide",
+    page: GuidePage,
+    key: "guide-theater-en",
+    path: "/en/guides/independent-theater-buenos-aires",
+  },
+  EnGuideLiveMusic: {
+    mode: "guide",
+    page: GuidePage,
+    key: "guide-live-music-en",
+    path: "/en/guides/buenos-aires-live-music-venues",
+  },
+  EnGuideFreeCulture: {
+    mode: "guide",
+    page: GuidePage,
+    key: "guide-free-culture-en",
+    path: "/en/guides/free-culture-buenos-aires",
+  },
+  VenueIndexEs: {
+    mode: "venue-index",
+    page: VenueIndexPage,
+    key: "venues-es",
+    lang: "es",
+  },
+  VenueDetail: { mode: "dynamic", page: AgendaPage },
+  AboutEs: {
+    mode: "about",
+    page: AboutPage,
+    key: "about-es",
+    lang: "es",
+  },
+  Privacy: { mode: "locale-page", page: PrivacyPage, keyPrefix: "privacy" },
+  NewsletterConfirm: { mode: "dynamic", page: NewsletterConfirmPage },
+  Mcp: { mode: "locale-page", page: McpPage, keyPrefix: "mcp" },
+  Events: { mode: "dynamic", page: null },
+  Login: { mode: "dynamic", page: LoginPage },
+  AuthCallback: { mode: "dynamic", page: AuthCallbackPage },
+  Profile: { mode: "user-page", page: ProfilePage, keyPrefix: "profile" },
+  Saved: { mode: "user-page", page: SavedPage, keyPrefix: "saved" },
+  Chat: { mode: "dynamic", page: ChatPage },
+  ChatConversation: { mode: "dynamic", page: ChatPage },
+  NotFound: { mode: "dynamic", page: NotFoundPage },
+} as const satisfies Record<AppRoute["_tag"], RouteSpec>;
 
 const pathnameForPage = (page: object) => {
   if (typeof window === "undefined") return;
   const { pathname, search } = window.location;
   const route = AppRoute.parse(pathname + search);
   // A script can settle after the visitor moves to a different page.
-  if (Option.isSome(route) && Pages[route.value._tag] === page) return pathname;
+  if (Option.isSome(route) && RouteTable[route.value._tag].page === page) {
+    return pathname;
+  }
 };
 
 export const AppMessage = UiSchema.TaggedEnum({
@@ -272,481 +485,269 @@ export const AppNoDeps = AppDef.make({
             )
         : h.div.attr("aria-busy", "true").class("h-full w-full bg-background");
 
-    const renderPage = () =>
-      AppRoute.match(model.route, {
-        Home: ({ search }) =>
-          Pages.Home(h, {
-            key: `home-${locale}-${search.f ?? "all"}-${search.n ?? "24"}`,
-            props: {
-              filter: homeFilterOfRoute(model.route),
-              requestedCount: homeRequestedCountOfRoute(model.route),
-              locale,
-              ...(search.lang ? { langParam: search.lang } : {}),
-              user,
-            },
-            fallback: lazyFallback,
-            onEmit: {
-              SelectedPrompt: ({ pinnedEvent }) =>
-                AppMessage.SelectedHomePrompt({
-                  pinnedEvent: pinnedEvent ?? null,
-                }),
-            },
-          }),
+    const renderPage = () => {
+      const route = model.route;
+      if (route._tag === "Home") {
+        return RouteTable.Home.page(h, {
+          key: `home-${locale}-${route.search.f ?? "all"}-${route.search.n ?? "24"}`,
+          props: {
+            filter: homeFilterOfRoute(route),
+            requestedCount: homeRequestedCountOfRoute(route),
+            locale,
+            ...(route.search.lang ? { langParam: route.search.lang } : {}),
+            user,
+          },
+          fallback: lazyFallback,
+          onEmit: {
+            SelectedPrompt: ({ pinnedEvent }) =>
+              AppMessage.SelectedHomePrompt({
+                pinnedEvent: pinnedEvent ?? null,
+              }),
+          },
+        });
+      }
+      if (route._tag === "AgendaSlug") {
+        return RouteTable.AgendaSlug.page(h, {
+          key: `agenda-${route.params.slug}`,
+          props: {
+            kind: "agenda",
+            slug: `/agenda/${route.params.slug}`,
+            fallbackLocale: "es",
+          },
+          fallback: lazyFallback,
+        });
+      }
+      if (route._tag === "AgendaBarrio") {
+        return RouteTable.AgendaBarrio.page(h, {
+          key: `barrio-${route.params.slug}`,
+          props: {
+            kind: "barrio",
+            slug: route.params.slug,
+            fallbackLocale: "es",
+          },
+          fallback: lazyFallback,
+        });
+      }
+      if (route._tag === "VenueDetail") {
+        return RouteTable.VenueDetail.page(h, {
+          key: `venue-${route.params.slug}`,
+          props: {
+            kind: "venue",
+            slug: route.params.slug,
+            fallbackLocale: "es",
+          },
+          fallback: lazyFallback,
+        });
+      }
+      if (route._tag === "EventDetail") {
+        return RouteTable.EventDetail.page(h, {
+          key: `event-${route.params.id}-${locale}`,
+          props: {
+            eventId: route.params.id,
+            locale,
+            user,
+            fromChat: route.search.from === "chat",
+            ...(route.search.c ? { chatConversationId: route.search.c } : {}),
+          },
+          fallback: lazyFallback,
+          onEmit: {
+            AskedEvent: ({ pinnedEvent }) =>
+              AppMessage.SelectedHomePrompt({ pinnedEvent }),
+          },
+        });
+      }
+      if (route._tag === "NewsletterConfirm") {
+        return RouteTable.NewsletterConfirm.page(h, {
+          key: `newsletter-confirm-${route.search.token ?? "none"}`,
+          props: {
+            locale,
+            ...(route.search.token ? { token: route.search.token } : {}),
+          },
+          fallback: lazyFallback,
+        });
+      }
+      if (route._tag === "Events") {
+        const items = AsyncResult.match(queries.happeningSoon, {
+          onInitial: () => [],
+          onFailure: () => [],
+          onSuccess: (s) => s.value,
+        });
+        const queryText = route.search.q?.trim().toLowerCase() ?? "";
+        const filtered = queryText
+          ? items.filter(
+              (item) =>
+                item.title.toLowerCase().includes(queryText) ||
+                (item.venueName ?? "").toLowerCase().includes(queryText) ||
+                (item.neighborhood ?? "").toLowerCase().includes(queryText)
+            )
+          : items;
 
-        AgendaSlug: ({ params }) =>
-          Pages.AgendaSlug(h, {
-            key: `agenda-${params.slug}`,
-            props: {
-              kind: "agenda",
-              slug: `/agenda/${params.slug}`,
-              fallbackLocale: "es",
-            },
-            fallback: lazyFallback,
-          }),
-
-        AgendaBarrios: () =>
-          Pages.AgendaBarrios(h, {
-            key: "barrios-es",
-            props: { lang: "es" },
-            fallback: lazyFallback,
-          }),
-
-        AgendaBarrio: ({ params }) =>
-          Pages.AgendaBarrio(h, {
-            key: `barrio-${params.slug}`,
-            props: {
-              kind: "barrio",
-              slug: params.slug,
-              fallbackLocale: "es",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnAbout: () =>
-          Pages.EnAbout(h, {
-            key: "about-en",
-            props: { lang: "en" },
-            fallback: lazyFallback,
-          }),
-
-        EnFreeEvents: () =>
-          Pages.EnFreeEvents(h, {
-            key: "en-free",
-            props: {
-              kind: "agenda",
-              slug: "/en/free-events-this-week",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnNeighborhoods: () =>
-          Pages.EnNeighborhoods(h, {
-            key: "barrios-en",
-            props: { lang: "en" },
-            fallback: lazyFallback,
-          }),
-
-        EnVenues: () =>
-          Pages.EnVenues(h, {
-            key: "venues-en",
-            props: { lang: "en" },
-            fallback: lazyFallback,
-          }),
-
-        EnLiveMusic: () =>
-          Pages.EnLiveMusic(h, {
-            key: "en-live-music",
-            props: {
-              kind: "agenda",
-              slug: "/en/live-music",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnJazz: () =>
-          Pages.EnJazz(h, {
-            key: "en-jazz",
-            props: {
-              kind: "agenda",
-              slug: "/en/jazz",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnMarkets: () =>
-          Pages.EnMarkets(h, {
-            key: "en-markets",
-            props: {
-              kind: "agenda",
-              slug: "/en/markets",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnTheater: () =>
-          Pages.EnTheater(h, {
-            key: "en-theater",
-            props: {
-              kind: "agenda",
-              slug: "/en/theater",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnArtExhibitions: () =>
-          Pages.EnArtExhibitions(h, {
-            key: "en-art-exhibitions",
-            props: {
-              kind: "agenda",
-              slug: "/en/art-exhibitions",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnPalermo: () =>
-          Pages.EnPalermo(h, {
-            key: "en-palermo",
-            props: {
-              kind: "en-barrio",
-              slug: "palermo",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnRecoleta: () =>
-          Pages.EnRecoleta(h, {
-            key: "en-recoleta",
-            props: {
-              kind: "en-barrio",
-              slug: "recoleta",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnSanTelmo: () =>
-          Pages.EnSanTelmo(h, {
-            key: "en-san-telmo",
-            props: {
-              kind: "en-barrio",
-              slug: "san-telmo",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnVillaCrespo: () =>
-          Pages.EnVillaCrespo(h, {
-            key: "en-villa-crespo",
-            props: {
-              kind: "en-barrio",
-              slug: "villa-crespo",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnLaBoca: () =>
-          Pages.EnLaBoca(h, {
-            key: "en-la-boca",
-            props: {
-              kind: "en-barrio",
-              slug: "la-boca",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnPuertoMadero: () =>
-          Pages.EnPuertoMadero(h, {
-            key: "en-puerto-madero",
-            props: {
-              kind: "en-barrio",
-              slug: "puerto-madero",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnWeekend: () =>
-          Pages.EnWeekend(h, {
-            key: "en-weekend",
-            props: {
-              kind: "agenda",
-              slug: "/en/things-to-do-this-weekend",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnToday: () =>
-          Pages.EnToday(h, {
-            key: "en-today",
-            props: {
-              kind: "agenda",
-              slug: "/en/things-to-do-today",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EnThisWeek: () =>
-          Pages.EnThisWeek(h, {
-            key: "en-week",
-            props: {
-              kind: "agenda",
-              slug: "/en/this-week",
-              fallbackLocale: "en",
-            },
-            fallback: lazyFallback,
-          }),
-
-        EventDetail: ({ params, search }) =>
-          Pages.EventDetail(h, {
-            key: `event-${params.id}-${locale}`,
-            props: {
-              eventId: params.id,
-              locale,
-              user,
-              fromChat: search.from === "chat",
-              ...(search.c ? { chatConversationId: search.c } : {}),
-            },
-            fallback: lazyFallback,
-            onEmit: {
-              AskedEvent: ({ pinnedEvent }) =>
-                AppMessage.SelectedHomePrompt({ pinnedEvent }),
-            },
-          }),
-
-        GuideTeatroEs: () =>
-          Pages.GuideTeatroEs(h, {
-            key: "guide-teatro-es",
-            props: { path: "/guia/teatro-independiente-buenos-aires" },
-            fallback: lazyFallback,
-          }),
-
-        GuideMusicaEs: () =>
-          Pages.GuideMusicaEs(h, {
-            key: "guide-musica-es",
-            props: { path: "/guia/salas-musica-en-vivo-buenos-aires" },
-            fallback: lazyFallback,
-          }),
-
-        GuideGratisEs: () =>
-          Pages.GuideGratisEs(h, {
-            key: "guide-gratis-es",
-            props: { path: "/guia/agenda-cultural-gratis-buenos-aires" },
-            fallback: lazyFallback,
-          }),
-
-        EnGuideTheater: () =>
-          Pages.EnGuideTheater(h, {
-            key: "guide-theater-en",
-            props: { path: "/en/guides/independent-theater-buenos-aires" },
-            fallback: lazyFallback,
-          }),
-
-        EnGuideLiveMusic: () =>
-          Pages.EnGuideLiveMusic(h, {
-            key: "guide-live-music-en",
-            props: { path: "/en/guides/buenos-aires-live-music-venues" },
-            fallback: lazyFallback,
-          }),
-
-        EnGuideFreeCulture: () =>
-          Pages.EnGuideFreeCulture(h, {
-            key: "guide-free-culture-en",
-            props: { path: "/en/guides/free-culture-buenos-aires" },
-            fallback: lazyFallback,
-          }),
-
-        VenueIndexEs: () =>
-          Pages.VenueIndexEs(h, {
-            key: "venues-es",
-            props: { lang: "es" },
-            fallback: lazyFallback,
-          }),
-
-        VenueDetail: ({ params }) =>
-          Pages.VenueDetail(h, {
-            key: `venue-${params.slug}`,
-            props: {
-              kind: "venue",
-              slug: params.slug,
-              fallbackLocale: "es",
-            },
-            fallback: lazyFallback,
-          }),
-
-        AboutEs: () =>
-          Pages.AboutEs(h, {
-            key: "about-es",
-            props: { lang: "es" },
-            fallback: lazyFallback,
-          }),
-
-        Privacy: () =>
-          Pages.Privacy(h, {
-            key: `privacy-${locale}`,
-            props: { locale },
-            fallback: lazyFallback,
-          }),
-
-        NewsletterConfirm: ({ search }) =>
-          Pages.NewsletterConfirm(h, {
-            key: `newsletter-confirm-${search.token ?? "none"}`,
-            props: {
-              locale,
-              ...(search.token ? { token: search.token } : {}),
-            },
-            fallback: lazyFallback,
-          }),
-
-        Mcp: () =>
-          Pages.Mcp(h, {
-            key: `mcp-${locale}`,
-            props: { locale },
-            fallback: lazyFallback,
-          }),
-
-        Events: ({ search }) => {
-          const items = AsyncResult.match(queries.happeningSoon, {
-            onInitial: () => [],
-            onFailure: () => [],
-            onSuccess: (s) => s.value,
-          });
-          const queryText = search.q?.trim().toLowerCase() ?? "";
-          const filtered = queryText
-            ? items.filter(
-                (item) =>
-                  item.title.toLowerCase().includes(queryText) ||
-                  (item.venueName ?? "").toLowerCase().includes(queryText) ||
-                  (item.neighborhood ?? "").toLowerCase().includes(queryText)
-              )
-            : items;
-
-          return h.section
-            .class("mx-auto max-w-4xl space-y-6 px-4 py-8")
-            .children(
-              h.h1
-                .class("font-display text-3xl font-semibold text-foreground")
-                .children(
-                  search.q
-                    ? `${t(locale, "nav_saved")}: ${search.q}`
-                    : t(locale, "home_title")
-                ),
-              filtered.length === 0
-                ? h.p
-                    .class("text-sm text-muted-foreground")
-                    .children(t(locale, "home_empty_feed"))
-                : h.ul.class("grid gap-4 sm:grid-cols-2").children(
-                    filtered.map((item) =>
-                      h.li
-                        .key(item.id)
-                        .class("rounded-xl border border-border bg-card p-4")
-                        .children(
-                          h.a
-                            .attr(
-                              "href",
-                              `/events/${encodeURIComponent(item.id)}`
-                            )
-                            .class(
-                              "font-semibold text-foreground hover:text-primary"
-                            )
-                            .children(item.title),
-                          h.p
-                            .class("mt-1 text-xs text-muted-foreground")
-                            .children(
-                              [item.venueName, item.neighborhood]
-                                .filter(Boolean)
-                                .join(" · ")
-                            )
-                        )
-                    )
+        return h.section
+          .class("mx-auto max-w-4xl space-y-6 px-4 py-8")
+          .children(
+            h.h1
+              .class("font-display text-3xl font-semibold text-foreground")
+              .children(
+                route.search.q
+                  ? `${t(locale, "nav_saved")}: ${route.search.q}`
+                  : t(locale, "home_title")
+              ),
+            filtered.length === 0
+              ? h.p
+                  .class("text-sm text-muted-foreground")
+                  .children(t(locale, "home_empty_feed"))
+              : h.ul.class("grid gap-4 sm:grid-cols-2").children(
+                  filtered.map((item) =>
+                    h.li
+                      .key(item.id)
+                      .class("rounded-xl border border-border bg-card p-4")
+                      .children(
+                        h.a
+                          .attr(
+                            "href",
+                            `/events/${encodeURIComponent(item.id)}`
+                          )
+                          .class(
+                            "font-semibold text-foreground hover:text-primary"
+                          )
+                          .children(item.title),
+                        h.p
+                          .class("mt-1 text-xs text-muted-foreground")
+                          .children(
+                            [item.venueName, item.neighborhood]
+                              .filter(Boolean)
+                              .join(" · ")
+                          )
+                      )
                   )
-            );
-        },
+                )
+          );
+      }
+      if (route._tag === "Login") {
+        return RouteTable.Login.page(h, {
+          key: `login-${locale}`,
+          props: {
+            locale,
+            ...(route.search.redirect
+              ? { redirectTo: route.search.redirect }
+              : {}),
+          },
+          fallback: lazyFallback,
+        });
+      }
+      if (route._tag === "AuthCallback") {
+        return RouteTable.AuthCallback.page(h, {
+          key: `auth-callback-${locale}`,
+          props: {
+            locale,
+            ...(route.search.error ? { error: route.search.error } : {}),
+          },
+          fallback: lazyFallback,
+        });
+      }
+      if (route._tag === "Chat") {
+        return RouteTable.Chat.page(h, {
+          key: `chat-${model.chatResetKey}`,
+          props: {
+            conversationId: null,
+            initialQuery: route.search.q ?? null,
+            pinnedEvent: model.pinnedEvent,
+            user,
+            locale,
+            resetKey: model.chatResetKey,
+          },
+          fallback: lazyFallback,
+          onEmit: {
+            ClearedPinnedEvent: () => AppMessage.ClearedPinnedEvent(),
+          },
+        });
+      }
+      if (route._tag === "ChatConversation") {
+        return RouteTable.ChatConversation.page(h, {
+          key: `chat-${model.chatResetKey}`,
+          props: {
+            conversationId: route.params.conversationId,
+            initialQuery: null,
+            pinnedEvent: model.pinnedEvent,
+            user,
+            locale,
+            resetKey: model.chatResetKey,
+          },
+          fallback: lazyFallback,
+          onEmit: {
+            ClearedPinnedEvent: () => AppMessage.ClearedPinnedEvent(),
+          },
+        });
+      }
+      if (route._tag === "NotFound") {
+        return RouteTable.NotFound.page(h, {
+          key: `not-found-${AppRoute.printPath(route)}`,
+          props: {
+            path: AppRoute.printPath(route),
+            locale,
+          },
+          fallback: lazyFallback,
+        });
+      }
 
-        Login: ({ search }) =>
-          Pages.Login(h, {
-            key: `login-${locale}`,
-            props: {
-              locale,
-              ...(search.redirect ? { redirectTo: search.redirect } : {}),
-            },
+      const spec = RouteTable[route._tag];
+      switch (spec.mode) {
+        case "static-agenda":
+          return spec.page(h, {
+            key: spec.key,
+            props: spec.props,
             fallback: lazyFallback,
-          }),
-        AuthCallback: ({ search }) =>
-          Pages.AuthCallback(h, {
-            key: `auth-callback-${locale}`,
-            props: {
-              locale,
-              ...(search.error ? { error: search.error } : {}),
-            },
+          });
+        case "guide":
+          return spec.page(h, {
+            key: spec.key,
+            props: { path: spec.path },
             fallback: lazyFallback,
-          }),
-        Profile: () =>
-          Pages.Profile(h, {
-            key: `profile-${user?.id ?? "anon"}-${locale}`,
-            props: { user, locale },
+          });
+        case "barrio-index":
+          return spec.page(h, {
+            key: spec.key,
+            props: { lang: spec.lang },
             fallback: lazyFallback,
-          }),
-        Saved: () =>
-          Pages.Saved(h, {
-            key: `saved-${user?.id ?? "anon"}-${locale}`,
-            props: { user, locale },
+          });
+        case "venue-index":
+          return spec.page(h, {
+            key: spec.key,
+            props: { lang: spec.lang },
             fallback: lazyFallback,
-          }),
-        Chat: ({ search }) =>
-          Pages.Chat(h, {
-            key: `chat-${model.chatResetKey}`,
-            props: {
-              conversationId: null,
-              initialQuery: search.q ?? null,
-              pinnedEvent: model.pinnedEvent,
-              user,
-              locale,
-              resetKey: model.chatResetKey,
-            },
+          });
+        case "about":
+          return spec.page(h, {
+            key: spec.key,
+            props: { lang: spec.lang },
             fallback: lazyFallback,
-            onEmit: {
-              ClearedPinnedEvent: () => AppMessage.ClearedPinnedEvent(),
-            },
-          }),
-        ChatConversation: ({ params }) =>
-          Pages.ChatConversation(h, {
-            key: `chat-${model.chatResetKey}`,
-            props: {
-              conversationId: params.conversationId,
-              initialQuery: null,
-              pinnedEvent: model.pinnedEvent,
-              user,
-              locale,
-              resetKey: model.chatResetKey,
-            },
-            fallback: lazyFallback,
-            onEmit: {
-              ClearedPinnedEvent: () => AppMessage.ClearedPinnedEvent(),
-            },
-          }),
-
-        NotFound: () =>
-          Pages.NotFound(h, {
-            key: `not-found-${AppRoute.printPath(model.route)}`,
-            props: {
-              path: AppRoute.printPath(model.route),
-              locale,
-            },
-            fallback: lazyFallback,
-          }),
-      });
+          });
+        case "locale-page":
+          return spec.keyPrefix === "privacy"
+            ? RouteTable.Privacy.page(h, {
+                key: `privacy-${locale}`,
+                props: { locale },
+                fallback: lazyFallback,
+              })
+            : RouteTable.Mcp.page(h, {
+                key: `mcp-${locale}`,
+                props: { locale },
+                fallback: lazyFallback,
+              });
+        case "user-page":
+          return spec.keyPrefix === "profile"
+            ? RouteTable.Profile.page(h, {
+                key: `profile-${user?.id ?? "anon"}-${locale}`,
+                props: { user, locale },
+                fallback: lazyFallback,
+              })
+            : RouteTable.Saved.page(h, {
+                key: `saved-${user?.id ?? "anon"}-${locale}`,
+                props: { user, locale },
+                fallback: lazyFallback,
+              });
+      }
+    };
 
     return ToastProvider(h, {
       props: { timeout: 4000, limit: 4 },
@@ -812,11 +813,11 @@ export const App = AppNoDeps.pipe(
 );
 
 export const preloadInitialPage = (route: AppRoute) =>
-  Pages[route._tag]?.loadInitial();
+  RouteTable[route._tag].page?.loadInitial();
 
 export const preloadLazyRoutesForTest = () =>
   Promise.all(
-    Array.from(new Set(Object.values(Pages))).flatMap((page) =>
-      page ? [page.loadInitial()] : []
+    Array.from(new Set(Object.values(RouteTable).map((e) => e.page))).flatMap(
+      (page) => (page ? [page.loadInitial()] : [])
     )
   );

@@ -399,6 +399,22 @@ try {
             agendaCanonical?.includes(gratisPath),
             `expected canonical for ${gratisPath}, got ${agendaCanonical}`
           );
+          // Back from the unhydrated /agenda/gratis document reloads and restores the event URL, heading, and canonical.
+          await page.goBack();
+          await page.waitForURL((u) => u.pathname === eventPath);
+          await page.waitForFunction(
+            (expected) =>
+              document.querySelector("h1")?.textContent?.trim() === expected,
+            eventHeading
+          );
+          const unhydratedBackCanonical = await page
+            .locator('link[rel="canonical"]')
+            .getAttribute("href");
+          assert.equal(
+            new URL(unhydratedBackCanonical ?? "").pathname,
+            eventPath,
+            `expected event canonical after unhydrated Back, got ${unhydratedBackCanonical}`
+          );
           console.log(
             "PASS in-app navigation transient recovery, Back/Forward, and persistent guard"
           );
