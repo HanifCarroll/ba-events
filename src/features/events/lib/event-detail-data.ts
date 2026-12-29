@@ -55,13 +55,13 @@ export function buildStandaloneEventDetailData(
   event: EventWithVenue,
   now = Date.now()
 ) {
-  const publicEvent = redactPrivateVenueFields(event);
-  const barrioHref =
-    isPublicLocation(event) && publicEvent.venue_neighborhood
-      ? barrioPaths.get(publicEvent.venue_neighborhood)
-      : undefined;
+  const detail = buildEventDetailData(event);
+  // detail.event is already redacted, so hidden, TBA, and unknown barrios are null.
+  const barrioHref = detail.event.venue_neighborhood
+    ? barrioPaths.get(detail.event.venue_neighborhood)
+    : undefined;
   return {
-    ...buildEventDetailData(publicEvent),
+    ...detail,
     agendaFollowUp: {
       href: barrioHref ?? "/agenda/esta-semana",
       kind: barrioHref ? ("barrio" as const) : ("city" as const),

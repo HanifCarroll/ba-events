@@ -49,46 +49,36 @@ function presentEventBackground(
   );
 }
 
-export function getEventDetailDataEffect(id: string) {
-  return Effect.flatMap(
-    Effect.all(
-      [
-        getEventWithVenueByIdEffect(id),
-        Effect.promise(() => readEventBackgroundFailOpen(id)),
-      ],
-      {
-        concurrency: 2,
-      }
-    ),
-    ([event, bgRow]) => {
-      const detail = buildEventDetailData(event);
-      return Effect.succeed({
-        ...detail,
-        background: presentEventBackground(bgRow, event),
-      });
+function loadEventAndBackgroundEffect(id: string) {
+  return Effect.all(
+    [
+      getEventWithVenueByIdEffect(id),
+      Effect.promise(() => readEventBackgroundFailOpen(id)),
+    ],
+    {
+      concurrency: 2,
     }
   );
 }
 
+export function getEventDetailDataEffect(id: string) {
+  return Effect.flatMap(loadEventAndBackgroundEffect(id), ([event, bgRow]) => {
+    const detail = buildEventDetailData(event);
+    return Effect.succeed({
+      ...detail,
+      background: presentEventBackground(bgRow, event),
+    });
+  });
+}
+
 export function getStandaloneEventDetailBaseEffect(id: string) {
-  return Effect.flatMap(
-    Effect.all(
-      [
-        getEventWithVenueByIdEffect(id),
-        Effect.promise(() => readEventBackgroundFailOpen(id)),
-      ],
-      {
-        concurrency: 2,
-      }
-    ),
-    ([event, bgRow]) => {
-      const base = buildStandaloneEventDetailData(event);
-      return Effect.succeed({
-        ...base,
-        background: presentEventBackground(bgRow, event),
-      });
-    }
-  );
+  return Effect.flatMap(loadEventAndBackgroundEffect(id), ([event, bgRow]) => {
+    const base = buildStandaloneEventDetailData(event);
+    return Effect.succeed({
+      ...base,
+      background: presentEventBackground(bgRow, event),
+    });
+  });
 }
 
 export function getEventDetailData(id: string) {
