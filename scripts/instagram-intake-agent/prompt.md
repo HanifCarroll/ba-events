@@ -107,7 +107,16 @@ Your final message isn't used; the file is the report.
 
 ## Notes
 
-Append to `$INTAKE_NOTES` (never rewrite it) a short plain-text block that starts with `[<phase> <ISO time>]`. Keep it factual and brief, since the report phase works from it.
+Append to `$INTAKE_NOTES` using only this form. Replace the placeholders with literal text before running it. Keep the note factual and brief, since the report phase works from it.
+
+```sh
+cat >>"$INTAKE_NOTES" <<'EOF'
+[<phase> <ISO time>]
+<Your phase's findings or why there was nothing to do>
+EOF
+```
+
+Before writing `$INTAKE_DONE`, read back the block you just appended from `$INTAKE_NOTES`. Confirm that it contains the full body you intended, not just the heading. If the body is missing, append the complete block and check again. Never rewrite earlier notes.
 
 ## Completion
 

@@ -30,10 +30,16 @@ case "$*" in *"--exclude-tools "*'*schedule*'*) ;; *) echo "scheduler tools not 
 scenario=$(cat "$HOME/scenario")
 echo "NOTHING TO REPORT" # stdout must never become the report
 case "$INTAKE_PHASE" in
+  collect)
+    case "$scenario" in
+      heading-only) printf '\n[collect %sT09:00:00-03:00]  \n\t\n' "$INTAKE_DAY" >>"$INTAKE_NOTES" ;;
+      one-line) echo "[collect ${INTAKE_DAY}T09:00:00-03:00] Collected 2 posts" >>"$INTAKE_NOTES" ;;
+      *) printf '[collect %sT09:00:00-03:00]\nCharged USD 0.12\n' "$INTAKE_DAY" >>"$INTAKE_NOTES" ;;
+    esac ;;
   review)
     case "$scenario" in *review-fails) echo "[review] crashed" >>"$INTAKE_NOTES"; exit 1 ;; esac
+    taken=0
     if [ "$scenario" != stall ]; then
-      taken=0
       if [ -n "${INTAKE_SLICE:-}" ] && [ -f "$INTAKE_SLICE" ]; then
         echo "slice:$INTAKE_SLICE:$(wc -l <"$INTAKE_SLICE" | tr -d ' ')" >>"$HOME/slices-seen"
         python3 - "$HOME/pending" "$INTAKE_SLICE" "$INTAKE_DEFERRED" <<'PY'
@@ -67,14 +73,19 @@ PY
         done <"$HOME/pending"
         mv "$HOME/left" "$HOME/pending"
       fi
-      echo "[review] took $taken" >>"$INTAKE_NOTES"
-    fi ;;
+    fi
+    case "$scenario:$INTAKE_DONE" in
+      heading-only-review:*.review-2.done) echo "[review ${INTAKE_DAY}T10:00:00-03:00]" >>"$INTAKE_NOTES" ;;
+      *) echo "[review] took $taken" >>"$INTAKE_NOTES" ;;
+    esac ;;
   venues)
     case "$scenario" in
       resolved-venues*)
         printf '%s\n' \
           'Resolved venue: Sala A and Sala B share Calle Ficticia 10; the official floor plan shows separate rooms.' \
           'Resolved venue: Sala C and Sala D have different street addresses according to their official sites.' >>"$INTAKE_NOTES" ;;
+      missing-venues-note) ;;
+      *) echo "[venues ${INTAKE_DAY}T11:00:00-03:00] No held venues" >>"$INTAKE_NOTES" ;;
     esac ;;
   report)
     echo "## Intake on test" >>"$INTAKE_MEMORY"
@@ -346,6 +357,35 @@ for p in collect review venues; do
   rm -rf "$t"
 done
 
+echo "# a completion note cannot substitute for this session's phase note"
+setup 0 report; go
+check "collect accepts a body below the heading" [ "$rc" -eq 0 ]
+echo heading-only >"$t/scenario"; echo obs-0 >"$t/pending"; : >"$t/pi-calls"; go
+check "an earlier note on the same day cannot cover a heading and whitespace" [ "$rc" -eq 1 ]
+check "the report sees the missing collect body" grep -Fq 'collect failed: no phase note.' "$t"/state/runs/*.notes.md
+check "the alert names collect" alerted 'collect (no phase note)'
+check "review, venues, and report still run" [ "$(phases)" = "collect review venues report " ]
+rm -rf "$t"
+
+setup 0 one-line; go
+check "collect accepts text on the heading line" [ "$rc" -eq 0 ]
+rm -rf "$t"
+
+setup 0 missing-venues-note; go
+check "venues must append a note even if collect wrote one" alerted 'venues (no phase note)'
+check "the run fails but still posts the report" eval '[ "$rc" -eq 1 ] && posted'
+rm -rf "$t"
+
+for mode in serial parallel; do
+  setup 30 heading-only-review
+  if [ "$mode" = parallel ]; then echo 'last|other_source' >>"$t/pending"; else echo last >>"$t/pending"; fi
+  go
+  if [ "$mode" = parallel ]; then check "both batches used their own files" [ "$(grep -c '^slice:' "$t/slices-seen")" -eq 2 ]; fi
+  check "$mode: only the second batch lacks a note" alerted '^review 2 (no phase note) · log '
+  check "$mode: the run fails but review finishes and the report posts" eval '[ "$rc" -eq 1 ] && [ ! -s "$t/pending" ] && posted'
+  rm -rf "$t"
+done
+
 echo "# fixes for Hermes raise their own key and leave the failure key alone"
 setup 10 fixes; go
 check "exit 0" [ "$rc" -eq 0 ]
@@ -489,9 +529,12 @@ echo "# parallel workers shard pending posts by source_username without overlapp
 setup 0 sentinel
 i=0; while [ "$i" -lt 25 ]; do echo "a-$i|venue_a" >>"$t/pending"; i=$((i + 1)); done
 i=0; while [ "$i" -lt 25 ]; do echo "b-$i|venue_b" >>"$t/pending"; i=$((i + 1)); done
+cp "$t/pending" "$t/two-sources"
 HOME="$t" INTAKE_CHECKOUT="$t/checkout" INTAKE_STATE="$t/state" INTAKE_BATCH=30 INTAKE_WORKERS=2 /bin/bash "$run" </dev/null >/dev/null 2>&1; rc=$?
 check "parallel workers exit 0 and drain both sources in one wave of 2 slices" eval '[ "$rc" -eq 0 ] && [ ! -s "$t/pending" ] && [ "$(wc -l <"$t/slices-seen" | tr -d " ")" -eq 2 ]'
 check "both workers recorded notes cleanly" eval '[ "$(grep -c "\[review\] took 25" "$t"/state/runs/*.notes.md)" -eq 2 ]'
+mv "$t/two-sources" "$t/pending"; echo no-done-review >"$t/scenario"; INTAKE_WORKERS=2 go
+check "a parallel rerun cannot reuse earlier completion notes" alerted 'review 1 (no completion note); review 2 (no completion note)'
 rm -rf "$t"
 
 [ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
