@@ -13,7 +13,7 @@ import {
 } from "../services/AuthClient.ts";
 
 const EMAIL_RE =
-  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+  /^(?!\.)(?!.*\.\.)[A-Za-z0-9_'+\-.]*[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 
 const loginErrorMessage = (locale: AppLocale, code: AuthErrorCode): string => {
   switch (code) {
@@ -325,14 +325,16 @@ export const LoginPageNoDeps = Html.component({
                         )
                     )
             ),
-          h.div.class("mt-6 text-center").children(
-            h.a
-              .attr("href", locale === "en" ? "/?lang=en" : "/")
-              .class(
-                "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-              )
-              .children(t(locale, "login_keep_browsing"))
-          ),
+          h.div
+            .class("mt-6 text-center")
+            .children(
+              h.a
+                .attr("href", `/?lang=${locale}`)
+                .class(
+                  "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                )
+                .children(t(locale, "login_keep_browsing"))
+            ),
           h.div
             .class("mt-6 flex items-center justify-center gap-2")
             .children(

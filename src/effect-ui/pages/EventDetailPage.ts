@@ -264,7 +264,10 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                   href: "/en/neighborhoods",
                   label: t(locale, "home_filter_neighborhoods"),
                 },
-                { href: "/chat?lang=en", label: t(locale, "nav_ask_chat") },
+                {
+                  href: `/chat?lang=${locale}`,
+                  label: t(locale, "nav_ask_chat"),
+                },
               ]
             : [
                 { href: "/agenda/hoy", label: t(locale, "landing_today") },
@@ -276,11 +279,17 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                   href: "/agenda/barrios",
                   label: t(locale, "home_filter_neighborhoods"),
                 },
-                { href: "/chat", label: t(locale, "nav_ask_chat") },
+                {
+                  href: `/chat?lang=${locale}`,
+                  label: t(locale, "nav_ask_chat"),
+                },
               ];
-        const reloadBase = `/events/${encodeURIComponent(props.eventId)}`;
-        const reloadHref =
-          locale === "en" ? `${reloadBase}?lang=en` : reloadBase;
+        const reloadParams = new URLSearchParams();
+        reloadParams.set("lang", locale);
+        if (props.fromChat) reloadParams.set("from", "chat");
+        if (props.chatConversationId)
+          reloadParams.set("c", props.chatConversationId);
+        const reloadHref = `/events/${encodeURIComponent(props.eventId)}?${reloadParams.toString()}`;
         return h.section
           .class(
             "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"

@@ -585,12 +585,11 @@ export const AppNoDeps = AppDef.make({
         const isLoading = queries.happeningSoon._tag === "Initial";
         const loadFailed = queries.happeningSoon._tag === "Failure";
         const queryRaw = route.search.q?.trim() ?? "";
-        const homeHref = locale === "en" ? "/?lang=en" : "/";
+        const homeHref = `/?lang=${locale}`;
         const chatParams = new URLSearchParams();
         if (queryRaw) chatParams.set("q", queryRaw);
-        if (locale === "en") chatParams.set("lang", "en");
-        const chatSearch = chatParams.toString();
-        const chatHref = chatSearch ? `/chat?${chatSearch}` : "/chat";
+        chatParams.set("lang", locale);
+        const chatHref = `/chat?${chatParams.toString()}`;
 
         return h.section
           .class("mx-auto max-w-4xl space-y-6 px-4 py-8")

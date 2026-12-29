@@ -323,7 +323,7 @@ export const McpPage = Html.component({
           )
           .children(
             h.a
-              .attr("href", props.locale === "en" ? "/?lang=en" : "/")
+              .attr("href", `/?lang=${props.locale}`)
               .class(
                 "inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
               )
@@ -370,7 +370,7 @@ export const NotFoundPage = Html.component({
               href: "/en/neighborhoods",
               label: t(locale, "home_filter_neighborhoods"),
             },
-            { href: "/chat", label: t(locale, "nav_ask_chat") },
+            { href: `/chat?lang=${locale}`, label: t(locale, "nav_ask_chat") },
           ]
         : [
             { href: "/agenda/hoy", label: t(locale, "landing_today") },
@@ -382,7 +382,7 @@ export const NotFoundPage = Html.component({
               href: "/agenda/barrios",
               label: t(locale, "home_filter_neighborhoods"),
             },
-            { href: "/chat", label: t(locale, "nav_ask_chat") },
+            { href: `/chat?lang=${locale}`, label: t(locale, "nav_ask_chat") },
           ];
     return h.section
       .class(

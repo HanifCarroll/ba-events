@@ -739,8 +739,8 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
           budget: "300 millis",
         });
         expect(rendered.html).toContain("Resultados para «jazz»");
-        expect(rendered.html).toContain('href="/"');
-        expect(rendered.html).toContain('href="/chat?q=jazz"');
+        expect(rendered.html).toContain('href="/?lang=es"');
+        expect(rendered.html).toContain('href="/chat?q=jazz&amp;lang=es"');
       }).pipe(
         Effect.provide(
           makeWave5bLayer({

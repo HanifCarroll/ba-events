@@ -126,7 +126,7 @@ export const AboutPageNoDeps = AboutPageDef.make({
                 )
                 .children(t(props.lang, "app_reload")),
               h.a
-                .attr("href", props.lang === "en" ? "/?lang=en" : "/")
+                .attr("href", `/?lang=${props.lang}`)
                 .class(
                   "inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
                 )

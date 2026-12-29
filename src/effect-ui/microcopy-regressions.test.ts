@@ -53,9 +53,11 @@ describe("UI microcopy regressions", () => {
       Effect.gen(function* () {
         const routes = [
           "/",
+          "/?f=gratis&n=48&lang=en",
           "/events?q=jazz&lang=en",
           "/agenda/hoy",
-          "/events/evt-1",
+          "/lugares/cafe-berlin",
+          "/events/evt-1?lang=es&from=chat&c=demo",
           "/que-es-ba-eventos",
           "/en/about",
         ] as const;
@@ -116,6 +118,26 @@ describe("UI microcopy regressions", () => {
                 reloadLink?.getAttribute("target"),
                 `Reload link on ${path} must set target="_top"`
               ).toBe("_top");
+
+              const reloadHref = reloadLink?.getAttribute("href") ?? "";
+              const resolvedReload = AppRoute.resolve(reloadHref);
+              expect(
+                Option.isSome(resolvedReload) && !resolvedReload.value.notFound,
+                `Reload href ${reloadHref} on ${path} must resolve without 404`
+              ).toBe(true);
+              if (path === "/lugares/cafe-berlin") {
+                expect(reloadHref).toBe("/lugares/cafe-berlin");
+              }
+              if (path === "/events/evt-1?lang=es&from=chat&c=demo") {
+                expect(reloadHref).toContain("from=chat");
+                expect(reloadHref).toContain("c=demo");
+                expect(reloadHref).toContain("lang=es");
+              }
+              if (path === "/?f=gratis&n=48&lang=en") {
+                expect(reloadHref).toContain("f=gratis");
+                expect(reloadHref).toContain("n=48");
+                expect(reloadHref).toContain("lang=en");
+              }
 
               const click = new MouseEvent("click", {
                 bubbles: true,
@@ -204,6 +226,52 @@ describe("UI microcopy regressions", () => {
         );
         expect(searchRender.html).toContain('href="/?lang=en"');
         expect(searchRender.html).toContain('href="/chat?q=jazz&amp;lang=en"');
+
+        // Also verify Spanish recovery links keep lang=es under an English default.
+        const spanishSearchRender = yield* ssr(
+          App,
+          Router.props(AppRoute)
+        ).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              baseLayers,
+              CatalogFeed.layerTest({
+                happeningSoon: Effect.succeed([]),
+                getLocale: Effect.succeed("en"),
+              }),
+              Router.static({
+                routes: AppRoute,
+                url: "/events?q=nu%20jazz&lang=es",
+              })
+            )
+          )
+        );
+        expect(spanishSearchRender.html).toContain('href="/?lang=es"');
+        expect(spanishSearchRender.html).toContain(
+          'href="/chat?q=nu+jazz&amp;lang=es"'
+        );
+
+        const spanishPages = yield* Effect.all([
+          ssr(LoginPage, { locale: "es" }).pipe(Effect.provide(baseLayers)),
+          ssr(SavedPage, { locale: "es", user: null }).pipe(
+            Effect.provide(baseLayers)
+          ),
+          ssr(AboutPage, { lang: "es" }).pipe(Effect.provide(baseLayers)),
+          ssr(AuthCallbackPage, {
+            locale: "es",
+            error: "state_mismatch",
+          }).pipe(Effect.provide(baseLayers)),
+        ]);
+        for (const href of spanishPages.flatMap((r) =>
+          extractInternalHrefs(r.html)
+        )) {
+          if (href.startsWith("/?") || href.startsWith("/login")) {
+            expect(
+              href,
+              `Spanish recovery link ${href} must keep lang=es`
+            ).toContain("lang=es");
+          }
+        }
 
         const pageHrefs = pageRenders.flatMap((r) =>
           extractInternalHrefs(r.html)
@@ -311,6 +379,11 @@ describe("UI microcopy regressions", () => {
           "ana@example..com",
           "ana@example,com.ar",
           "ana@examp_le.com",
+          "ana..carroll@example.com",
+          ".ana@example.com",
+          "ana.@example.com",
+          "ana@example.c",
+          "ana@example.123",
         ]) {
           yield* play.type(emailInput, bad);
           yield* play.click(submitBtn);

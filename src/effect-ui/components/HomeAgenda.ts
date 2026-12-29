@@ -48,6 +48,7 @@ export interface HomeAgendaRenderOptions<M, R = never> {
     readonly total: number;
   };
   readonly filter: HomeFilter | null;
+  readonly requestedCount?: string | null | undefined;
   readonly basePath: string;
   readonly langParam?: AppLocale | undefined;
   readonly day: string | undefined;
@@ -240,23 +241,13 @@ export function renderHomeAgenda<M, R = never>(
               view.empty === "teatro") &&
               h.div.class("flex flex-wrap items-center gap-4 text-sm").children(
                 h.a
-                  .attr(
-                    "href",
-                    langParam ? `${basePath}?lang=${langParam}` : basePath
-                  )
+                  .attr("href", `${basePath}?lang=${langParam ?? locale}`)
                   .class(
                     "font-medium text-primary underline underline-offset-4 hover:text-primary/80"
                   )
                   .children(t(locale, "home_empty_clear_filter")),
                 h.a
-                  .attr(
-                    "href",
-                    langParam
-                      ? `/chat?lang=${langParam}`
-                      : locale === "en"
-                        ? "/chat?lang=en"
-                        : "/chat"
-                  )
+                  .attr("href", `/chat?lang=${langParam ?? locale}`)
                   .class(
                     "font-medium text-foreground-secondary underline underline-offset-4 hover:text-foreground"
                   )
@@ -269,6 +260,9 @@ export function renderHomeAgenda<M, R = never>(
                   (() => {
                     const params = new URLSearchParams();
                     if (filter) params.set("f", filter);
+                    if (options.requestedCount) {
+                      params.set("n", options.requestedCount);
+                    }
                     if (langParam) params.set("lang", langParam);
                     const qs = params.toString();
                     return qs ? `${basePath}?${qs}` : basePath;

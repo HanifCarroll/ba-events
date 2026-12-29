@@ -81,24 +81,28 @@ export const AuthCallbackPage = Html.component({
     const locale: AppLocale = props.locale;
     const message = mapCallbackError(locale, props.error);
 
-    return h.div.class("flex h-full items-center justify-center p-6").children(
-      h.div.class("text-center").children(
+    return h.div
+      .class("flex h-full items-center justify-center p-6")
+      .children(
         h.div
-          .class(
-            "mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10"
+          .class("text-center")
+          .children(
+            h.div
+              .class(
+                "mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10"
+              )
+              .children(h.span.class("text-xl text-destructive").children("!")),
+            h.h1
+              .class("font-display mb-2 text-lg font-medium")
+              .children(t(locale, "auth_callback_heading")),
+            h.p.class("mb-4 text-sm text-muted-foreground").children(message),
+            h.a
+              .attr("href", `/login?lang=${locale}`)
+              .class(
+                "text-sm font-medium text-primary transition-colors hover:text-primary/80"
+              )
+              .children(t(locale, "auth_callback_return"))
           )
-          .children(h.span.class("text-xl text-destructive").children("!")),
-        h.h1
-          .class("font-display mb-2 text-lg font-medium")
-          .children(t(locale, "auth_callback_heading")),
-        h.p.class("mb-4 text-sm text-muted-foreground").children(message),
-        h.a
-          .attr("href", locale === "en" ? "/login?lang=en" : "/login")
-          .class(
-            "text-sm font-medium text-primary transition-colors hover:text-primary/80"
-          )
-          .children(t(locale, "auth_callback_return"))
-      )
-    );
+      );
   },
 });

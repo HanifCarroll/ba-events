@@ -93,7 +93,7 @@ function escapeHtmlAttr(value: string): string {
 }
 
 function unavailablePage(locale: AppLocale, currentUrl: string) {
-  const homeHref = locale === "en" ? "/?lang=en" : "/";
+  const homeHref = `/?lang=${locale}`;
   // Use a standalone document when SSR cannot produce the app shell.
   return HttpServerResponse.text(
     `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${t(locale, "page_unavailable")} | BA Eventos</title></head><body><main><h1>${t(locale, "page_unavailable")}</h1><p><a href="${escapeHtmlAttr(currentUrl)}">${t(locale, "app_reload")}</a> · <a href="${homeHref}">${t(locale, "nav_home")}</a></p></main></body></html>`,

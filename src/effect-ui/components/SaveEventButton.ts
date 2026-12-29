@@ -166,7 +166,7 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
     if (!props.userId) {
       const signInLabel = t(locale, "event_sign_in_to_save");
       const redirectPath = `/events/${encodeURIComponent(props.eventId)}`;
-      const loginHref = `/login?redirect=${encodeURIComponent(redirectPath)}`;
+      const loginHref = `/login?redirect=${encodeURIComponent(redirectPath)}&lang=${locale}`;
       const signInLink = h.a
         .attr("href", loginHref)
         .attr("aria-label", signInLabel)

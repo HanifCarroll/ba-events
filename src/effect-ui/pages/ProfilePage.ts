@@ -53,6 +53,7 @@ const DeletionPhaseSchema = Schema.Union([
   Schema.TaggedStruct("Deleting", {
     confirmText: Schema.String,
   }),
+  Schema.TaggedStruct("CleaningUp", {}),
   Schema.TaggedStruct("CleanupFailed", {
     error: Schema.String,
   }),
@@ -161,7 +162,8 @@ export const ProfilePageNoDeps = Html.component({
       }),
 
     ClosedDeleteDialog: ($) =>
-      $.model.deletion._tag === "Deleting"
+      $.model.deletion._tag === "Deleting" ||
+      $.model.deletion._tag === "CleaningUp"
         ? $.model
         : $.evolve({ deletion: { _tag: "Closed" as const } }),
 
@@ -181,7 +183,7 @@ export const ProfilePageNoDeps = Html.component({
       const confirmWord = profileCopy($.props.locale).deleteConfirmWord;
       if ($.model.deletion._tag === "CleanupFailed") {
         return $.evolve({
-          deletion: { _tag: "Deleting" as const, confirmText: confirmWord },
+          deletion: { _tag: "CleaningUp" as const },
         }).run(
           DeleteAccountCommand.make({ retrySignOutOnly: true }).pipe(
             Command.map((result) =>
@@ -260,7 +262,7 @@ export const ProfilePageNoDeps = Html.component({
                 .class("text-sm text-muted-foreground")
                 .children(copy.signedOutSubtitle),
               h.a
-                .attr("href", "/login?redirect=%2Fprofile")
+                .attr("href", `/login?redirect=%2Fprofile&lang=${locale}`)
                 .class(
                   "inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground"
                 )
@@ -283,8 +285,12 @@ export const ProfilePageNoDeps = Html.component({
 
     const deleteOpen = model.deletion._tag !== "Closed";
     const deletePending =
-      model.deletion._tag === "Deleting" || model.deletion._tag === "Deleted";
+      model.deletion._tag === "Deleting" ||
+      model.deletion._tag === "CleaningUp" ||
+      model.deletion._tag === "Deleted";
     const isCleanupFailed = model.deletion._tag === "CleanupFailed";
+    const isCleanupFlow =
+      isCleanupFailed || model.deletion._tag === "CleaningUp";
     const deleteConfirmText =
       model.deletion._tag === "Confirming" ? model.deletion.confirmText : "";
     const deleteError =
@@ -301,7 +307,7 @@ export const ProfilePageNoDeps = Html.component({
       h.div.class("relative flex-1 px-6 py-6").children(
         h.div.class("mx-auto max-w-2xl").children(
           h.a
-            .attr("href", "/")
+            .attr("href", `/?lang=${locale}`)
             .class(
               "mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
             )
@@ -511,7 +517,7 @@ export const ProfilePageNoDeps = Html.component({
                                 )
                                 .children(copy.deleteDialogDesc),
                               h.div.class("py-4").children(
-                                !isCleanupFailed &&
+                                !isCleanupFlow &&
                                   h.label
                                     .attr("for", "deleteConfirm")
                                     .class(
@@ -526,7 +532,7 @@ export const ProfilePageNoDeps = Html.component({
                                         .children(copy.deleteConfirmWord),
                                       ` ${copy.deleteTypeSuffix}`
                                     ),
-                                !isCleanupFailed &&
+                                !isCleanupFlow &&
                                   h.input
                                     .attrs({
                                       id: "deleteConfirm",
@@ -550,7 +556,7 @@ export const ProfilePageNoDeps = Html.component({
                                     .children(deleteError)
                               ),
                               h.div.class("flex justify-end gap-2").children(
-                                !isCleanupFailed &&
+                                !isCleanupFlow &&
                                   Button(h, {
                                     onPress:
                                       ProfilePageMessage.ClosedDeleteDialog(),

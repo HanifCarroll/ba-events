@@ -17,6 +17,7 @@ import {
 import { renderHomeAgenda } from "../components/HomeAgenda.ts";
 import { NewsletterSignupBox } from "../components/NewsletterSignupBox.ts";
 import { t } from "../i18n.ts";
+import { AppRoute } from "../routes.ts";
 import { DiscoveryAgendaQuery } from "../services/CatalogFeed.ts";
 
 export const AgendaPageProps = Schema.Struct({
@@ -128,7 +129,10 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                   href: "/en/neighborhoods",
                   label: t(locale, "home_filter_neighborhoods"),
                 },
-                { href: "/chat?lang=en", label: t(locale, "nav_ask_chat") },
+                {
+                  href: `/chat?lang=${locale}`,
+                  label: t(locale, "nav_ask_chat"),
+                },
               ]
             : [
                 { href: "/agenda/hoy", label: t(locale, "landing_today") },
@@ -140,16 +144,23 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                   href: "/agenda/barrios",
                   label: t(locale, "home_filter_neighborhoods"),
                 },
-                { href: "/chat", label: t(locale, "nav_ask_chat") },
+                {
+                  href: `/chat?lang=${locale}`,
+                  label: t(locale, "nav_ask_chat"),
+                },
               ];
         const reloadHref =
           props.kind === "agenda"
             ? props.slug
             : props.kind === "barrio"
-              ? `/agenda/barrio/${encodeURIComponent(props.slug)}`
+              ? AppRoute.print(
+                  AppRoute.AgendaBarrio({ params: { slug: props.slug } })
+                )
               : props.kind === "en-barrio"
                 ? `/en/${encodeURIComponent(props.slug)}`
-                : `/lugar/${encodeURIComponent(props.slug)}`;
+                : AppRoute.print(
+                    AppRoute.VenueDetail({ params: { slug: props.slug } })
+                  );
         return h.section
           .class(
             "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
