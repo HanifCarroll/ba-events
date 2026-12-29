@@ -361,6 +361,11 @@ export default Alchemy.Stack(
         date: "2026-08-26",
         flags: ["nodejs_compat", "nodejs_compat_populate_process_env"],
       },
+      ...(isProduction
+        ? {
+            domain: { name: "mcp.baeventos.com", zoneName: "baeventos.com" },
+          }
+        : {}),
       workersDev: { enabled: true, previewsEnabled: false },
       observability,
       env: {

@@ -392,7 +392,7 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
     };
     expect(mcpDoc.name).toBe("baeventos-public");
     expect(mcpDoc.transport).toBe("streamable-http");
-    expect(mcpDoc.endpoint).toContain("/mcp");
+    expect(mcpDoc.endpoint).toBe("https://mcp.baeventos.com/mcp");
     expect(mcpDoc.tools.map((tool) => tool.name)).toEqual([
       "search_events",
       "get_event",
@@ -412,6 +412,7 @@ describe("Effect HttpApi, RpcServer, and security middleware", () => {
     expect(llmsText).toContain("# BA Eventos");
     expect(llmsText).toContain("https://baeventos.com/openapi.json");
     expect(llmsText).toContain("https://baeventos.com/.well-known/mcp.json");
+    expect(llmsText).toContain("https://mcp.baeventos.com/mcp");
     expect(llmsText).toContain("send_feedback");
   });
 

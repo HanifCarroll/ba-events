@@ -21,8 +21,7 @@ import {
 import { SEARCH_TIME_FILTERS } from "./search-filters.ts";
 
 export const PUBLIC_APP_URL = SITE_ORIGIN;
-export const PUBLIC_MCP_URL =
-  "https://baeventos-mcp.paseaban-decorosa0m.workers.dev/mcp";
+export const PUBLIC_MCP_URL = "https://mcp.baeventos.com/mcp";
 export const PUBLIC_MCP_SERVER_NAME = "baeventos-public";
 export const PUBLIC_MCP_SERVER_VERSION = "1.0.0";
 export const MAX_FEEDBACK_LENGTH = 2000;
