@@ -107,6 +107,7 @@ describe("official-page evidence", () => {
 
   it.live.each([
     ["Wednesday, December 16  •  7 PM - 9 PM", "19:00"],
+    ["Wednesday, December 16 • 19pm - 21pm", "19:00"],
     ["Wednesday, December 16, 2026\u00a0 •   7:30 PM - 9 PM", "19:30"],
   ])("reads an English date and range start: %s", ([line, time]) =>
     Effect.gen(function* () {
