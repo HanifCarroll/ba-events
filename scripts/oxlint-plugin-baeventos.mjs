@@ -30,7 +30,6 @@ const ALIAS_TO_SRC = [
   ["#shared/", "src/shared/"],
   ["#features/", "src/features/"],
   ["#effect-ui/", "src/effect-ui/"],
-  ["#lib/", "src/lib/"],
 ];
 
 function normalizeFilename(context) {
@@ -74,7 +73,6 @@ function extractSrcRelPath(filename) {
 
 function resolveImportToSrcRelPath(fromSrcRel, sourceValue) {
   if (typeof sourceValue !== "string") return null;
-  if (sourceValue === "#lib") return "src/lib/index.ts";
   if (sourceValue === "#effect-ui-server")
     return "src/effect-ui/server/index.ts";
 
@@ -115,10 +113,6 @@ function classifySrcModule(rel) {
     top === "telegram-worker"
   ) {
     return { id: top, layer: 4, rank: 0 };
-  }
-
-  if (top === "lib") {
-    return { id: "shared-core", layer: 0, rank: 2 };
   }
 
   if (top === "shared") {

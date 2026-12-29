@@ -14,8 +14,6 @@
   },
   "type": "module",
   "imports": {
-    "#lib": "./src/lib/index.js",
-    "#lib/*": "./src/lib/*",
     "#shared/*": "./src/shared/*",
     "#features/*": "./src/features/*",
     "#effect-ui/*": "./src/effect-ui/*",

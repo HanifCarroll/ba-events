@@ -25,7 +25,6 @@ const ALIAS_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ["#shared/", "src/shared/"],
   ["#features/", "src/features/"],
   ["#effect-ui/", "src/effect-ui/"],
-  ["#lib/", "src/lib/"],
 ];
 
 const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".mts", ".cts"];
