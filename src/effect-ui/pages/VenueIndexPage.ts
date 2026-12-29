@@ -183,37 +183,45 @@ export const VenueIndexPageNoDeps = VenueIndexDef.make({
                       "max-w-3xl text-base leading-relaxed text-foreground-secondary"
                     )
                     .children(data.intro),
-                  h.div.class("flex flex-wrap items-center gap-3").children(
-                    h.div.class("relative min-w-60 flex-1").children(
-                      h.span
+                  h.div.class("flex flex-wrap items-end gap-3").children(
+                    h.div.class("min-w-60 flex-1 space-y-1.5").children(
+                      h.label
+                        .attr("for", "venue-index-search")
                         .class(
-                          "pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-faint"
+                          "block text-xs font-medium text-foreground-secondary"
                         )
-                        .children(IconSearch(h, "size-4")),
-                      h.input
-                        .attrs({
-                          type: "search",
-                          placeholder: copy.searchPlaceholder,
-                          "aria-label": copy.searchLabel,
-                        })
-                        .prop("value", model.query)
-                        .class(
-                          "min-h-11 w-full rounded-full border border-border bg-card pr-10 pl-10 text-sm text-foreground placeholder:text-ink-faint focus:border-primary focus:outline-none"
-                        )
-                        .on("input", (e: { readonly value: string }) =>
-                          VenueIndexMessage.UpdatedQuery({ value: e.value })
-                        ),
-                      model.query &&
-                        h.button
-                          .attrs({
-                            type: "button",
-                            "aria-label": copy.clearSearch,
-                          })
+                        .children(copy.searchLabel),
+                      h.div.class("relative").children(
+                        h.span
                           .class(
-                            "absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle hover:text-white"
+                            "pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-faint"
                           )
-                          .on("click", VenueIndexMessage.ClearedQuery())
-                          .children(IconX(h, "size-4"))
+                          .children(IconSearch(h, "size-4")),
+                        h.input
+                          .attrs({
+                            id: "venue-index-search",
+                            type: "search",
+                            placeholder: copy.searchPlaceholder,
+                          })
+                          .prop("value", model.query)
+                          .class(
+                            "min-h-11 w-full rounded-full border border-border bg-card pr-10 pl-10 text-sm text-foreground placeholder:text-ink-faint focus:border-primary focus:outline-none"
+                          )
+                          .on("input", (e: { readonly value: string }) =>
+                            VenueIndexMessage.UpdatedQuery({ value: e.value })
+                          ),
+                        model.query &&
+                          h.button
+                            .attrs({
+                              type: "button",
+                              "aria-label": copy.clearSearch,
+                            })
+                            .class(
+                              "absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle hover:text-white"
+                            )
+                            .on("click", VenueIndexMessage.ClearedQuery())
+                            .children(IconX(h, "size-4"))
+                      )
                     ),
                     h.div
                       .attr("role", "group")

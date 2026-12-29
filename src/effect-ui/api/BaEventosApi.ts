@@ -389,6 +389,7 @@ export class BaEventosApi extends HttpApi.make("ba-events")
       .add(
         HttpApiEndpoint.get("happeningSoon", "/api/events/happening-soon", {
           success: HappeningSoonResponseSchema,
+          error: [ApiUnavailableError.pipe(HttpApiSchema.status(503))],
         })
       )
       .add(
@@ -460,7 +461,10 @@ export class BaEventosApi extends HttpApi.make("ba-events")
             slug: Schema.String,
           },
           success: DiscoveryAgendaPayloadSchema,
-          error: [ApiNotFoundError.pipe(HttpApiSchema.status(404))],
+          error: [
+            ApiNotFoundError.pipe(HttpApiSchema.status(404)),
+            ApiUnavailableError.pipe(HttpApiSchema.status(503)),
+          ],
         })
       )
       .add(
@@ -485,6 +489,7 @@ export class BaEventosApi extends HttpApi.make("ba-events")
             lang: Schema.Literals(["es", "en"]),
           },
           success: AboutPagePayloadSchema,
+          error: [ApiUnavailableError.pipe(HttpApiSchema.status(503))],
         })
       )
   )

@@ -119,7 +119,9 @@ describe("Stories: Events/EventCard", () => {
           locale: "es",
           userId: null,
         }).pipe(Effect.provide(makeStoryLayer({ signedIn: false })));
-        expect(guest.html).toContain('href="/login"');
+        expect(guest.html).toContain(
+          `href="/login?redirect=${encodeURIComponent(`/events/${event.id}`)}&amp;lang=es"`
+        );
 
         const changes: Array<boolean> = [];
         yield* Effect.gen(function* () {

@@ -189,7 +189,8 @@ describe("newsletter HTTP routes", () => {
             )
           )
         );
-        expect(confirmResult.html).toContain("Confirmar suscripción");
+        expect(confirmResult.html).toContain("Sí, quiero recibir los planes");
+        expect(signupResult.html).toContain('for="newsletter-email-');
         expect(
           confirmResult.head.meta.some(
             (m) => m.name === "robots" && m.content.includes("noindex")

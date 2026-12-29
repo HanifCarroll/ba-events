@@ -29,6 +29,7 @@ import type {
   VenueIndexPayload,
 } from "../api/BaEventosApi.ts";
 import type { RpcDomainError } from "../api/BaEventosRpc.ts";
+import type { CatalogUnavailableError } from "../services/CatalogFeed.ts";
 import type { WorkerBindingsEnv } from "../worker-env.ts";
 
 export type SessionActor = SessionUser;
@@ -38,7 +39,10 @@ export interface BaEventosBackendService {
   readonly currentSession: (
     request: Request
   ) => Effect.Effect<SessionActor | null>;
-  readonly getHappeningSoon: Effect.Effect<ReadonlyArray<CompactEvent>>;
+  readonly getHappeningSoon: Effect.Effect<
+    ReadonlyArray<CompactEvent>,
+    CatalogUnavailableError
+  >;
   readonly getHomeAgenda: (query: {
     readonly f?: string | undefined;
     readonly n?: string | undefined;
@@ -46,7 +50,7 @@ export interface BaEventosBackendService {
   readonly getDiscoveryAgenda: (query: {
     readonly kind: "agenda" | "barrio" | "en-barrio" | "venue";
     readonly slug: string;
-  }) => Effect.Effect<DiscoveryAgendaPayload | null>;
+  }) => Effect.Effect<DiscoveryAgendaPayload | null, CatalogUnavailableError>;
   readonly getBarrioIndex: (query: {
     readonly lang: "es" | "en";
   }) => Effect.Effect<BarrioIndexPayload>;
@@ -55,7 +59,7 @@ export interface BaEventosBackendService {
   }) => Effect.Effect<VenueIndexPayload>;
   readonly getAboutPage: (query: {
     readonly lang: "es" | "en";
-  }) => Effect.Effect<AboutPagePayload>;
+  }) => Effect.Effect<AboutPagePayload, CatalogUnavailableError>;
   readonly listEvents: (query: {
     readonly q?: string | undefined;
     readonly neighborhood?: string | undefined;

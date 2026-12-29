@@ -89,8 +89,9 @@ async function requestLink(p, email) {
   await sendLink(p).click();
 }
 
-const signInTitle = (p) => heading(main(p), "Iniciá sesión");
-const receipt = (p) => heading(main(p), "Revisá tu correo");
+const signInTitle = (p) =>
+  heading(main(p), "Guardá tus planes de Buenos Aires");
+const receipt = (p) => heading(main(p), "Revisá tu email");
 const account = (p) => button(homeNav(p), "visitante");
 
 async function sendFixtureLink({ p, go }) {
@@ -203,7 +204,9 @@ export const scenarios = [
             );
           });
           await barrioAgenda(p).click();
-          await visible(copy(main(p), "No pudimos cargar esta vista."));
+          await visible(
+            copy(main(p), "No pudimos cargar esta página. Probá recargar.")
+          );
           const [response] = await Promise.all([
             p.waitForResponse(
               (res) =>
@@ -301,7 +304,7 @@ export const scenarios = [
         await go("/");
         return copy(
           section(p, "agenda"),
-          "No pudimos cargar la agenda. Probá de nuevo en un rato."
+          "No pudimos cargar la agenda ahora. Probá recargar en un momento."
         );
       },
       "event-unavailable": async ({ p, go, event }) => {
@@ -314,7 +317,7 @@ export const scenarios = [
         );
         return heading(
           main(p),
-          "No pudimos cargar el contenido. Probá de nuevo en un momento."
+          "No pudimos cargar esta página por un problema de nuestro lado. Probá recargar en un momento."
         );
       },
     },
@@ -326,7 +329,7 @@ export const scenarios = [
         await go("/?f=gratis");
         return copy(
           section(p, "agenda"),
-          "Todavía no encontramos nada gratis para esta semana."
+          "Todavía no encontramos eventos gratis para esta semana. Podés ver la agenda completa o buscar opciones a la gorra en el chat."
         );
       },
     },
@@ -384,7 +387,7 @@ export const scenarios = [
     steps: {
       "event-not-found": async ({ p, go, event }) => {
         assert.equal((await go(event("missing")))?.status(), 404);
-        return heading(main(p), "No encontramos ese evento.");
+        return heading(main(p), "No encontramos este evento");
       },
     },
   },
@@ -488,7 +491,7 @@ export const scenarios = [
       "login-send-error": async ({ p }) => {
         await requestLink(p, "undeliverable@example.test");
         return main(p).getByText(
-          /(?:No se pudo|Failed to send|Sign-in failed)/i
+          /(?:No pudimos mandar el enlace|We couldn't send the link)/i
         );
       },
     },
@@ -611,14 +614,17 @@ export const scenarios = [
           .filter({ has: p.getByLabel("Nombre para mostrar") });
         await form.getByLabel("Nombre para mostrar").fill("Alex de Almagro");
         await button(form, "Guardar").click();
-        return copy(form.getByRole("status"), "¡Nombre actualizado!");
+        return copy(form.getByRole("status"), "Nombre guardado.");
       },
       "profile-delete": async ({ p }) => {
         await button(main(p), "Eliminar cuenta").click();
-        return overlay(dialog(p, "Eliminar cuenta"));
+        return overlay(dialog(p, "¿Eliminar tu cuenta para siempre?"));
       },
       "home-signed-out": async (env) => {
-        await button(dialog(env.p, "Eliminar cuenta"), "Cancelar").click();
+        await button(
+          dialog(env.p, "¿Eliminar tu cuenta para siempre?"),
+          "No, mantener mi cuenta"
+        ).click();
         await button(await nav(env), "Cerrar sesión").click();
         await env.p.waitForURL(env.origin + "/");
         return signIn(env.p);
@@ -632,8 +638,14 @@ export const scenarios = [
         const page = await env.newPage();
         await page.goto(env.magic);
         await page.waitForURL(/\/auth\/callback/);
-        await visible(heading(main(page), "Error de autenticación"));
-        return { page, proof: copy(main(page), "INVALID_TOKEN") };
+        await visible(heading(main(page), "No pudimos iniciar sesión"));
+        return {
+          page,
+          proof: copy(
+            main(page),
+            "Este enlace de acceso ya no es válido. Pedí uno nuevo."
+          ),
+        };
       },
     },
   },
@@ -711,12 +723,14 @@ export const scenarios = [
       },
       "feedback-form": async ({ p }) => {
         await button(drawer(p), "Comentarios").click();
-        return overlay(dialog(p, "¿Qué nos querés contar?"));
+        return overlay(dialog(p, "Escribinos"));
       },
       "feedback-thanks": async ({ p }) => {
-        const form = dialog(p, "¿Qué nos querés contar?");
+        const form = dialog(p, "Escribinos");
         await form
-          .getByPlaceholder("Escribí tu comentario…")
+          .getByPlaceholder(
+            "Ej: falta la agenda de [sala], el filtro de barrio no me mostró…"
+          )
           .fill("La agenda de muestra se puede leer bien en el teléfono.");
         await button(form, "Enviar comentario").click();
         return overlay(dialog(p, "¡Gracias!"));
@@ -786,7 +800,7 @@ export const scenarios = [
     steps: {
       "venue-not-found": async ({ p, go }) => {
         assert.equal((await go("/lugares/venue-not-found"))?.status(), 404);
-        return heading(main(p), "No encontramos ese lugar.");
+        return heading(main(p), "No encontramos esa sala");
       },
     },
   },

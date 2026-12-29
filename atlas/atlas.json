@@ -3218,7 +3218,7 @@
       "id": "profile-delete",
       "title": "Delete account confirmation",
       "route": "/profile",
-      "description": "Confirmation asks for DELETE before enabling the action",
+      "description": "Confirmation asks for ELIMINAR before enabling the action",
       "notes": "No deletion was performed.",
       "viewport": "desktop",
       "area": "account",
@@ -5014,7 +5014,7 @@
         },
         {
           "from": "profile-delete",
-          "action": "Taps Cancel to keep the account",
+          "action": "Taps No, mantener mi cuenta to keep the account",
           "to": "profile-updated",
           "kind": "alt"
         }

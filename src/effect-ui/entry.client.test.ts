@@ -170,7 +170,7 @@ it.effect.each(["available", "already tried", "unavailable"])(
       }
       if (storage !== "available") {
         yield* play
-          .expect(Locator.text("No pudimos cargar esta vista."))
+          .expect(Locator.text("No pudimos cargar esta página"))
           .toExist();
         yield* play
           .expect(HtmlLocator.role("link", { name: "Recargar" }))

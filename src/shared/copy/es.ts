@@ -28,32 +28,51 @@ export const UI_MESSAGES_ES = {
   nav_my_saved_events: "Mis eventos guardados",
   nav_privacy: "Privacidad",
   nav_feedback: "Comentarios",
+  nav_skip_to_content: "Ir al contenido principal",
   dialog_close: "Cerrar",
-  feedback_prompt: "¿Qué nos querés contar?",
+  feedback_prompt: "Escribinos",
   feedback_description:
-    "Contanos qué te gusta, qué podemos mejorar o si encontraste algún problema.",
-  feedback_placeholder: "Escribí tu comentario…",
+    "¿Falta una sala, viste un dato mal o tenés una idea para la agenda? Leemos cada mensaje.",
+  feedback_reply_note_prefix: "¿Querés respuesta? Escribinos a ",
+  feedback_label: "Tu mensaje",
+  feedback_placeholder:
+    "Ej: falta la agenda de [sala], el filtro de barrio no me mostró…",
   feedback_cancel: "Cancelar",
   feedback_sending: "Enviando…",
   feedback_send: "Enviar comentario",
-  feedback_error: "No pudimos enviar tu comentario. Volvé a intentarlo.",
+  feedback_error:
+    "No pudimos enviar tu mensaje ahora. Probá de nuevo en un momento.",
   feedback_thanks: "¡Gracias!",
-  feedback_thanks_description: "Tu comentario nos ayuda a mejorar BA Eventos.",
-  auth_signed_in_as: "Conectado como",
+  feedback_thanks_description: "Recibimos tu mensaje y lo vamos a leer pronto.",
+  auth_signed_in_as: "Sesión iniciada como",
   auth_sign_out: "Cerrar sesión",
   auth_signing_out: "Cerrando sesión...",
   auth_sign_in: "Iniciar sesión",
-  login_welcome: "Iniciá sesión",
+  login_welcome: "Guardá tus planes de Buenos Aires",
   login_subtitle: "Guardá eventos y retomá tus chats en cualquier dispositivo.",
   login_email: "Email",
+  login_email_placeholder: "vos@email.com",
+  login_email_invalid: "Ingresá un email con formato nombre@dominio.com.",
   login_magic_submit: "Enviar enlace",
   login_magic_description:
-    "Te mandamos un enlace a tu email para entrar sin contraseña.",
-  login_check_email: "Revisá tu correo",
-  login_magic_sent: "Te mandamos un enlace de acceso a {email}",
+    "Gratis y sin contraseña. Te mandamos un enlace de un solo uso; sin spam y nunca vendemos tu email.",
+  login_check_email: "Revisá tu email",
+  login_magic_sent:
+    "Te mandamos un enlace a {email}. Vence en 15 minutos; si no lo ves, revisá spam o promociones.",
   login_send_another: "Enviar otro enlace",
   login_google_submit: "Continuar con Google",
+  login_google_reassurance:
+    "La forma más rápida. Nunca publicamos nada en tu nombre ni vendemos tus datos.",
+  login_keep_browsing: "Seguir explorando sin cuenta",
   login_or: "o",
+  auth_error_magic_link_send:
+    "No pudimos mandar el enlace ahora. Revisá tu email y probá de nuevo en un momento.",
+  auth_error_google:
+    "No pudimos conectar con Google ahora. Probá de nuevo o entrá con tu email.",
+  auth_error_email_unverified:
+    "Google no confirmó esta dirección de email. Probá entrar con un enlace a tu email.",
+  auth_error_rate_limited:
+    "Hiciste varios intentos seguidos. Esperá un minuto y probá de nuevo.",
   home_title: "Descubrí Buenos Aires",
   home_filter_nav: "Filtrar eventos",
   home_filter_weekend: "Este finde",
@@ -80,9 +99,17 @@ export const UI_MESSAGES_ES = {
     "Todavía no encontramos nada para hoy. Esto es lo que viene.",
   home_empty_weekend:
     "Todavía no encontramos nada para este finde. Esto es lo que viene.",
-  home_empty_free: "Todavía no encontramos nada gratis para esta semana.",
-  home_empty_category: "Todavía no encontramos nada de esto para esta semana.",
-  home_empty_feed: "No pudimos cargar la agenda. Probá de nuevo en un rato.",
+  home_empty_free:
+    "Todavía no encontramos eventos gratis para esta semana. Podés ver la agenda completa o buscar opciones a la gorra en el chat.",
+  home_empty_category:
+    "Todavía no encontramos eventos de esta categoría para esta semana. Mirá toda la agenda o preguntale al chat por próximas fechas.",
+  home_empty_feed:
+    "No pudimos cargar la agenda ahora. Probá recargar en un momento.",
+  home_empty_clear_filter: "Ver toda la agenda",
+  events_search_heading: "Resultados para «{query}»",
+  events_search_loading: "Buscando en los próximos destacados…",
+  events_search_empty:
+    "No encontramos coincidencias con «{query}» entre los próximos destacados. Mirá toda la agenda o preguntale al chat.",
   home_show_more: "Ver más",
   home_showing_count: "Mostrando {shown} de {total}",
   home_back_to_top: "Volver arriba",
@@ -129,26 +156,33 @@ export const UI_MESSAGES_ES = {
   landing_title: "Cultura independiente en Buenos Aires, hoy y esta semana",
   home_intro_subtitle:
     "Teatro, música en salas chicas, ferias y poesía. Revisamos {venues} todos los días.",
-  home_chat_placeholder: "Teatro en Almagro…",
+  home_chat_placeholder: "Ej: jazz en Villa Crespo, teatro hoy o algo gratis…",
   home_tomorrow: "Mañana",
   home_ongoing: "En curso",
   landing_today: "Hoy",
   landing_instagram_aria:
     "BA Eventos en Instagram (se abre en una pestaña nueva)",
   landing_submit: "Buscar eventos",
-  chat_placeholder: "¿Qué estás buscando?",
+  chat_placeholder: "Pedí por barrio, día o plan…",
   chat_send: "Enviar mensaje",
   chat_input_label: "Mensaje para BA Eventos",
   chat_stop_response: "Detener respuesta",
   chat_response_stopped: "Respuesta detenida",
   chat_error_generic: "No pudimos terminar",
+  chat_error_interrupted:
+    "Se cortó la respuesta antes de terminar. Probá reintentar.",
+  chat_error_rate_limited_short:
+    "Mandaste varios mensajes seguidos. Esperá un momento y volvé a preguntar, o seguí mirando la agenda.",
+  chat_error_connection:
+    "No pudimos completar la respuesta por un problema de conexión. Probá reintentar.",
+  chat_loading_conversation: "Abriendo la conversación…",
   chat_retry_needed: "Respuesta interrumpida",
   chat_retry: "Reintentar",
   chat_dismiss_notice: "Cerrar aviso",
   chat_messages_label: "Mensajes del chat",
   chat_thinking: "Pensando",
-  chat_status_preparing: "Pensando",
-  chat_status_thinking: "Pensando",
+  chat_status_preparing: "Leyendo tu pregunta…",
+  chat_status_thinking: "Pensando…",
   chat_status_searching: "Buscando en la agenda…",
   chat_status_looking_up: "Buscando contexto…",
   chat_status_composing: "Armando recomendaciones…",
@@ -188,11 +222,12 @@ export const UI_MESSAGES_ES = {
   chat_dictate_unsupported:
     "El reconocimiento de voz no es compatible con este navegador",
   chat_dictate_permission:
-    "Acceso al micrófono denegado. Permitilo en la configuración del navegador.",
+    "El navegador bloqueó el micrófono. Activá el permiso en la configuración para dictar.",
   chat_dictate_install_error:
     "El reconocimiento de voz no está disponible en este momento",
   saved_title: "Eventos guardados",
-  saved_back: "Volver a descubrir",
+  saved_back: "Volver a la agenda",
+  saved_sign_in_cta: "Iniciar sesión para guardar eventos",
   saved_none: "Ningún evento guardado aún",
   saved_count: "{count} evento guardado",
   saved_count_plural: "{count} eventos guardados",
@@ -226,6 +261,7 @@ export const UI_MESSAGES_ES = {
   event_saved: "Guardado",
   event_remove_from_saved: "Quitar de guardados",
   event_sign_in_to_save: "Iniciá sesión para guardar eventos",
+  event_save_error: "No pudimos guardar el cambio. Probá de nuevo.",
   event_loading_saved: "Cargando estado guardado",
   event_share: "Compartir",
   event_share_text_venue: "Mirá {name} en {venue}",
@@ -260,15 +296,18 @@ export const UI_MESSAGES_ES = {
   event_report_wrong_venue: "Lugar o dirección incorrecta",
   event_report_sold_out: "Entradas agotadas",
   event_report_other: "Otro motivo",
-  event_report_note_placeholder: "Contanos brevemente qué cambió (opcional)",
+  event_report_note_label: "Detalles (opcional)",
+  event_report_note_placeholder:
+    "Ej: pasó al sábado a las 21:00 o la sala avisó que se suspendió…",
   event_report_submit: "Enviar reporte",
   event_report_sending: "Enviando...",
   event_report_thanks: "Gracias, vamos a revisar este evento.",
-  event_report_error: "No pudimos enviar tu reporte. Probá de nuevo.",
+  event_report_error:
+    "No pudimos enviar tu reporte ahora. Probá de nuevo en un momento.",
   event_report_cancel: "Cerrar",
   concierge_location_tba: "Lugar a confirmar",
   concierge_time_tba: "Horario a confirmar",
-  profile_back: "Volver a descubrir",
+  profile_back: "Volver a la agenda",
   mcp_beta_label: "Beta pública",
   mcp_title: "Eventos de Buenos Aires en tu asistente de IA",
   mcp_intro:
@@ -313,7 +352,7 @@ export const UI_MESSAGES_ES = {
   mcp_limits_title: "Alcance y límites",
   mcp_limits:
     "Solo lectura. No necesitás una cuenta de BA Eventos. Las búsquedas devuelven hasta 5 resultados. Límite: 10 llamadas a herramientas por minuto por IP.",
-  mcp_back: "Volver a descubrir eventos",
+  mcp_back: "Volver a la agenda",
   mcp_privacy: "Privacidad",
   mcp_signpost: "¿Usás un asistente de IA? Conectá BA Eventos",
   chat_history_loading: "Cargando conversaciones...",
@@ -328,9 +367,13 @@ export const UI_MESSAGES_ES = {
   home_prompt_chip_3_query: "¿Qué hay a la gorra este finde?",
   event_all_day: "Todo el día",
   event_loading: "Cargando evento...",
-  event_not_found: "No encontramos ese evento.",
+  event_not_found: "No encontramos este evento",
+  event_not_found_body:
+    "Puede que la sala lo haya bajado o que el enlace esté incompleto. Mirá qué hay hoy o preguntale al chat.",
+  agenda_not_found_venue: "No encontramos esa sala",
+  agenda_not_found_page: "No encontramos esa agenda",
   page_unavailable:
-    "No pudimos cargar el contenido. Probá de nuevo en un momento.",
+    "No pudimos cargar esta página por un problema de nuestro lado. Probá recargar en un momento.",
   event_image_alt: "Imagen de {name}",
   event_related_barrio: "Próximos eventos en {barrio}",
   event_related_nearby: "Cerca de {barrio} esta semana",
@@ -350,15 +393,19 @@ export const UI_MESSAGES_ES = {
     "Qué hacer hoy y esta semana en Buenos Aires: teatro independiente, música en vivo, cine, muestras y planes gratis de más de 800 salas.",
   home_built_by_prefix: "Hecho por ",
   not_found_head_title: "Página no encontrada | BA Eventos",
-  not_found_heading: "Página no encontrada",
-  auth_callback_head_title: "Error de autenticación | BA Eventos",
-  auth_callback_heading: "Error de autenticación",
+  not_found_heading: "No encontramos esa página",
+  not_found_body:
+    "Puede que el enlace haya cambiado o que la fecha ya haya pasado. Elegí por dónde seguir:",
+  auth_callback_head_title: "No pudimos iniciar sesión | BA Eventos",
+  auth_callback_heading: "No pudimos iniciar sesión",
   auth_callback_default_error:
     "Este enlace de acceso ya no es válido. Pedí uno nuevo.",
+  auth_callback_unknown_error:
+    "No pudimos completar el inicio de sesión. Volvé a intentarlo.",
   auth_callback_return: "Volver a iniciar sesión",
   pwa_offline_status: "Sin conexión. Mostrando contenido guardado.",
   pwa_update_available: "Nueva versión disponible · Actualizar",
-  app_load_view_error: "No pudimos cargar esta vista.",
+  app_load_view_error: "No pudimos cargar esta página. Probá recargar.",
   app_reload: "Recargar",
 } as const;
 
@@ -649,12 +696,14 @@ export interface SurfaceCopy {
   readonly profile: {
     readonly heading: string;
     readonly subtitle: string;
+    readonly signedOutSubtitle: string;
     readonly account: string;
     readonly email: string;
     readonly displayName: string;
-    readonly displayNamePlaceholder: string;
+    readonly displayNameHelper: string;
     readonly displayNameInvalid: string;
     readonly displayNameUpdated: string;
+    readonly displayNameSaveError: string;
     readonly save: string;
     readonly language: string;
     readonly dangerZone: string;
@@ -662,8 +711,13 @@ export interface SurfaceCopy {
     readonly deleteButton: string;
     readonly deleteDialogTitle: string;
     readonly deleteDialogDesc: string;
+    readonly deleteConfirmWord: string;
     readonly deleteTypePrefix: string;
     readonly deleteTypeSuffix: string;
+    readonly deleteKeepAccount: string;
+    readonly deleteConfirmButton: string;
+    readonly deleteError: string;
+    readonly signOutCleanupError: string;
     readonly cancel: string;
     readonly finishSignOut: string;
   };
@@ -691,7 +745,7 @@ export interface SurfaceCopy {
       readonly sampleSubject: string;
       readonly sampleFooterNote: string;
       readonly successTitle: string;
-      readonly successBody: string;
+      readonly successBody: (email: string) => string;
       readonly invalidEmail: string;
       readonly rateLimited: string;
       readonly genericError: string;
@@ -858,7 +912,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
         "Rechazado. Eliminamos los datos de tu conversación de Telegram.",
       deleted: "Eliminamos los datos de tu conversación de Telegram.",
       rateLimited:
-        "Hay demasiadas solicitudes. Probá más tarde. /help, /privacy y /delete siguen disponibles.",
+        "Mandaste muchos mensajes seguidos. Probá de nuevo en un rato. /help, /privacy y /delete siguen disponibles.",
       unsupported: "No reconocí ese comando. Probá /help.",
       draft: "Buscando eventos…",
       found: "Encontré eventos…",
@@ -964,7 +1018,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       readGuideLink: "Leer la guía →",
     },
     about: {
-      loading: "Cargando...",
+      loading: "Cargando información sobre BA Eventos…",
     },
     navigation: {
       dateNavLabel: "Agenda",
@@ -1059,7 +1113,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       loading: "Cargando salas...",
       loadError: "No pudimos cargar las salas.",
       searchLabel: "Buscar sala o barrio",
-      searchPlaceholder: "Buscar por sala o barrio…",
+      searchPlaceholder: "Ej: Konex, Café Vinilo, Almagro…",
       clearSearch: "Limpiar búsqueda",
       sortLabel: "Orden",
       sortEvents: "Más eventos",
@@ -1079,7 +1133,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       loadError: "No pudimos cargar los barrios.",
       featuredHeading: "Más actividad esta semana",
       searchLabel: "Buscar barrio",
-      searchPlaceholder: "Buscar barrio…",
+      searchPlaceholder: "Ej: Almagro, Palermo, San Telmo…",
       clearSearch: "Limpiar búsqueda",
       sortLabel: "Orden",
       sortAlpha: "A–Z",
@@ -1120,23 +1174,33 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
   profile: {
     heading: "Perfil",
     subtitle: "Administrá tu perfil y tus preferencias de cuenta",
+    signedOutSubtitle: "Iniciá sesión para editar tu perfil y preferencias.",
     account: "Cuenta",
     email: "Email",
     displayName: "Nombre para mostrar",
-    displayNamePlaceholder: "Escribí tu nombre",
+    displayNameHelper: "Hasta 80 caracteres.",
     displayNameInvalid: "Escribí un nombre de hasta 80 caracteres.",
-    displayNameUpdated: "¡Nombre actualizado!",
+    displayNameUpdated: "Nombre guardado.",
+    displayNameSaveError:
+      "No pudimos guardar tu nombre ahora. Probá de nuevo en un momento.",
     save: "Guardar",
     language: "Idioma",
-    dangerZone: "Zona de peligro",
+    dangerZone: "Eliminar cuenta",
     dangerDesc:
-      "Eliminá permanentemente tu cuenta y todos tus datos asociados. Esta acción no se puede deshacer.",
+      "Borrá tu cuenta, tus eventos guardados y tu historial de chats de forma permanente. Esto no se puede deshacer.",
     deleteButton: "Eliminar cuenta",
-    deleteDialogTitle: "Eliminar cuenta",
+    deleteDialogTitle: "¿Eliminar tu cuenta para siempre?",
     deleteDialogDesc:
-      "Esto eliminará permanentemente tu cuenta y todos tus eventos guardados. Esta acción no se puede deshacer.",
+      "Se van a borrar tu perfil, tus eventos guardados y tus conversaciones de chat. Esta acción no se puede deshacer.",
+    deleteConfirmWord: "ELIMINAR",
     deleteTypePrefix: "Escribí",
     deleteTypeSuffix: "para confirmar",
+    deleteKeepAccount: "No, mantener mi cuenta",
+    deleteConfirmButton: "Sí, eliminar mi cuenta",
+    deleteError:
+      "No pudimos eliminar tu cuenta ahora. Probá de nuevo o escribinos desde Comentarios.",
+    signOutCleanupError:
+      "Eliminamos tu cuenta, pero tu sesión quedó abierta en este navegador. Tocá el botón para cerrarla.",
     cancel: "Cancelar",
     finishSignOut: "Terminar cierre de sesión",
   },
@@ -1149,7 +1213,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       {
         title: "Cuenta y eventos guardados",
         body: [
-          "Si iniciás sesión, guardamos tu correo electrónico, tu nombre visible, tu preferencia de idioma y los eventos que guardás. Podés entrar con enlace mágico o con Google.",
+          "Si iniciás sesión, guardamos tu email, tu nombre visible, tu preferencia de idioma y los eventos que guardás. Podés entrar con un enlace por email o con Google.",
         ],
       },
       {
@@ -1185,21 +1249,22 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       heading: "¿Qué hacemos este finde?",
       subtitle:
         "Cada jueves al mediodía te mandamos una selección corta de planes de cultura independiente en Buenos Aires para el fin de semana, con opciones gratis.",
-      emailLabel: "Tu email",
+      emailLabel: "Email",
       emailPlaceholder: "vos@email.com",
       submitButton: "Recibir los planes",
       submittingButton: "Enviando…",
-      reassurance: "Un email por semana. Sin spam. Te das de baja en un clic.",
+      reassurance:
+        "Un email por semana. Sin spam y nunca vendemos tu dirección. Te das de baja en un clic.",
       sampleToggleOpen: "Ver un ejemplo",
       sampleToggleClose: "Ocultar ejemplo",
       sampleEyebrow: "Ejemplo del correo de los jueves",
       sampleSubject: "Este finde en Buenos Aires: planes independientes",
       sampleFooterNote:
         "Cada jueves seleccionamos eventos verificados de salas chicas, centros culturales, cine, ferias y teatro independiente.",
-      successTitle: "Revisá tu correo para confirmar",
-      successBody:
-        "Te mandamos un enlace de confirmación a tu casilla. Tocá el botón en ese email para recibir los planes del próximo jueves.",
-      invalidEmail: "Ingresá un email válido.",
+      successTitle: "Revisá tu email para confirmar",
+      successBody: (email: string) =>
+        `Te mandamos un enlace de confirmación a ${email}. Abrilo para empezar a recibir los planes del jueves (si no llega, revisá spam o promociones).`,
+      invalidEmail: "Ingresá un email con formato nombre@dominio.com.",
       rateLimited: "Demasiados intentos seguidos. Probá de nuevo en un minuto.",
       genericError: "No pudimos registrar tu email ahora. Probá de nuevo.",
     },
@@ -1208,7 +1273,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       readyTitle: "Confirmá tu suscripción al correo de los jueves",
       readyBody:
         "Tocá el botón para activar «Este finde en Buenos Aires» y recibir nuestra selección semanal de cultura independiente.",
-      confirmButton: "Confirmar suscripción",
+      confirmButton: "Sí, quiero recibir los planes",
       loadingTitle: "Confirmando tu suscripción…",
       loadingBody: "Un segundo mientras activamos tu envío de los jueves.",
       confirmedTitle: "¡Listo! Ya estás en la lista para este jueves",
@@ -1225,9 +1290,10 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       prefsHeading: "Opcional: contanos qué te interesa más",
       prefsBody:
         "Por ahora enviamos una edición semanal para toda la ciudad. Elegir tus barrios y tipos de eventos favoritos nos ayuda a armar ediciones personalizadas más adelante.",
-      barriosLabel: "Hasta 3 barrios favoritos",
-      kindsLabel: "Hasta 5 tipos de eventos",
-      freeLabel: "Priorizar planes gratis",
+      barriosLabel: "Barrios favoritos (podés elegir hasta 3)",
+      kindsLabel: "Tipos de eventos (podés elegir hasta 5)",
+      freeLabel:
+        "Priorizar planes gratis cuando armemos ediciones personalizadas",
       savePrefsButton: "Guardar preferencias",
       savingPrefsButton: "Guardando…",
       savedPrefsNotice: "Preferencias guardadas. ¡Nos vemos el jueves!",

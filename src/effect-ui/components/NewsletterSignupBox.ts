@@ -41,6 +41,7 @@ export const NewsletterSignupBoxNoDeps = Html.component({
   props: NewsletterSignupBoxProps,
   model: Schema.Struct({
     email: Schema.String,
+    submittedEmail: Schema.String,
     website: Schema.String,
     phase: SignupPhaseSchema,
     error: SignupErrorSchema,
@@ -50,6 +51,7 @@ export const NewsletterSignupBoxNoDeps = Html.component({
 }).make({
   init: () => ({
     email: "",
+    submittedEmail: "",
     website: "",
     phase: "idle",
     error: null,
@@ -74,7 +76,11 @@ export const NewsletterSignupBoxNoDeps = Html.component({
         return $.evolve({ error: "invalid_email" });
       }
       const signupBarrio = $.props.signupBarrio ?? null;
-      return $.evolve({ phase: "submitting", error: null }).run(
+      return $.evolve({
+        phase: "submitting",
+        submittedEmail: normalized,
+        error: null,
+      }).run(
         SubscribeNewsletterCommand.make({
           email: normalized,
           locale: $.props.locale,
@@ -146,8 +152,10 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                       .class("text-lg font-semibold text-foreground")
                       .children(copy.successTitle),
                     h.p
-                      .class("text-sm text-foreground-secondary")
-                      .children(copy.successBody)
+                      .class(
+                        "ph-mask ph-no-capture text-sm text-foreground-secondary"
+                      )
+                      .children(copy.successBody(model.submittedEmail))
                   )
               )
           : h.div.class("space-y-4").children(
@@ -182,7 +190,7 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                       "data-newsletter-form": "true",
                     })
                     .class(
-                      "flex w-full flex-col gap-2.5 sm:flex-row sm:items-center lg:w-auto lg:min-w-[24rem]"
+                      "flex w-full flex-col gap-1.5 lg:w-auto lg:min-w-[24rem]"
                     )
                     .on(
                       "submit",
@@ -191,58 +199,65 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                     )
                     .children(
                       h.label
-                        .class("sr-only")
+                        .class("text-xs font-medium text-foreground-secondary")
                         .attr("for", `newsletter-email-${h.props.signupPath}`)
                         .children(copy.emailLabel),
-                      h.input
-                        .attrs({
-                          id: `newsletter-email-${h.props.signupPath}`,
-                          type: "email",
-                          autocomplete: "email",
-                          inputmode: "email",
-                          required: "",
-                          placeholder: copy.emailPlaceholder,
-                        })
-                        .attr("disabled", isSubmitting ? "" : undefined)
-                        .prop("value", model.email)
+                      h.div
                         .class(
-                          formInputClasses({
-                            class: "min-h-11 flex-1 rounded-full px-4 py-0",
-                          })
-                        )
-                        .on("input", (event: { readonly value: string }) =>
-                          NewsletterSignupMessage.EditedEmail({
-                            value: event.value,
-                          })
-                        ),
-                      h.input
-                        .attrs({
-                          type: "text",
-                          tabindex: "-1",
-                          autocomplete: "off",
-                          "aria-hidden": "true",
-                        })
-                        .prop("value", model.website)
-                        .class("hidden")
-                        .on("input", (event: { readonly value: string }) =>
-                          NewsletterSignupMessage.EditedWebsite({
-                            value: event.value,
-                          })
-                        ),
-                      h.button
-                        .attr("type", "submit")
-                        .attr("disabled", isSubmitting ? "" : undefined)
-                        .class(
-                          baButtonClasses({
-                            variant: "primary",
-                            size: "pill",
-                            class: "cursor-pointer px-5 disabled:opacity-60",
-                          })
+                          "flex flex-col gap-2.5 sm:flex-row sm:items-center"
                         )
                         .children(
-                          isSubmitting
-                            ? copy.submittingButton
-                            : copy.submitButton
+                          h.input
+                            .attrs({
+                              id: `newsletter-email-${h.props.signupPath}`,
+                              type: "email",
+                              autocomplete: "email",
+                              inputmode: "email",
+                              required: "",
+                              placeholder: copy.emailPlaceholder,
+                            })
+                            .attr("disabled", isSubmitting ? "" : undefined)
+                            .prop("value", model.email)
+                            .class(
+                              formInputClasses({
+                                class: "min-h-11 flex-1 rounded-full px-4 py-0",
+                              })
+                            )
+                            .on("input", (event: { readonly value: string }) =>
+                              NewsletterSignupMessage.EditedEmail({
+                                value: event.value,
+                              })
+                            ),
+                          h.input
+                            .attrs({
+                              type: "text",
+                              tabindex: "-1",
+                              autocomplete: "off",
+                              "aria-hidden": "true",
+                            })
+                            .prop("value", model.website)
+                            .class("hidden")
+                            .on("input", (event: { readonly value: string }) =>
+                              NewsletterSignupMessage.EditedWebsite({
+                                value: event.value,
+                              })
+                            ),
+                          h.button
+                            .attr("type", "submit")
+                            .attr("disabled", isSubmitting ? "" : undefined)
+                            .class(
+                              baButtonClasses({
+                                variant: "primary",
+                                size: "pill",
+                                class:
+                                  "cursor-pointer px-5 disabled:opacity-60",
+                              })
+                            )
+                            .children(
+                              isSubmitting
+                                ? copy.submittingButton
+                                : copy.submitButton
+                            )
                         )
                     )
                 ),

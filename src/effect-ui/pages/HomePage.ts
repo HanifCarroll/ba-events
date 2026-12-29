@@ -581,6 +581,7 @@ export const HomePageNoDeps = HomePageDef.make({
         renderHomeAgenda(h, {
           view: viewData,
           filter: props.filter,
+          requestedCount: props.requestedCount,
           basePath: "/",
           langParam: props.langParam,
           day: data.homeAgenda?.day,

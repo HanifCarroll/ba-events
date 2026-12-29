@@ -58,7 +58,7 @@ describe("Stories: Events/ReportEventIssue", () => {
         yield* play.type(
           Locator.attr(
             "placeholder",
-            "Contanos brevemente qué cambió (opcional)"
+            "Ej: pasó al sábado a las 21:00 o la sala avisó que se suspendió…"
           ),
           "Se agotaron hoy"
         );

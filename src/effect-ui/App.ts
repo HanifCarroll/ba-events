@@ -582,45 +582,98 @@ export const AppNoDeps = AppDef.make({
             )
           : items;
 
+        const isLoading = queries.happeningSoon._tag === "Initial";
+        const loadFailed = queries.happeningSoon._tag === "Failure";
+        const queryRaw = route.search.q?.trim() ?? "";
+        const homeHref = `/?lang=${locale}`;
+        const chatParams = new URLSearchParams();
+        if (queryRaw) chatParams.set("q", queryRaw);
+        chatParams.set("lang", locale);
+        const chatHref = `/chat?${chatParams.toString()}`;
+
         return h.section
           .class("mx-auto max-w-4xl space-y-6 px-4 py-8")
           .children(
             h.h1
               .class("font-display text-3xl font-semibold text-foreground")
               .children(
-                route.search.q
-                  ? `${t(locale, "nav_saved")}: ${route.search.q}`
+                queryRaw
+                  ? t(locale, "events_search_heading", { query: queryRaw })
                   : t(locale, "home_title")
               ),
-            filtered.length === 0
-              ? h.p
+            isLoading
+              ? h.div
+                  .attr("role", "status")
                   .class("text-sm text-muted-foreground")
-                  .children(t(locale, "home_empty_feed"))
-              : h.ul.class("grid gap-4 sm:grid-cols-2").children(
-                  filtered.map((item) =>
-                    h.li
-                      .key(item.id)
-                      .class("rounded-xl border border-border bg-card p-4")
+                  .children(t(locale, "events_search_loading"))
+              : loadFailed
+                ? h.div
+                    .attr("role", "alert")
+                    .class("space-y-3 text-sm text-muted-foreground")
+                    .children(
+                      h.p.children(t(locale, "home_empty_feed")),
+                      h.a
+                        .attr("href", AppRoute.print(model.route))
+                        // Bypass the router so the link requests a fresh document.
+                        .attr("target", "_top")
+                        .class(
+                          "inline-flex font-medium text-primary underline underline-offset-4"
+                        )
+                        .children(t(locale, "app_reload"))
+                    )
+                : filtered.length === 0
+                  ? h.div
+                      .class("space-y-3 text-sm text-muted-foreground")
                       .children(
-                        h.a
-                          .attr(
-                            "href",
-                            `/events/${encodeURIComponent(item.id)}`
-                          )
-                          .class(
-                            "font-semibold text-foreground hover:text-primary"
-                          )
-                          .children(item.title),
-                        h.p
-                          .class("mt-1 text-xs text-muted-foreground")
+                        h.p.children(
+                          queryRaw
+                            ? t(locale, "events_search_empty", {
+                                query: queryRaw,
+                              })
+                            : t(locale, "home_empty_category")
+                        ),
+                        h.div
+                          .class("flex flex-wrap items-center gap-4")
                           .children(
-                            [item.venueName, item.neighborhood]
-                              .filter(Boolean)
-                              .join(" · ")
+                            h.a
+                              .attr("href", homeHref)
+                              .class(
+                                "font-medium text-primary underline underline-offset-4"
+                              )
+                              .children(t(locale, "home_empty_clear_filter")),
+                            h.a
+                              .attr("href", chatHref)
+                              .class(
+                                "font-medium text-foreground-secondary underline underline-offset-4 hover:text-foreground"
+                              )
+                              .children(t(locale, "nav_ask_chat"))
                           )
                       )
-                  )
-                )
+                  : h.ul.class("grid gap-4 sm:grid-cols-2").children(
+                      filtered.map((item) =>
+                        h.li
+                          .key(item.id)
+                          .class("rounded-xl border border-border bg-card p-4")
+                          .children(
+                            h.a
+                              .attr(
+                                "href",
+                                `/events/${encodeURIComponent(item.id)}`
+                              )
+                              .class(
+                                "font-semibold text-foreground hover:text-primary"
+                              )
+                              .children(item.title),
+                            h.p
+                              .class("mt-1 text-xs text-muted-foreground")
+                              .children(
+                                [item.venueName, item.neighborhood]
+                                  .filter(Boolean)
+                                  .join(" · ")
+                              )
+                          )
+                      )
+                    )
           );
       }
       if (route._tag === "Login") {

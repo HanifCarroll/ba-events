@@ -45,7 +45,6 @@ import {
   parseHomeFilter,
   selectHomeCollage,
   selectHomeView,
-  type HomeAgendaEvent,
 } from "#features/events/lib/home-feed.ts";
 import {
   confirmNewsletterSubscription,
@@ -91,8 +90,11 @@ import {
   type VenueIndexPayload,
 } from "../api/BaEventosApi.ts";
 import {
+  CatalogNotFoundError,
+  CatalogUnavailableError,
+} from "../services/CatalogFeed.ts";
+import {
   BaEventosBackend,
-  EMPTY_ABOUT_PAGE,
   EMPTY_BARRIO_INDEX,
   emptyVenueIndex,
   mapHomeAgendaEvent,
@@ -163,9 +165,8 @@ export function makeBaEventosBackendLive(
 
       getHappeningSoon: withWorkerEnv(
         async () => await readHomeFeed({}),
-        () => ({ events: [] as HomeAgendaEvent[] })
+        () => new CatalogUnavailableError({ message: "Catalog unavailable" })
       ).pipe(
-        Effect.orElseSucceed(() => ({ events: [] as HomeAgendaEvent[] })),
         Effect.map((agenda) =>
           agenda.events.slice(0, 6).map(mapHomeAgendaEvent)
         ),
@@ -246,8 +247,15 @@ export function makeBaEventosBackendLive(
                 )) as unknown as DiscoveryAgendaPayload
               );
             },
-            (err) => (isNotFoundThrown(err) ? null : null)
-          ).pipe(Effect.orElseSucceed(() => null));
+            (err) =>
+              isNotFoundThrown(err)
+                ? new CatalogNotFoundError({ message: "Not found" })
+                : new CatalogUnavailableError({
+                    message: "Discovery agenda unavailable",
+                  })
+          ).pipe(
+            Effect.catchTag("CatalogNotFoundError", () => Effect.succeed(null))
+          );
         }
       ),
 
@@ -337,8 +345,11 @@ export function makeBaEventosBackendLive(
               false
             )) as unknown as AboutPagePayload;
           },
-          () => ({ ...EMPTY_ABOUT_PAGE, lang })
-        ).pipe(Effect.orElseSucceed(() => ({ ...EMPTY_ABOUT_PAGE, lang })));
+          () =>
+            new CatalogUnavailableError({
+              message: "About page unavailable",
+            })
+        );
       }),
 
       listEvents: Effect.fn("BaEventosBackend.listEvents")(function* (query) {

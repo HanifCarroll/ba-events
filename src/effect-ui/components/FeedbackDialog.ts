@@ -200,24 +200,43 @@ export const FeedbackDialogNoDeps = Html.component({
                               .description(
                                 h.p.class("text-sm text-muted-foreground")
                               )
-                              .children(t(locale, "feedback_description"))
+                              .children(
+                                t(locale, "feedback_description"),
+                                " ",
+                                t(locale, "feedback_reply_note_prefix"),
+                                h.a
+                                  .attr("href", "mailto:hola@baeventos.com")
+                                  .class(
+                                    "text-primary underline underline-offset-4 hover:text-primary/80"
+                                  )
+                                  .children("hola@baeventos.com"),
+                                "."
+                              )
                           ),
-                        h.textarea
-                          .attrs({
-                            placeholder: t(locale, "feedback_placeholder"),
-                            "aria-label": t(locale, "feedback_prompt"),
-                            rows: "5",
-                          })
-                          .attr("disabled", isSubmitting ? "" : undefined)
-                          .prop("value", model.phase.message)
-                          .class(
-                            "min-h-[120px] w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-                          )
-                          .on("input", (e: { readonly value: string }) =>
-                            FeedbackDialogMessage.EditedMessage({
-                              message: e.value,
+                        h.div.class("space-y-1.5").children(
+                          h.label
+                            .attr("for", "feedback-message")
+                            .class(
+                              "block text-xs font-medium text-muted-foreground"
+                            )
+                            .children(t(locale, "feedback_label")),
+                          h.textarea
+                            .attrs({
+                              id: "feedback-message",
+                              placeholder: t(locale, "feedback_placeholder"),
+                              rows: "5",
                             })
-                          ),
+                            .attr("disabled", isSubmitting ? "" : undefined)
+                            .prop("value", model.phase.message)
+                            .class(
+                              "min-h-[120px] w-full rounded-md border border-input bg-background/50 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                            )
+                            .on("input", (e: { readonly value: string }) =>
+                              FeedbackDialogMessage.EditedMessage({
+                                message: e.value,
+                              })
+                            )
+                        ),
                         hasError &&
                           h.p
                             .attr("role", "alert")

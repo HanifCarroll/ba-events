@@ -209,6 +209,10 @@ const SURFACE_FUNCTION_SAMPLES: Readonly<
     render: (copy) => copy.chatAgent.searchStatus.searching("jazz"),
     expectedSubstring: "jazz",
   },
+  "newsletter.signup.successBody": {
+    render: (copy) => copy.newsletter.signup.successBody("ana@example.com"),
+    expectedSubstring: "ana@example.com",
+  },
 };
 
 function collectSurfaceFunctionEntries(
@@ -283,6 +287,18 @@ const AI_CLICHE_PATTERNS: ReadonlyArray<{
     label: "suscripción confirmada con éxito",
     pattern: /\bsuscripción confirmada con éxito\b/i,
   },
+  {
+    label: "demasiadas solicitudes / too many requests",
+    pattern: /\b(?:demasiadas solicitudes|too many requests)\b/i,
+  },
+  {
+    label: "authentication error / error de autenticación",
+    pattern: /\b(?:authentication error|error de autenticación)\b/i,
+  },
+  {
+    label: "magic link / enlace mágico",
+    pattern: /\b(?:magic link|enlace mágico)\b/i,
+  },
 ];
 
 /**
@@ -318,9 +334,11 @@ const VOICE_ANTI_VOCABULARY_PATTERNS: ReadonlyArray<{
     pattern: /\b(?:cleanly|smoothly|seamlessly|neatly)\b/i,
   },
   {
-    label: "masculine-only default (bienvenido / anotado)",
+    label:
+      "masculine-only default (bienvenido / anotado / conectado / registrado / suscripto)",
     locale: "es",
-    pattern: /(?:^|[^\p{L}])(?:bienvenido|anotado)(?=$|[^\p{L}])/iu,
+    pattern:
+      /(?:^|[^\p{L}])(?:bienvenido|anotado|conectado|registrado|suscripto)(?=$|[^\p{L}])/iu,
   },
 ];
 
@@ -462,6 +480,43 @@ describe("shared copy catalog", () => {
         if (pattern.test(value)) {
           failures.push(`[${locale}] ${key} matched "${label}": ${value}`);
         }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("keeps error copy free of exclamation marks and bare Error/Failed boilerplate", () => {
+    const failures: string[] = [];
+    const errorKeyRe = /(?:error|invalid|failed|rateLimited|unavailable)/i;
+    const bareErrorRe =
+      /(?:^\s*(?:Error|Failed)\b|(?:^|\s)(?:Error:|Failed to\b|(?:Action|Sign-in)\s+failed\b))/i;
+    const violatesErrorTone = (value: string) =>
+      /[!¡]/.test(value) || bareErrorRe.test(value);
+
+    // Negative & positive guard self-check.
+    for (const bad of [
+      "Error",
+      "Failed",
+      "Sign-in failed",
+      "Error: invalid input",
+      "Failed to sign in",
+      "Action failed",
+      "Error al cargar!",
+    ]) {
+      expect(violatesErrorTone(bad), `expected guard to reject "${bad}"`).toBe(
+        true
+      );
+    }
+    expect(
+      violatesErrorTone(
+        "We couldn't load this page right now. Try reloading in a moment."
+      )
+    ).toBe(false);
+
+    for (const { locale, key, value } of allEntries()) {
+      if (!errorKeyRe.test(key)) continue;
+      if (violatesErrorTone(value)) {
+        failures.push(`[${locale}] ${key}: ${value}`);
       }
     }
     expect(failures).toEqual([]);

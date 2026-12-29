@@ -660,12 +660,14 @@ describe("Telegram turn processor", () => {
     );
     expect(deps.answerCallback).toHaveBeenCalledWith(
       "callback-1",
-      expect.stringContaining("Too many requests"),
+      expect.stringContaining("lot of messages in a row"),
       expect.any(AbortSignal)
     );
     expect(deps.sendMessage).toHaveBeenCalledWith(
       "123",
-      expect.objectContaining({ text: expect.stringContaining("Too many") }),
+      expect.objectContaining({
+        text: expect.stringContaining("lot of messages in a row"),
+      }),
       expect.any(AbortSignal)
     );
     expect(deps.runTurn).not.toHaveBeenCalled();

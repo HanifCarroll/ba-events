@@ -52,66 +52,60 @@ export const PrivacyPage = Html.component({
   view: (h, _model) => {
     const props = h.props;
     const text = getSurfaceCopy(props.locale).privacy;
-    return h.div
-      .class("h-full overflow-auto px-5 py-8 sm:px-8")
-      .children(
-        h.article
-          .class("mx-auto max-w-3xl pb-12")
+    return h.div.class("h-full overflow-auto px-5 py-8 sm:px-8").children(
+      h.article.class("mx-auto max-w-3xl pb-12").children(
+        h.a
+          .attr("href", props.locale === "en" ? "/?lang=en" : "/")
+          .class(
+            "mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          )
+          .children(IconArrowLeft(h, "h-4 w-4"), "BA Eventos"),
+        h.header
+          .class("mb-10 border-b border-border/60 pb-8")
           .children(
-            h.a
-              .attr("href", "/")
-              .class(
-                "mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              )
-              .children(IconArrowLeft(h, "h-4 w-4"), "BA Eventos"),
-            h.header
-              .class("mb-10 border-b border-border/60 pb-8")
+            h.div
+              .class("mb-4 flex items-center gap-3")
               .children(
                 h.div
-                  .class("mb-4 flex items-center gap-3")
-                  .children(
-                    h.div
-                      .class(
-                        "rounded-lg border border-primary/20 bg-primary/10 p-2"
-                      )
-                      .children(IconShieldCheck(h, "h-5 w-5 text-primary")),
-                    h.h1
-                      .class(
-                        "font-display text-3xl font-semibold tracking-tight"
-                      )
-                      .children(text.title)
-                  ),
-                h.p
-                  .class("max-w-2xl text-base leading-7 text-muted-foreground")
-                  .children(text.intro),
-                h.p
-                  .class("mt-3 text-sm text-muted-foreground")
-                  .children(text.updated)
+                  .class(
+                    "rounded-lg border border-primary/20 bg-primary/10 p-2"
+                  )
+                  .children(IconShieldCheck(h, "h-5 w-5 text-primary")),
+                h.h1
+                  .class("font-display text-3xl font-semibold tracking-tight")
+                  .children(text.title)
               ),
-            h.div
-              .class("space-y-9")
-              .children(
-                text.sections.map((section) =>
-                  h.section
-                    .key(section.title)
+            h.p
+              .class("max-w-2xl text-base leading-7 text-muted-foreground")
+              .children(text.intro),
+            h.p
+              .class("mt-3 text-sm text-muted-foreground")
+              .children(text.updated)
+          ),
+        h.div
+          .class("space-y-9")
+          .children(
+            text.sections.map((section) =>
+              h.section
+                .key(section.title)
+                .children(
+                  h.h2
+                    .class("font-display mb-3 text-xl font-medium")
+                    .children(section.title),
+                  h.div
+                    .class(
+                      "space-y-3 text-[0.95rem] leading-7 text-foreground/80"
+                    )
                     .children(
-                      h.h2
-                        .class("font-display mb-3 text-xl font-medium")
-                        .children(section.title),
-                      h.div
-                        .class(
-                          "space-y-3 text-[0.95rem] leading-7 text-foreground/80"
-                        )
-                        .children(
-                          section.body.map((p, idx) =>
-                            h.p.key(`p-${idx}`).children(p)
-                          )
-                        )
+                      section.body.map((p, idx) =>
+                        h.p.key(`p-${idx}`).children(p)
+                      )
                     )
                 )
-              )
+            )
           )
-      );
+      )
+    );
   },
 });
 
@@ -329,7 +323,7 @@ export const McpPage = Html.component({
           )
           .children(
             h.a
-              .attr("href", "/")
+              .attr("href", `/?lang=${props.locale}`)
               .class(
                 "inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
               )
@@ -360,26 +354,63 @@ export const NotFoundPage = Html.component({
   head: ({ props }) => [Head.title(t(props.locale, "not_found_head_title"))],
   view: (h) => {
     const props = h.props;
+    const locale = props.locale;
+    const exits =
+      locale === "en"
+        ? [
+            {
+              href: "/en/things-to-do-today",
+              label: t(locale, "landing_today"),
+            },
+            {
+              href: "/en/things-to-do-this-weekend",
+              label: t(locale, "home_filter_weekend"),
+            },
+            {
+              href: "/en/neighborhoods",
+              label: t(locale, "home_filter_neighborhoods"),
+            },
+            { href: `/chat?lang=${locale}`, label: t(locale, "nav_ask_chat") },
+          ]
+        : [
+            { href: "/agenda/hoy", label: t(locale, "landing_today") },
+            {
+              href: "/agenda/fin-de-semana",
+              label: t(locale, "home_filter_weekend"),
+            },
+            {
+              href: "/agenda/barrios",
+              label: t(locale, "home_filter_neighborhoods"),
+            },
+            { href: `/chat?lang=${locale}`, label: t(locale, "nav_ask_chat") },
+          ];
     return h.section
       .class(
         "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
       )
       .children(
-        h.div
-          .class("mx-auto max-w-[90rem] space-y-4")
-          .children(
-            h.p.class("text-sm text-muted-foreground").children("404"),
-            h.h1
-              .class("font-display text-3xl font-bold sm:text-4xl")
-              .children(t(props.locale, "not_found_heading")),
-            h.p.class("text-sm text-ink-subtle").children(props.path),
-            h.a
-              .attr("href", "/")
-              .class(
-                "inline-flex min-h-11 items-center text-primary underline underline-offset-4"
+        h.div.class("mx-auto max-w-[90rem] space-y-4").children(
+          h.h1
+            .class("font-display text-3xl font-bold sm:text-4xl")
+            .children(t(locale, "not_found_heading")),
+          h.p
+            .class("max-w-xl text-sm text-foreground-secondary")
+            .children(t(locale, "not_found_body")),
+          h.nav
+            .attr("aria-label", t(locale, "landing_nav_label"))
+            .class("flex flex-wrap gap-3 pt-2")
+            .children(
+              exits.map((exit) =>
+                h.a
+                  .key(exit.href)
+                  .attr("href", exit.href)
+                  .class(
+                    "inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                  )
+                  .children(exit.label)
               )
-              .children(t(props.locale, "nav_home"))
-          )
+            )
+        )
       );
   },
 });

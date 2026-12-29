@@ -351,24 +351,38 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                       .children(copy.prefsBody),
                     h.div.class("mt-6 space-y-5").children(
                       h.div.children(
-                        h.p
+                        h.div
                           .class(
-                            "mb-2.5 text-xs font-semibold tracking-wide text-foreground-secondary uppercase"
+                            "mb-2.5 flex items-center justify-between gap-2 text-xs font-semibold tracking-wide text-foreground-secondary uppercase"
                           )
-                          .children(copy.barriosLabel),
+                          .children(
+                            h.span.children(copy.barriosLabel),
+                            h.span
+                              .class("font-mono text-ink-subtle")
+                              .children(
+                                `${model.barrios.length}/${MAX_NEWSLETTER_PREFERRED_BARRIOS}`
+                              )
+                          ),
                         h.div.class("flex flex-wrap gap-2").children(
                           FEATURED_BARRIOS.map((barrio) => {
                             const selected = model.barrios.includes(barrio);
+                            const atCap =
+                              !selected &&
+                              model.barrios.length >=
+                                MAX_NEWSLETTER_PREFERRED_BARRIOS;
                             return h.button
                               .key(barrio)
                               .attrs({
                                 type: "button",
                                 "aria-pressed": selected ? "true" : "false",
                               })
+                              .attr("disabled", atCap ? "" : undefined)
                               .class(
                                 selected
                                   ? "min-h-9 cursor-pointer rounded-full border border-primary bg-primary-tint px-3.5 text-xs font-semibold text-primary"
-                                  : "min-h-9 cursor-pointer rounded-full border border-border bg-surface-recessed px-3.5 text-xs font-medium text-foreground-secondary hover:border-input"
+                                  : atCap
+                                    ? "min-h-9 cursor-not-allowed rounded-full border border-border bg-surface-recessed px-3.5 text-xs font-medium text-foreground-secondary opacity-50"
+                                    : "min-h-9 cursor-pointer rounded-full border border-border bg-surface-recessed px-3.5 text-xs font-medium text-foreground-secondary hover:border-input"
                               )
                               .on("click", () =>
                                 NewsletterConfirmMessage.ToggledBarrio({
@@ -380,14 +394,25 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                         )
                       ),
                       h.div.children(
-                        h.p
+                        h.div
                           .class(
-                            "mb-2.5 text-xs font-semibold tracking-wide text-foreground-secondary uppercase"
+                            "mb-2.5 flex items-center justify-between gap-2 text-xs font-semibold tracking-wide text-foreground-secondary uppercase"
                           )
-                          .children(copy.kindsLabel),
+                          .children(
+                            h.span.children(copy.kindsLabel),
+                            h.span
+                              .class("font-mono text-ink-subtle")
+                              .children(
+                                `${model.kinds.length}/${MAX_NEWSLETTER_PREFERRED_KINDS}`
+                              )
+                          ),
                         h.div.class("flex flex-wrap gap-2").children(
                           EVENT_KINDS.map((kind) => {
                             const selected = model.kinds.includes(kind);
+                            const atCap =
+                              !selected &&
+                              model.kinds.length >=
+                                MAX_NEWSLETTER_PREFERRED_KINDS;
                             const label = EVENT_KIND_LABELS[kind][locale];
                             return h.button
                               .key(kind)
@@ -395,10 +420,13 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                                 type: "button",
                                 "aria-pressed": selected ? "true" : "false",
                               })
+                              .attr("disabled", atCap ? "" : undefined)
                               .class(
                                 selected
                                   ? "min-h-9 cursor-pointer rounded-full border border-primary bg-primary-tint px-3.5 text-xs font-semibold text-primary"
-                                  : "min-h-9 cursor-pointer rounded-full border border-border bg-surface-recessed px-3.5 text-xs font-medium text-foreground-secondary hover:border-input"
+                                  : atCap
+                                    ? "min-h-9 cursor-not-allowed rounded-full border border-border bg-surface-recessed px-3.5 text-xs font-medium text-foreground-secondary opacity-50"
+                                    : "min-h-9 cursor-pointer rounded-full border border-border bg-surface-recessed px-3.5 text-xs font-medium text-foreground-secondary hover:border-input"
                               )
                               .on("click", () =>
                                 NewsletterConfirmMessage.ToggledKind({
@@ -455,7 +483,17 @@ export const NewsletterConfirmPageNoDeps = Html.component({
                               .children(copy.prefsError)
                         )
                     )
-                  )
+                  ),
+              h.div
+                .class("pt-1")
+                .children(
+                  h.a
+                    .attr("href", agendaHref)
+                    .class(
+                      "inline-flex min-h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
+                    )
+                    .children(copy.backToAgenda)
+                )
             )
       )
     );

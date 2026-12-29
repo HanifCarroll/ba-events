@@ -46,6 +46,14 @@ export type ChatRequestPhase =
   | "persisting"
   | "error";
 
+export const ChatFailureReasonSchema = Schema.Literals([
+  "interrupted",
+  "rate_limited",
+  "connection",
+  "stopped",
+]);
+export type ChatFailureReason = typeof ChatFailureReasonSchema.Type;
+
 export type ChatStreamEvent =
   | { readonly _tag: "PhaseChanged"; readonly phase: ChatRequestPhase }
   | {
@@ -65,7 +73,7 @@ export type ChatStreamEvent =
     }
   | {
       readonly _tag: "Failed";
-      readonly message: string;
+      readonly reason: ChatFailureReason;
       readonly stopped: boolean;
     };
 
@@ -263,11 +271,17 @@ export function streamSseDelivery(
               streamedText += chunk.delta;
               emit({ _tag: "TextDelta", delta: chunk.delta });
             } else if (chunk.type === "error") {
-              const msg =
-                typeof chunk.errorText === "string"
-                  ? chunk.errorText
-                  : "Chat delivery failed";
-              emit({ _tag: "Failed", message: msg, stopped: false });
+              const errorText =
+                typeof chunk.errorText === "string" ? chunk.errorText : "";
+              const isRateLimited =
+                /\b(?:rate[\s_-]?limit|too many|per hour|por hora|máximo de mensajes|message limit)\b/i.test(
+                  errorText
+                );
+              emit({
+                _tag: "Failed",
+                reason: isRateLimited ? "rate_limited" : "connection",
+                stopped: false,
+              });
               return true;
             } else if (chunk.type === "finish") {
               const reason =
@@ -275,11 +289,11 @@ export function streamSseDelivery(
                   ? chunk.finishReason
                   : "stop";
               if (reason !== "stop") {
+                const stopped = reason === "abort";
                 emit({
                   _tag: "Failed",
-                  message:
-                    "The response was interrupted. Please retry this turn.",
-                  stopped: reason === "abort",
+                  reason: stopped ? "stopped" : "interrupted",
+                  stopped,
                 });
                 return true;
               }
@@ -292,8 +306,7 @@ export function streamSseDelivery(
               if (!finalCanonical) {
                 emit({
                   _tag: "Failed",
-                  message:
-                    "The response was incomplete. Please retry this turn.",
+                  reason: "interrupted",
                   stopped: false,
                 });
                 return true;
@@ -401,14 +414,19 @@ export function streamSseDelivery(
               if (startResponse.status === 429) {
                 emit({
                   _tag: "Failed",
-                  message:
-                    "Too many messages. Wait a moment before asking again.",
+                  reason: "rate_limited",
                   stopped: false,
                 });
                 Queue.endUnsafe(queue);
                 return;
               }
-              throw new Error(`Chat stream failed (${startResponse.status})`);
+              emit({
+                _tag: "Failed",
+                reason: "connection",
+                stopped: false,
+              });
+              Queue.endUnsafe(queue);
+              return;
             }
 
             let streamCompleted = await readStream(startResponse);
@@ -445,24 +463,21 @@ export function streamSseDelivery(
             if (!finished && !signal.aborted) {
               emit({
                 _tag: "Failed",
-                message: "Chat delivery interrupted",
+                reason: "interrupted",
                 stopped: false,
               });
             }
-          } catch (error) {
+          } catch {
             if (signal.aborted) {
               emit({
                 _tag: "Failed",
-                message: "Response stopped",
+                reason: "stopped",
                 stopped: true,
               });
             } else {
               emit({
                 _tag: "Failed",
-                message:
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to complete chat response",
+                reason: "connection",
                 stopped: false,
               });
             }
@@ -807,7 +822,7 @@ export const PrepareResultSchema = Schema.Union([
   Schema.TaggedStruct("Prepared", { turnId: Schema.String }),
   Schema.TaggedStruct("PrepareFailed", {
     turnId: Schema.String,
-    message: Schema.String,
+    reason: ChatFailureReasonSchema,
   }),
 ]);
 
@@ -920,23 +935,18 @@ export class PrepareTurnCommand extends Command.Service<PrepareTurnCommand>()(
               return {
                 _tag: "PrepareFailed" as const,
                 turnId: turn.turnId,
-                message: "Turn already completed",
+                reason: "interrupted" as const,
               };
             }
           }
           yield* guestStore.saveDelivery(delivery);
           return { _tag: "Prepared" as const, turnId: turn.turnId };
         }).pipe(
-          Effect.catch((error) =>
-            Effect.succeed({
-              _tag: "PrepareFailed" as const,
-              turnId: turn.turnId,
-              message:
-                error instanceof Error
-                  ? error.message
-                  : "Unable to prepare chat turn",
-            })
-          )
+          Effect.orElseSucceed(() => ({
+            _tag: "PrepareFailed" as const,
+            turnId: turn.turnId,
+            reason: "connection" as const,
+          }))
         );
     })
   );

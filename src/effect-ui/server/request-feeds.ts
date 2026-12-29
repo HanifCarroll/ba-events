@@ -27,13 +27,16 @@ export function makeRequestCatalogFeedLayer(
     readonly locale: "es" | "en";
     readonly session: SessionActor | null;
     readonly onNotFound?: () => void;
+    readonly onUnavailable?: () => void;
     readonly onEventRead?: (status: 200 | 404 | 503) => void;
   }
 ): Layer.Layer<CatalogFeed> {
   return Layer.succeed(
     CatalogFeed,
     CatalogFeed.of({
-      happeningSoon: backend.getHappeningSoon,
+      happeningSoon: backend.getHappeningSoon.pipe(
+        Effect.tapError(() => Effect.sync(() => options.onUnavailable?.()))
+      ),
       getHomeAgenda: Effect.fn("RequestCatalogFeed.getHomeAgenda")(
         (args: Parameters<CatalogFeedService["getHomeAgenda"]>[0]) =>
           backend.getHomeAgenda(args)
@@ -41,6 +44,7 @@ export function makeRequestCatalogFeedLayer(
       getDiscoveryAgenda: Effect.fn("RequestCatalogFeed.getDiscoveryAgenda")(
         (args: Parameters<CatalogFeedService["getDiscoveryAgenda"]>[0]) =>
           backend.getDiscoveryAgenda(args).pipe(
+            Effect.tapError(() => Effect.sync(() => options.onUnavailable?.())),
             Effect.filterOrFail(
               (data): data is DiscoveryAgendaPayload => data !== null,
               () => {
@@ -60,7 +64,13 @@ export function makeRequestCatalogFeedLayer(
       ),
       getAboutPage: Effect.fn("RequestCatalogFeed.getAboutPage")(
         (args: Parameters<CatalogFeedService["getAboutPage"]>[0]) =>
-          backend.getAboutPage(args)
+          backend
+            .getAboutPage(args)
+            .pipe(
+              Effect.tapError(() =>
+                Effect.sync(() => options.onUnavailable?.())
+              )
+            )
       ),
       getEventDetail: Effect.fn("RequestCatalogFeed.getEventDetail")(
         ({ id }: Parameters<CatalogFeedService["getEventDetail"]>[0]) =>
@@ -248,16 +258,16 @@ export function makeRequestAuthFeedLayer(
     AuthFeed,
     AuthFeed.of({
       sendMagicLink: Effect.fn("RequestAuthFeed.sendMagicLink")(() =>
-        Effect.fail(new AuthActionError({ message: "Browser only" }))
+        Effect.fail(new AuthActionError({ code: "magic_link_failed" }))
       ),
       signInWithGoogle: Effect.fn("RequestAuthFeed.signInWithGoogle")(() =>
-        Effect.fail(new AuthActionError({ message: "Browser only" }))
+        Effect.fail(new AuthActionError({ code: "google_failed" }))
       ),
       updateDisplayName: Effect.fn("RequestAuthFeed.updateDisplayName")(() =>
-        Effect.fail(new AuthActionError({ message: "Browser only" }))
+        Effect.fail(new AuthActionError({ code: "display_name_failed" }))
       ),
       deleteAccount: Effect.fail(
-        new AuthActionError({ message: "Browser only" })
+        new AuthActionError({ code: "delete_failed" })
       ),
       signOut: Effect.void,
       listSavedEvents: backend.listSaved({ userId: session.id }).pipe(
@@ -266,7 +276,7 @@ export function makeRequestAuthFeedLayer(
             (res.richEvents ?? []) as unknown as ReadonlyArray<EventWithVenue>
         ),
         Effect.mapError(
-          () => new AuthActionError({ message: "Unable to load saved events" })
+          () => new AuthActionError({ code: "saved_load_failed" })
         )
       ),
     })

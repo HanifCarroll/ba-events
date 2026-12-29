@@ -248,32 +248,89 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const error = Cause.findErrorOption(cause);
         const notFound =
           Option.isSome(error) && error.value._tag === "CatalogNotFoundError";
+        const locale = props.locale;
+        const exits =
+          locale === "en"
+            ? [
+                {
+                  href: "/en/things-to-do-today",
+                  label: t(locale, "landing_today"),
+                },
+                {
+                  href: "/en/things-to-do-this-weekend",
+                  label: t(locale, "home_filter_weekend"),
+                },
+                {
+                  href: "/en/neighborhoods",
+                  label: t(locale, "home_filter_neighborhoods"),
+                },
+                {
+                  href: `/chat?lang=${locale}`,
+                  label: t(locale, "nav_ask_chat"),
+                },
+              ]
+            : [
+                { href: "/agenda/hoy", label: t(locale, "landing_today") },
+                {
+                  href: "/agenda/fin-de-semana",
+                  label: t(locale, "home_filter_weekend"),
+                },
+                {
+                  href: "/agenda/barrios",
+                  label: t(locale, "home_filter_neighborhoods"),
+                },
+                {
+                  href: `/chat?lang=${locale}`,
+                  label: t(locale, "nav_ask_chat"),
+                },
+              ];
+        const reloadParams = new URLSearchParams();
+        reloadParams.set("lang", locale);
+        if (props.fromChat) reloadParams.set("from", "chat");
+        if (props.chatConversationId)
+          reloadParams.set("c", props.chatConversationId);
+        const reloadHref = `/events/${encodeURIComponent(props.eventId)}?${reloadParams.toString()}`;
         return h.section
           .class(
             "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
           )
           .children(
-            h.div
-              .class("mx-auto max-w-[90rem] space-y-4")
-              .children(
+            h.div.class("mx-auto max-w-[90rem] space-y-4").children(
+              h.h1
+                .class("font-display text-3xl font-bold sm:text-4xl")
+                .children(
+                  t(locale, notFound ? "event_not_found" : "page_unavailable")
+                ),
+              notFound &&
                 h.p
-                  .class("text-sm text-muted-foreground")
-                  .children(notFound ? "404" : "503"),
-                h.h1
-                  .class("font-display text-3xl font-bold sm:text-4xl")
-                  .children(
-                    t(
-                      props.locale,
-                      notFound ? "event_not_found" : "page_unavailable"
+                  .class("max-w-xl text-sm text-foreground-secondary")
+                  .children(t(locale, "event_not_found_body")),
+              !notFound &&
+                h.div.class("pt-1").children(
+                  h.a
+                    .attr("href", reloadHref)
+                    // Bypass the router so the link requests a fresh document.
+                    .attr("target", "_top")
+                    .class(
+                      "inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                     )
-                  ),
-                h.a
-                  .attr("href", "/")
-                  .class(
-                    "inline-flex min-h-11 items-center text-primary underline underline-offset-4"
+                    .children(t(locale, "app_reload"))
+                ),
+              h.nav
+                .attr("aria-label", t(locale, "landing_nav_label"))
+                .class("flex flex-wrap gap-3 pt-2")
+                .children(
+                  exits.map((exit) =>
+                    h.a
+                      .key(exit.href)
+                      .attr("href", exit.href)
+                      .class(
+                        "inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                      )
+                      .children(exit.label)
                   )
-                  .children(t(props.locale, "nav_home"))
-              )
+                )
+            )
           );
       },
 

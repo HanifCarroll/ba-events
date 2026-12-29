@@ -29,32 +29,51 @@ export const UI_MESSAGES_EN = {
   nav_my_saved_events: "My saved events",
   nav_privacy: "Privacy",
   nav_feedback: "Feedback",
+  nav_skip_to_content: "Skip to main content",
   dialog_close: "Close",
-  feedback_prompt: "What feedback do you have for us?",
+  feedback_prompt: "Send us a note",
   feedback_description:
-    "Tell us what you like, what could be better, or report any issues.",
-  feedback_placeholder: "Start typing...",
+    "Missing a venue, spotted a wrong detail, or have an idea for the listings? A real person reads every note.",
+  feedback_reply_note_prefix: "Need a reply? Email ",
+  feedback_label: "Your message",
+  feedback_placeholder:
+    "e.g., missing schedule for [venue], the neighborhood filter didn't show…",
   feedback_cancel: "Cancel",
   feedback_sending: "Sending...",
   feedback_send: "Send feedback",
-  feedback_error: "We couldn't send your message. Try again in a moment.",
+  feedback_error:
+    "We couldn't send your message right now. Try again in a moment.",
   feedback_thanks: "Thank you!",
-  feedback_thanks_description: "Your feedback helps us improve BA Eventos.",
+  feedback_thanks_description: "We got your note and will read it soon.",
   auth_signed_in_as: "Signed in as",
   auth_sign_out: "Sign out",
   auth_signing_out: "Signing out...",
   auth_sign_in: "Sign in",
-  login_welcome: "Sign in",
+  login_welcome: "Save your Buenos Aires plans",
   login_subtitle: "Save events and keep your chats across devices.",
   login_email: "Email",
+  login_email_placeholder: "you@email.com",
+  login_email_invalid: "Enter an email address like name@domain.com.",
   login_magic_submit: "Send sign-in link",
   login_magic_description:
-    "We'll email you a one-time link to sign in—no password needed.",
+    "Free, no password needed. We'll send a one-time link—no spam, and we never sell your email.",
   login_check_email: "Check your email",
-  login_magic_sent: "We sent a sign-in link to {email}",
+  login_magic_sent:
+    "We sent a link to {email}. It expires in 15 minutes—check spam or promotions if you don't see it.",
   login_send_another: "Send another link",
   login_google_submit: "Continue with Google",
+  login_google_reassurance:
+    "Fastest way in. We never post on your behalf or sell your data.",
+  login_keep_browsing: "Keep browsing without an account",
   login_or: "or",
+  auth_error_magic_link_send:
+    "We couldn't send the link right now. Check your email and try again in a moment.",
+  auth_error_google:
+    "We couldn't connect to Google right now. Try again, or sign in with your email.",
+  auth_error_email_unverified:
+    "Google hasn't verified this email address. Try signing in with an email link instead.",
+  auth_error_rate_limited:
+    "Too many attempts in a row. Wait a minute and try again.",
   home_title: "Discover Buenos Aires",
   home_filter_nav: "Filter events",
   home_filter_weekend: "This weekend",
@@ -81,10 +100,17 @@ export const UI_MESSAGES_EN = {
     "We haven't found anything for today yet. Here's what's coming up.",
   home_empty_weekend:
     "We haven't found anything for this weekend yet. Here's what's coming up.",
-  home_empty_free: "We haven't found anything free this week yet.",
-  home_empty_category: "We haven't found anything like this for this week yet.",
+  home_empty_free:
+    "We haven't found free events for this week yet. Browse the full listings or ask the chat for pay-what-you-can options.",
+  home_empty_category:
+    "We haven't found listings in this category for this week yet. Browse all listings or ask the chat for upcoming dates.",
   home_empty_feed:
-    "We couldn't load the listings. Try again in a little while.",
+    "We couldn't load the listings right now. Try reloading in a moment.",
+  home_empty_clear_filter: "See all listings",
+  events_search_heading: "Results for “{query}”",
+  events_search_loading: "Checking upcoming highlights…",
+  events_search_empty:
+    "We didn't find matches for “{query}” in upcoming highlights. Browse all listings or ask the chat.",
   home_show_more: "Show more",
   home_showing_count: "Showing {shown} of {total}",
   home_back_to_top: "Back to top",
@@ -131,25 +157,32 @@ export const UI_MESSAGES_EN = {
   landing_title: "Independent culture in Buenos Aires, today and this week",
   home_intro_subtitle:
     "Theater, live music in small rooms, fairs, and poetry. We check {venues} every day.",
-  home_chat_placeholder: "Theater in Almagro…",
+  home_chat_placeholder:
+    "e.g., jazz in Villa Crespo, theater tonight, or free picks…",
   home_tomorrow: "Tomorrow",
   home_ongoing: "Ongoing",
   landing_today: "Today",
   landing_instagram_aria: "BA Eventos on Instagram (opens in a new tab)",
   landing_submit: "Find events",
-  chat_placeholder: "What are you looking for?",
+  chat_placeholder: "Ask by neighborhood, day, or vibe…",
   chat_send: "Send message",
   chat_input_label: "Message BA Eventos",
   chat_stop_response: "Stop response",
   chat_response_stopped: "Response stopped",
   chat_error_generic: "Couldn't finish",
+  chat_error_interrupted: "The response cut off before finishing. Try again.",
+  chat_error_rate_limited_short:
+    "You've sent several messages in a row. Wait a moment before asking again, or keep browsing the listings.",
+  chat_error_connection:
+    "We couldn't finish the response because of a connection issue. Try again.",
+  chat_loading_conversation: "Opening conversation…",
   chat_retry_needed: "Response interrupted",
   chat_retry: "Retry",
   chat_dismiss_notice: "Dismiss notice",
   chat_messages_label: "Chat messages",
   chat_thinking: "Thinking",
-  chat_status_preparing: "Thinking",
-  chat_status_thinking: "Thinking",
+  chat_status_preparing: "Reading your question…",
+  chat_status_thinking: "Thinking…",
   chat_status_searching: "Searching listings…",
   chat_status_looking_up: "Looking up background info…",
   chat_status_composing: "Putting recommendations together…",
@@ -189,10 +222,11 @@ export const UI_MESSAGES_EN = {
   chat_dictate_unsupported:
     "Speech recognition isn't supported in this browser",
   chat_dictate_permission:
-    "Microphone access denied. Allow it in your browser settings.",
+    "Your browser blocked the microphone. Allow microphone access in your browser settings to dictate.",
   chat_dictate_install_error: "Speech recognition isn't available right now",
   saved_title: "Saved events",
-  saved_back: "Back to discover",
+  saved_back: "Back to listings",
+  saved_sign_in_cta: "Sign in to save events",
   saved_none: "No events saved yet",
   saved_count: "{count} event saved",
   saved_count_plural: "{count} events saved",
@@ -226,6 +260,7 @@ export const UI_MESSAGES_EN = {
   event_saved: "Saved",
   event_remove_from_saved: "Remove from saved",
   event_sign_in_to_save: "Sign in to save events",
+  event_save_error: "We couldn't update your saved list. Try again.",
   event_loading_saved: "Loading saved status",
   event_share: "Share",
   event_share_text_venue: "Check out {name} at {venue}",
@@ -234,7 +269,7 @@ export const UI_MESSAGES_EN = {
   event_maps: "Maps",
   event_open_maps: "Open in Maps",
   event_venue_label: "Venue",
-  event_price_label: "Price",
+  event_price_label: "Admission",
   event_via_source: "via {source}",
   event_limited_info: "Limited info",
   event_doors: "Doors {time}",
@@ -260,15 +295,18 @@ export const UI_MESSAGES_EN = {
   event_report_wrong_venue: "Wrong venue or address",
   event_report_sold_out: "Sold out",
   event_report_other: "Other",
-  event_report_note_placeholder: "Briefly tell us what changed (optional)",
+  event_report_note_label: "Details (optional)",
+  event_report_note_placeholder:
+    "e.g., moved to Saturday at 21:00, or the venue posted a cancellation…",
   event_report_submit: "Send report",
   event_report_sending: "Sending...",
   event_report_thanks: "Thanks, we’ll review this event.",
-  event_report_error: "We couldn’t send your report. Please try again.",
-  event_report_cancel: "Cancel",
+  event_report_error:
+    "We couldn't send your report right now. Try again in a moment.",
+  event_report_cancel: "Close",
   concierge_location_tba: "Location to be confirmed",
   concierge_time_tba: "Time TBA",
-  profile_back: "Back to discover",
+  profile_back: "Back to listings",
   mcp_beta_label: "Public beta",
   mcp_title: "Buenos Aires events in your AI assistant",
   mcp_intro:
@@ -313,7 +351,7 @@ export const UI_MESSAGES_EN = {
   mcp_limits_title: "Scope and limits",
   mcp_limits:
     "Read-only. No BA Eventos account is needed. Searches return up to 5 results. Limit: 10 tool calls per minute per IP.",
-  mcp_back: "Back to event discovery",
+  mcp_back: "Back to listings",
   mcp_privacy: "Privacy",
   mcp_signpost: "Using an AI assistant? Connect BA Eventos",
   chat_history_loading: "Loading conversations...",
@@ -328,8 +366,13 @@ export const UI_MESSAGES_EN = {
   home_prompt_chip_3_query: "What's pay-what-you-can this weekend?",
   event_all_day: "All day",
   event_loading: "Loading event...",
-  event_not_found: "Event not found.",
-  page_unavailable: "We couldn’t load the content. Try again in a moment.",
+  event_not_found: "We couldn't find this event",
+  event_not_found_body:
+    "The venue may have removed it or the link may be incomplete. Check today's listings or ask the chat.",
+  agenda_not_found_venue: "We couldn't find that venue",
+  agenda_not_found_page: "We couldn't find those listings",
+  page_unavailable:
+    "We couldn't load this page because of an issue on our side. Try reloading in a moment.",
   event_image_alt: "Image for {name}",
   event_related_barrio: "Upcoming in {barrio}",
   event_related_nearby: "Near {barrio} this week",
@@ -349,15 +392,19 @@ export const UI_MESSAGES_EN = {
     "Live music, independent theater, jazz, markets, and free cultural events in Buenos Aires today and this week from 800+ local venues.",
   home_built_by_prefix: "Built by ",
   not_found_head_title: "Page not found | BA Eventos",
-  not_found_heading: "Page not found",
-  auth_callback_head_title: "Authentication error | BA Eventos",
-  auth_callback_heading: "Authentication error",
+  not_found_heading: "We couldn't find that page",
+  not_found_body:
+    "The link may have moved or the listing may have passed. Here are a few places to go next:",
+  auth_callback_head_title: "Couldn't sign you in | BA Eventos",
+  auth_callback_heading: "Couldn't sign you in",
   auth_callback_default_error:
     "This sign-in link is no longer valid. Request a new one.",
+  auth_callback_unknown_error:
+    "We couldn't finish signing you in. Return to sign in and try again.",
   auth_callback_return: "Return to sign in",
   pwa_offline_status: "Offline. Showing cached content.",
   pwa_update_available: "Update available · Reload",
-  app_load_view_error: "Could not load this view.",
+  app_load_view_error: "We couldn't load this page. Try reloading.",
   app_reload: "Reload",
 } as const satisfies Record<MessageKey, string>;
 
@@ -407,7 +454,7 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       declined: "Declined. Your Telegram conversation data was deleted.",
       deleted: "Your Telegram conversation data was deleted.",
       rateLimited:
-        "Too many requests right now. Please try again later. /help, /privacy, and /delete remain available.",
+        "You've sent a lot of messages in a row. Try again in a bit. /help, /privacy, and /delete still work.",
       unsupported: "I did not recognize that command. Try /help.",
       draft: "Finding events…",
       found: "Found events…",
@@ -513,7 +560,7 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       readGuideLink: "Read the guide →",
     },
     about: {
-      loading: "Loading...",
+      loading: "Loading about BA Eventos…",
     },
     navigation: {
       dateNavLabel: "Listings dates",
@@ -608,7 +655,7 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       loading: "Loading venues...",
       loadError: "Could not load venues.",
       searchLabel: "Filter venues or neighborhoods",
-      searchPlaceholder: "Filter by venue or neighborhood…",
+      searchPlaceholder: "e.g., Konex, Café Vinilo, Almagro…",
       clearSearch: "Clear filter",
       sortLabel: "Sort order",
       sortEvents: "Most events",
@@ -627,7 +674,7 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       loadError: "Could not load neighborhoods.",
       featuredHeading: "Most active this week",
       searchLabel: "Filter neighborhoods",
-      searchPlaceholder: "Filter neighborhoods…",
+      searchPlaceholder: "e.g., Palermo, Almagro, San Telmo…",
       clearSearch: "Clear filter",
       sortLabel: "Sort order",
       sortAlpha: "A–Z",
@@ -668,23 +715,33 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
   profile: {
     heading: "Profile",
     subtitle: "Manage your profile and account preferences",
+    signedOutSubtitle: "Sign in to edit your profile and preferences.",
     account: "Account",
     email: "Email",
     displayName: "Display name",
-    displayNamePlaceholder: "Enter your display name",
+    displayNameHelper: "Up to 80 characters.",
     displayNameInvalid: "Enter a name up to 80 characters.",
-    displayNameUpdated: "Display name updated!",
+    displayNameUpdated: "Display name saved.",
+    displayNameSaveError:
+      "We couldn't save your display name right now. Try again in a moment.",
     save: "Save",
     language: "Language",
-    dangerZone: "Danger zone",
+    dangerZone: "Delete account",
     dangerDesc:
-      "Permanently delete your account and all associated data. This action cannot be undone.",
+      "Permanently delete your account, saved events, and chat history. This can't be undone.",
     deleteButton: "Delete account",
-    deleteDialogTitle: "Delete account",
+    deleteDialogTitle: "Delete your account permanently?",
     deleteDialogDesc:
-      "This will permanently delete your account, including all your saved events. This action cannot be undone.",
+      "This deletes your profile, saved events, and chat conversations permanently. This can't be undone.",
+    deleteConfirmWord: "DELETE",
     deleteTypePrefix: "Type",
     deleteTypeSuffix: "to confirm",
+    deleteKeepAccount: "No, keep my account",
+    deleteConfirmButton: "Yes, delete my account",
+    deleteError:
+      "We couldn't delete your account right now. Try again, or reach out through Feedback.",
+    signOutCleanupError:
+      "Your account was deleted, but your browser is still signed in. Select the button below to finish signing out.",
     cancel: "Cancel",
     finishSignOut: "Finish signing out",
   },
@@ -697,7 +754,7 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       {
         title: "Account and saved events",
         body: [
-          "If you sign in, we store your email address, display name, language preference, and saved events. You can sign in with a magic link or Google.",
+          "If you sign in, we store your email address, display name, language preference, and saved events. You can sign in with a one-time email link or Google.",
           "Your display name and language preference come from your profile settings. When you sign in with Google, we receive your email address, name, and profile image if available.",
         ],
       },
@@ -734,11 +791,12 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       heading: "Looking for weekend plans?",
       subtitle:
         "Every Thursday at noon, we send a curated roundup of independent cultural picks in Buenos Aires for the weekend, including free options.",
-      emailLabel: "Your email",
+      emailLabel: "Email",
       emailPlaceholder: "you@email.com",
       submitButton: "Send me weekend picks",
       submittingButton: "Sending…",
-      reassurance: "One email a week. No spam. Unsubscribe in one click.",
+      reassurance:
+        "One email a week. No spam, and we never sell your address. Unsubscribe in one click.",
       sampleToggleOpen: "See a sample issue",
       sampleToggleClose: "Hide sample",
       sampleEyebrow: "Sample Thursday email",
@@ -746,9 +804,9 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       sampleFooterNote:
         "Every Thursday we pick verified shows across small venues, cultural centers, indie cinema, markets, and theater.",
       successTitle: "Check your inbox to confirm",
-      successBody:
-        "We sent a confirmation link to your email address. Click the button inside to start receiving Thursday weekend picks.",
-      invalidEmail: "Please enter a valid email address.",
+      successBody: (email: string) =>
+        `We sent a confirmation link to ${email}. Open it to start getting Thursday's picks—check spam or promotions if you don't see it.`,
+      invalidEmail: "Enter an email address like name@domain.com.",
       rateLimited: "Too many attempts right now. Try again in a minute.",
       genericError:
         "We could not register your email right now. Please try again.",
@@ -758,7 +816,7 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       readyTitle: "Confirm your Thursday newsletter subscription",
       readyBody:
         "Click the button to activate This Weekend in Buenos Aires and receive our weekly roundup of independent culture.",
-      confirmButton: "Confirm subscription",
+      confirmButton: "Yes, send me weekend picks",
       loadingTitle: "Confirming your subscription…",
       loadingBody: "One moment while we activate your Thursday roundup.",
       confirmedTitle: "You're in for Thursday's roundup",
@@ -775,9 +833,9 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       prefsHeading: "Optional: tell us what you care about most",
       prefsBody:
         "Right now we send one citywide edition each week. Picking your favorite neighborhoods and event types helps us shape personalized editions later.",
-      barriosLabel: "Up to 3 favorite neighborhoods",
-      kindsLabel: "Up to 5 event types",
-      freeLabel: "Prioritize free events",
+      barriosLabel: "Favorite neighborhoods (pick up to 3)",
+      kindsLabel: "Event types (pick up to 5)",
+      freeLabel: "Prioritize free events in future personalized editions",
       savePrefsButton: "Save preferences",
       savingPrefsButton: "Saving…",
       savedPrefsNotice: "Preferences saved. See you Thursday!",
