@@ -244,6 +244,7 @@ describe("Instagram candidate publication rules", () => {
     ["21.00 hs", "21:00"],
     ["20.30", "20:30"],
     ["9 PM", "21:00"],
+    ["21 pm", "21:00"],
     ["9:30 p. m.", "21:30"],
     ["9:30 pm", "21:30"],
   ])(
@@ -580,6 +581,7 @@ describe("Instagram candidate publication rules", () => {
     };
 
     it.each([
+      ["Martes SUPER JAM DE JAZZ 19pm", "19:00", "05"],
       ["📌 Martes 10 a 12", "10:00", "05"],
       ["MARTES 10 A 12", "10:00", "05"],
       ["• MIÉRCOLES: de 9-12", "09:00", "06"],

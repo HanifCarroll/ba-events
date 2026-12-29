@@ -21,6 +21,43 @@ describe("paired Spanish clock citations", () => {
 });
 
 describe("intake clock tokens", () => {
+  it.each([
+    ["13pm", "13:00"],
+    ["19pm", "19:00"],
+    ["19 pm", "19:00"],
+    ["19 p. m.", "19:00"],
+    ["20:00 pm", "20:00"],
+    ["23:00pm", "23:00"],
+    ["23.45 pm", "23:45"],
+    ["0 am", "00:00"],
+    ["00:30 AM", "00:30"],
+  ])("keeps the printed 24-hour time in %s", (source, time) => {
+    expect([...clockTokens(source)].map((clock) => clock.time)).toEqual([time]);
+    expect(citesClock(source.slice(0, -1), time, source)).toBe(false);
+  });
+
+  it.each(["23.45 am", "13 am", "0 pm", "00:30 pm", "24 am", "24:00 pm"])(
+    "rejects a conflicting or out-of-range clock: %s",
+    (source) => {
+      expect([...clockTokens(source, true)]).toEqual([]);
+    }
+  );
+
+  it.each([
+    "Reservas 1100000000 de Lunes a Jueves de 12 a 19 pm por WhatsApp",
+    "Duración: 19 pm",
+    "19 pm de duración",
+    "19 pm de anticipación",
+    "$19 pm",
+    "19 pm pesos",
+    "+19 pm",
+    "Mayores de 19 pm",
+    "WhatsApp 1100000019 pm",
+    "2026-11-19 pm",
+  ])("does not take 19 pm out of context in %s", (source) => {
+    expect(citesClock("19 pm", "19:00", source, 1, "caption")).toBe(false);
+  });
+
   it.each(["17,30hs", "17,30 hs", "17,30h", "17,30 hrs"])(
     "reads a unit-marked comma clock: %s",
     (quote) => {
@@ -153,6 +190,8 @@ describe("intake clock tokens", () => {
     ["de 9 a 13 horas", "09:00", "13:00", "13 horas"],
     ["20:00–23:30", "20:00", "23:30", "23:30"],
     ["de 8 pm a 11 pm", "20:00", "23:00", "11 pm"],
+    ["23:00pm- 05:00am", "23:00", "05:00", "05:00am"],
+    ["Iniciamos 00:30 AM a 5 AM", "00:30", "05:00", "5 AM"],
     ["20 a 00 h", "20:00", "00:00", "00 h"],
   ])("only uses the opening clock in %s", (range, start, end, endQuote) => {
     expect(citesClock(range, start)).toBe(true);
@@ -173,6 +212,8 @@ describe("intake clock tokens", () => {
     ["Miérc. el 15 - 21 hs", "15:00", "21:00"],
     ["noviembre 20 - 21 hs", "20:00", "21:00"],
     ["+18 - 23 hs", "18:00", "23:00"],
+    ["+18pm - 23 hs", "18:00", "23:00"],
+    ["2026-11-19 pm - 21:00", "19:00", "21:00"],
     ["20/11 - 21 hs", "11:00", "21:00"],
     ["20 / 11 - 21 hs", "11:00", "21:00"],
   ])(
@@ -465,6 +506,7 @@ describe("intake clock tokens", () => {
       citesClock("Inauguración 18/12", "18:00", undefined, 1, "caption")
     ).toBe(false);
     expect(citesClock("Funciones 16/18/20 hs", "20:00")).toBe(true);
+    expect(citesClock("18/20 h, 21pm", "20:00")).toBe(false);
   });
 
   it("does not use dates as clocks", () => {

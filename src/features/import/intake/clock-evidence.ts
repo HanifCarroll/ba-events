@@ -228,8 +228,21 @@ function clockLexemes(
       !suffix &&
       /^[ \t\u00a0\u202f]*(?:$|[\r\n.,;|/!?()])/u.test(after);
     const hours = Number(hour);
-    const validStart = hours < 24 && (!meridiem || (hours >= 1 && hours <= 12));
-    const localHour = meridiem
+    const twelveHour = meridiem && hours >= 1 && hours <= 12;
+    const redundantMeridiem =
+      (period === "p" && hours >= 13 && hours < 24) ||
+      (period === "a" && hours === 0);
+    // Reject a suspect marker locally, without disqualifying a neighboring clock.
+    const validStart =
+      (!meridiem && hours < 24) ||
+      twelveHour ||
+      (redundantMeridiem &&
+        !dottedNumberPrefix.test(linePrefix) &&
+        !ageCutoff.test(prefix) &&
+        !currencyWithoutAmount.test(tail) &&
+        !advanceNoticePrefix.test(prefix) &&
+        !relativeDurationSuffix.test(tail));
+    const localHour = twelveHour
       ? (hours % 12) + (period === "p" ? 12 : 0)
       : hours;
     const bareHour = !separator && !suffix;
@@ -251,6 +264,7 @@ function clockLexemes(
         bareAfterColon,
         nonClock,
         meridiem,
+        redundantMeridiem,
         hasDayPrefix,
         opensRange: !!opener,
         opensWithArticle: !!opener?.[1],
@@ -319,6 +333,8 @@ export function* clockTokens(
   ) =>
     token &&
     /^(?:[,;|&+]|y|o|e|u)$/u.test(gap ?? "") &&
+    // A redundant marker must not turn a neighboring compact range into a list.
+    !token.redundantMeridiem &&
     (token.standalone || (token.listHour && !token.possibleSlashMonth));
   const ranges = tokens.map((left, index) => {
     const right = tokens[index + 1];
