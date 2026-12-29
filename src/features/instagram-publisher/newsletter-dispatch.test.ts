@@ -3,44 +3,21 @@ import { describe, expect, it, vi } from "vitest";
 import type { NewsletterPublishResponse } from "#shared/contracts/newsletter.ts";
 
 import {
-  NEWSLETTER_ALERT_FAILURE_THRESHOLD,
-  NEWSLETTER_STALLED_BACKFILL_TICKS,
   dispatchWeeklyNewsletters,
+  type NewsletterDispatchConfig,
   type NewsletterDispatchDraft,
   type NewsletterDispatchHost,
 } from "./newsletter-dispatch.ts";
 
-function makeResponse(
-  overrides: Partial<NewsletterPublishResponse> = {}
-): NewsletterPublishResponse {
-  return {
-    ok: true,
-    status: "completed",
-    weekFriday: "2027-01-01",
-    validEventIds: ["e-1", "e-2"],
-    droppedEventIds: [],
-    reason: null,
-    editions: [
-      {
-        locale: "es",
-        status: "sent",
-        recipientCount: 120,
-        broadcastId: "bc-es",
-        subject: "Este finde en Buenos Aires",
-        reason: null,
-      },
-      {
-        locale: "en",
-        status: "sent",
-        recipientCount: 45,
-        broadcastId: "bc-en",
-        subject: "This weekend in Buenos Aires",
-        reason: null,
-      },
-    ],
-    ...overrides,
-  };
-}
+const DEFAULT_CONFIG: NewsletterDispatchConfig = {
+  enabled: true,
+  endpoint: "https://baeventos.com/api/newsletter/publish",
+  tokenFile: "/tmp/nl-token",
+};
+
+const BEFORE_DEADLINE = new Date("2027-01-01T16:00:00.000Z");
+const EXPECTED_KEY = "draft/finde-2027-01-01/newsletter";
+const EXPECTED_TITLE_PREFIX = "Instagram Este finde carousel for Jan 1–3";
 
 function makeDraft(
   overrides: Partial<NewsletterDispatchDraft> = {}
@@ -50,256 +27,504 @@ function makeDraft(
     format: "finde",
     from: "2027-01-01",
     state: "published",
-    events: [{ id: "e-1" }, { id: "e-2" }],
+    events: [{ id: "e-1" }, { id: "e-2" }, { id: "e-3" }],
     ...overrides,
   };
 }
 
-function makeHost(
-  drafts: NewsletterDispatchDraft[],
-  overrides: Partial<NewsletterDispatchHost> = {}
-) {
-  const byId = new Map(drafts.map((d) => [d.id, d]));
-  const saved: NewsletterDispatchDraft[] = [];
-  const alerts: Array<{
-    key: string;
-    title: string;
-    text: string;
-    fingerprint?: string | undefined;
-  }> = [];
-  const resolved: Array<{ key: string; text?: string | undefined }> = [];
-  const logs: string[] = [];
-
-  const host: NewsletterDispatchHost = {
-    config: {
-      enabled: true,
-      endpoint: "https://baeventos.com/api/newsletter/publish",
-      tokenFile: "/tmp/synthetic-nl-token",
-    },
-    maxPublishFailures: 6,
-    now: () => new Date("2027-01-01T16:00:00.000Z"),
-    draftIds: () => [...byId.keys()],
-    loadDraft: (id) => byId.get(id) ?? null,
-    save: (draft) => {
-      saved.push(structuredClone(draft));
-      byId.set(draft.id, draft);
-    },
-    publishNewsletter: vi.fn(async () => makeResponse()),
-    alert: vi.fn(async (key, title, text, fingerprint) => {
-      alerts.push({ key, title, text, fingerprint });
-      return true;
-    }),
-    resolveAlert: vi.fn(async (key, text) => {
-      resolved.push({ key, text });
-      return true;
-    }),
-    log: (msg) => logs.push(msg),
+function makeResponse(
+  overrides: Partial<NewsletterPublishResponse> = {}
+): NewsletterPublishResponse {
+  return {
+    ok: true,
+    weekFriday: "2027-01-01",
+    status: "completed",
+    validEventIds: ["e-1", "e-2", "e-3"],
+    droppedEventIds: [],
+    reason: null,
+    editions: [
+      {
+        locale: "es",
+        status: "sent",
+        recipientCount: 10,
+        broadcastId: "b-es",
+        subject: "Este finde",
+        reason: null,
+      },
+      {
+        locale: "en",
+        status: "sent",
+        recipientCount: 5,
+        broadcastId: "b-en",
+        subject: "Este finde",
+        reason: null,
+      },
+    ],
     ...overrides,
   };
+}
 
-  return { host, byId, saved, alerts, resolved, logs };
+interface AlertCall {
+  readonly key: string;
+  readonly title: string;
+  readonly text: string;
+  readonly fingerprint: string | undefined;
+}
+
+interface ResolveCall {
+  readonly key: string;
+  readonly text: string | undefined;
+}
+
+interface HarnessOptions {
+  drafts: ReadonlyArray<NewsletterDispatchDraft>;
+  extraIds?: ReadonlyArray<string>;
+  now?: Date;
+  config?: NewsletterDispatchConfig | undefined;
+  maxPublishFailures?: number;
+  publishNewsletter?: NewsletterDispatchHost["publishNewsletter"] | null;
+  alertResult?: boolean | (() => Promise<boolean>);
+  resolveAlertResult?: boolean;
+}
+
+function createHarness(options: HarnessOptions) {
+  // Store cloned drafts; save() is the ONLY way mutations persist across ticks.
+  const store = new Map<string, NewsletterDispatchDraft>(
+    options.drafts.map((d) => [d.id, structuredClone(d)])
+  );
+  const allIds = [
+    ...options.drafts.map((d) => d.id),
+    ...(options.extraIds ?? []),
+  ];
+  const saved: NewsletterDispatchDraft[] = [];
+  const alerts: AlertCall[] = [];
+  const resolved: ResolveCall[] = [];
+  const logs: string[] = [];
+  const publishCalls: Array<{
+    readonly weekFriday: string;
+    readonly eventIds: ReadonlyArray<string>;
+    readonly endpoint: string;
+    readonly tokenFile: string;
+  }> = [];
+  const draftIds = vi.fn(() => allIds);
+
+  const defaultPublisher: NonNullable<
+    NewsletterDispatchHost["publishNewsletter"]
+  > = async (input) => {
+    publishCalls.push(input);
+    return makeResponse({ weekFriday: input.weekFriday });
+  };
+
+  const publisher =
+    options.publishNewsletter === null
+      ? undefined
+      : options.publishNewsletter
+        ? async (input: {
+            readonly weekFriday: string;
+            readonly eventIds: ReadonlyArray<string>;
+            readonly endpoint: string;
+            readonly tokenFile: string;
+          }) => {
+            publishCalls.push(input);
+            return options.publishNewsletter!(input);
+          }
+        : defaultPublisher;
+
+  const host: NewsletterDispatchHost = {
+    config: "config" in options ? options.config : DEFAULT_CONFIG,
+    maxPublishFailures: options.maxPublishFailures ?? 6,
+    now: () => options.now ?? BEFORE_DEADLINE,
+    draftIds,
+    loadDraft: (id) => {
+      const found = store.get(id);
+      return found ? structuredClone(found) : null;
+    },
+    save: (draft) => {
+      const snapshot = structuredClone(draft);
+      store.set(draft.id, snapshot);
+      saved.push(structuredClone(snapshot));
+    },
+    publishNewsletter: publisher,
+    alert: async (key, title, text, fingerprint) => {
+      alerts.push({ key, title, text, fingerprint });
+      if (typeof options.alertResult === "function") {
+        return options.alertResult();
+      }
+      return options.alertResult ?? true;
+    },
+    resolveAlert: async (key, text) => {
+      resolved.push({ key, text });
+      return options.resolveAlertResult ?? true;
+    },
+    log: (message) => {
+      logs.push(message);
+    },
+  };
+
+  return { host, store, saved, alerts, resolved, logs, publishCalls, draftIds };
 }
 
 describe("dispatchWeeklyNewsletters", () => {
-  it("skips work when disabled, missing publisher, non-finde, unpublished, settled, capped, or past deadline", async () => {
-    const publishNewsletter = vi.fn();
+  it("exits before listing drafts when unconfigured, disabled, or missing a publisher", async () => {
+    const unconfigured = createHarness({
+      drafts: [makeDraft()],
+      config: undefined,
+    });
+    await dispatchWeeklyNewsletters(unconfigured.host);
+    expect(unconfigured.draftIds).not.toHaveBeenCalled();
+    expect(unconfigured.publishCalls).toHaveLength(0);
+    expect(unconfigured.saved).toHaveLength(0);
+    expect(unconfigured.alerts).toHaveLength(0);
+    expect(unconfigured.resolved).toHaveLength(0);
+    expect(unconfigured.logs).toHaveLength(0);
 
-    const disabled = makeHost([makeDraft()], {
-      config: { enabled: false, endpoint: "x", tokenFile: "y" },
-      publishNewsletter,
+    const disabled = createHarness({
+      drafts: [makeDraft()],
+      config: { ...DEFAULT_CONFIG, enabled: false },
     });
     await dispatchWeeklyNewsletters(disabled.host);
-    expect(publishNewsletter).not.toHaveBeenCalled();
+    expect(disabled.draftIds).not.toHaveBeenCalled();
+    expect(disabled.publishCalls).toHaveLength(0);
+    expect(disabled.saved).toHaveLength(0);
+    expect(disabled.alerts).toHaveLength(0);
+    expect(disabled.resolved).toHaveLength(0);
+    expect(disabled.logs).toHaveLength(0);
 
-    const noPublisher = makeHost([makeDraft()], {
-      publishNewsletter: undefined,
+    const noPublisher = createHarness({
+      drafts: [makeDraft()],
+      publishNewsletter: null,
     });
     await dispatchWeeklyNewsletters(noPublisher.host);
+    expect(noPublisher.draftIds).not.toHaveBeenCalled();
+    expect(noPublisher.saved).toHaveLength(0);
+    expect(noPublisher.alerts).toHaveLength(0);
+    expect(noPublisher.resolved).toHaveLength(0);
+    expect(noPublisher.logs).toHaveLength(0);
+  });
 
-    const eligibleAtDeadline = makeHost(
-      [
-        makeDraft({ id: "hoy-2027-01-01", format: "hoy" }),
-        makeDraft({ id: "finde-2027-01-08", state: "previewed" }),
+  it("skips missing, non-finde, unpublished, settled, held, and failure-capped drafts before deadline", async () => {
+    const h = createHarness({
+      now: BEFORE_DEADLINE,
+      extraIds: ["finde-missing"],
+      drafts: [
+        makeDraft({ id: "hoy-2027-01-01", format: "hoy", from: "2027-01-01" }),
         makeDraft({
-          id: "finde-2027-01-15",
+          id: "finde-preview",
+          state: "previewing",
+          from: "2027-01-01",
+        }),
+        makeDraft({
+          id: "finde-sent",
+          from: "2027-01-01",
           newsletter: {
             status: "sent",
-            at: "2027-01-01T00:00:00Z",
+            at: "2027-01-01T15:00:00.000Z",
             failures: 0,
           },
         }),
         makeDraft({
-          id: "finde-2027-01-22",
+          id: "finde-skipped",
+          from: "2027-01-01",
           newsletter: {
             status: "skipped",
-            at: "2027-01-01T00:00:00Z",
+            at: "2027-01-01T15:00:00.000Z",
             failures: 0,
           },
         }),
         makeDraft({
-          id: "finde-2027-01-29",
+          id: "finde-held",
+          from: "2027-01-01",
           newsletter: {
             status: "held",
-            at: "2027-01-01T00:00:00Z",
+            at: "2027-01-01T15:00:00.000Z",
             failures: 0,
             alertPending: false,
           },
         }),
         makeDraft({
-          id: "finde-2027-02-05",
+          id: "finde-capped",
+          from: "2027-01-01",
           newsletter: {
             status: "failed",
-            at: "2027-01-01T00:00:00Z",
+            at: "2027-01-01T15:00:00.000Z",
             failures: 6,
           },
         }),
-        makeDraft({ id: "finde-2027-01-01" }),
       ],
-      {
-        // finde-2027-01-01 deadline is 2027-01-01T21:00:00.000Z
-        now: () => new Date("2027-01-01T21:00:00.000Z"),
-        publishNewsletter,
-      }
-    );
-    await dispatchWeeklyNewsletters(eligibleAtDeadline.host);
-    expect(publishNewsletter).not.toHaveBeenCalled();
+    });
+
+    await dispatchWeeklyNewsletters(h.host);
+    expect(h.publishCalls).toHaveLength(0);
+    expect(h.saved).toHaveLength(0);
+    expect(h.alerts).toHaveLength(0);
+    expect(h.resolved).toHaveLength(0);
+    expect(h.logs).toHaveLength(0);
   });
 
-  it("retries undelivered held alerts without re-publishing and clears alertPending only on delivery", async () => {
-    const draft = makeDraft({
-      newsletter: {
-        status: "held",
-        at: "2027-01-01T15:00:00.000Z",
-        failures: 0,
-        reason: "Only 1 event remained",
-        alertPending: true,
+  it("enforces the Friday 18:00 BA (21:00 UTC) cutoff boundary", async () => {
+    const atDeadline = createHarness({
+      now: new Date("2027-01-01T21:00:00.000Z"),
+      drafts: [makeDraft()],
+    });
+    await dispatchWeeklyNewsletters(atDeadline.host);
+    expect(atDeadline.publishCalls).toHaveLength(0);
+    expect(atDeadline.saved).toHaveLength(0);
+    expect(atDeadline.alerts).toHaveLength(0);
+
+    const beforeDeadline = createHarness({
+      now: new Date("2027-01-01T20:59:59.999Z"),
+      drafts: [makeDraft()],
+    });
+    await dispatchWeeklyNewsletters(beforeDeadline.host);
+    expect(beforeDeadline.publishCalls).toHaveLength(1);
+    expect(beforeDeadline.saved).toHaveLength(1);
+    expect(beforeDeadline.saved[0]?.newsletter?.status).toBe("sent");
+  });
+
+  it("persists held editions, retries undelivered hold alerts, and isolates rejected hold alerts", async () => {
+    const delivered = createHarness({
+      drafts: [makeDraft()],
+      publishNewsletter: async () =>
+        makeResponse({
+          status: "held",
+          reason: "Only 2 live events",
+          editions: [],
+        }),
+      alertResult: true,
+    });
+    await dispatchWeeklyNewsletters(delivered.host);
+    expect(delivered.alerts).toEqual([
+      {
+        key: EXPECTED_KEY,
+        title: `${EXPECTED_TITLE_PREFIX} newsletter held`,
+        text: "Weekly newsletter for 2027-01-01 was held before sending.\n\nOnly 2 live events\n\ndraft=finde-2027-01-01",
+        fingerprint: "held:2027-01-01:Only 2 live events",
+      },
+    ]);
+    expect(delivered.saved).toHaveLength(1);
+    expect(delivered.saved[0]?.newsletter).toEqual({
+      status: "held",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 0,
+      reason: "Only 2 live events",
+      alertPending: false,
+    });
+
+    let deliverNow = false;
+    const retry = createHarness({
+      drafts: [makeDraft()],
+      publishNewsletter: async () =>
+        makeResponse({
+          status: "held",
+          reason: null,
+          editions: [],
+        }),
+      alertResult: async () => deliverNow,
+    });
+    await dispatchWeeklyNewsletters(retry.host);
+    expect(retry.publishCalls).toHaveLength(1);
+    expect(retry.alerts).toEqual([
+      {
+        key: EXPECTED_KEY,
+        title: `${EXPECTED_TITLE_PREFIX} newsletter held`,
+        text: "Weekly newsletter for 2027-01-01 was held before sending.\n\nToo few live events remained.\n\ndraft=finde-2027-01-01",
+        fingerprint: "held:2027-01-01:",
+      },
+    ]);
+    expect(retry.saved).toHaveLength(1);
+    expect(retry.saved[0]?.newsletter).toEqual({
+      status: "held",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 0,
+      reason: null,
+      alertPending: true,
+    });
+
+    // Retry while alert still returns false: no publish, no extra save.
+    await dispatchWeeklyNewsletters(retry.host);
+    expect(retry.publishCalls).toHaveLength(1);
+    expect(retry.alerts).toHaveLength(2);
+    expect(retry.saved).toHaveLength(1);
+
+    // Next tick delivers the hold alert without republishing and clears alertPending.
+    deliverNow = true;
+    await dispatchWeeklyNewsletters(retry.host);
+    expect(retry.publishCalls).toHaveLength(1);
+    expect(retry.alerts).toHaveLength(3);
+    expect(retry.alerts[2]).toEqual({
+      key: EXPECTED_KEY,
+      title: `${EXPECTED_TITLE_PREFIX} newsletter held`,
+      text: "Weekly newsletter for 2027-01-01 was held before sending.\n\nToo few live events remained.\n\ndraft=finde-2027-01-01",
+      fingerprint: "held:2027-01-01:",
+    });
+    expect(retry.saved).toHaveLength(2);
+    expect(retry.saved[1]?.newsletter?.alertPending).toBe(false);
+
+    // A rejected hold alert falls into the catch block and records failure 1.
+    const rejectedHoldAlert = createHarness({
+      drafts: [makeDraft()],
+      publishNewsletter: async () =>
+        makeResponse({ status: "held", reason: "Low events", editions: [] }),
+      alertResult: async () => {
+        throw new Error("Slack offline");
       },
     });
-    const publishNewsletter = vi.fn();
-
-    // Delivery fails -> alertPending remains true and draft is not re-saved.
-    const failedAlert = makeHost([draft], {
-      publishNewsletter,
-      alert: vi.fn(async () => false),
+    await dispatchWeeklyNewsletters(rejectedHoldAlert.host);
+    expect(rejectedHoldAlert.saved).toHaveLength(1);
+    expect(rejectedHoldAlert.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 1,
+      reason: "Slack offline",
     });
-    await dispatchWeeklyNewsletters(failedAlert.host);
-    expect(publishNewsletter).not.toHaveBeenCalled();
-    expect(failedAlert.byId.get(draft.id)!.newsletter?.alertPending).toBe(true);
-    expect(failedAlert.saved).toHaveLength(0);
-
-    // Delivery succeeds -> alertPending flips to false and is persisted.
-    const okAlert = makeHost([draft], { publishNewsletter });
-    await dispatchWeeklyNewsletters(okAlert.host);
-    expect(publishNewsletter).not.toHaveBeenCalled();
-    expect(okAlert.byId.get(draft.id)!.newsletter?.alertPending).toBe(false);
-    expect(okAlert.saved).toHaveLength(1);
-    expect(okAlert.alerts[0]?.fingerprint).toBe(
-      "held:2027-01-01:Only 1 event remained"
-    );
+    expect(rejectedHoldAlert.logs).toEqual([
+      "finde-2027-01-01: newsletter publish failed: Slack offline",
+    ]);
   });
 
-  it("records held responses with alertPending tied to alert delivery", async () => {
-    const draft = makeDraft();
-    const res = makeResponse({
-      ok: false,
-      status: "held",
-      reason: "Too few events",
-      editions: [],
+  it("tracks syncing backfill ticks and only counts failures or alerts after literal tick 20", async () => {
+    // Tick 1 with null reason uses default copy and does not increment failures.
+    const firstTick = createHarness({
+      drafts: [makeDraft()],
+      publishNewsletter: async () =>
+        makeResponse({ status: "syncing", reason: null, editions: [] }),
     });
-    const ctx = makeHost([draft], {
-      publishNewsletter: vi.fn(async () => res),
-      alert: vi.fn(async () => false),
+    await dispatchWeeklyNewsletters(firstTick.host);
+    expect(firstTick.saved).toHaveLength(1);
+    expect(firstTick.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 0,
+      backfillTicks: 1,
+      reason: "Syncing subscriber backlog to Resend.",
     });
-    await dispatchWeeklyNewsletters(ctx.host);
+    expect(firstTick.alerts).toHaveLength(0);
 
-    const updated = ctx.byId.get(draft.id)!.newsletter!;
-    expect(updated.status).toBe("held");
-    expect(updated.alertPending).toBe(true);
-    expect(updated.reason).toBe("Too few events");
-  });
-
-  it("tracks syncing backfill ticks without counting failures until stalled, then alerts at threshold", async () => {
-    const syncResponse = makeResponse({
-      ok: false,
-      status: "syncing",
-      reason: "Backfilling Resend contacts",
-      editions: [],
+    // Tick 20 (boundary): even with failures=2, must NOT increment failures or alert.
+    const tick20 = createHarness({
+      drafts: [
+        makeDraft({
+          newsletter: {
+            status: "failed",
+            at: "2027-01-01T15:00:00.000Z",
+            failures: 2,
+            backfillTicks: 19,
+          },
+        }),
+      ],
+      publishNewsletter: async () =>
+        makeResponse({
+          status: "syncing",
+          reason: "Backfilling",
+          editions: [],
+        }),
     });
+    await dispatchWeeklyNewsletters(tick20.host);
+    expect(tick20.saved).toHaveLength(1);
+    expect(tick20.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 2,
+      backfillTicks: 20,
+      reason: "Backfilling",
+    });
+    expect(tick20.alerts).toHaveLength(0);
 
-    // Tick 20: not stalled yet -> failures stays 0, no alert.
-    const notStalled = makeHost(
-      [
+    // Tick 21 with failures=0 increments to 1 but stays silent below failure threshold 3.
+    const tick21LowFailures = createHarness({
+      drafts: [
         makeDraft({
           newsletter: {
             status: "failed",
             at: "2027-01-01T15:00:00.000Z",
             failures: 0,
-            backfillTicks: NEWSLETTER_STALLED_BACKFILL_TICKS - 1,
+            backfillTicks: 20,
           },
         }),
       ],
-      { publishNewsletter: vi.fn(async () => syncResponse) }
-    );
-    await dispatchWeeklyNewsletters(notStalled.host);
-    expect(notStalled.byId.get("finde-2027-01-01")!.newsletter).toMatchObject({
-      status: "failed",
-      failures: 0,
-      backfillTicks: NEWSLETTER_STALLED_BACKFILL_TICKS,
+      publishNewsletter: async () =>
+        makeResponse({
+          status: "syncing",
+          reason: "Still syncing",
+          editions: [],
+        }),
     });
-    expect(notStalled.alerts).toHaveLength(0);
+    await dispatchWeeklyNewsletters(tick21LowFailures.host);
+    expect(tick21LowFailures.saved).toHaveLength(1);
+    expect(tick21LowFailures.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 1,
+      backfillTicks: 21,
+      reason: "Still syncing",
+    });
+    expect(tick21LowFailures.alerts).toHaveLength(0);
 
-    // Tick 21 with 2 prior failures -> increments failures to 3 and raises stalled alert.
-    const stalled = makeHost(
-      [
+    // Tick 21 with failures=2 increments to 3 and emits exact stalled alert; false alert return keeps saved state.
+    const tick21Alert = createHarness({
+      drafts: [
         makeDraft({
           newsletter: {
             status: "failed",
             at: "2027-01-01T15:00:00.000Z",
-            failures: NEWSLETTER_ALERT_FAILURE_THRESHOLD - 1,
-            backfillTicks: NEWSLETTER_STALLED_BACKFILL_TICKS,
+            failures: 2,
+            backfillTicks: 20,
           },
         }),
       ],
-      { publishNewsletter: vi.fn(async () => syncResponse) }
-    );
-    await dispatchWeeklyNewsletters(stalled.host);
-    expect(stalled.byId.get("finde-2027-01-01")!.newsletter).toMatchObject({
-      status: "failed",
-      failures: NEWSLETTER_ALERT_FAILURE_THRESHOLD,
-      backfillTicks: NEWSLETTER_STALLED_BACKFILL_TICKS + 1,
+      publishNewsletter: async () =>
+        makeResponse({
+          status: "syncing",
+          reason: "Queue stuck",
+          editions: [],
+        }),
+      alertResult: false,
     });
-    expect(stalled.alerts).toHaveLength(1);
-    expect(stalled.alerts[0]?.title).toContain("newsletter sync stalled");
-    expect(stalled.alerts[0]?.fingerprint).toBe("syncing:2027-01-01");
+    await dispatchWeeklyNewsletters(tick21Alert.host);
+    expect(tick21Alert.saved).toHaveLength(1);
+    expect(tick21Alert.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 3,
+      backfillTicks: 21,
+      reason: "Queue stuck",
+    });
+    expect(tick21Alert.alerts).toEqual([
+      {
+        key: EXPECTED_KEY,
+        title: `${EXPECTED_TITLE_PREFIX} newsletter sync stalled`,
+        text: "Weekly newsletter for 2027-01-01 is still backfilling contacts after 21 ticks.\n\nQueue stuck\n\ndraft=finde-2027-01-01",
+        fingerprint: "syncing:2027-01-01",
+      },
+    ]);
   });
 
-  it("handles unsettled editions, thrown errors, and alert escalation at failure threshold", async () => {
-    const partialFail = makeResponse({
-      ok: true,
-      status: "completed",
-      editions: [
-        {
-          locale: "es",
-          status: "sent",
-          recipientCount: 100,
-          broadcastId: "bc-es",
-          subject: "ES",
-          reason: null,
-        },
-        {
-          locale: "en",
-          status: "sending",
-          recipientCount: 20,
-          broadcastId: "bc-en",
-          subject: "EN",
-          reason: null,
-        },
-      ],
+  it("detects error status, !ok responses, sending/failed editions, alerts at failure 3, and stops after failure 6", async () => {
+    // 1) status === "error" alone (ok: true, empty editions)
+    const statusError = createHarness({
+      drafts: [makeDraft()],
+      publishNewsletter: async () =>
+        makeResponse({
+          ok: true,
+          status: "error",
+          reason: "Worker error",
+          editions: [],
+        }),
     });
+    await dispatchWeeklyNewsletters(statusError.host);
+    expect(statusError.saved).toHaveLength(1);
+    expect(statusError.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 1,
+      reason: "Worker error",
+      editions: [],
+    });
+    expect(statusError.alerts).toHaveLength(0);
 
-    // 2nd failure: persisted but below alert threshold.
-    const belowThreshold = makeHost(
-      [
+    // 2) !res.ok alone (status: "sent", all editions sent, null reason -> default copy)
+    const notOk = createHarness({
+      drafts: [
         makeDraft({
           newsletter: {
             status: "failed",
@@ -308,21 +533,20 @@ describe("dispatchWeeklyNewsletters", () => {
           },
         }),
       ],
-      { publishNewsletter: vi.fn(async () => partialFail) }
-    );
-    await dispatchWeeklyNewsletters(belowThreshold.host);
-    expect(
-      belowThreshold.byId.get("finde-2027-01-01")!.newsletter
-    ).toMatchObject({
-      status: "failed",
-      failures: 2,
-      reason: "en: sending",
+      publishNewsletter: async () =>
+        makeResponse({ ok: false, status: "completed", reason: null }),
     });
-    expect(belowThreshold.alerts).toHaveLength(0);
+    await dispatchWeeklyNewsletters(notOk.host);
+    expect(notOk.saved).toHaveLength(1);
+    expect(notOk.saved[0]?.newsletter?.failures).toBe(2);
+    expect(notOk.saved[0]?.newsletter?.reason).toBe(
+      "Newsletter broadcast failed"
+    );
+    expect(notOk.alerts).toHaveLength(0);
 
-    // 3rd failure from thrown error: logs, increments failures to 3, and alerts.
-    const thrown = makeHost(
-      [
+    // 3) edition.status === "sending" alone at failure 2 -> 3 triggers exact alert
+    const sendingAlert = createHarness({
+      drafts: [
         makeDraft({
           newsletter: {
             status: "failed",
@@ -331,52 +555,196 @@ describe("dispatchWeeklyNewsletters", () => {
           },
         }),
       ],
-      {
-        publishNewsletter: vi.fn(async () => {
-          throw new Error("Network reset");
+      publishNewsletter: async () =>
+        makeResponse({
+          ok: true,
+          status: "completed",
+          reason: null,
+          editions: [
+            {
+              locale: "es",
+              status: "sent",
+              recipientCount: 10,
+              broadcastId: "b-es",
+              subject: "Este finde",
+              reason: null,
+            },
+            {
+              locale: "en",
+              status: "sending",
+              recipientCount: 5,
+              broadcastId: "b-en",
+              subject: "Este finde",
+              reason: null,
+            },
+          ],
         }),
-      }
-    );
-    await dispatchWeeklyNewsletters(thrown.host);
-    expect(thrown.byId.get("finde-2027-01-01")!.newsletter).toMatchObject({
-      status: "failed",
-      failures: 3,
-      reason: "Network reset",
+      alertResult: false,
     });
-    expect(thrown.logs[0]).toContain("Network reset");
-    expect(thrown.alerts).toHaveLength(1);
-    expect(thrown.alerts[0]?.text).toContain("(3/6)");
-    expect(thrown.alerts[0]?.fingerprint).toBe(
-      "error:2027-01-01:Network reset"
-    );
+    await dispatchWeeklyNewsletters(sendingAlert.host);
+    expect(sendingAlert.saved).toHaveLength(1);
+    expect(sendingAlert.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 3,
+      reason: "en: sending",
+      editions: [
+        {
+          locale: "es",
+          status: "sent",
+          recipientCount: 10,
+          broadcastId: "b-es",
+        },
+        {
+          locale: "en",
+          status: "sending",
+          recipientCount: 5,
+          broadcastId: "b-en",
+        },
+      ],
+    });
+    expect(sendingAlert.alerts).toEqual([
+      {
+        key: EXPECTED_KEY,
+        title: `${EXPECTED_TITLE_PREFIX} newsletter failed`,
+        text: "Weekly newsletter for 2027-01-01 failed (3/6).\n\nen: sending\n\ndraft=finde-2027-01-01",
+        fingerprint: "failed:2027-01-01:en: sending",
+      },
+    ]);
+
+    // 4) edition.status === "failed" transitions 5 -> 6 and stops retrying on the next tick
+    const terminalFail = createHarness({
+      drafts: [
+        makeDraft({
+          newsletter: {
+            status: "failed",
+            at: "2027-01-01T15:00:00.000Z",
+            failures: 5,
+          },
+        }),
+      ],
+      publishNewsletter: async () =>
+        makeResponse({
+          ok: true,
+          status: "completed",
+          reason: null,
+          editions: [
+            {
+              locale: "es",
+              status: "failed",
+              recipientCount: 0,
+              broadcastId: null,
+              subject: "Este finde",
+              reason: "Resend 503",
+            },
+            {
+              locale: "en",
+              status: "sent",
+              recipientCount: 5,
+              broadcastId: "b-en",
+              subject: "Este finde",
+              reason: null,
+            },
+          ],
+        }),
+    });
+    await dispatchWeeklyNewsletters(terminalFail.host);
+    expect(terminalFail.publishCalls).toHaveLength(1);
+    expect(terminalFail.saved).toHaveLength(1);
+    expect(terminalFail.saved[0]?.newsletter?.failures).toBe(6);
+    expect(terminalFail.saved[0]?.newsletter?.reason).toBe("es: Resend 503");
+    expect(terminalFail.alerts).toEqual([
+      {
+        key: EXPECTED_KEY,
+        title: `${EXPECTED_TITLE_PREFIX} newsletter failed`,
+        text: "Weekly newsletter for 2027-01-01 failed (6/6).\n\nes: Resend 503\n\ndraft=finde-2027-01-01",
+        fingerprint: "failed:2027-01-01:es: Resend 503",
+      },
+    ]);
+
+    // Subsequent tick must skip because failures reached 6.
+    await dispatchWeeklyNewsletters(terminalFail.host);
+    expect(terminalFail.publishCalls).toHaveLength(1);
+    expect(terminalFail.saved).toHaveLength(1);
+    expect(terminalFail.alerts).toHaveLength(1);
   });
 
-  it("classifies sent vs all-skipped editions and resolves any open alert", async () => {
-    const sentCtx = makeHost([makeDraft()]);
-    await dispatchWeeklyNewsletters(sentCtx.host);
-    expect(sentCtx.byId.get("finde-2027-01-01")!.newsletter).toMatchObject({
+  it("settles sent and skipped editions with exact payloads, preserving prior failures and handling false resolveAlert", async () => {
+    // Mixed sent + skipped settles as "sent" (not "skipped"), keeps prevFailures=2, and passes exact input.
+    const mixed = createHarness({
+      drafts: [
+        makeDraft({
+          newsletter: {
+            status: "failed",
+            at: "2027-01-01T15:00:00.000Z",
+            failures: 2,
+          },
+        }),
+      ],
+      publishNewsletter: async () =>
+        makeResponse({
+          editions: [
+            {
+              locale: "es",
+              status: "sent",
+              recipientCount: 10,
+              broadcastId: "b-es",
+              subject: "Este finde",
+              reason: null,
+            },
+            {
+              locale: "en",
+              status: "skipped",
+              recipientCount: 0,
+              broadcastId: null,
+              subject: "Este finde",
+              reason: "no subscribers",
+            },
+          ],
+        }),
+      resolveAlertResult: false,
+    });
+    await dispatchWeeklyNewsletters(mixed.host);
+    expect(mixed.publishCalls).toEqual([
+      {
+        weekFriday: "2027-01-01",
+        eventIds: ["e-1", "e-2", "e-3"],
+        endpoint: DEFAULT_CONFIG.endpoint,
+        tokenFile: DEFAULT_CONFIG.tokenFile,
+      },
+    ]);
+    expect(mixed.saved).toHaveLength(1);
+    expect(mixed.saved[0]?.newsletter).toEqual({
       status: "sent",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 2,
       reason: null,
       editions: [
         {
           locale: "es",
           status: "sent",
-          recipientCount: 120,
-          broadcastId: "bc-es",
+          recipientCount: 10,
+          broadcastId: "b-es",
         },
         {
           locale: "en",
-          status: "sent",
-          recipientCount: 45,
-          broadcastId: "bc-en",
+          status: "skipped",
+          recipientCount: 0,
+          broadcastId: null,
         },
       ],
     });
-    expect(sentCtx.resolved).toHaveLength(1);
-    expect(sentCtx.resolved[0]?.text).toContain("settled (sent)");
+    expect(mixed.resolved).toEqual([
+      {
+        key: EXPECTED_KEY,
+        text: "✅ Weekly newsletter for 2027-01-01 settled (sent).",
+      },
+    ]);
 
-    const skippedCtx = makeHost([makeDraft()], {
-      publishNewsletter: vi.fn(async () =>
+    // All editions skipped -> settles as "skipped".
+    const allSkipped = createHarness({
+      drafts: [makeDraft()],
+      publishNewsletter: async () =>
         makeResponse({
           editions: [
             {
@@ -384,25 +752,86 @@ describe("dispatchWeeklyNewsletters", () => {
               status: "skipped",
               recipientCount: 0,
               broadcastId: null,
-              subject: "ES",
-              reason: "No subscribers",
+              subject: "Este finde",
+              reason: "empty",
             },
             {
               locale: "en",
               status: "skipped",
               recipientCount: 0,
               broadcastId: null,
-              subject: "EN",
-              reason: "No subscribers",
+              subject: "Este finde",
+              reason: "empty",
             },
           ],
-        })
-      ),
+        }),
     });
-    await dispatchWeeklyNewsletters(skippedCtx.host);
-    expect(skippedCtx.byId.get("finde-2027-01-01")!.newsletter?.status).toBe(
-      "skipped"
-    );
-    expect(skippedCtx.resolved[0]?.text).toContain("settled (skipped)");
+    await dispatchWeeklyNewsletters(allSkipped.host);
+    expect(allSkipped.saved).toHaveLength(1);
+    expect(allSkipped.saved[0]?.newsletter?.status).toBe("skipped");
+    expect(allSkipped.resolved).toEqual([
+      {
+        key: EXPECTED_KEY,
+        text: "✅ Weekly newsletter for 2027-01-01 settled (skipped).",
+      },
+    ]);
+  });
+
+  it("logs and alerts thrown publish errors at threshold 3 while isolating failures across drafts", async () => {
+    const first = makeDraft({
+      id: "finde-2027-01-01",
+      from: "2027-01-01",
+      newsletter: {
+        status: "failed",
+        at: "2027-01-01T15:00:00.000Z",
+        failures: 2,
+      },
+    });
+    const second = makeDraft({
+      id: "finde-2027-01-08",
+      from: "2027-01-08",
+    });
+
+    const h = createHarness({
+      drafts: [first, second],
+      alertResult: false,
+      publishNewsletter: async (input) => {
+        if (input.weekFriday === "2027-01-01") {
+          throw new Error("Network reset");
+        }
+        return makeResponse({ weekFriday: input.weekFriday });
+      },
+    });
+    await dispatchWeeklyNewsletters(h.host);
+
+    expect(h.saved).toHaveLength(2);
+    expect(h.saved[0]?.id).toBe("finde-2027-01-01");
+    expect(h.saved[0]?.newsletter).toEqual({
+      status: "failed",
+      at: BEFORE_DEADLINE.toISOString(),
+      failures: 3,
+      reason: "Network reset",
+    });
+    expect(h.logs).toEqual([
+      "finde-2027-01-01: newsletter publish failed: Network reset",
+    ]);
+    expect(h.alerts).toEqual([
+      {
+        key: EXPECTED_KEY,
+        title: `${EXPECTED_TITLE_PREFIX} newsletter failed`,
+        text: "Weekly newsletter for 2027-01-01 failed (3/6).\n\nNetwork reset\n\ndraft=finde-2027-01-01",
+        fingerprint: "error:2027-01-01:Network reset",
+      },
+    ]);
+
+    // Second draft in the same tick still dispatches and settles cleanly.
+    expect(h.saved[1]?.id).toBe("finde-2027-01-08");
+    expect(h.saved[1]?.newsletter?.status).toBe("sent");
+    expect(h.resolved).toEqual([
+      {
+        key: "draft/finde-2027-01-08/newsletter",
+        text: "✅ Weekly newsletter for 2027-01-08 settled (sent).",
+      },
+    ]);
   });
 });

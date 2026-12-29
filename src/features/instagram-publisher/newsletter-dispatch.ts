@@ -41,13 +41,15 @@ export interface NewsletterDispatchDraft {
   newsletter?: DraftNewsletterState | undefined;
 }
 
-export interface NewsletterDispatchHost {
+export interface NewsletterDispatchHost<
+  TDraft extends NewsletterDispatchDraft = NewsletterDispatchDraft,
+> {
   readonly config: NewsletterDispatchConfig | undefined;
   readonly maxPublishFailures: number;
   now(): Date;
   draftIds(): string[];
-  loadDraft(id: string): NewsletterDispatchDraft | null;
-  save(draft: NewsletterDispatchDraft): void;
+  loadDraft(id: string): TDraft | null;
+  save(draft: TDraft): void;
   publishNewsletter?:
     | ((input: {
         readonly weekFriday: string;
@@ -71,9 +73,9 @@ export interface NewsletterDispatchHost {
  * Retries undelivered hold alerts, tracks Resend subscriber backfill stalls,
  * caps failure retries at `maxPublishFailures`, and resolves alerts on settlement.
  */
-export async function dispatchWeeklyNewsletters(
-  host: NewsletterDispatchHost
-): Promise<void> {
+export async function dispatchWeeklyNewsletters<
+  TDraft extends NewsletterDispatchDraft = NewsletterDispatchDraft,
+>(host: NewsletterDispatchHost<TDraft>): Promise<void> {
   const nl = host.config;
   if (!nl?.enabled || !host.publishNewsletter) return;
   const now = host.now();

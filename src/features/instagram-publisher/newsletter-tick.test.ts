@@ -413,4 +413,59 @@ describe("instagram-publisher newsletter dispatch", () => {
     expect(publishNewsletter).toHaveBeenCalledTimes(8);
     expect(alert).toHaveBeenCalledTimes(0);
   });
+
+  it("preserves Services this binding when publishNewsletter is defined as a method", async () => {
+    const stateDir = makeStateDir();
+    const draft = makePublishedFindeDraft("2027-01-01");
+    writeFileSync(
+      join(stateDir, "drafts", `${draft.id}.json`),
+      JSON.stringify(draft)
+    );
+
+    const services = makeStubServices(
+      stateDir,
+      new Date("2026-12-31T15:10:00.000Z")
+    );
+    services.publishNewsletter = async function (this: Services, input) {
+      expect(this.config().newsletter?.endpoint).toBe(input.endpoint);
+      return {
+        ok: true,
+        weekFriday: input.weekFriday,
+        status: "completed",
+        validEventIds: input.eventIds,
+        droppedEventIds: [],
+        reason: null,
+        editions: [
+          {
+            locale: "es",
+            status: "sent",
+            recipientCount: 12,
+            broadcastId: "b-es",
+            subject: "Este finde en BA",
+            reason: null,
+          },
+          {
+            locale: "en",
+            status: "sent",
+            recipientCount: 8,
+            broadcastId: "b-en",
+            subject: "This weekend in BA",
+            reason: null,
+          },
+        ],
+      };
+    };
+
+    const job = new Job(services);
+    await job.tick();
+
+    const persisted = JSON.parse(
+      (await import("node:fs")).readFileSync(
+        join(stateDir, "drafts", `${draft.id}.json`),
+        "utf8"
+      )
+    ) as Draft;
+    expect(persisted.newsletter?.status).toBe("sent");
+    expect(persisted.newsletter?.failures).toBe(0);
+  });
 });

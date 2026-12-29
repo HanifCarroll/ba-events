@@ -3698,14 +3698,17 @@ export class Job {
   }
 
   private async tickNewsletter() {
+    const publishNewsletter = this.s.publishNewsletter;
     await dispatchWeeklyNewsletters({
       config: this.s.config().newsletter,
       maxPublishFailures: MAX_PUBLISH_FAILURES,
       now: () => this.s.now(),
       draftIds: () => this.draftIds(),
       loadDraft: (id) => this.loadDraft(id),
-      save: (draft) => this.save(draft as Draft),
-      publishNewsletter: this.s.publishNewsletter,
+      save: (draft) => this.save(draft),
+      publishNewsletter: publishNewsletter
+        ? (input) => publishNewsletter.call(this.s, input)
+        : undefined,
       alert: (key, title, text, fingerprint) =>
         this.s.alert(key, title, text, fingerprint),
       resolveAlert: (key, text) => this.s.resolveAlert(key, text),
