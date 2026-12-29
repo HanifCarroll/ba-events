@@ -703,10 +703,16 @@ export const ChatPageNoDeps = Html.component({
       }
       if (result._tag === "PrepareFailed") {
         const turn = $.model.activeTurn;
+        const message =
+          result.reason === "interrupted"
+            ? t($.props.locale, "chat_error_interrupted")
+            : result.reason === "rate_limited"
+              ? t($.props.locale, "chat_error_rate_limited_short")
+              : t($.props.locale, "chat_error_connection");
         return $.evolve({
           activeTurn: null,
           phase: "error" as const,
-          error: result.message,
+          error: message,
           noticeIsStopped: false,
           retryTurn: {
             id: turn.turnId,
@@ -857,7 +863,14 @@ export const ChatPageNoDeps = Html.component({
           );
         }
 
-        case "Failed":
+        case "Failed": {
+          const errorCopy = ev.stopped
+            ? t($.props.locale, "chat_response_stopped")
+            : ev.reason === "rate_limited"
+              ? t($.props.locale, "chat_error_rate_limited_short")
+              : ev.reason === "interrupted"
+                ? t($.props.locale, "chat_error_interrupted")
+                : t($.props.locale, "chat_error_connection");
           return $.evolve({
             activeTurn: null,
             phase: "error" as const,
@@ -865,9 +878,7 @@ export const ChatPageNoDeps = Html.component({
             activityDetail: null,
             streamingText: "",
             noticeIsStopped: ev.stopped,
-            error: ev.stopped
-              ? t($.props.locale, "chat_response_stopped")
-              : ev.message || t($.props.locale, "chat_error_generic"),
+            error: errorCopy,
             retryTurn: {
               id: turn.turnId,
               conversation_id: turn.conversationId,
@@ -876,6 +887,7 @@ export const ChatPageNoDeps = Html.component({
               assistant_client_message_id: turn.assistantClientMessageId,
             },
           }).run(FailTurnCommand.make({ turn }).pipe(Command.asNoop));
+        }
       }
     },
 
@@ -1073,11 +1085,16 @@ export const ChatPageNoDeps = Html.component({
         showConversationLoading
           ? h.div
               .attr("role", "status")
-              .class("flex h-full items-center justify-center")
+              .class(
+                "flex h-full flex-col items-center justify-center gap-3 px-6 text-center"
+              )
               .children(
                 h.div.class(
                   "h-8 w-8 animate-spin rounded-full border-b-2 border-primary"
-                )
+                ),
+                h.p
+                  .class("text-sm text-muted-foreground")
+                  .children(t(locale, "chat_loading_conversation"))
               )
           : guestLoadFailed
             ? h.div

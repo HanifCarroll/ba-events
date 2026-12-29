@@ -582,45 +582,88 @@ export const AppNoDeps = AppDef.make({
             )
           : items;
 
+        const loadFailed = queries.happeningSoon._tag === "Failure";
+        const queryRaw = route.search.q?.trim() ?? "";
+
         return h.section
           .class("mx-auto max-w-4xl space-y-6 px-4 py-8")
           .children(
             h.h1
               .class("font-display text-3xl font-semibold text-foreground")
               .children(
-                route.search.q
-                  ? `${t(locale, "nav_saved")}: ${route.search.q}`
+                queryRaw
+                  ? t(locale, "events_search_heading", { query: queryRaw })
                   : t(locale, "home_title")
               ),
-            filtered.length === 0
-              ? h.p
-                  .class("text-sm text-muted-foreground")
-                  .children(t(locale, "home_empty_feed"))
-              : h.ul.class("grid gap-4 sm:grid-cols-2").children(
-                  filtered.map((item) =>
-                    h.li
-                      .key(item.id)
-                      .class("rounded-xl border border-border bg-card p-4")
-                      .children(
+            loadFailed
+              ? h.div
+                  .attr("role", "alert")
+                  .class("space-y-3 text-sm text-muted-foreground")
+                  .children(
+                    h.p.children(t(locale, "home_empty_feed")),
+                    h.a
+                      .attr("href", "")
+                      .class(
+                        "inline-flex font-medium text-primary underline underline-offset-4"
+                      )
+                      .children(t(locale, "app_reload"))
+                  )
+              : filtered.length === 0
+                ? h.div
+                    .class("space-y-3 text-sm text-muted-foreground")
+                    .children(
+                      h.p.children(
+                        queryRaw
+                          ? t(locale, "events_search_empty", {
+                              query: queryRaw,
+                            })
+                          : t(locale, "home_empty_category")
+                      ),
+                      h.div.class("flex flex-wrap items-center gap-4").children(
+                        h.a
+                          .attr("href", locale === "en" ? "/en" : "/")
+                          .class(
+                            "font-medium text-primary underline underline-offset-4"
+                          )
+                          .children(t(locale, "home_empty_clear_filter")),
                         h.a
                           .attr(
                             "href",
-                            `/events/${encodeURIComponent(item.id)}`
+                            queryRaw
+                              ? `/chat?q=${encodeURIComponent(queryRaw)}`
+                              : "/chat"
                           )
                           .class(
-                            "font-semibold text-foreground hover:text-primary"
+                            "font-medium text-foreground-secondary underline underline-offset-4 hover:text-foreground"
                           )
-                          .children(item.title),
-                        h.p
-                          .class("mt-1 text-xs text-muted-foreground")
-                          .children(
-                            [item.venueName, item.neighborhood]
-                              .filter(Boolean)
-                              .join(" · ")
-                          )
+                          .children(t(locale, "nav_ask_chat"))
                       )
+                    )
+                : h.ul.class("grid gap-4 sm:grid-cols-2").children(
+                    filtered.map((item) =>
+                      h.li
+                        .key(item.id)
+                        .class("rounded-xl border border-border bg-card p-4")
+                        .children(
+                          h.a
+                            .attr(
+                              "href",
+                              `/events/${encodeURIComponent(item.id)}`
+                            )
+                            .class(
+                              "font-semibold text-foreground hover:text-primary"
+                            )
+                            .children(item.title),
+                          h.p
+                            .class("mt-1 text-xs text-muted-foreground")
+                            .children(
+                              [item.venueName, item.neighborhood]
+                                .filter(Boolean)
+                                .join(" · ")
+                            )
+                        )
+                    )
                   )
-                )
           );
       }
       if (route._tag === "Login") {

@@ -248,16 +248,16 @@ export function makeRequestAuthFeedLayer(
     AuthFeed,
     AuthFeed.of({
       sendMagicLink: Effect.fn("RequestAuthFeed.sendMagicLink")(() =>
-        Effect.fail(new AuthActionError({ message: "Browser only" }))
+        Effect.fail(new AuthActionError({ code: "magic_link_failed" }))
       ),
       signInWithGoogle: Effect.fn("RequestAuthFeed.signInWithGoogle")(() =>
-        Effect.fail(new AuthActionError({ message: "Browser only" }))
+        Effect.fail(new AuthActionError({ code: "google_failed" }))
       ),
       updateDisplayName: Effect.fn("RequestAuthFeed.updateDisplayName")(() =>
-        Effect.fail(new AuthActionError({ message: "Browser only" }))
+        Effect.fail(new AuthActionError({ code: "display_name_failed" }))
       ),
       deleteAccount: Effect.fail(
-        new AuthActionError({ message: "Browser only" })
+        new AuthActionError({ code: "delete_failed" })
       ),
       signOut: Effect.void,
       listSavedEvents: backend.listSaved({ userId: session.id }).pipe(
@@ -266,7 +266,7 @@ export function makeRequestAuthFeedLayer(
             (res.richEvents ?? []) as unknown as ReadonlyArray<EventWithVenue>
         ),
         Effect.mapError(
-          () => new AuthActionError({ message: "Unable to load saved events" })
+          () => new AuthActionError({ code: "saved_load_failed" })
         )
       ),
     })

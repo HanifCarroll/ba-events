@@ -8,20 +8,33 @@ import type { EventWithVenue } from "#shared/lib/types.ts";
 import { BaEventosRpc } from "../api/BaEventosRpc.ts";
 import { SessionStatusQuery } from "./CatalogFeed.ts";
 
+export const AuthErrorCodeSchema = Schema.Literals([
+  "magic_link_failed",
+  "google_failed",
+  "rate_limited",
+  "display_name_failed",
+  "delete_failed",
+  "sign_out_failed",
+  "saved_load_failed",
+]);
+export type AuthErrorCode = typeof AuthErrorCodeSchema.Type;
+
 export class AuthActionError extends Schema.TaggedError<
   AuthActionError,
   { readonly brand: unique symbol }
->()("AuthActionError", { message: Schema.String }) {}
+>()("AuthActionError", {
+  code: AuthErrorCodeSchema,
+}) {}
 
 export const AuthCommandResult = Schema.Union([
   Schema.TaggedStruct("AuthSucceeded", {}),
-  Schema.TaggedStruct("AuthFailed", { message: Schema.String }),
+  Schema.TaggedStruct("AuthFailed", { code: AuthErrorCodeSchema }),
 ]);
 
 export const DeleteAccountResult = Schema.Union([
   Schema.TaggedStruct("AccountDeleted", {}),
-  Schema.TaggedStruct("AccountSignOutFailed", { message: Schema.String }),
-  Schema.TaggedStruct("AccountDeleteFailed", { message: Schema.String }),
+  Schema.TaggedStruct("AccountSignOutFailed", { code: AuthErrorCodeSchema }),
+  Schema.TaggedStruct("AccountDeleteFailed", { code: AuthErrorCodeSchema }),
 ]);
 
 export interface AuthFeedService {
@@ -44,16 +57,24 @@ export interface AuthFeedService {
   >;
 }
 
-const parseHttpError = (body: unknown, fallback: string): string => {
+const classifyAuthErrorCode = (
+  status: number,
+  body: unknown,
+  fallbackCode: AuthErrorCode
+): AuthErrorCode => {
+  if (status === 429) return "rate_limited";
   if (
     typeof body === "object" &&
     body !== null &&
-    "message" in body &&
-    typeof (body as { message?: unknown }).message === "string"
+    "code" in body &&
+    typeof (body as { code?: unknown }).code === "string"
   ) {
-    return (body as { message: string }).message;
+    const rawCode = (body as { code: string }).code.toLowerCase();
+    if (rawCode.includes("rate_limit") || rawCode.includes("too_many")) {
+      return "rate_limited";
+    }
   }
-  return fallback;
+  return fallbackCode;
 };
 
 export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
@@ -100,7 +121,7 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
       const postAuth = <A>(
         path: string,
         payload: unknown,
-        fallbackMessage: string
+        fallbackCode: AuthErrorCode
       ): Effect.Effect<A, AuthActionError> =>
         client
           .execute(
@@ -109,9 +130,7 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
             )
           )
           .pipe(
-            Effect.mapError(
-              () => new AuthActionError({ message: fallbackMessage })
-            ),
+            Effect.mapError(() => new AuthActionError({ code: fallbackCode })),
             Effect.flatMap((response) =>
               Effect.gen(function* () {
                 const data = yield* response.json.pipe(
@@ -121,9 +140,10 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
                   return data as A;
                 }
                 return yield* new AuthActionError({
-                  message: parseHttpError(
+                  code: classifyAuthErrorCode(
+                    response.status,
                     data,
-                    `${fallbackMessage} (${response.status})`
+                    fallbackCode
                   ),
                 });
               })
@@ -145,7 +165,7 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
                 errorCallbackURL: "/auth/callback",
                 metadata: { locale },
               },
-              "Sign-in failed"
+              "magic_link_failed"
             ).pipe(Effect.asVoid)
         ),
 
@@ -160,7 +180,7 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
                 callbackURL: redirectTo || "/",
                 errorCallbackURL: "/auth/callback",
               },
-              "Google sign-in failed"
+              "google_failed"
             ).pipe(
               Effect.tap((data) =>
                 Effect.sync(() => {
@@ -179,23 +199,18 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
           }: Parameters<AuthFeedService["updateDisplayName"]>[0]) =>
             rpc.updateDisplayName({ displayName }).pipe(
               Effect.mapError(
-                () =>
-                  new AuthActionError({
-                    message: "Failed to update display name",
-                  })
+                () => new AuthActionError({ code: "display_name_failed" })
               ),
               Effect.asVoid
             )
         ),
 
         deleteAccount: rpc.deleteAccount({}).pipe(
-          Effect.mapError(
-            () => new AuthActionError({ message: "Failed to delete account" })
-          ),
+          Effect.mapError(() => new AuthActionError({ code: "delete_failed" })),
           Effect.asVoid
         ),
 
-        signOut: postAuth("/sign-out", {}, "Failed to sign out").pipe(
+        signOut: postAuth("/sign-out", {}, "sign_out_failed").pipe(
           Effect.asVoid
         ),
 
@@ -203,8 +218,7 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
           .execute(HttpClientRequest.get("/api/saved"))
           .pipe(
             Effect.mapError(
-              () =>
-                new AuthActionError({ message: "Failed to load saved events" })
+              () => new AuthActionError({ code: "saved_load_failed" })
             ),
             Effect.flatMap((res) =>
               res.status >= 200 && res.status < 300
@@ -216,16 +230,11 @@ export class AuthFeed extends Context.Service<AuthFeed, AuthFeedService>()(
                       return data?.richEvents ?? [];
                     }),
                     Effect.mapError(
-                      () =>
-                        new AuthActionError({
-                          message: "Failed to load saved events",
-                        })
+                      () => new AuthActionError({ code: "saved_load_failed" })
                     )
                   )
                 : Effect.fail(
-                    new AuthActionError({
-                      message: "Failed to load saved events",
-                    })
+                    new AuthActionError({ code: "saved_load_failed" })
                   )
             )
           ),
@@ -273,7 +282,7 @@ export class SendMagicLinkCommand extends Command.Service<SendMagicLinkCommand>(
             onSuccess: () => ({ _tag: "AuthSucceeded" as const }),
             onFailure: (error) => ({
               _tag: "AuthFailed" as const,
-              message: error.message,
+              code: error.code,
             }),
           })
         )
@@ -298,7 +307,7 @@ export class SignInWithGoogleCommand extends Command.Service<SignInWithGoogleCom
             onSuccess: () => ({ _tag: "AuthSucceeded" as const }),
             onFailure: (error) => ({
               _tag: "AuthFailed" as const,
-              message: error.message,
+              code: error.code,
             }),
           })
         )
@@ -322,7 +331,7 @@ export class UpdateDisplayNameCommand extends Command.Service<UpdateDisplayNameC
             onSuccess: () => ({ _tag: "AuthSucceeded" as const }),
             onFailure: (error) => ({
               _tag: "AuthFailed" as const,
-              message: error.message,
+              code: error.code,
             }),
           })
         )
@@ -346,7 +355,7 @@ export class DeleteAccountCommand extends Command.Service<DeleteAccountCommand>(
               onFailure: (error) =>
                 Effect.succeed({
                   _tag: "AccountDeleteFailed" as const,
-                  message: error.message,
+                  code: error.code,
                 }),
               onSuccess: () =>
                 feed.signOut.pipe(
@@ -355,7 +364,7 @@ export class DeleteAccountCommand extends Command.Service<DeleteAccountCommand>(
                     onSuccess: () => ({ _tag: "AccountDeleted" as const }),
                     onFailure: (error) => ({
                       _tag: "AccountSignOutFailed" as const,
-                      message: error.message,
+                      code: error.code,
                     }),
                   })
                 ),

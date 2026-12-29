@@ -224,14 +224,45 @@ export function renderHomeAgenda<M, R = never>(
               .children(t(locale, "home_filter_neighborhoods"))
           ),
       !listingOnly &&
-        h.p
+        h.div
           .attr("aria-live", "polite")
           .class(
             view.empty
-              ? "mb-6 border-l-2 border-primary py-2 pl-4 text-foreground-soft"
+              ? "mb-6 space-y-3 border-l-2 border-primary py-2 pl-4 text-foreground-soft"
               : "sr-only"
           )
-          .children(view.empty ? t(locale, EMPTY_COPY_KEYS[view.empty]) : ""),
+          .children(
+            h.p.children(
+              view.empty ? t(locale, EMPTY_COPY_KEYS[view.empty]) : ""
+            ),
+            (view.empty === "gratis" ||
+              view.empty === "musica" ||
+              view.empty === "teatro") &&
+              h.div.class("flex flex-wrap items-center gap-4 text-sm").children(
+                h.a
+                  .attr(
+                    "href",
+                    langParam ? `${basePath}?lang=${langParam}` : basePath
+                  )
+                  .class(
+                    "font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+                  )
+                  .children(t(locale, "home_empty_clear_filter")),
+                h.a
+                  .attr("href", "/chat")
+                  .class(
+                    "font-medium text-foreground-secondary underline underline-offset-4 hover:text-foreground"
+                  )
+                  .children(t(locale, "nav_ask_chat"))
+              ),
+            view.empty === "feed" &&
+              h.a
+                .attr("href", "")
+                .class(
+                  "inline-flex text-sm font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+                )
+                .children(t(locale, "app_reload"))
+          ),
       h.div
         .class(
           "grid grid-cols-1 gap-y-3 [reading-flow:grid-rows] sm:gap-x-5 md:grid-cols-3 md:gap-y-7 lg:grid-cols-4 lg:gap-x-8 lg:gap-y-10 min-[90rem]:grid-cols-5"

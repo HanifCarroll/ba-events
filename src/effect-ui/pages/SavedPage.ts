@@ -82,19 +82,28 @@ export const SavedPageNoDeps = Html.component({
       return h.div
         .class("flex h-full items-center justify-center p-6")
         .children(
-          h.div
-            .class("space-y-4 text-center")
-            .children(
-              h.p
-                .class("text-sm text-muted-foreground")
-                .children(t(locale, "saved_empty_desc")),
+          h.div.class("max-w-md space-y-4 text-center").children(
+            h.h1
+              .class("font-display text-2xl font-semibold tracking-tight")
+              .children(t(locale, "saved_title")),
+            h.p
+              .class("text-sm text-muted-foreground")
+              .children(t(locale, "saved_empty_desc")),
+            h.div.class("flex flex-col items-center gap-3 pt-1").children(
               h.a
                 .attr("href", "/login?redirect=%2Fsaved")
                 .class(
                   "inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground"
                 )
-                .children(t(locale, "auth_sign_in"))
+                .children(t(locale, "saved_sign_in_cta")),
+              h.a
+                .attr("href", locale === "en" ? "/en" : "/")
+                .class(
+                  "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                )
+                .children(t(locale, "saved_discover"))
             )
+          )
         );
     }
 

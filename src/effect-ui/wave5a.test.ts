@@ -465,7 +465,7 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
         }).pipe(Effect.provide(makeWave5aLayer("/")));
         yield* play.type(
           HtmlLocator.role("textbox", {
-            name: t("es", "feedback_prompt"),
+            name: t("es", "feedback_label"),
           }),
           "Excelente agenda cultural!"
         );

@@ -254,9 +254,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
               readonly email: string;
             }): Effect.Effect<void, AuthActionError> =>
               shouldFailNext
-                ? Effect.fail(
-                    new AuthActionError({ message: "Rate limit reached" })
-                  )
+                ? Effect.fail(new AuthActionError({ code: "rate_limited" }))
                 : Effect.sync(() => {
                     sentTo = email;
                   })
@@ -292,7 +290,13 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
           yield* play.click(
             HtmlLocator.role("button", { name: "Send sign-in link" })
           );
-          yield* play.expect(Locator.text("Rate limit reached")).toExist();
+          yield* play
+            .expect(
+              Locator.text(
+                "Too many attempts in a row. Wait a minute and try again."
+              )
+            )
+            .toExist();
 
           yield* play.click(
             HtmlLocator.role("button", { name: "Continue with Google" })
@@ -303,13 +307,16 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
   );
 
   it.effect(
-    "AuthCallbackPage SSR renders ?error= state with retry link to /login",
+    "AuthCallbackPage SSR maps ?error= code to localized message with retry link to /login",
     () =>
       Effect.gen(function* () {
         const rendered = yield* ssr(App, Router.props(AppRoute), {
           budget: "300 millis",
         });
-        expect(rendered.html).toContain("access_denied");
+        expect(rendered.html).not.toContain("access_denied");
+        expect(rendered.html).toContain(
+          "We couldn't connect to Google right now."
+        );
         expect(rendered.html).toContain('href="/login"');
       }).pipe(
         Effect.provide(
@@ -349,11 +356,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
           signOut: Effect.suspend(() => {
             signOutCalls++;
             return signOutCalls === 1
-              ? Effect.fail(
-                  new AuthActionError({
-                    message: "Sign out failed temporarily",
-                  })
-                )
+              ? Effect.fail(new AuthActionError({ code: "sign_out_failed" }))
               : Effect.void;
           }),
         });
@@ -368,7 +371,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
           );
           yield* play.click(HtmlLocator.role("button", { name: "Save" }));
           expect(updatedName).toBe("Lucia Updated");
-          yield* play.expect(Locator.text("Display name updated!")).toExist();
+          yield* play.expect(Locator.text("Display name saved.")).toExist();
 
           yield* play.click(
             HtmlLocator.role("button", { name: "ES" }).pipe(
@@ -381,18 +384,22 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
             HtmlLocator.role("button", { name: "Eliminar cuenta" })
           );
           yield* play.type(
-            HtmlLocator.role("textbox", { name: /DELETE/i }),
-            "DELETE"
+            HtmlLocator.role("textbox", { name: /ELIMINAR/i }),
+            "ELIMINAR"
           );
           yield* play.click(
-            HtmlLocator.role("button", { name: "Eliminar cuenta" }).pipe(
+            HtmlLocator.role("button", { name: "Sí, eliminar mi cuenta" }).pipe(
               Locator.inside(HtmlLocator.role("dialog"))
             )
           );
 
           expect(deleteCalls).toBe(1);
           yield* play
-            .expect(Locator.text("Sign out failed temporarily"))
+            .expect(
+              Locator.text(
+                "Eliminamos tu cuenta, pero tu sesión quedó abierta en este navegador. Tocá el botón para cerrarla."
+              )
+            )
             .toExist();
 
           yield* play.click(
@@ -431,7 +438,9 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
             loadAttempts++;
             if (failFirst) {
               failFirst = false;
-              return Effect.fail(new AuthActionError({ message: "D1 error" }));
+              return Effect.fail(
+                new AuthActionError({ code: "saved_load_failed" })
+              );
             }
             return Effect.succeed([upcoming, past]);
           }),
@@ -720,5 +729,25 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
           }
         }).pipe(Effect.provide(clientLayer));
       })
+  );
+
+  it.effect(
+    "renders localized /events?q= search heading and empty-state recovery links",
+    () =>
+      Effect.gen(function* () {
+        const rendered = yield* ssr(App, Router.props(AppRoute), {
+          budget: "300 millis",
+        });
+        expect(rendered.html).toContain("Resultados para «jazz»");
+        expect(rendered.html).toContain('href="/"');
+        expect(rendered.html).toContain('href="/chat?q=jazz"');
+      }).pipe(
+        Effect.provide(
+          makeWave5bLayer({
+            url: "/events?q=jazz",
+            locale: "es",
+          })
+        )
+      )
   );
 });

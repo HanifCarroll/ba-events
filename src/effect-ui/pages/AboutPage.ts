@@ -9,6 +9,7 @@ import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
 import { CopyText, DiscoveryShell } from "../components/DiscoveryComponents.ts";
+import { t } from "../i18n.ts";
 import { AboutPageQuery } from "../services/CatalogFeed.ts";
 
 const AboutPageDef = Html.component({
@@ -103,10 +104,30 @@ export const AboutPageNoDeps = AboutPageDef.make({
           .children(getSurfaceCopy(props.lang).discovery.about.loading),
 
       onFailure: () =>
-        h.div
+        h.section
           .attr("role", "alert")
-          .class("mx-auto max-w-[90rem] px-4 py-12 text-sm text-destructive")
-          .children("Unable to load page."),
+          .class(
+            "mx-auto max-w-[90rem] space-y-4 px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
+          )
+          .children(
+            h.p
+              .class("text-sm text-foreground-secondary")
+              .children(t(props.lang, "page_unavailable")),
+            h.div.class("flex flex-wrap items-center gap-4 text-sm").children(
+              h.a
+                .attr("href", "")
+                .class(
+                  "inline-flex min-h-11 items-center rounded-full bg-primary px-5 font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                )
+                .children(t(props.lang, "app_reload")),
+              h.a
+                .attr("href", props.lang === "en" ? "/en" : "/")
+                .class(
+                  "inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+                )
+                .children(t(props.lang, "nav_home"))
+            )
+          ),
 
       onSuccess: ({ value: data }) =>
         DiscoveryShell(h, {

@@ -360,26 +360,63 @@ export const NotFoundPage = Html.component({
   head: ({ props }) => [Head.title(t(props.locale, "not_found_head_title"))],
   view: (h) => {
     const props = h.props;
+    const locale = props.locale;
+    const exits =
+      locale === "en"
+        ? [
+            {
+              href: "/en/things-to-do-today",
+              label: t(locale, "landing_today"),
+            },
+            {
+              href: "/en/things-to-do-this-weekend",
+              label: t(locale, "home_filter_weekend"),
+            },
+            {
+              href: "/en/neighborhoods",
+              label: t(locale, "home_filter_neighborhoods"),
+            },
+            { href: "/chat", label: t(locale, "nav_ask_chat") },
+          ]
+        : [
+            { href: "/agenda/hoy", label: t(locale, "landing_today") },
+            {
+              href: "/agenda/fin-de-semana",
+              label: t(locale, "home_filter_weekend"),
+            },
+            {
+              href: "/agenda/barrios",
+              label: t(locale, "home_filter_neighborhoods"),
+            },
+            { href: "/chat", label: t(locale, "nav_ask_chat") },
+          ];
     return h.section
       .class(
         "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
       )
       .children(
-        h.div
-          .class("mx-auto max-w-[90rem] space-y-4")
-          .children(
-            h.p.class("text-sm text-muted-foreground").children("404"),
-            h.h1
-              .class("font-display text-3xl font-bold sm:text-4xl")
-              .children(t(props.locale, "not_found_heading")),
-            h.p.class("text-sm text-ink-subtle").children(props.path),
-            h.a
-              .attr("href", "/")
-              .class(
-                "inline-flex min-h-11 items-center text-primary underline underline-offset-4"
+        h.div.class("mx-auto max-w-[90rem] space-y-4").children(
+          h.h1
+            .class("font-display text-3xl font-bold sm:text-4xl")
+            .children(t(locale, "not_found_heading")),
+          h.p
+            .class("max-w-xl text-sm text-foreground-secondary")
+            .children(t(locale, "not_found_body")),
+          h.nav
+            .attr("aria-label", t(locale, "landing_nav_label"))
+            .class("flex flex-wrap gap-3 pt-2")
+            .children(
+              exits.map((exit) =>
+                h.a
+                  .key(exit.href)
+                  .attr("href", exit.href)
+                  .class(
+                    "inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                  )
+                  .children(exit.label)
               )
-              .children(t(props.locale, "nav_home"))
-          )
+            )
+        )
       );
   },
 });

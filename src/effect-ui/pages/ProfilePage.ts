@@ -136,7 +136,7 @@ export const ProfilePageNoDeps = Html.component({
         displayName: {
           _tag: "Editing" as const,
           value,
-          error: result.message,
+          error: profileCopy($.props.locale).displayNameSaveError,
         },
       });
     },
@@ -178,9 +178,10 @@ export const ProfilePageNoDeps = Html.component({
 
     ConfirmedDelete: ($) => {
       if (!$.props.user) return $.model;
+      const confirmWord = profileCopy($.props.locale).deleteConfirmWord;
       if ($.model.deletion._tag === "CleanupFailed") {
         return $.evolve({
-          deletion: { _tag: "Deleting" as const, confirmText: "DELETE" },
+          deletion: { _tag: "Deleting" as const, confirmText: confirmWord },
         }).run(
           DeleteAccountCommand.make({ retrySignOutOnly: true }).pipe(
             Command.map((result) =>
@@ -191,10 +192,10 @@ export const ProfilePageNoDeps = Html.component({
       }
       if (
         $.model.deletion._tag === "Confirming" &&
-        $.model.deletion.confirmText === "DELETE"
+        $.model.deletion.confirmText.trim().toUpperCase() === confirmWord
       ) {
         return $.evolve({
-          deletion: { _tag: "Deleting" as const, confirmText: "DELETE" },
+          deletion: { _tag: "Deleting" as const, confirmText: confirmWord },
         }).run(
           DeleteAccountCommand.make({ retrySignOutOnly: false }).pipe(
             Command.map((result) =>
@@ -207,6 +208,7 @@ export const ProfilePageNoDeps = Html.component({
     },
 
     CompletedDelete: ($, { result }) => {
+      const copy = profileCopy($.props.locale);
       if (result._tag === "AccountDeleted") {
         return $.evolve({
           deletion: { _tag: "Deleted" as const },
@@ -218,14 +220,17 @@ export const ProfilePageNoDeps = Html.component({
       }
       if (result._tag === "AccountSignOutFailed") {
         return $.evolve({
-          deletion: { _tag: "CleanupFailed" as const, error: result.message },
+          deletion: {
+            _tag: "CleanupFailed" as const,
+            error: copy.signOutCleanupError,
+          },
         });
       }
       return $.evolve({
         deletion: {
           _tag: "Confirming" as const,
-          confirmText: "DELETE",
-          error: result.message,
+          confirmText: copy.deleteConfirmWord,
+          error: copy.deleteError,
         },
       });
     },
@@ -248,9 +253,12 @@ export const ProfilePageNoDeps = Html.component({
           h.div
             .class("space-y-4 text-center")
             .children(
+              h.h1
+                .class("font-display text-2xl font-semibold tracking-tight")
+                .children(copy.heading),
               h.p
                 .class("text-sm text-muted-foreground")
-                .children(copy.subtitle),
+                .children(copy.signedOutSubtitle),
               h.a
                 .attr("href", "/login?redirect=%2Fprofile")
                 .class(
@@ -285,7 +293,9 @@ export const ProfilePageNoDeps = Html.component({
         ? model.deletion.error
         : null;
     const canConfirmDelete =
-      !deletePending && (isCleanupFailed || deleteConfirmText === "DELETE");
+      !deletePending &&
+      (isCleanupFailed ||
+        deleteConfirmText.trim().toUpperCase() === copy.deleteConfirmWord);
 
     return h.div.class("flex h-full flex-col overflow-auto").children(
       h.div.class("relative flex-1 px-6 py-6").children(
@@ -360,7 +370,7 @@ export const ProfilePageNoDeps = Html.component({
                       h.input
                         .attrs({
                           id: "displayName",
-                          placeholder: copy.displayNamePlaceholder,
+                          maxlength: "80",
                         })
                         .attr("disabled", isSaving ? "" : undefined)
                         .prop("value", displayNamePhase.value)
@@ -388,6 +398,9 @@ export const ProfilePageNoDeps = Html.component({
                               : copy.save
                         )
                     ),
+                    h.p
+                      .class("text-xs text-muted-foreground")
+                      .children(copy.displayNameHelper),
                     nameError &&
                       h.p
                         .attr("role", "alert")
@@ -507,14 +520,13 @@ export const ProfilePageNoDeps = Html.component({
                                       .class(
                                         "font-mono font-bold text-foreground"
                                       )
-                                      .children("DELETE"),
+                                      .children(copy.deleteConfirmWord),
                                     ` ${copy.deleteTypeSuffix}`
                                   ),
                                 h.input
                                   .attrs({
                                     id: "deleteConfirm",
-                                    placeholder: "DELETE",
-                                    "aria-label": `${copy.deleteTypePrefix} DELETE ${copy.deleteTypeSuffix}`,
+                                    "aria-label": `${copy.deleteTypePrefix} ${copy.deleteConfirmWord} ${copy.deleteTypeSuffix}`,
                                   })
                                   .prop("value", deleteConfirmText)
                                   .class(
@@ -541,7 +553,7 @@ export const ProfilePageNoDeps = Html.component({
                                   .class(
                                     "inline-flex min-h-10 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground hover:bg-muted/50"
                                   )
-                                  .children(copy.cancel),
+                                  .children(copy.deleteKeepAccount),
                                 Button(h, {
                                   props: { disabled: !canConfirmDelete },
                                   onPress: ProfilePageMessage.ConfirmedDelete(),
@@ -556,7 +568,7 @@ export const ProfilePageNoDeps = Html.component({
                                         )
                                       : isCleanupFailed
                                         ? copy.finishSignOut
-                                        : copy.deleteButton
+                                        : copy.deleteConfirmButton
                                   )
                               )
                             )

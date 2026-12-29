@@ -131,7 +131,7 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
       return $.evolve({
         overrideSaved: null,
         isUpdating: false,
-        error: result.message,
+        error: "save_failed",
       });
     },
 
@@ -165,8 +165,10 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
 
     if (!props.userId) {
       const signInLabel = t(locale, "event_sign_in_to_save");
+      const redirectPath = `/events/${encodeURIComponent(props.eventId)}`;
+      const loginHref = `/login?redirect=${encodeURIComponent(redirectPath)}`;
       const signInLink = h.a
-        .attr("href", "/login")
+        .attr("href", loginHref)
         .attr("aria-label", signInLabel)
         .class(
           twMerge(
@@ -193,7 +195,7 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
             tooltip
               .trigger(
                 h.a
-                  .attr("href", "/login")
+                  .attr("href", loginHref)
                   .attr("aria-label", signInLabel)
                   .class(
                     twMerge(
@@ -236,67 +238,81 @@ export const SaveEventButtonNoDeps = SaveEventButtonDef.make({
     );
 
     if (showLabel) {
-      return Button(h, {
-        props: { disabled: model.isUpdating },
-        onPress: SaveEventButtonMessage.RequestedToggle(),
-      })
-        .attr("aria-label", ariaLabel)
-        .attr("aria-pressed", isSaved ? "true" : "false")
-        .class(toggleClasses)
-        .children(
-          IconHeart(
-            h,
-            `${iconSize} transition-all duration-200 ${isSaved ? "scale-110" : ""}`,
-            isSaved
+      return h.div.class("flex flex-col gap-1").children(
+        Button(h, {
+          props: { disabled: model.isUpdating },
+          onPress: SaveEventButtonMessage.RequestedToggle(),
+        })
+          .attr("aria-label", ariaLabel)
+          .attr("aria-pressed", isSaved ? "true" : "false")
+          .class(toggleClasses)
+          .children(
+            IconHeart(
+              h,
+              `${iconSize} transition-all duration-200 ${isSaved ? "scale-110" : ""}`,
+              isSaved
+            ),
+            h.span.children(
+              isSaved ? t(locale, "event_saved") : t(locale, "event_save")
+            )
           ),
-          h.span.children(
-            isSaved ? t(locale, "event_saved") : t(locale, "event_save")
-          )
-        );
+        model.error &&
+          h.p
+            .attr("role", "alert")
+            .class("text-xs text-destructive")
+            .children(t(locale, "event_save_error"))
+      );
     }
 
-    return Tooltip(h, {
-      props: { open: model.tooltipOpen, side: "top" },
-      onEmit: {
-        RequestedOpen: () => SaveEventButtonMessage.OpenedTooltip(),
-        RequestedClose: () => SaveEventButtonMessage.ClosedTooltip(),
-      },
-      view: (tooltip) =>
-        h.span.class("inline-flex").children(
-          tooltip
-            .trigger(
-              h.button
-                .attr("type", "button")
-                .attr("aria-label", ariaLabel)
-                .attr("aria-pressed", isSaved ? "true" : "false")
-                .attr("disabled", model.isUpdating ? "" : undefined)
-                .class(toggleClasses)
-                .on("click", SaveEventButtonMessage.RequestedToggle())
-            )
-            .children(
-              IconHeart(
-                h,
-                `${iconSize} transition-all duration-200 ${isSaved ? "scale-110" : ""}`,
-                isSaved
+    return h.span.class("inline-flex flex-col items-end gap-1").children(
+      Tooltip(h, {
+        props: { open: model.tooltipOpen, side: "top" },
+        onEmit: {
+          RequestedOpen: () => SaveEventButtonMessage.OpenedTooltip(),
+          RequestedClose: () => SaveEventButtonMessage.ClosedTooltip(),
+        },
+        view: (tooltip) =>
+          h.span.class("inline-flex").children(
+            tooltip
+              .trigger(
+                h.button
+                  .attr("type", "button")
+                  .attr("aria-label", ariaLabel)
+                  .attr("aria-pressed", isSaved ? "true" : "false")
+                  .attr("disabled", model.isUpdating ? "" : undefined)
+                  .class(toggleClasses)
+                  .on("click", SaveEventButtonMessage.RequestedToggle())
               )
-            ),
-          tooltip
-            .positioner(h.div.class("z-50"))
-            .children(
-              tooltip
-                .popup(
-                  h.div.class(
-                    "rounded-md border border-border bg-popover px-2.5 py-1 text-xs text-foreground shadow-md"
-                  )
-                )
-                .children(
+              .children(
+                IconHeart(
+                  h,
+                  `${iconSize} transition-all duration-200 ${isSaved ? "scale-110" : ""}`,
                   isSaved
-                    ? t(locale, "event_remove_from_saved")
-                    : t(locale, "event_save")
                 )
-            )
-        ),
-    });
+              ),
+            tooltip
+              .positioner(h.div.class("z-50"))
+              .children(
+                tooltip
+                  .popup(
+                    h.div.class(
+                      "rounded-md border border-border bg-popover px-2.5 py-1 text-xs text-foreground shadow-md"
+                    )
+                  )
+                  .children(
+                    isSaved
+                      ? t(locale, "event_remove_from_saved")
+                      : t(locale, "event_save")
+                  )
+              )
+          ),
+      }),
+      model.error &&
+        h.span
+          .attr("role", "alert")
+          .class("text-xs text-destructive")
+          .children(t(locale, "event_save_error"))
+    );
   },
 });
 

@@ -203,7 +203,7 @@ export const scenarios = [
             );
           });
           await barrioAgenda(p).click();
-          await visible(copy(main(p), "No pudimos cargar esta vista."));
+          await visible(copy(main(p), "No pudimos cargar esta página"));
           const [response] = await Promise.all([
             p.waitForResponse(
               (res) =>
@@ -384,7 +384,7 @@ export const scenarios = [
     steps: {
       "event-not-found": async ({ p, go, event }) => {
         assert.equal((await go(event("missing")))?.status(), 404);
-        return heading(main(p), "No encontramos ese evento.");
+        return heading(main(p), "No encontramos este evento");
       },
     },
   },
@@ -786,7 +786,7 @@ export const scenarios = [
     steps: {
       "venue-not-found": async ({ p, go }) => {
         assert.equal((await go("/lugares/venue-not-found"))?.status(), 404);
-        return heading(main(p), "No encontramos ese lugar.");
+        return heading(main(p), "No encontramos esa sala");
       },
     },
   },

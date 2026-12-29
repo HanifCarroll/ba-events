@@ -230,7 +230,7 @@ describe("Effect UI discovery SSR", () => {
         expect(paused.notFoundTriggered).toBe(false);
         expect(paused.html).toContain("Sala En Pausa");
         expect(paused.html).toContain("Muestra de ejemplo");
-        expect(paused.html).not.toContain("No encontramos ese lugar.");
+        expect(paused.html).not.toContain("No encontramos esa sala");
         expect(JSON.stringify(paused.head.jsonLd)).toContain('"Place"');
 
         const unknown = yield* renderDiscovery(
@@ -238,7 +238,7 @@ describe("Effect UI discovery SSR", () => {
           "es"
         );
         expect(unknown.notFoundTriggered).toBe(true);
-        expect(unknown.html).toContain("No encontramos ese lugar.");
+        expect(unknown.html).toContain("No encontramos esa sala");
       })
   );
 

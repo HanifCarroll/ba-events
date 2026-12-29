@@ -189,20 +189,33 @@ export const ReportEventIssueNoDeps = Html.component({
                           .children(option.label);
                       })
                     ),
-                  h.textarea
-                    .attrs({
-                      maxlength: "300",
-                      rows: "2",
-                      placeholder: t(locale, "event_report_note_placeholder"),
-                      "aria-label": t(locale, "event_report_note_placeholder"),
-                    })
-                    .prop("value", model.note)
-                    .class(
-                      "mt-3 w-full resize-none rounded-lg border border-border bg-black/40 px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-primary focus:outline-none"
-                    )
-                    .on("input", (e: { readonly value: string }) =>
-                      ReportEventIssueMessage.EditedNote({ note: e.value })
-                    ),
+                  h.div.class("mt-3 space-y-1.5").children(
+                    h.div
+                      .class("flex items-center justify-between gap-2 text-xs")
+                      .children(
+                        h.label
+                          .attr("for", `event-report-note-${h.props.eventId}`)
+                          .class("font-medium text-white/80")
+                          .children(t(locale, "event_report_note_label")),
+                        h.span
+                          .class("font-mono text-white/50")
+                          .children(`${model.note.length}/300`)
+                      ),
+                    h.textarea
+                      .attrs({
+                        id: `event-report-note-${h.props.eventId}`,
+                        maxlength: "300",
+                        rows: "2",
+                        placeholder: t(locale, "event_report_note_placeholder"),
+                      })
+                      .prop("value", model.note)
+                      .class(
+                        "w-full resize-none rounded-lg border border-border bg-black/40 px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-primary focus:outline-none"
+                      )
+                      .on("input", (e: { readonly value: string }) =>
+                        ReportEventIssueMessage.EditedNote({ note: e.value })
+                      )
+                  ),
                   h.input
                     .attrs({
                       type: "text",

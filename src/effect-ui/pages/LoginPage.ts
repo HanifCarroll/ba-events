@@ -7,9 +7,27 @@ import { IconCheck, IconMail, IconSparkles } from "../components/Icons.ts";
 import { t, type AppLocale } from "../i18n.ts";
 import {
   AuthCommandResult,
+  type AuthErrorCode,
   SendMagicLinkCommand,
   SignInWithGoogleCommand,
 } from "../services/AuthClient.ts";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const loginErrorMessage = (locale: AppLocale, code: AuthErrorCode): string => {
+  switch (code) {
+    case "rate_limited":
+      return t(locale, "auth_error_rate_limited");
+    case "google_failed":
+      return t(locale, "auth_error_google");
+    case "magic_link_failed":
+    case "display_name_failed":
+    case "delete_failed":
+    case "sign_out_failed":
+    case "saved_load_failed":
+      return t(locale, "auth_error_magic_link_send");
+  }
+};
 
 export const LoginPageProps = Schema.Struct({
   locale: Schema.Literals(["es", "en"]),
@@ -82,7 +100,7 @@ export const LoginPageNoDeps = Html.component({
         phase: {
           _tag: "Editing" as const,
           email: $.model.phase.email,
-          error: result.message,
+          error: loginErrorMessage($.props.locale, result.code),
         },
       });
     },
@@ -90,7 +108,15 @@ export const LoginPageNoDeps = Html.component({
     SubmittedMagicLink: ($) => {
       if ($.model.phase._tag !== "Editing") return $.model;
       const email = $.model.phase.email.trim();
-      if (!email) return $.model;
+      if (!EMAIL_RE.test(email)) {
+        return $.evolve({
+          phase: {
+            _tag: "Editing" as const,
+            email: $.model.phase.email,
+            error: t($.props.locale, "login_email_invalid"),
+          },
+        });
+      }
       return $.evolve({
         phase: { _tag: "SendingLink" as const, email },
       }).run(
@@ -117,7 +143,7 @@ export const LoginPageNoDeps = Html.component({
         phase: {
           _tag: "Editing" as const,
           email: $.model.phase.email,
-          error: result.message,
+          error: loginErrorMessage($.props.locale, result.code),
         },
       });
     },
@@ -187,6 +213,9 @@ export const LoginPageNoDeps = Html.component({
                         t(locale, "login_google_submit"),
                       ]
                 ),
+              h.p
+                .class("mt-2 text-center text-xs text-muted-foreground")
+                .children(t(locale, "login_google_reassurance")),
               h.div
                 .attr("aria-hidden", "true")
                 .class(
@@ -221,6 +250,7 @@ export const LoginPageNoDeps = Html.component({
                       .children(t(locale, "login_send_another"))
                   )
                 : h.form
+                    .attr("novalidate", "")
                     .class("space-y-4")
                     .on("submit", () => LoginPageMessage.SubmittedMagicLink(), {
                       preventDefault: true,
@@ -242,7 +272,9 @@ export const LoginPageNoDeps = Html.component({
                             .attrs({
                               id: "magic-email",
                               type: "email",
-                              placeholder: "you@example.com",
+                              autocomplete: "email",
+                              inputmode: "email",
+                              placeholder: t(locale, "login_email_placeholder"),
                               required: "",
                               "aria-label": t(locale, "login_email"),
                             })
@@ -286,8 +318,16 @@ export const LoginPageNoDeps = Html.component({
                         )
                     )
             ),
+          h.div.class("mt-6 text-center").children(
+            h.a
+              .attr("href", locale === "en" ? "/en" : "/")
+              .class(
+                "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+              )
+              .children(t(locale, "login_keep_browsing"))
+          ),
           h.div
-            .class("mt-8 flex items-center justify-center gap-2")
+            .class("mt-6 flex items-center justify-center gap-2")
             .children(
               h.div.class(
                 "h-px w-8 bg-gradient-to-r from-transparent via-border to-transparent"

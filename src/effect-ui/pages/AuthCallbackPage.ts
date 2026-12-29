@@ -9,6 +9,28 @@ export const AuthCallbackPageProps = Schema.Struct({
   locale: Schema.Literals(["es", "en"]),
 });
 
+const mapCallbackError = (
+  locale: AppLocale,
+  rawError: string | undefined
+): string => {
+  const code = rawError?.trim().toLowerCase() ?? "";
+  if (code.includes("email_not_verified")) {
+    return t(locale, "auth_error_email_unverified");
+  }
+  if (code.includes("rate_limit") || code.includes("too_many")) {
+    return t(locale, "auth_error_rate_limited");
+  }
+  if (
+    code.includes("access_denied") ||
+    code.includes("oauth") ||
+    code.includes("google") ||
+    code.includes("unable_to_create_user")
+  ) {
+    return t(locale, "auth_error_google");
+  }
+  return t(locale, "auth_callback_default_error");
+};
+
 export const AuthCallbackPage = Html.component({
   name: "AuthCallbackPage",
   props: AuthCallbackPageProps,
@@ -24,8 +46,7 @@ export const AuthCallbackPage = Html.component({
   view: (h) => {
     const props = h.props;
     const locale: AppLocale = props.locale;
-    const message =
-      props.error?.trim() || t(locale, "auth_callback_default_error");
+    const message = mapCallbackError(locale, props.error);
 
     return h.div
       .class("flex h-full items-center justify-center p-6")

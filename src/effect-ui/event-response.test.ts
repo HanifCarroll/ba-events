@@ -151,11 +151,11 @@ async function expectUnavailable(
     const html = await response.text();
     expect(html).toContain(
       locale === "en"
-        ? "Try again in a moment."
-        : "Probá de nuevo en un momento."
+        ? "We couldn't load this page because of an issue on our side. Try reloading in a moment."
+        : "No pudimos cargar esta página por un problema de nuestro lado. Probá recargar en un momento."
     );
     expect(html).not.toMatch(
-      /noindex|No encontramos ese evento|Event not found/
+      /noindex|No encontramos este evento|We couldn't find this event/
     );
   } else {
     expect(await response.json()).toMatchObject({
@@ -193,7 +193,7 @@ describe("public event read responses", () => {
       ]);
       const html = await page.text();
       if (expected.httpStatus === 404) {
-        expect(html).toContain("No encontramos ese evento.");
+        expect(html).toContain("No encontramos este evento");
       } else {
         expect(html).toContain("Fixture Recital");
       }
@@ -216,7 +216,7 @@ describe("public event read responses", () => {
   it("returns 404 for a missing event on all three detail routes", async () => {
     const responses = await getAllDetails(missingId);
     expect(responses.map((r) => r.status)).toEqual([404, 404, 404]);
-    expect(await responses[0].text()).toContain("No encontramos ese evento.");
+    expect(await responses[0].text()).toContain("No encontramos este evento");
   });
 
   it("isolates overlapping healthy, failed, and unbound reads and logs each failure once", async () => {

@@ -620,7 +620,7 @@ export const MainLayoutChromeNoDeps = Html.component({
         .class(
           "sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-4 focus:left-4 focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-lg focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
         )
-        .children("Skip to main content"),
+        .children(t(navLocale, "nav_skip_to_content")),
       InstallApp(h, {
         key: "pwa-status",
         props: { locale: navLocale, variant: "status" },
