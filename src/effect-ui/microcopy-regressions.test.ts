@@ -303,6 +303,132 @@ describe("UI microcopy regressions", () => {
   );
 
   it.effect(
+    "preserves explicit lang across search-to-chat navigation, conversation URL, and retries in both directions",
+    () =>
+      Effect.gen(function* () {
+        const cases = [
+          {
+            url: "/events?q=nu%20jazz&lang=es",
+            defaultLocale: "en" as const,
+            expectedLocale: "es" as const,
+            chatLinkText: t("es", "nav_ask_chat"),
+            retryText: t("es", "chat_retry"),
+          },
+          {
+            url: "/events?q=nu%20jazz&lang=en",
+            defaultLocale: "es" as const,
+            expectedLocale: "en" as const,
+            chatLinkText: t("en", "nav_ask_chat"),
+            retryText: t("en", "chat_retry"),
+          },
+        ] as const;
+
+        for (const testCase of cases) {
+          const seen: Array<{ locale: string; content: string }> = [];
+          const emptyFeed = CatalogFeed.layerTest({
+            happeningSoon: Effect.succeed([]),
+            getLocale: Effect.succeed(testCase.defaultLocale),
+          });
+          const failingChat = ChatBackend.layerTest({
+            streamTurn: (request: ChatTurnStartRequest) => {
+              seen.push({
+                locale: request.turn.locale,
+                content: request.turn.content,
+              });
+              return Stream.make({
+                _tag: "Failed" as const,
+                reason: "connection" as const,
+                stopped: false,
+              });
+            },
+          });
+
+          const rendered = yield* ssr(App, Router.props(AppRoute), {
+            budget: "500 millis",
+          }).pipe(
+            Effect.provide(
+              Layer.mergeAll(
+                Router.static({ routes: AppRoute, url: testCase.url }),
+                TestHost.layer(),
+                emptyFeed,
+                AuthFeed.layerSample,
+                failingChat,
+                GuestChatStore.layerSample,
+                PwaController.layerSample
+              )
+            )
+          );
+
+          window.history.replaceState(null, "", testCase.url);
+          const container = document.createElement("div");
+          container.innerHTML = rendered.html;
+          document.body.innerHTML = "";
+          document.body.append(container);
+
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const root = yield* HtmlHydrate.hydrateEffect(
+                App,
+                Router.props(AppRoute),
+                container,
+                rendered.state
+              );
+              yield* root.adopted;
+
+              const chatLink = Array.from(container.querySelectorAll("a")).find(
+                (a) => a.textContent?.trim() === testCase.chatLinkText
+              );
+              expect(chatLink).toBeTruthy();
+              chatLink!.dispatchEvent(
+                new MouseEvent("click", {
+                  bubbles: true,
+                  cancelable: true,
+                  button: 0,
+                })
+              );
+              yield* Effect.promise(
+                () => new Promise<void>((resolve) => setTimeout(resolve, 100))
+              );
+
+              expect(window.location.pathname).toMatch(/^\/chat\/.+/);
+              expect(window.location.search).toBe(
+                `?lang=${testCase.expectedLocale}`
+              );
+              expect(seen).toEqual([
+                { locale: testCase.expectedLocale, content: "nu jazz" },
+              ]);
+
+              const retryButton = Array.from(
+                container.querySelectorAll("button")
+              ).find((b) => b.textContent?.includes(testCase.retryText));
+              expect(retryButton).toBeTruthy();
+              retryButton!.click();
+              yield* Effect.promise(
+                () => new Promise<void>((resolve) => setTimeout(resolve, 100))
+              );
+
+              expect(seen).toEqual([
+                { locale: testCase.expectedLocale, content: "nu jazz" },
+                { locale: testCase.expectedLocale, content: "nu jazz" },
+              ]);
+            }).pipe(
+              Effect.provide(
+                Layer.mergeAll(
+                  BrowserRouter.layer({ routes: AppRoute }),
+                  emptyFeed,
+                  AuthFeed.layerSample,
+                  failingChat,
+                  GuestChatStore.layerMemory(),
+                  PwaController.layerSample
+                )
+              )
+            )
+          );
+        }
+      })
+  );
+
+  it.effect(
     "classifies AuthCallbackPage OAuth, magic-link, and unknown error codes accurately",
     () =>
       Effect.gen(function* () {

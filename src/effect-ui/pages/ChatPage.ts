@@ -506,6 +506,7 @@ export const ChatPageNoDeps = Html.component({
                   AppRoute,
                   AppRoute.ChatConversation({
                     params: { conversationId: turn.conversationId },
+                    search: { lang: turn.locale },
                   })
                 ).pipe(Command.asNoop),
               ]
@@ -572,6 +573,7 @@ export const ChatPageNoDeps = Html.component({
                   AppRoute,
                   AppRoute.ChatConversation({
                     params: { conversationId: turn.conversationId },
+                    search: { lang: turn.locale },
                   })
                 ).pipe(Command.asNoop),
               ]
@@ -628,6 +630,7 @@ export const ChatPageNoDeps = Html.component({
                 AppRoute,
                 AppRoute.ChatConversation({
                   params: { conversationId: turn.conversationId },
+                  search: { lang: turn.locale },
                 })
               ).pipe(Command.asNoop),
             ]
@@ -690,6 +693,7 @@ export const ChatPageNoDeps = Html.component({
                   AppRoute,
                   AppRoute.ChatConversation({
                     params: { conversationId: turn.conversationId },
+                    search: { lang: turn.locale },
                   })
                 ).pipe(Command.asNoop),
               ]
