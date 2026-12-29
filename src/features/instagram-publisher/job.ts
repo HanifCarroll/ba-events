@@ -98,6 +98,10 @@ import {
   stopInvestigator,
 } from "./investigator-run.ts";
 import {
+  dispatchWeeklyNewsletters,
+  type DraftNewsletterState,
+} from "./newsletter-dispatch.ts";
+import {
   nextTrack,
   readTracks,
   readyTrack,
@@ -239,22 +243,7 @@ export interface Draft {
   /** A Threads hold alert survives rebuilding until a later revision posts. */
   threadsHoldOpen?: boolean | undefined;
   /** Weekly newsletter dispatch state for published Este finde drafts. */
-  newsletter?:
-    | {
-        status: "sent" | "skipped" | "held" | "failed";
-        at: string;
-        failures: number;
-        backfillTicks?: number;
-        reason?: string | null;
-        alertPending?: boolean;
-        editions?: ReadonlyArray<{
-          locale: "es" | "en";
-          status: string;
-          recipientCount: number;
-          broadcastId: string | null;
-        }>;
-      }
-    | undefined;
+  newsletter?: DraftNewsletterState | undefined;
   /** Saved before the Business Suite Share click. Its presence permanently forbids another write. */
   storyShare?: StoryShareAttempt;
   /** A pre-Share browser failure fixes this draft on the Graph route, including retries. */
@@ -3709,176 +3698,22 @@ export class Job {
   }
 
   private async tickNewsletter() {
-    const nl = this.s.config().newsletter;
-    if (!nl?.enabled || !this.s.publishNewsletter) return;
-    const now = this.s.now();
-    for (const id of this.draftIds()) {
-      const draft = this.loadDraft(id);
-      if (!draft || draft.format !== "finde" || draft.state !== "published") {
-        continue;
-      }
-      if (
-        draft.newsletter?.status === "held" &&
-        draft.newsletter.alertPending
-      ) {
-        const alertKey = `${alerts.draftKey(draft)}/newsletter`;
-        const delivered = await this.s.alert(
-          alertKey,
-          `${alerts.draftTitle(draft)} newsletter held`,
-          `Weekly newsletter for ${draft.from} was held before sending.\n\n${draft.newsletter.reason ?? "Too few live events remained."}\n\ndraft=${draft.id}`,
-          `held:${draft.from}:${draft.newsletter.reason ?? ""}`
-        );
-        if (delivered) {
-          draft.newsletter = { ...draft.newsletter, alertPending: false };
-          this.save(draft);
-        }
-        continue;
-      }
-      if (
-        draft.newsletter &&
-        (draft.newsletter.status === "sent" ||
-          draft.newsletter.status === "skipped" ||
-          draft.newsletter.status === "held" ||
-          draft.newsletter.failures >= MAX_PUBLISH_FAILURES)
-      ) {
-        continue;
-      }
-      const window = runWindow("finde", draft.from);
-      if (now >= window.deadline) continue;
-
-      const eventIds = draft.events.map((e) => e.id);
-      const prevFailures = draft.newsletter?.failures ?? 0;
-      const alertKey = `${alerts.draftKey(draft)}/newsletter`;
-
-      try {
-        const res = await this.s.publishNewsletter({
-          weekFriday: draft.from,
-          eventIds,
-          endpoint: nl.endpoint,
-          tokenFile: nl.tokenFile,
-        });
-        if (res.status === "held") {
-          const delivered = await this.s.alert(
-            alertKey,
-            `${alerts.draftTitle(draft)} newsletter held`,
-            `Weekly newsletter for ${draft.from} was held before sending.\n\n${res.reason ?? "Too few live events remained."}\n\ndraft=${draft.id}`,
-            `held:${draft.from}:${res.reason ?? ""}`
-          );
-          draft.newsletter = {
-            status: "held",
-            at: now.toISOString(),
-            failures: prevFailures,
-            reason: res.reason,
-            alertPending: !delivered,
-          };
-          this.save(draft);
-          continue;
-        }
-
-        if (res.status === "syncing") {
-          const nextBackfillTicks = (draft.newsletter?.backfillTicks ?? 0) + 1;
-          const stalledBackfill = nextBackfillTicks > 20;
-          const nextFailures = stalledBackfill
-            ? prevFailures + 1
-            : prevFailures;
-          draft.newsletter = {
-            status: "failed",
-            at: now.toISOString(),
-            failures: nextFailures,
-            backfillTicks: nextBackfillTicks,
-            reason: res.reason ?? "Syncing subscriber backlog to Resend.",
-          };
-          this.save(draft);
-          if (stalledBackfill && nextFailures >= 3) {
-            await this.s.alert(
-              alertKey,
-              `${alerts.draftTitle(draft)} newsletter sync stalled`,
-              `Weekly newsletter for ${draft.from} is still backfilling contacts after ${nextBackfillTicks} ticks.\n\n${res.reason ?? ""}\n\ndraft=${draft.id}`,
-              `syncing:${draft.from}`
-            );
-          }
-          continue;
-        }
-
-        const anyUnsettled =
-          res.status === "error" ||
-          res.editions.some(
-            (e) => e.status === "failed" || e.status === "sending"
-          );
-        if (anyUnsettled || !res.ok) {
-          const nextFailures = prevFailures + 1;
-          const failReason =
-            res.reason ||
-            res.editions
-              .filter((e) => e.status === "failed" || e.status === "sending")
-              .map((e) => `${e.locale}: ${e.reason ?? e.status}`)
-              .join("; ") ||
-            "Newsletter broadcast failed";
-          draft.newsletter = {
-            status: "failed",
-            at: now.toISOString(),
-            failures: nextFailures,
-            reason: failReason,
-            editions: res.editions.map((e) => ({
-              locale: e.locale,
-              status: e.status,
-              recipientCount: e.recipientCount,
-              broadcastId: e.broadcastId,
-            })),
-          };
-          this.save(draft);
-          if (nextFailures >= 3) {
-            await this.s.alert(
-              alertKey,
-              `${alerts.draftTitle(draft)} newsletter failed`,
-              `Weekly newsletter for ${draft.from} failed (${nextFailures}/${MAX_PUBLISH_FAILURES}).\n\n${failReason}\n\ndraft=${draft.id}`,
-              `failed:${draft.from}:${failReason}`
-            );
-          }
-          continue;
-        }
-
-        const allSkipped =
-          res.editions.length > 0 &&
-          res.editions.every((e) => e.status === "skipped");
-        draft.newsletter = {
-          status: allSkipped ? "skipped" : "sent",
-          at: now.toISOString(),
-          failures: prevFailures,
-          reason: null,
-          editions: res.editions.map((e) => ({
-            locale: e.locale,
-            status: e.status,
-            recipientCount: e.recipientCount,
-            broadcastId: e.broadcastId,
-          })),
-        };
-        this.save(draft);
-        await this.s.resolveAlert(
-          alertKey,
-          `✅ Weekly newsletter for ${draft.from} settled (${draft.newsletter.status}).`
-        );
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error);
-        const nextFailures = prevFailures + 1;
-        draft.newsletter = {
-          status: "failed",
-          at: now.toISOString(),
-          failures: nextFailures,
-          reason: msg,
-        };
-        this.save(draft);
-        this.s.log(`${draft.id}: newsletter publish failed: ${msg}`);
-        if (nextFailures >= 3) {
-          await this.s.alert(
-            alertKey,
-            `${alerts.draftTitle(draft)} newsletter failed`,
-            `Weekly newsletter for ${draft.from} failed (${nextFailures}/${MAX_PUBLISH_FAILURES}).\n\n${msg}\n\ndraft=${draft.id}`,
-            `error:${draft.from}:${msg}`
-          );
-        }
-      }
-    }
+    const publishNewsletter = this.s.publishNewsletter;
+    await dispatchWeeklyNewsletters({
+      config: this.s.config().newsletter,
+      maxPublishFailures: MAX_PUBLISH_FAILURES,
+      now: () => this.s.now(),
+      draftIds: () => this.draftIds(),
+      loadDraft: (id) => this.loadDraft(id),
+      save: (draft) => this.save(draft),
+      publishNewsletter: publishNewsletter
+        ? (input) => publishNewsletter.call(this.s, input)
+        : undefined,
+      alert: (key, title, text, fingerprint) =>
+        this.s.alert(key, title, text, fingerprint),
+      resolveAlert: (key, text) => this.s.resolveAlert(key, text),
+      log: (message) => this.s.log(message),
+    });
   }
 
   private archiveReview(draft: Draft, sources?: Map<string, ReviewResources>) {
