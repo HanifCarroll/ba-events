@@ -16,6 +16,7 @@ import {
   transitionDraftState,
   type DraftState,
 } from "./draft-state.ts";
+import { LAYOUT_VERSION } from "./html.ts";
 import { Job, type Draft, type Services } from "./job.ts";
 import { copyHash } from "./review.ts";
 import * as runtime from "./runtime.ts";
@@ -30,14 +31,23 @@ function makeStateDir() {
   return dir;
 }
 
-function makeFrameFile(stateDir: string, draftId: string, revision = 1) {
+function makeFrameFile(
+  stateDir: string,
+  draftId: string,
+  revision = 1,
+  count = 1
+) {
   const frameDir = join(stateDir, "drafts", draftId, `rev-${revision}`);
   mkdirSync(frameDir, { recursive: true });
-  const framePath = join(frameDir, "slide-1.jpg");
-  writeFileSync(framePath, `synthetic-jpeg-${draftId}-rev-${revision}`);
+  const frames: string[] = [];
+  for (let i = 1; i <= count; i += 1) {
+    const framePath = join(frameDir, `slide-${i}.jpg`);
+    writeFileSync(framePath, `synthetic-jpeg-${draftId}-rev-${revision}-${i}`);
+    frames.push(framePath);
+  }
   return {
-    frames: [framePath],
-    framesHash: runtime.fileHash([framePath]),
+    frames,
+    framesHash: runtime.fileHash(frames),
   };
 }
 
@@ -445,19 +455,32 @@ describe("draft-state tagged enum machine", () => {
 
   it("reconciles an attempted Business Suite Story share via Graph lookup without re-running composeStory", async () => {
     const stateDir = makeStateDir();
-    const { frames, framesHash } = makeFrameFile(stateDir, "hoy-2027-01-01", 1);
+    const { frames, framesHash } = makeFrameFile(
+      stateDir,
+      "hoy-2027-01-01",
+      1,
+      5
+    );
+    const hoyEvents = makeDraft().events.map((event) => ({
+      ...event,
+      date: "2027-01-01",
+      startsAt: "2027-01-01T23:00:00.000Z",
+    }));
     const draft = makeDraft({
       id: "hoy-2027-01-01",
       format: "hoy",
+      from: "2027-01-01",
       to: "2027-01-01",
+      layout: LAYOUT_VERSION,
       state: "publishing",
+      events: hoyEvents,
       frames,
       framesHash,
       slack: { fileIds: ["F1"], ts: "1700000000.1", channel: "C0CG3EGKKP1" },
       approvedSeenAt: "2027-01-01T19:00:00.000Z",
       storyShare: {
         at: "2027-01-01T20:00:00.000Z",
-        frameCount: 1,
+        frameCount: 5,
         beforeIds: ["old-story"],
         skippedMentions: [],
       },
@@ -468,18 +491,27 @@ describe("draft-state tagged enum machine", () => {
     let graphConfirmed = false;
     const graphGet = vi.fn(async () => ({
       data: graphConfirmed
-        ? [
-            {
-              id: "new-story-1",
-              timestamp: "2027-01-01T20:01:00.000Z",
-            },
-          ]
+        ? Array.from({ length: 5 }, (_, idx) => ({
+            id: `new-story-${idx + 1}`,
+            timestamp: "2027-01-01T20:01:00.000Z",
+          }))
         : [],
     }));
     const instagram = vi.fn(() => ({
       get: graphGet,
       post: vi.fn(),
     }));
+    const liveEventMap = new Map(
+      hoyEvents.map((event) => [
+        event.id,
+        {
+          status: "scheduled",
+          startsAt: event.startsAt,
+          endsAt: null,
+          inScope: true,
+        },
+      ])
+    );
     const makeJob = (at: string) =>
       new Job(
         makeStubServices(stateDir, new Date(at), {
@@ -503,6 +535,10 @@ describe("draft-state tagged enum machine", () => {
               tokenFile: join(stateDir, "nl-token"),
             },
           }),
+          readEvents: async () => liveEventMap,
+          slackReactions: async () => [
+            { name: "white_check_mark", users: ["U0CEZASPGG2"] },
+          ],
           composeStory,
           loadToken: async () => ({
             state: "ok",
@@ -523,7 +559,7 @@ describe("draft-state tagged enum machine", () => {
     expect(composeStory).not.toHaveBeenCalled();
     expect(jobLoad(stateDir, draft.id).state).toBe("publishing");
 
-    // Second tick: Graph API confirms the live Story -> settles to published, never re-composes.
+    // Second tick: Graph API confirms all 5 live Stories -> settles to published, never re-composes.
     graphConfirmed = true;
     await makeJob("2027-01-01T20:05:00.000Z").tick();
     expect(graphGet).toHaveBeenCalledTimes(2);
