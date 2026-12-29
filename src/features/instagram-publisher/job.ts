@@ -49,6 +49,11 @@ import {
   type DelegatedDecision,
   type PreviewThread,
 } from "./delegation.ts";
+import {
+  isSettledDraftState,
+  transitionDraftState,
+  type DraftState,
+} from "./draft-state.ts";
 import { baLocal } from "./format.ts";
 import {
   FORMATS,
@@ -179,15 +184,7 @@ import {
 } from "./threads-publish.ts";
 import { loadThreadsToken, type ThreadsTokenCheck } from "./threads-token.ts";
 
-export type DraftState =
-  | "previewing"
-  | "previewed"
-  | "publishing"
-  | "published"
-  | "skipped"
-  | "failed"
-  | "held"
-  | "rebuilding";
+export type { DraftState };
 
 export interface Draft {
   id: string;
@@ -460,7 +457,6 @@ const holdsCatalogWrite = (investigation?: Investigation) =>
   investigation?.failure === UNREADABLE_FIX_LOG;
 const REVIEW_ALERT_LEAD_MS = 30 * 60_000;
 /** States a tick no longer advances (a pending notification is still delivered). */
-const SETTLED: DraftState[] = ["published", "skipped", "failed", "held"];
 
 type DelegatedAction = keyof typeof delegatedReply;
 type PreviewShare = {
@@ -729,7 +725,7 @@ export class Job {
     this.snapshots.set(draft, current ? this.snapshots.get(current)! : null);
     if (!built.frames) {
       rmSync(dir, { recursive: true, force: true });
-      draft.state = "skipped";
+      transitionDraftState(draft, "skipped");
       draft.skipReason = skipText({
         kind: "too-few",
         count: built.events.length,
@@ -842,7 +838,7 @@ export class Job {
     const result = this.matchingReview(draft) ?? null;
     const reviewed = this.reviewAllowsAuto(draft, result);
     const routing = this.reviewPreviewRouting(draft, result, reviewed);
-    const igOpen = !SETTLED.includes(draft.state) && now < window.cutoff;
+    const igOpen = !isSettledDraftState(draft.state) && now < window.cutoff;
     const threadsSlot = this.openThreadsWindow(draft);
     const igAlreadyShown = this.hasCurrentPreview(draft, "instagram");
     const igAuto = this.instagramAutoMode(draft);
@@ -984,7 +980,7 @@ export class Job {
       !draft.pendingCardChanges?.length &&
       draft.slack.ts &&
       (!draft.notify || draft.notify.rebuilt) &&
-      !SETTLED.includes(draft.state)
+      !isSettledDraftState(draft.state)
     )
       draft.notify = {
         threadTs: draft.slack.ts,
@@ -1024,7 +1020,8 @@ export class Job {
         threads.threadChannel = pending.channel;
       }
       if (draft.notify?.rebuilt) draft.notify = null;
-      if (draft.state === "previewing") draft.state = "previewed";
+      if (draft.state === "previewing")
+        transitionDraftState(draft, "previewed");
       this.routeCardChanges(draft);
     } else {
       this.queueRebuiltReply(draft);
@@ -1074,7 +1071,7 @@ export class Job {
           this.instagramAuto(draft) ||
           this.hasCurrentPreview(draft))
       ) {
-        draft.state = "previewed";
+        transitionDraftState(draft, "previewed");
         this.save(draft);
       }
       return;
@@ -1350,7 +1347,7 @@ export class Job {
   ) {
     const now = this.s.now();
     const igSlot =
-      !SETTLED.includes(draft.state) && now < window.deadline
+      !isSettledDraftState(draft.state) && now < window.deadline
         ? window.publishAt
         : null;
     const threadsSlot =
@@ -1596,7 +1593,7 @@ export class Job {
     if (decision.rejected || !anyApproval(decision)) return decision.rejected;
     const instagramNeedsReview =
       !decision.approved &&
-      !SETTLED.includes(draft.state) &&
+      !isSettledDraftState(draft.state) &&
       this.s.now() < window.deadline;
     const threadsNeedsReview =
       !decision.threadsApproved && this.threadsApprovalOpen(draft);
@@ -2616,7 +2613,7 @@ export class Job {
     );
     const scope = (now: Date, decision = undecided) => {
       const vetoIg =
-        !SETTLED.includes(draft.state) &&
+        !isSettledDraftState(draft.state) &&
         !draft.storyShare &&
         now < window.deadline;
       const vetoThreads = this.threadsApprovalOpen(draft, now);
@@ -2877,7 +2874,7 @@ export class Job {
     extra: Partial<Draft> = {}
   ) {
     Object.assign(draft, extra);
-    draft.state = state;
+    transitionDraftState(draft, state);
     const rebuilt = draft.notify?.rebuilt ? `${draft.notify.text}\n` : "";
     const instagram = this.previewThreads(draft).findLast(
       (preview) => preview.instagram && preview.revision === draft.revision
@@ -3365,7 +3362,7 @@ export class Job {
               beforeIds: before.map((story) => story.id),
               skippedMentions,
             };
-            draft.state = "publishing";
+            transitionDraftState(draft, "publishing");
             this.save(draft);
           },
         });
@@ -3419,7 +3416,7 @@ export class Job {
       };
     }
     draft.publish ??= emptyPublishState(job);
-    draft.state = "publishing";
+    transitionDraftState(draft, "publishing");
     this.save(draft);
     const permalink = await publish(job, draft.publish, {
       api: this.s.instagram(token.token.access_token),
@@ -3508,10 +3505,10 @@ export class Job {
       }
     );
     if (rebuilt)
-      return SETTLED.includes(rebuilt.state)
+      return isSettledDraftState(rebuilt.state)
         ? undefined
         : this.advance(id, failures);
-    if (SETTLED.includes(draft.state)) return;
+    if (isSettledDraftState(draft.state)) return;
     if (
       draft.state === "previewing" &&
       this.s.now() >= window.cutoff &&
@@ -3592,7 +3589,7 @@ export class Job {
         draft.storyShare ||
         draft.publish?.units.some((unit) => unit.pendingSince);
       if (draft.publishFailures >= MAX_PUBLISH_FAILURES && !pending)
-        draft.state = "failed";
+        transitionDraftState(draft, "failed");
       this.save(draft);
       failures.recordPublish(draft, error, this.draftFile(draft.id));
       return;
@@ -3619,7 +3616,7 @@ export class Job {
   private prune() {
     for (const draft of this.allDrafts()) {
       if (
-        SETTLED.includes(draft.state) &&
+        isSettledDraftState(draft.state) &&
         !draft.notify &&
         this.s.now().getTime() - Date.parse(draft.updatedAt) > 14 * 86_400_000
       ) {
@@ -4351,13 +4348,13 @@ export class Job {
     const decisionBroadcastAttempted =
       old.decisionBroadcastAttempted || old.review?.homeAttempted || undefined;
     delete old.delegatedApprovals;
+    transitionDraftState(old, "rebuilding");
     Object.assign(old, {
       decisionBroadcastAttempted,
       reviewHistory,
       reviewRebuilds: reviewRebuilds ?? old.reviewRebuilds,
       review: { unavailableAlert },
       revision,
-      state: "rebuilding",
       exclude,
       track: savedTrack,
       approvedSeenAt: null,
