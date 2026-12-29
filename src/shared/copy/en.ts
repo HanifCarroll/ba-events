@@ -56,14 +56,14 @@ export const UI_MESSAGES_EN = {
   login_email_invalid: "Enter an email address like name@domain.com.",
   login_magic_submit: "Send sign-in link",
   login_magic_description:
-    "Free, no password needed. We'll send a one-time link—we never share your email or send spam.",
+    "Free, no password needed. We'll send a one-time link—no spam, and we never sell your email.",
   login_check_email: "Check your email",
   login_magic_sent:
     "We sent a link to {email}. It expires in 15 minutes—check spam or promotions if you don't see it.",
   login_send_another: "Send another link",
   login_google_submit: "Continue with Google",
   login_google_reassurance:
-    "Fastest way in. We only use your email—we never post on your behalf or share your data.",
+    "Fastest way in. We never post on your behalf or sell your data.",
   login_keep_browsing: "Keep browsing without an account",
   login_or: "or",
   auth_error_magic_link_send:
@@ -108,8 +108,9 @@ export const UI_MESSAGES_EN = {
     "We couldn't load the listings right now. Try reloading in a moment.",
   home_empty_clear_filter: "See all listings",
   events_search_heading: "Results for “{query}”",
+  events_search_loading: "Checking upcoming highlights…",
   events_search_empty:
-    "We didn't find events matching “{query}” this week. Try another term or ask the chat.",
+    "We didn't find matches for “{query}” in upcoming highlights. Browse all listings or ask the chat.",
   home_show_more: "Show more",
   home_showing_count: "Showing {shown} of {total}",
   home_back_to_top: "Back to top",
@@ -398,6 +399,8 @@ export const UI_MESSAGES_EN = {
   auth_callback_heading: "Couldn't sign you in",
   auth_callback_default_error:
     "This sign-in link is no longer valid. Request a new one.",
+  auth_callback_unknown_error:
+    "We couldn't finish signing you in. Return to sign in and try again.",
   auth_callback_return: "Return to sign in",
   pwa_offline_status: "Offline. Showing cached content.",
   pwa_update_available: "Update available · Reload",
@@ -793,7 +796,7 @@ export const SURFACE_COPY_EN: SurfaceCopy = {
       submitButton: "Send me weekend picks",
       submittingButton: "Sending…",
       reassurance:
-        "One email a week. No spam, and we never share your address. Unsubscribe in one click.",
+        "One email a week. No spam, and we never sell your address. Unsubscribe in one click.",
       sampleToggleOpen: "See a sample issue",
       sampleToggleClose: "Hide sample",
       sampleEyebrow: "Sample Thursday email",

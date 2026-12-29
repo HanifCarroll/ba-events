@@ -271,7 +271,17 @@ export function streamSseDelivery(
               streamedText += chunk.delta;
               emit({ _tag: "TextDelta", delta: chunk.delta });
             } else if (chunk.type === "error") {
-              emit({ _tag: "Failed", reason: "connection", stopped: false });
+              const errorText =
+                typeof chunk.errorText === "string" ? chunk.errorText : "";
+              const isRateLimited =
+                /\b(?:rate[\s_-]?limit|too many|per hour|por hora|máximo de mensajes|message limit)\b/i.test(
+                  errorText
+                );
+              emit({
+                _tag: "Failed",
+                reason: isRateLimited ? "rate_limited" : "connection",
+                stopped: false,
+              });
               return true;
             } else if (chunk.type === "finish") {
               const reason =

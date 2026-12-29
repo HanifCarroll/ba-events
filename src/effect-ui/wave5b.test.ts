@@ -317,7 +317,7 @@ describe("Wave 5b Effect UI Auth, Saved, Profile, and Concierge Chat", () => {
         expect(rendered.html).toContain(
           "We couldn't connect to Google right now."
         );
-        expect(rendered.html).toContain('href="/login"');
+        expect(rendered.html).toContain('href="/login?lang=en"');
       }).pipe(
         Effect.provide(
           makeWave5bLayer({

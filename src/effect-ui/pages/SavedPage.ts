@@ -91,13 +91,18 @@ export const SavedPageNoDeps = Html.component({
               .children(t(locale, "saved_empty_desc")),
             h.div.class("flex flex-col items-center gap-3 pt-1").children(
               h.a
-                .attr("href", "/login?redirect=%2Fsaved")
+                .attr(
+                  "href",
+                  locale === "en"
+                    ? "/login?redirect=%2Fsaved&lang=en"
+                    : "/login?redirect=%2Fsaved"
+                )
                 .class(
                   "inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground"
                 )
                 .children(t(locale, "saved_sign_in_cta")),
               h.a
-                .attr("href", locale === "en" ? "/en" : "/")
+                .attr("href", locale === "en" ? "/?lang=en" : "/")
                 .class(
                   "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                 )

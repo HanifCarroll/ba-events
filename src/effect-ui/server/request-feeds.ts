@@ -27,13 +27,16 @@ export function makeRequestCatalogFeedLayer(
     readonly locale: "es" | "en";
     readonly session: SessionActor | null;
     readonly onNotFound?: () => void;
+    readonly onUnavailable?: () => void;
     readonly onEventRead?: (status: 200 | 404 | 503) => void;
   }
 ): Layer.Layer<CatalogFeed> {
   return Layer.succeed(
     CatalogFeed,
     CatalogFeed.of({
-      happeningSoon: backend.getHappeningSoon,
+      happeningSoon: backend.getHappeningSoon.pipe(
+        Effect.tapError(() => Effect.sync(() => options.onUnavailable?.()))
+      ),
       getHomeAgenda: Effect.fn("RequestCatalogFeed.getHomeAgenda")(
         (args: Parameters<CatalogFeedService["getHomeAgenda"]>[0]) =>
           backend.getHomeAgenda(args)
@@ -41,6 +44,7 @@ export function makeRequestCatalogFeedLayer(
       getDiscoveryAgenda: Effect.fn("RequestCatalogFeed.getDiscoveryAgenda")(
         (args: Parameters<CatalogFeedService["getDiscoveryAgenda"]>[0]) =>
           backend.getDiscoveryAgenda(args).pipe(
+            Effect.tapError(() => Effect.sync(() => options.onUnavailable?.())),
             Effect.filterOrFail(
               (data): data is DiscoveryAgendaPayload => data !== null,
               () => {
@@ -60,7 +64,13 @@ export function makeRequestCatalogFeedLayer(
       ),
       getAboutPage: Effect.fn("RequestCatalogFeed.getAboutPage")(
         (args: Parameters<CatalogFeedService["getAboutPage"]>[0]) =>
-          backend.getAboutPage(args)
+          backend
+            .getAboutPage(args)
+            .pipe(
+              Effect.tapError(() =>
+                Effect.sync(() => options.onUnavailable?.())
+              )
+            )
       ),
       getEventDetail: Effect.fn("RequestCatalogFeed.getEventDetail")(
         ({ id }: Parameters<CatalogFeedService["getEventDetail"]>[0]) =>

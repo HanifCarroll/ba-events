@@ -249,7 +249,14 @@ export function renderHomeAgenda<M, R = never>(
                   )
                   .children(t(locale, "home_empty_clear_filter")),
                 h.a
-                  .attr("href", "/chat")
+                  .attr(
+                    "href",
+                    langParam
+                      ? `/chat?lang=${langParam}`
+                      : locale === "en"
+                        ? "/chat?lang=en"
+                        : "/chat"
+                  )
                   .class(
                     "font-medium text-foreground-secondary underline underline-offset-4 hover:text-foreground"
                   )
@@ -257,7 +264,18 @@ export function renderHomeAgenda<M, R = never>(
               ),
             view.empty === "feed" &&
               h.a
-                .attr("href", "")
+                .attr(
+                  "href",
+                  (() => {
+                    const params = new URLSearchParams();
+                    if (filter) params.set("f", filter);
+                    if (langParam) params.set("lang", langParam);
+                    const qs = params.toString();
+                    return qs ? `${basePath}?${qs}` : basePath;
+                  })()
+                )
+                // Bypass the router so the link requests a fresh document.
+                .attr("target", "_top")
                 .class(
                   "inline-flex text-sm font-medium text-primary underline underline-offset-4 hover:text-primary/80"
                 )

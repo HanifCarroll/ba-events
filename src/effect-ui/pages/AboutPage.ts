@@ -115,13 +115,18 @@ export const AboutPageNoDeps = AboutPageDef.make({
               .children(t(props.lang, "page_unavailable")),
             h.div.class("flex flex-wrap items-center gap-4 text-sm").children(
               h.a
-                .attr("href", "")
+                .attr(
+                  "href",
+                  props.lang === "en" ? "/en/about" : "/que-es-ba-eventos"
+                )
+                // Bypass the router so the link requests a fresh document.
+                .attr("target", "_top")
                 .class(
                   "inline-flex min-h-11 items-center rounded-full bg-primary px-5 font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 )
                 .children(t(props.lang, "app_reload")),
               h.a
-                .attr("href", props.lang === "en" ? "/en" : "/")
+                .attr("href", props.lang === "en" ? "/?lang=en" : "/")
                 .class(
                   "inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
                 )

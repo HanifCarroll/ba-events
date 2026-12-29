@@ -9,6 +9,7 @@ import { BaEventosRpc } from "../api/BaEventosRpc.ts";
 import { SessionStatusQuery } from "./CatalogFeed.ts";
 
 export const AuthErrorCodeSchema = Schema.Literals([
+  "invalid_email",
   "magic_link_failed",
   "google_failed",
   "rate_limited",
@@ -63,15 +64,25 @@ const classifyAuthErrorCode = (
   fallbackCode: AuthErrorCode
 ): AuthErrorCode => {
   if (status === 429) return "rate_limited";
-  if (
-    typeof body === "object" &&
-    body !== null &&
-    "code" in body &&
-    typeof (body as { code?: unknown }).code === "string"
-  ) {
-    const rawCode = (body as { code: string }).code.toLowerCase();
+  if (typeof body === "object" && body !== null) {
+    const rawCode =
+      "code" in body && typeof (body as { code?: unknown }).code === "string"
+        ? (body as { code: string }).code.toLowerCase()
+        : "";
+    const rawMessage =
+      "message" in body &&
+      typeof (body as { message?: unknown }).message === "string"
+        ? (body as { message: string }).message.toLowerCase()
+        : "";
     if (rawCode.includes("rate_limit") || rawCode.includes("too_many")) {
       return "rate_limited";
+    }
+    if (
+      status === 400 &&
+      (rawCode.includes("invalid_email") ||
+        rawMessage.includes("invalid email"))
+    ) {
+      return "invalid_email";
     }
   }
   return fallbackCode;

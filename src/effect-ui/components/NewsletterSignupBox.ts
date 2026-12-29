@@ -152,7 +152,9 @@ export const NewsletterSignupBoxNoDeps = Html.component({
                       .class("text-lg font-semibold text-foreground")
                       .children(copy.successTitle),
                     h.p
-                      .class("text-sm text-foreground-secondary")
+                      .class(
+                        "ph-mask ph-no-capture text-sm text-foreground-secondary"
+                      )
                       .children(copy.successBody(model.submittedEmail))
                   )
               )

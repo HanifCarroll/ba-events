@@ -19,10 +19,14 @@ const count =
   /\{\{n_(eventos|lugares|salas|semana|gratis|gratis_hoy|proximos|events|venues|free|free_today)\}\}/;
 const date =
   /\{\{(hoy|ultimo_dia|viernes|domingo|last_day|friday|sunday|today)\}\}/;
-// Interface controls, not prose an answer would quote.
+// Interface controls and system error banners, not prose an answer would quote.
 const controls = new Set([
   "/messages/es/home_back_to_top",
   "/messages/en/home_back_to_top",
+  "/messages/es/page_unavailable",
+  "/messages/en/page_unavailable",
+  "/messages/es/app_load_view_error",
+  "/messages/en/app_load_view_error",
 ]);
 
 function strings(value: unknown, path: string): [string, string][] {

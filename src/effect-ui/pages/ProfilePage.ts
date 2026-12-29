@@ -511,34 +511,38 @@ export const ProfilePageNoDeps = Html.component({
                                 )
                                 .children(copy.deleteDialogDesc),
                               h.div.class("py-4").children(
-                                h.label
-                                  .attr("for", "deleteConfirm")
-                                  .class("block text-sm text-muted-foreground")
-                                  .children(
-                                    `${copy.deleteTypePrefix} `,
-                                    h.span
-                                      .class(
-                                        "font-mono font-bold text-foreground"
-                                      )
-                                      .children(copy.deleteConfirmWord),
-                                    ` ${copy.deleteTypeSuffix}`
-                                  ),
-                                h.input
-                                  .attrs({
-                                    id: "deleteConfirm",
-                                    "aria-label": `${copy.deleteTypePrefix} ${copy.deleteConfirmWord} ${copy.deleteTypeSuffix}`,
-                                  })
-                                  .prop("value", deleteConfirmText)
-                                  .class(
-                                    "mt-2 flex h-11 w-full rounded-md border border-input bg-background/50 px-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                                  )
-                                  .on(
-                                    "input",
-                                    (e: { readonly value: string }) =>
-                                      ProfilePageMessage.EditedDeleteConfirm({
-                                        value: e.value,
-                                      })
-                                  ),
+                                !isCleanupFailed &&
+                                  h.label
+                                    .attr("for", "deleteConfirm")
+                                    .class(
+                                      "block text-sm text-muted-foreground"
+                                    )
+                                    .children(
+                                      `${copy.deleteTypePrefix} `,
+                                      h.span
+                                        .class(
+                                          "font-mono font-bold text-foreground"
+                                        )
+                                        .children(copy.deleteConfirmWord),
+                                      ` ${copy.deleteTypeSuffix}`
+                                    ),
+                                !isCleanupFailed &&
+                                  h.input
+                                    .attrs({
+                                      id: "deleteConfirm",
+                                      "aria-label": `${copy.deleteTypePrefix} ${copy.deleteConfirmWord} ${copy.deleteTypeSuffix}`,
+                                    })
+                                    .prop("value", deleteConfirmText)
+                                    .class(
+                                      "mt-2 flex h-11 w-full rounded-md border border-input bg-background/50 px-3 text-sm text-foreground focus:border-primary focus:outline-none"
+                                    )
+                                    .on(
+                                      "input",
+                                      (e: { readonly value: string }) =>
+                                        ProfilePageMessage.EditedDeleteConfirm({
+                                          value: e.value,
+                                        })
+                                    ),
                                 deleteError &&
                                   h.p
                                     .attr("role", "alert")
@@ -546,14 +550,15 @@ export const ProfilePageNoDeps = Html.component({
                                     .children(deleteError)
                               ),
                               h.div.class("flex justify-end gap-2").children(
-                                Button(h, {
-                                  onPress:
-                                    ProfilePageMessage.ClosedDeleteDialog(),
-                                })
-                                  .class(
-                                    "inline-flex min-h-10 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground hover:bg-muted/50"
-                                  )
-                                  .children(copy.deleteKeepAccount),
+                                !isCleanupFailed &&
+                                  Button(h, {
+                                    onPress:
+                                      ProfilePageMessage.ClosedDeleteDialog(),
+                                  })
+                                    .class(
+                                      "inline-flex min-h-10 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground hover:bg-muted/50"
+                                    )
+                                    .children(copy.deleteKeepAccount),
                                 Button(h, {
                                   props: { disabled: !canConfirmDelete },
                                   onPress: ProfilePageMessage.ConfirmedDelete(),

@@ -94,6 +94,9 @@ const EventsHandlers = HttpApiBuilder.group(
               },
               { headers: HOME_FEED_HEADERS }
             )
+          ),
+          Effect.mapError(
+            () => new ApiUnavailableError({ error: "Service unavailable" })
           )
         )
       )
@@ -173,6 +176,9 @@ const DiscoveryHandlers = HttpApiBuilder.group(
     return handlers
       .handle("agenda", ({ query }) =>
         backend.getDiscoveryAgenda(query).pipe(
+          Effect.mapError(
+            () => new ApiUnavailableError({ error: "Service unavailable" })
+          ),
           Effect.filterOrFail(
             (data): data is DiscoveryAgendaPayload => data !== null,
             () => new ApiNotFoundError({ error: "Discovery agenda not found" })
@@ -186,7 +192,13 @@ const DiscoveryHandlers = HttpApiBuilder.group(
         backend.getVenueIndex({ lang: query.lang })
       )
       .handle("about", ({ query }) =>
-        backend.getAboutPage({ lang: query.lang })
+        backend
+          .getAboutPage({ lang: query.lang })
+          .pipe(
+            Effect.mapError(
+              () => new ApiUnavailableError({ error: "Service unavailable" })
+            )
+          )
       );
   })
 );

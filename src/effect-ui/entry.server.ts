@@ -84,10 +84,19 @@ const responseHeadersForRoute = (
   return {};
 };
 
-function unavailablePage(locale: AppLocale) {
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function unavailablePage(locale: AppLocale, currentUrl: string) {
+  const homeHref = locale === "en" ? "/?lang=en" : "/";
   // Use a standalone document when SSR cannot produce the app shell.
   return HttpServerResponse.text(
-    `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>503 | BA Eventos</title></head><body><main><p>503</p><h1>${t(locale, "page_unavailable")}</h1><a href="/">${t(locale, "nav_home")}</a></main></body></html>`,
+    `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${t(locale, "page_unavailable")} | BA Eventos</title></head><body><main><h1>${t(locale, "page_unavailable")}</h1><p><a href="${escapeHtmlAttr(currentUrl)}">${t(locale, "app_reload")}</a> · <a href="${homeHref}">${t(locale, "nav_home")}</a></p></main></body></html>`,
     { status: 503, contentType: "text/html", headers: UNAVAILABLE_HEADERS }
   );
 }
@@ -161,6 +170,7 @@ export const PagesLayer = HttpRouter.use(
         const locale = resolveRequestLocale(webRequest, url.pathname, session);
 
         let queryNotFound = false;
+        let queryUnavailable = false;
         const eventRead = { status: Option.none<200 | 404 | 503>() };
         const feedLayer = isStaticPrerender
           ? CatalogFeed.layerSample
@@ -170,6 +180,9 @@ export const PagesLayer = HttpRouter.use(
               session,
               onNotFound: () => {
                 queryNotFound = true;
+              },
+              onUnavailable: () => {
+                queryUnavailable = true;
               },
               onEventRead: (status) => {
                 eventRead.status = Option.some(status);
@@ -210,7 +223,7 @@ export const PagesLayer = HttpRouter.use(
           });
           return notFound
             ? HttpServerResponse.text("Not found", { status: 404 })
-            : unavailablePage(locale);
+            : unavailablePage(locale, `${url.pathname}${url.search}`);
         }
         const rendered = renderExit.value;
         if (rendered.failures.length > 0) {
@@ -223,7 +236,8 @@ export const PagesLayer = HttpRouter.use(
               }))
             ),
           });
-          if (!notFound) return unavailablePage(locale);
+          if (!notFound)
+            return unavailablePage(locale, `${url.pathname}${url.search}`);
         }
         if (
           !isStaticPrerender &&
@@ -233,12 +247,14 @@ export const PagesLayer = HttpRouter.use(
           yield* Effect.logError(
             "Public event read did not settle before prerender finished"
           );
-          return unavailablePage(locale);
+          return unavailablePage(locale, `${url.pathname}${url.search}`);
         }
         const status =
           notFound || queryNotFound
             ? 404
-            : Option.getOrElse(eventRead.status, () => 200);
+            : queryUnavailable
+              ? 503
+              : Option.getOrElse(eventRead.status, () => 200);
         const headers =
           status === 503
             ? UNAVAILABLE_HEADERS

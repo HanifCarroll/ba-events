@@ -55,14 +55,14 @@ export const UI_MESSAGES_ES = {
   login_email_invalid: "Ingresá un email con formato nombre@dominio.com.",
   login_magic_submit: "Enviar enlace",
   login_magic_description:
-    "Gratis y sin contraseña. Te mandamos un enlace de un solo uso; nunca compartimos tu email ni mandamos spam.",
+    "Gratis y sin contraseña. Te mandamos un enlace de un solo uso; sin spam y nunca vendemos tu email.",
   login_check_email: "Revisá tu email",
   login_magic_sent:
     "Te mandamos un enlace a {email}. Vence en 15 minutos; si no lo ves, revisá spam o promociones.",
   login_send_another: "Enviar otro enlace",
   login_google_submit: "Continuar con Google",
   login_google_reassurance:
-    "La forma más rápida. Solo usamos tu email: nunca publicamos nada ni compartimos tus datos.",
+    "La forma más rápida. Nunca publicamos nada en tu nombre ni vendemos tus datos.",
   login_keep_browsing: "Seguir explorando sin cuenta",
   login_or: "o",
   auth_error_magic_link_send:
@@ -107,8 +107,9 @@ export const UI_MESSAGES_ES = {
     "No pudimos cargar la agenda ahora. Probá recargar en un momento.",
   home_empty_clear_filter: "Ver toda la agenda",
   events_search_heading: "Resultados para «{query}»",
+  events_search_loading: "Buscando en los próximos destacados…",
   events_search_empty:
-    "No encontramos eventos que coincidan con «{query}» esta semana. Probá otro término o preguntale al chat.",
+    "No encontramos coincidencias con «{query}» entre los próximos destacados. Mirá toda la agenda o preguntale al chat.",
   home_show_more: "Ver más",
   home_showing_count: "Mostrando {shown} de {total}",
   home_back_to_top: "Volver arriba",
@@ -399,6 +400,8 @@ export const UI_MESSAGES_ES = {
   auth_callback_heading: "No pudimos iniciar sesión",
   auth_callback_default_error:
     "Este enlace de acceso ya no es válido. Pedí uno nuevo.",
+  auth_callback_unknown_error:
+    "No pudimos completar el inicio de sesión. Volvé a intentarlo.",
   auth_callback_return: "Volver a iniciar sesión",
   pwa_offline_status: "Sin conexión. Mostrando contenido guardado.",
   pwa_update_available: "Nueva versión disponible · Actualizar",
@@ -1251,7 +1254,7 @@ export const SURFACE_COPY_ES: SurfaceCopy = {
       submitButton: "Recibir los planes",
       submittingButton: "Enviando…",
       reassurance:
-        "Un email por semana. Sin spam y nunca compartimos tu dirección. Te das de baja en un clic.",
+        "Un email por semana. Sin spam y nunca vendemos tu dirección. Te das de baja en un clic.",
       sampleToggleOpen: "Ver un ejemplo",
       sampleToggleClose: "Ocultar ejemplo",
       sampleEyebrow: "Ejemplo del correo de los jueves",

@@ -128,7 +128,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                   href: "/en/neighborhoods",
                   label: t(locale, "home_filter_neighborhoods"),
                 },
-                { href: "/chat", label: t(locale, "nav_ask_chat") },
+                { href: "/chat?lang=en", label: t(locale, "nav_ask_chat") },
               ]
             : [
                 { href: "/agenda/hoy", label: t(locale, "landing_today") },
@@ -142,6 +142,14 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                 },
                 { href: "/chat", label: t(locale, "nav_ask_chat") },
               ];
+        const reloadHref =
+          props.kind === "agenda"
+            ? props.slug
+            : props.kind === "barrio"
+              ? `/agenda/barrio/${encodeURIComponent(props.slug)}`
+              : props.kind === "en-barrio"
+                ? `/en/${encodeURIComponent(props.slug)}`
+                : `/lugar/${encodeURIComponent(props.slug)}`;
         return h.section
           .class(
             "h-full overflow-y-auto bg-background px-4 py-12 text-foreground-soft sm:px-8 lg:px-12"
@@ -165,16 +173,16 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                   .class("max-w-xl text-sm text-foreground-secondary")
                   .children(t(locale, "not_found_body")),
               !notFound &&
-                h.div
-                  .class("pt-1")
-                  .children(
-                    h.a
-                      .attr("href", "")
-                      .class(
-                        "inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-                      )
-                      .children(t(locale, "app_reload"))
-                  ),
+                h.div.class("pt-1").children(
+                  h.a
+                    .attr("href", reloadHref)
+                    // Bypass the router so the link requests a fresh document.
+                    .attr("target", "_top")
+                    .class(
+                      "inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                    )
+                    .children(t(locale, "app_reload"))
+                ),
               h.nav
                 .attr("aria-label", t(locale, "landing_nav_label"))
                 .class("flex flex-wrap gap-3 pt-2")

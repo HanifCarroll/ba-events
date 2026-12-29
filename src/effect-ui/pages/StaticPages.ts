@@ -52,66 +52,60 @@ export const PrivacyPage = Html.component({
   view: (h, _model) => {
     const props = h.props;
     const text = getSurfaceCopy(props.locale).privacy;
-    return h.div
-      .class("h-full overflow-auto px-5 py-8 sm:px-8")
-      .children(
-        h.article
-          .class("mx-auto max-w-3xl pb-12")
+    return h.div.class("h-full overflow-auto px-5 py-8 sm:px-8").children(
+      h.article.class("mx-auto max-w-3xl pb-12").children(
+        h.a
+          .attr("href", props.locale === "en" ? "/?lang=en" : "/")
+          .class(
+            "mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          )
+          .children(IconArrowLeft(h, "h-4 w-4"), "BA Eventos"),
+        h.header
+          .class("mb-10 border-b border-border/60 pb-8")
           .children(
-            h.a
-              .attr("href", "/")
-              .class(
-                "mb-8 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              )
-              .children(IconArrowLeft(h, "h-4 w-4"), "BA Eventos"),
-            h.header
-              .class("mb-10 border-b border-border/60 pb-8")
+            h.div
+              .class("mb-4 flex items-center gap-3")
               .children(
                 h.div
-                  .class("mb-4 flex items-center gap-3")
-                  .children(
-                    h.div
-                      .class(
-                        "rounded-lg border border-primary/20 bg-primary/10 p-2"
-                      )
-                      .children(IconShieldCheck(h, "h-5 w-5 text-primary")),
-                    h.h1
-                      .class(
-                        "font-display text-3xl font-semibold tracking-tight"
-                      )
-                      .children(text.title)
-                  ),
-                h.p
-                  .class("max-w-2xl text-base leading-7 text-muted-foreground")
-                  .children(text.intro),
-                h.p
-                  .class("mt-3 text-sm text-muted-foreground")
-                  .children(text.updated)
+                  .class(
+                    "rounded-lg border border-primary/20 bg-primary/10 p-2"
+                  )
+                  .children(IconShieldCheck(h, "h-5 w-5 text-primary")),
+                h.h1
+                  .class("font-display text-3xl font-semibold tracking-tight")
+                  .children(text.title)
               ),
-            h.div
-              .class("space-y-9")
-              .children(
-                text.sections.map((section) =>
-                  h.section
-                    .key(section.title)
+            h.p
+              .class("max-w-2xl text-base leading-7 text-muted-foreground")
+              .children(text.intro),
+            h.p
+              .class("mt-3 text-sm text-muted-foreground")
+              .children(text.updated)
+          ),
+        h.div
+          .class("space-y-9")
+          .children(
+            text.sections.map((section) =>
+              h.section
+                .key(section.title)
+                .children(
+                  h.h2
+                    .class("font-display mb-3 text-xl font-medium")
+                    .children(section.title),
+                  h.div
+                    .class(
+                      "space-y-3 text-[0.95rem] leading-7 text-foreground/80"
+                    )
                     .children(
-                      h.h2
-                        .class("font-display mb-3 text-xl font-medium")
-                        .children(section.title),
-                      h.div
-                        .class(
-                          "space-y-3 text-[0.95rem] leading-7 text-foreground/80"
-                        )
-                        .children(
-                          section.body.map((p, idx) =>
-                            h.p.key(`p-${idx}`).children(p)
-                          )
-                        )
+                      section.body.map((p, idx) =>
+                        h.p.key(`p-${idx}`).children(p)
+                      )
                     )
                 )
-              )
+            )
           )
-      );
+      )
+    );
   },
 });
 
@@ -329,7 +323,7 @@ export const McpPage = Html.component({
           )
           .children(
             h.a
-              .attr("href", "/")
+              .attr("href", props.locale === "en" ? "/?lang=en" : "/")
               .class(
                 "inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
               )

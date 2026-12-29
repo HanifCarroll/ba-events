@@ -488,10 +488,34 @@ describe("shared copy catalog", () => {
   it("keeps error copy free of exclamation marks and bare Error/Failed boilerplate", () => {
     const failures: string[] = [];
     const errorKeyRe = /(?:error|invalid|failed|rateLimited|unavailable)/i;
-    const bareErrorRe = /(?:^|\s)(?:Error:|Failed to\b|Action failed\b)/i;
+    const bareErrorRe =
+      /(?:^\s*(?:Error|Failed)\b|(?:^|\s)(?:Error:|Failed to\b|(?:Action|Sign-in)\s+failed\b))/i;
+    const violatesErrorTone = (value: string) =>
+      /[!¡]/.test(value) || bareErrorRe.test(value);
+
+    // Negative & positive guard self-check.
+    for (const bad of [
+      "Error",
+      "Failed",
+      "Sign-in failed",
+      "Error: invalid input",
+      "Failed to sign in",
+      "Action failed",
+      "Error al cargar!",
+    ]) {
+      expect(violatesErrorTone(bad), `expected guard to reject "${bad}"`).toBe(
+        true
+      );
+    }
+    expect(
+      violatesErrorTone(
+        "We couldn't load this page right now. Try reloading in a moment."
+      )
+    ).toBe(false);
+
     for (const { locale, key, value } of allEntries()) {
       if (!errorKeyRe.test(key)) continue;
-      if (/[!¡]/.test(value) || bareErrorRe.test(value)) {
+      if (violatesErrorTone(value)) {
         failures.push(`[${locale}] ${key}: ${value}`);
       }
     }

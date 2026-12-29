@@ -12,10 +12,13 @@ import {
   SignInWithGoogleCommand,
 } from "../services/AuthClient.ts";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
 const loginErrorMessage = (locale: AppLocale, code: AuthErrorCode): string => {
   switch (code) {
+    case "invalid_email":
+      return t(locale, "login_email_invalid");
     case "rate_limited":
       return t(locale, "auth_error_rate_limited");
     case "google_failed":
@@ -236,11 +239,15 @@ export const LoginPageNoDeps = Html.component({
                     h.h3
                       .class("font-display mb-2 text-lg font-medium")
                       .children(t(locale, "login_check_email")),
-                    h.p.class("text-sm text-muted-foreground").children(
-                      t(locale, "login_magic_sent", {
-                        email: model.phase.email,
-                      })
-                    ),
+                    h.p
+                      .class(
+                        "ph-mask ph-no-capture text-sm text-muted-foreground"
+                      )
+                      .children(
+                        t(locale, "login_magic_sent", {
+                          email: model.phase.email,
+                        })
+                      ),
                     h.button
                       .attr("type", "button")
                       .class(
@@ -320,7 +327,7 @@ export const LoginPageNoDeps = Html.component({
             ),
           h.div.class("mt-6 text-center").children(
             h.a
-              .attr("href", locale === "en" ? "/en" : "/")
+              .attr("href", locale === "en" ? "/?lang=en" : "/")
               .class(
                 "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
               )
