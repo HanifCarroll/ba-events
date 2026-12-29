@@ -143,7 +143,7 @@ If the window runs out, go to "Abort before the switch".
    bin/ba-d1-read.sh "SELECT id FROM events WHERE status='scheduled' ORDER BY starts_at LIMIT 1"             # an id
    curl -sS https://baeventos.com/events/<that id> -o /dev/null -w '%{http_code}\n'                          # 200
    bun scripts/chat-smoke.ts --url https://baeventos.com --prompt "jazz this weekend" --require-events 1    # guest chat: search_events, events > 0
-   curl -sS https://baeventos-mcp.paseaban-decorosa0m.workers.dev/mcp -H 'content-type: application/json' \
+   curl -sS https://mcp.baeventos.com/mcp -H 'content-type: application/json' \
      -H 'accept: application/json, text/event-stream' -H 'X-BA-Eventos-Source: dogfood' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
      "params":{"name":"search_events","arguments":{"query":"jazz"}}}' | head -c 400                      # MCP search_events: events
    ```

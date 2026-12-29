@@ -3,6 +3,7 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 
 import { buildMcpPageJsonLd } from "#features/discovery/lib/seo-schema.ts";
+import { PUBLIC_MCP_URL } from "#shared/contracts/public-catalog.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
@@ -126,8 +127,7 @@ const ResetCopyStatus = Command.make(
   () => Effect.as(Effect.sleep("2 seconds"), McpMessage.ResetStatus())
 );
 
-const MCP_ENDPOINT =
-  "https://baeventos-mcp.paseaban-decorosa0m.workers.dev/mcp";
+const MCP_ENDPOINT = PUBLIC_MCP_URL;
 
 export const McpPage = Html.component({
   name: "McpPage",

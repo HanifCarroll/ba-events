@@ -457,9 +457,7 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
         const renderedMcp = yield* ssr(App, Router.props(AppRoute), {
           budget: "300 millis",
         }).pipe(Effect.provide(makeWave5aLayer("/mcp")));
-        expect(renderedMcp.html).toContain(
-          "https://baeventos-mcp.paseaban-decorosa0m.workers.dev/mcp"
-        );
+        expect(renderedMcp.html).toContain("https://mcp.baeventos.com/mcp");
 
         const play = yield* HtmlPlay.make(FeedbackDialog, {
           open: true,

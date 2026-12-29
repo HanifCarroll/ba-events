@@ -11,7 +11,7 @@ The job builds the Effect UI web Worker. It then runs `bun scripts/check-product
 1. `baeventos` (`Web`)
 2. `baeventos-chat-delivery` (`ChatDeliveryWorker`)
 3. `baeventos-jobs` (`JobsWorker`), the scheduled import, enrichment, and retention Workflows
-4. `baeventos-mcp` (`McpWorker`)
+4. `baeventos-mcp` (`McpWorker`), served at `https://mcp.baeventos.com/mcp` in production
 5. `baeventos-telegram` (`TelegramWorker`)
 
 Wrangler is the only migration runner for staging and production. It records applied files in `d1_migrations`. Alchemy still manages the existing D1 resource and Worker bindings but does not apply schema changes. Leave `__alchemy_migrations` in place as historical bookkeeping; do not add entries to it or restore Alchemy migrations on rollback. See [D1 schema migrations](d1.md#schema-migrations).
@@ -28,7 +28,7 @@ The job reads these GitHub repository settings:
 
 | Kind | Name | Use |
 | --- | --- | --- |
-| Secret | `CLOUDFLARE_API_TOKEN` | Alchemy deploys and Wrangler D1 migrations. It must be allowed to deploy all five Workers, their Workflows and the jobs Worker's Browser Rendering binding, update the `baeventos.com` routes, and edit D1, Vectorize, and R2 (the bindings below). |
+| Secret | `CLOUDFLARE_API_TOKEN` | Alchemy deploys and Wrangler D1 migrations. It must be allowed to deploy all five Workers, their Workflows and the jobs Worker's Browser Rendering binding, update the `baeventos.com` routes, attach the `mcp.baeventos.com` custom domain, and edit D1, Vectorize, and R2 (the bindings below). |
 | Secret | `CLOUDFLARE_ACCOUNT_ID` | Wrangler account. |
 | Variable | `PUBLIC_POSTHOG_KEY`, `PUBLIC_POSTHOG_HOST` | Public values compiled into the web build. |
 
@@ -43,6 +43,8 @@ Since the D1 cutover, production stores its data on Cloudflare. Each Worker need
 | `baeventos-telegram` | `DB`, `VECTORIZE` |
 | `baeventos-jobs` | `DB`, `VECTORIZE`, R2 `INTAKE_EVIDENCE` (`baeventos-intake-evidence`) and `INTAKE_ARTWORK` (`baeventos-artwork`); workers.dev serves only the intake API |
 | `baeventos-chat-delivery` | None; it reaches data through `baeventos` |
+
+`baeventos-mcp` is the public event-discovery MCP endpoint. Production serves it from the custom domain `mcp.baeventos.com` at `https://mcp.baeventos.com/mcp`; its `workers.dev` URL stays enabled for older clients. Staging stays on its `workers.dev` URL.
 
 Production reads: `bin/ba-d1-read.sh "SELECT ..."` (it refuses anything but reads). Writes are reviewed `.sql` files run with `bunx wrangler d1 execute baeventos-production --remote --config wrangler.jsonc --file <file>`.
 
