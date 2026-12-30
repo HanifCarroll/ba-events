@@ -57,20 +57,6 @@ it("names the data field and its limit when the adapter rejects oversized input"
   ]);
 });
 
-it("wires the investigator tool adapter end to end in a Node subprocess", () => {
-  expect(
-    runJsonFixture(
-      new URL("./investigator-tool.fixture.mjs", import.meta.url),
-      ["finish", "a".repeat(12_001)],
-      {},
-      4_000,
-      "node"
-    )
-  ).toEqual([
-    { type: "text", text: "data must be at most 12,000 characters." },
-  ]);
-});
-
 it("explains the catalog-fix JSON shape without echoing malformed input", async () => {
   for (const data of ['{"id":"/synthetic/private/file"', "[]", "null"]) {
     expect(await invokeTool("catalog-fix", data)).toEqual([
@@ -200,6 +186,34 @@ const excludedFinding = {
   verdict: "exclude",
   reason: "Synthetic event is out of scope.",
 };
+
+it("wires the investigator tool adapter end to end for a real finish call in a Node subprocess", async () => {
+  await withInvestigationFixture(({ state, dir, eventId }) => {
+    const resultFile = join(dir, `${eventId}.result.json`);
+    const finding = {
+      ...excludedFinding,
+      hermes_field: "venue",
+      hermes: "Check the venue listing.",
+    };
+    const content = runJsonFixture(
+      new URL("./investigator-tool.fixture.mjs", import.meta.url),
+      ["finish", JSON.stringify([eventId, finding])],
+      {
+        BA_INSTAGRAM_STATE_DIR: state,
+        BA_INVESTIGATION_DIR: dir,
+        BA_INVESTIGATION_ENTRY: fileURLToPath(
+          new URL("../../../scripts/instagram-publisher.ts", import.meta.url)
+        ),
+        BA_INVESTIGATION_NODE: process.execPath,
+        BA_INSTAGRAM_CATALOG_FIX_TOKEN_FILE: join(state, "no-token"),
+      },
+      10_000,
+      "node"
+    );
+    expect(content).toEqual([{ type: "text", text: '"Finding saved."' }]);
+    expect(existsSync(resultFile)).toBe(true);
+  });
+});
 
 it("returns a safe finish validation message and accepts a corrected finding", async () => {
   await withInvestigationFixture(async ({ dir, eventId, invoke }) => {

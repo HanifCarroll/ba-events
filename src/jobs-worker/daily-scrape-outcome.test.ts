@@ -409,11 +409,14 @@ describe("recordEnrichmentAudit", () => {
         throw new Error("read failed");
       },
     } as unknown as CatalogStore;
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    await expect(
-      recordEnrichmentAudit(client, "run-3", { enriched: 1 })
-    ).resolves.toBeUndefined();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(
+        recordEnrichmentAudit(client, "run-3", { enriched: 1 })
+      ).resolves.toBeUndefined();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
 

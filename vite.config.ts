@@ -1,11 +1,12 @@
 import fs from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 
 import { DevToolsVite } from "@effect/ui-devtools/node";
 import { plugin as htmlServer } from "@effect/ui/html/HtmlServerVite";
 import tailwindcss from "@tailwindcss/vite";
 import { build as viteBuild, loadEnv, type Plugin } from "vite";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 import {
   ALL_TEST_INCLUDES,
@@ -174,7 +175,7 @@ export default defineConfig(({ command }) => ({
         ]),
   ],
   test: {
-    ...(process.env.CI ? { maxWorkers: 4 } : {}),
+    maxWorkers: process.env.CI ? 4 : Math.min(availableParallelism(), 8),
     expect: { requireAssertions: true },
     projects: [
       {
@@ -184,7 +185,11 @@ export default defineConfig(({ command }) => ({
           environment: "node",
           isolate: false,
           include: ALL_TEST_INCLUDES,
-          exclude: [...D1_TEST_FILES, ...UNIT_ISOLATED_TEST_FILES],
+          exclude: [
+            ...configDefaults.exclude,
+            ...D1_TEST_FILES,
+            ...UNIT_ISOLATED_TEST_FILES,
+          ],
         },
       },
       {

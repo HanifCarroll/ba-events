@@ -1,14 +1,49 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import viteConfig from "../vite.config.ts";
 import {
+  ALL_TEST_INCLUDES,
   D1_TEST_FILES,
   UNIT_ISOLATED_TEST_FILES,
 } from "./support/vitest-projects.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
+const d1Target = path.resolve(repoRoot, "tests/support/d1.ts");
+
+const ALIASES: ReadonlyArray<readonly [string, string]> = [
+  ["#shared/", "src/shared/"],
+  ["#features/", "src/features/"],
+  ["#effect-ui/", "src/effect-ui/"],
+];
+const RESOLVE_EXTS = [".ts", ".tsx", ".js", ".mjs", ".mts", ".cts"];
+
+const ISOLATION_PATTERN =
+  /\b(?:vi\.(?:mock|doMock|resetModules|stubGlobal|stubEnv|useFakeTimers)|vi\.spyOn\(\s*(?:globalThis|process|console|Date)\b|Object\.defineProperty\(\s*globalThis\b|delete\s+(?:globalThis\.|process\.env)|Reflect\.deleteProperty\(\s*process\.env|globalThis\.[A-Za-z_$][\w$]*\s*=|globalThis\s*\[|process\.env\.[A-Za-z0-9_]+\s*=|process\.env\s*\[|process\.chdir\s*\(|fake-indexeddb\/auto)/;
+
+type ProjectShape = {
+  readonly name: string;
+  readonly include: readonly string[];
+  readonly exclude?: readonly string[];
+};
+
+function expandBraces(pattern: string): string[] {
+  const match = pattern.match(/\{([^{}]+)\}/);
+  if (!match) return [pattern];
+  const options = match[1]!.split(",");
+  const prefix = pattern.slice(0, match.index);
+  const suffix = pattern.slice(match.index! + match[0].length);
+  return options.flatMap((opt) => expandBraces(prefix + opt + suffix));
+}
+
+function matchesAny(file: string, patterns: readonly string[]): boolean {
+  return patterns.some((pattern) =>
+    expandBraces(pattern).some((expanded) => path.matchesGlob(file, expanded))
+  );
+}
 
 function walkTestFiles(dir: string, out: string[] = []): string[] {
   const fullDir = path.join(repoRoot, dir);
@@ -24,10 +59,165 @@ function walkTestFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const D1_IMPORT_PATTERN =
-  /from\s+["'][^"']*support\/(?:d1|store-d1-fixture)(?:\.ts)?["']/;
-const ISOLATION_PATTERN =
-  /\b(?:vi\.(?:mock|doMock|resetModules|stubGlobal)|vi\.spyOn\(\s*globalThis|delete\s+globalThis\.|globalThis\.[A-Za-z_]+\s*=|process\.env\.[A-Za-z_]+\s*=)/;
+function resolveLocal(fromAbs: string, spec: string): string | null {
+  const tryBase = (base: string): string | null => {
+    if (existsSync(base) && statSync(base).isFile()) return base;
+    for (const ext of RESOLVE_EXTS) {
+      if (existsSync(base + ext) && statSync(base + ext).isFile()) {
+        return base + ext;
+      }
+    }
+    for (const ext of RESOLVE_EXTS) {
+      const idx = path.join(base, `index${ext}`);
+      if (existsSync(idx) && statSync(idx).isFile()) return idx;
+    }
+    return null;
+  };
+  for (const [prefix, target] of ALIASES) {
+    if (spec.startsWith(prefix)) {
+      return tryBase(path.join(repoRoot, target + spec.slice(prefix.length)));
+    }
+  }
+  if (spec.startsWith(".")) {
+    return tryBase(path.resolve(path.dirname(fromAbs), spec));
+  }
+  return null;
+}
+
+function extractModuleSpecifiers(
+  absPath: string,
+  cache: Map<string, string[]>
+): string[] {
+  const cached = cache.get(absPath);
+  if (cached) return cached;
+  const text = readFileSync(absPath, "utf8");
+  if (!text.includes("import") && !text.includes("export")) {
+    cache.set(absPath, []);
+    return [];
+  }
+  const kind = absPath.endsWith(".tsx")
+    ? ts.ScriptKind.TSX
+    : /\.[cm]?js$/.test(absPath)
+      ? ts.ScriptKind.JS
+      : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(
+    absPath,
+    text,
+    ts.ScriptTarget.Latest,
+    false,
+    kind
+  );
+  const specs: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteralLike(node.moduleSpecifier)
+    ) {
+      specs.push(node.moduleSpecifier.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      specs.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  cache.set(absPath, specs);
+  return specs;
+}
+
+function dependsOnD1(
+  relTestFile: string,
+  cache: Map<string, string[]>
+): boolean {
+  if (relTestFile === "tests/support/d1.test.ts") return true;
+  const start = path.resolve(repoRoot, relTestFile);
+  const visited = new Set<string>();
+  const queue = [start];
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    for (const spec of extractModuleSpecifiers(current, cache)) {
+      const target = resolveLocal(current, spec);
+      if (!target || target.includes(`${path.sep}node_modules${path.sep}`)) {
+        continue;
+      }
+      if (path.resolve(target) === d1Target) return true;
+      if (!visited.has(target)) queue.push(target);
+    }
+  }
+  return false;
+}
+
+function checkPartition(
+  projects: readonly ProjectShape[],
+  allFiles: readonly string[],
+  d1Required: ReadonlySet<string>,
+  isoRequired: ReadonlySet<string>
+): string[] {
+  const errors: string[] = [];
+  for (const file of allFiles) {
+    const matching = projects
+      .filter(
+        (proj) =>
+          matchesAny(file, proj.include) &&
+          !matchesAny(file, proj.exclude ?? [])
+      )
+      .map((proj) => proj.name);
+    if (matching.length !== 1) {
+      errors.push(
+        `expected ${file} in exactly 1 project, got [${matching.join(", ")}]`
+      );
+      continue;
+    }
+    if (d1Required.has(file) && matching[0] !== "d1") {
+      errors.push(
+        `D1-dependent test ${file} matched ${matching[0]} instead of d1`
+      );
+    }
+    if (
+      !d1Required.has(file) &&
+      isoRequired.has(file) &&
+      matching[0] !== "unit-isolated"
+    ) {
+      errors.push(
+        `isolated test ${file} matched ${matching[0]} instead of unit-isolated`
+      );
+    }
+  }
+  return errors;
+}
+
+function loadResolvedProjects(): ProjectShape[] {
+  const prevVitest = process.env.VITEST;
+  process.env.VITEST = "true";
+  try {
+    const config =
+      typeof viteConfig === "function"
+        ? viteConfig({ command: "serve", mode: "test" })
+        : viteConfig;
+    const rawProjects = (
+      config as { test?: { projects?: Array<{ test?: ProjectShape }> } }
+    ).test?.projects;
+    if (!Array.isArray(rawProjects)) {
+      throw new Error("vite.config.ts did not define test.projects");
+    }
+    return rawProjects.map((entry) => {
+      if (!entry.test?.name || !Array.isArray(entry.test.include)) {
+        throw new Error("Malformed Vitest project definition");
+      }
+      return entry.test;
+    });
+  } finally {
+    if (prevVitest === undefined) Reflect.deleteProperty(process.env, "VITEST");
+    else process.env.VITEST = prevVitest;
+  }
+}
 
 describe("vitest project partitioning", () => {
   it("keeps D1_TEST_FILES and UNIT_ISOLATED_TEST_FILES disjoint, unique, and existing on disk", () => {
@@ -50,43 +240,118 @@ describe("vitest project partitioning", () => {
     }
   });
 
-  it("assigns every matched test file to exactly one project with proper D1 and isolation classification", () => {
+  it("matches every baseline test file to exactly one real vite.config.ts project with transitive D1 and isolation checks", () => {
     const allFiles = [
       ...walkTestFiles("src"),
       ...walkTestFiles("tests"),
       ...walkTestFiles("scripts"),
       "evals/concierge/deterministic.test.ts",
-    ].sort();
-    const d1Set = new Set(D1_TEST_FILES);
-    const isoSet = new Set(UNIT_ISOLATED_TEST_FILES);
+    ]
+      .filter((rel) => matchesAny(rel, ALL_TEST_INCLUDES))
+      .sort();
 
-    const missingD1: string[] = [];
-    const missingIso: string[] = [];
-    const membershipCounts = new Map<string, number>();
+    const specCache = new Map<string, string[]>();
+    const d1Required = new Set<string>();
+    const isoRequired = new Set<string>();
 
     for (const rel of allFiles) {
-      const inD1 = d1Set.has(rel);
-      const inIso = isoSet.has(rel);
-      const inUnit = !inD1 && !inIso;
-      membershipCounts.set(rel, Number(inD1) + Number(inIso) + Number(inUnit));
-
-      const content = readFileSync(path.join(repoRoot, rel), "utf8");
-      const usesD1 =
-        rel === "tests/support/d1.test.ts" || D1_IMPORT_PATTERN.test(content);
-      if (usesD1 && !inD1) {
-        missingD1.push(rel);
-      } else if (!inD1 && ISOLATION_PATTERN.test(content) && !inIso) {
-        missingIso.push(rel);
+      if (dependsOnD1(rel, specCache)) {
+        d1Required.add(rel);
+      } else if (
+        ISOLATION_PATTERN.test(readFileSync(path.join(repoRoot, rel), "utf8"))
+      ) {
+        isoRequired.add(rel);
       }
     }
 
-    expect(missingD1, "D1 test files missing from D1_TEST_FILES").toEqual([]);
+    const projects = loadResolvedProjects();
+    expect(checkPartition(projects, allFiles, d1Required, isoRequired)).toEqual(
+      []
+    );
+
+    // Negative mutation checks: dropped glob, duplicate across projects (same total count),
+    // missing indirect D1 test, and missing env/global-mutating test must all fail.
+    const droppedEval = projects.map((proj) =>
+      proj.name === "unit"
+        ? {
+            ...proj,
+            include: proj.include.filter((p) => !p.startsWith("evals/")),
+          }
+        : proj
+    );
     expect(
-      missingIso,
-      "Non-D1 files mutating mocks/globals/env missing from UNIT_ISOLATED_TEST_FILES"
-    ).toEqual([]);
+      checkPartition(droppedEval, allFiles, d1Required, isoRequired).length
+    ).toBeGreaterThan(0);
+
+    const duplicatedD1 = projects.map((proj) =>
+      proj.name === "unit"
+        ? {
+            ...proj,
+            exclude: (proj.exclude ?? []).filter(
+              (p) => p !== "src/effect-ui/discovery-ssr.test.ts"
+            ),
+          }
+        : proj
+    );
     expect(
-      [...membershipCounts.entries()].filter(([, count]) => count !== 1)
-    ).toEqual([]);
+      checkPartition(duplicatedD1, allFiles, d1Required, isoRequired).some(
+        (msg) =>
+          msg.includes("discovery-ssr.test.ts") && msg.includes("[unit, d1]")
+      )
+    ).toBe(true);
+
+    const misclassifiedD1 = projects.map((proj) => {
+      if (proj.name === "d1") {
+        return {
+          ...proj,
+          include: proj.include.filter(
+            (p) => p !== "src/shared/lib/db/non-worker-bindings.test.ts"
+          ),
+        };
+      }
+      if (proj.name === "unit") {
+        return {
+          ...proj,
+          exclude: (proj.exclude ?? []).filter(
+            (p) => p !== "src/shared/lib/db/non-worker-bindings.test.ts"
+          ),
+        };
+      }
+      return proj;
+    });
+    expect(
+      checkPartition(misclassifiedD1, allFiles, d1Required, isoRequired).some(
+        (msg) => msg.includes("non-worker-bindings.test.ts")
+      )
+    ).toBe(true);
+
+    for (const sample of [
+      "src/features/instagram-publisher/investigator-run.test.ts",
+      "src/shared/lib/feedback/alert.server.test.ts",
+    ]) {
+      const misclassifiedIso = projects.map((proj) => {
+        if (proj.name === "unit-isolated") {
+          return {
+            ...proj,
+            include: proj.include.filter((p) => p !== sample),
+          };
+        }
+        if (proj.name === "unit") {
+          return {
+            ...proj,
+            exclude: (proj.exclude ?? []).filter((p) => p !== sample),
+          };
+        }
+        return proj;
+      });
+      expect(
+        checkPartition(
+          misclassifiedIso,
+          allFiles,
+          d1Required,
+          isoRequired
+        ).some((msg) => msg.includes(sample))
+      ).toBe(true);
+    }
   });
 });

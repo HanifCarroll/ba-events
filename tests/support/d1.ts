@@ -1,5 +1,5 @@
 import childProcess, { type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,8 +12,25 @@ import type {
 import { Miniflare, type MiniflareOptions } from "miniflare";
 
 const root = join(import.meta.dirname, "../..");
-const TEST_DB_ID = "00000000-0000-0000-0000-000000000000";
-const D1_COMPATIBILITY_DATE = "2026-08-25";
+
+type D1TestConfig = {
+  readonly name: string;
+  readonly compatibility_date: string;
+  readonly d1_databases: ReadonlyArray<{ readonly database_id: string }>;
+};
+
+function loadD1TestConfig(): D1TestConfig {
+  const raw = readFileSync(
+    join(root, "tests/support/wrangler.d1-test.jsonc"),
+    "utf8"
+  ).replace(/^\s*\/\/.*$/gm, "");
+  return JSON.parse(raw) as D1TestConfig;
+}
+
+const d1TestConfig = loadD1TestConfig();
+const TEST_WORKER_NAME = d1TestConfig.name;
+const D1_COMPATIBILITY_DATE = d1TestConfig.compatibility_date;
+const TEST_DB_ID = d1TestConfig.d1_databases[0]!.database_id;
 
 let splitSqlQueryPromise: Promise<(sql: string) => string[]> | undefined;
 
@@ -72,7 +89,7 @@ function createD1MiniflareOptions(persistDir?: string): MiniflareOptions {
       {
         config: {
           type: "worker",
-          name: "baeventos-d1-test",
+          name: TEST_WORKER_NAME,
           compatibilityDate: D1_COMPATIBILITY_DATE,
           manifest: {
             mainModule: "index.mjs",
@@ -96,22 +113,47 @@ function createD1MiniflareOptions(persistDir?: string): MiniflareOptions {
 
 async function openMiniflare(persistDir?: string): Promise<Miniflare> {
   const mf = new Miniflare(createD1MiniflareOptions(persistDir));
-  await mf.ready;
-  return mf;
+  try {
+    await mf.ready;
+    return mf;
+  } catch (error) {
+    await mf.dispose().catch(() => undefined);
+    throw error;
+  }
 }
 
-/** Retries a Bun startup that fails or never settles. */
-export async function startD1Miniflare(
-  persistDir?: string
-): Promise<Miniflare> {
-  if (!("Bun" in globalThis)) return openMiniflare(persistDir);
+type AttemptResources = {
+  readonly persistDir?: string;
+  readonly cleanup?: () => Promise<void>;
+};
+
+async function startWithRetries(
+  prepareAttempt: () => Promise<AttemptResources>,
+  open: (persistDir?: string) => Promise<Miniflare> = openMiniflare
+): Promise<{ mf: Miniflare; cleanup: () => Promise<void> }> {
+  if (!("Bun" in globalThis)) {
+    const attempt = await prepareAttempt();
+    try {
+      const mf = await open(attempt.persistDir);
+      return {
+        mf,
+        cleanup: async () => {
+          await attempt.cleanup?.();
+        },
+      };
+    } catch (error) {
+      await attempt.cleanup?.().catch(() => undefined);
+      throw error;
+    }
+  }
   let brokenPipes = 0;
   const restore = watchControlPipes(() => {
     brokenPipes++;
   });
   try {
-    for (let attempt = 1; ; attempt++) {
-      const start = openMiniflare(persistDir);
+    for (let attemptNumber = 1; ; attemptNumber++) {
+      const attempt = await prepareAttempt();
+      const start = open(attempt.persistDir);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), START_TIMEOUT_MS);
@@ -123,13 +165,24 @@ export async function startD1Miniflare(
           return null;
         })
         .finally(() => clearTimeout(timer));
-      if (mf) return mf;
-      // If the abandoned start finishes after all, stop its workerd.
-      void start.then(
-        (late) => late.dispose(),
-        () => undefined
-      );
-      if (attempt === START_ATTEMPTS) {
+      if (mf) {
+        return {
+          mf,
+          cleanup: async () => {
+            await attempt.cleanup?.();
+          },
+        };
+      }
+      // If the abandoned start finishes after all, stop its workerd before cleaning its directory.
+      void start
+        .then(
+          (late) => late.dispose(),
+          () => undefined
+        )
+        .finally(() => {
+          void attempt.cleanup?.().catch(() => undefined);
+        });
+      if (attemptNumber === START_ATTEMPTS) {
         throw new Error(
           `Miniflare did not start in ${START_ATTEMPTS} attempts (${brokenPipes} broken control pipes)`,
           { cause: failure }
@@ -139,6 +192,16 @@ export async function startD1Miniflare(
   } finally {
     restore();
   }
+}
+
+/** Retries a Bun startup that fails or never settles. */
+export async function startD1Miniflare(
+  persistDir?: string
+): Promise<Miniflare> {
+  const { mf } = await startWithRetries(async () =>
+    persistDir ? { persistDir } : {}
+  );
+  return mf;
 }
 
 export async function applyAllD1Migrations(db: D1Database, through?: string) {
@@ -155,34 +218,46 @@ export async function applyAllD1Migrations(db: D1Database, through?: string) {
  * A fresh, empty Miniflare D1 database with every file in `migrations/` applied in order, the way
  * `wrangler d1 migrations apply` does. When Vitest's D1 `globalSetup` provides a pre-migrated template
  * directory and `through` is omitted, copies that SQLite state instead of replaying every migration.
+ * Each Bun retry attempt gets its own copied directory so an abandoned start never shares SQLite files.
  */
 export async function freshD1(
   through?: string
 ): Promise<{ db: D1Database; dispose: () => Promise<void> }> {
   const templateDir = process.env.BA_D1_TEMPLATE_PERSIST_DIR;
   if (!through && templateDir && existsSync(templateDir)) {
-    const tempDir = await mkdtemp(join(tmpdir(), "ba-d1-"));
-    let mf: Miniflare | undefined;
+    const started = await startWithRetries(async () => {
+      const tempDir = await mkdtemp(join(tmpdir(), "ba-d1-"));
+      try {
+        await cp(templateDir, tempDir, { recursive: true });
+      } catch (error) {
+        await rm(tempDir, { recursive: true, force: true });
+        throw error;
+      }
+      return {
+        persistDir: tempDir,
+        cleanup: () => rm(tempDir, { recursive: true, force: true }),
+      };
+    });
     let disposed = false;
     try {
-      await cp(templateDir, tempDir, { recursive: true });
-      mf = await startD1Miniflare(tempDir);
-      const db = (await mf.getD1Database("DB")) as unknown as D1Database;
+      const db = (await started.mf.getD1Database(
+        "DB"
+      )) as unknown as D1Database;
       return {
         db,
         dispose: async () => {
           if (disposed) return;
           disposed = true;
           try {
-            await mf?.dispose();
+            await started.mf.dispose();
           } finally {
-            await rm(tempDir, { recursive: true, force: true });
+            await started.cleanup();
           }
         },
       };
     } catch (error) {
-      await mf?.dispose().catch(() => undefined);
-      await rm(tempDir, { recursive: true, force: true });
+      await started.mf.dispose().catch(() => undefined);
+      await started.cleanup().catch(() => undefined);
       throw error;
     }
   }
