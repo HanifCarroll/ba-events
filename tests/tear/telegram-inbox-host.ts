@@ -5,11 +5,12 @@ import { Context, Effect, Layer } from "effect";
 import { TelegramApiError } from "../../src/features/telegram/client.ts";
 import { markTelegramUpdateCompleted } from "../../src/features/telegram/delivery.server.ts";
 import { withRequestBindings } from "../../src/shared/lib/db/request-bindings.server.ts";
-import worker, {
-  TelegramInbox,
-  createTelegramInboxLayer,
+import {
+  TelegramInboxCore as TelegramInbox,
+  createTelegramInboxBaseLayer as createTelegramInboxLayer,
+  handleTelegramFetch,
   type Env,
-} from "../../src/telegram-worker/index.ts";
+} from "../../src/telegram-worker/inbox.ts";
 
 export { TelegramInbox };
 
@@ -151,7 +152,7 @@ export default {
   async fetch(request: Request, env: TearTelegramEnv): Promise<Response> {
     await ensureSchema(env.DB as D1Database | undefined);
     try {
-      return await worker.fetch(request, env);
+      return await handleTelegramFetch(request, env);
     } catch (error) {
       return Response.json(
         { error: error instanceof Error ? error.message : String(error) },

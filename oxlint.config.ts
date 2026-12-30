@@ -28,6 +28,9 @@ export default defineConfig({
     "baeventos/no-module-level-mutable-state": "error",
     "baeventos/effect-try-needs-catch": "error",
     "baeventos/no-inline-bilingual-copy": "error",
+    // Keep parity with tsconfig.json @effect/language-service severities even without --deny-warnings.
+    "effecttsgo/outdated-api": "error",
+    "effecttsgo/effect-fn-opportunity": "error",
 
     // ── Vitest 4 / Effect 4 narrow overrides ─────────────────────────────────
     // Fire-and-forget async calls use void intentionally.

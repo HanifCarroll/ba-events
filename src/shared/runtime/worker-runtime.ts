@@ -42,6 +42,25 @@ export type WorkerServices =
   | IntakeEvidenceR2
   | ChatDeliveryClient;
 
+export type MinimalWorkerServices =
+  | AppConfig
+  | HttpClient.HttpClient
+  | Telemetry;
+
+/**
+ * Builds the lightweight base Layer (config, HTTP client, telemetry) without
+ * AI, concierge, or external provider clients.
+ */
+export function makeMinimalRequestLayer(
+  env: WorkerEnvLike = {}
+): Layer.Layer<MinimalWorkerServices> {
+  return Layer.mergeAll(
+    AppConfig.layer(env as Readonly<Record<string, unknown>>),
+    httpLayer,
+    Telemetry.layer
+  );
+}
+
 /**
  * Builds a fresh request-scoped Layer for stateless Workers. Never cache this
  * across requests in a module-level ManagedRuntime.
