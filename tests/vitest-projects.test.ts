@@ -6,10 +6,16 @@ import { describe, expect, it } from "vitest";
 
 import viteConfig from "../vite.config.ts";
 import {
-  ALL_TEST_INCLUDES,
   D1_TEST_FILES,
   UNIT_ISOLATED_TEST_FILES,
 } from "./support/vitest-projects.ts";
+
+// Independent baseline copy of the original Vitest globs so removing a directory
+// from vitest-projects.ts cannot silently shrink the guard's expected inventory.
+const BASELINE_TEST_GLOBS = [
+  "{src,tests,scripts}/**/*.{test,spec}.{js,ts}",
+  "evals/concierge/deterministic.test.ts",
+];
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const d1Target = path.resolve(repoRoot, "tests/support/d1.ts");
@@ -272,7 +278,7 @@ describe("vitest project partitioning", () => {
       ...walkTestFiles("scripts"),
       "evals/concierge/deterministic.test.ts",
     ]
-      .filter((rel) => matchesAny(rel, ALL_TEST_INCLUDES))
+      .filter((rel) => matchesAny(rel, BASELINE_TEST_GLOBS))
       .sort();
 
     const d1Required = findD1Dependents(allFiles);
@@ -305,6 +311,24 @@ describe("vitest project partitioning", () => {
     expect(
       checkPartition(droppedEval, allFiles, d1Required, isoRequired).length
     ).toBeGreaterThan(0);
+
+    const droppedScriptsDir = projects.map((proj) =>
+      proj.name === "unit"
+        ? {
+            ...proj,
+            include: proj.include.map((p) =>
+              p === "{src,tests,scripts}/**/*.{test,spec}.{js,ts}"
+                ? "{src,tests}/**/*.{test,spec}.{js,ts}"
+                : p
+            ),
+          }
+        : proj
+    );
+    expect(
+      checkPartition(droppedScriptsDir, allFiles, d1Required, isoRequired).some(
+        (msg) => msg.includes("scripts/") && msg.includes("got []")
+      )
+    ).toBe(true);
 
     const duplicatedD1 = projects.map((proj) =>
       proj.name === "unit"

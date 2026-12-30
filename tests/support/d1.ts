@@ -62,16 +62,16 @@ const START_ATTEMPTS = 3;
  * Bun-based fuzzing and local diagnostics still need this. While Miniflare starts, listen on fd 3 and kill a
  * workerd whose pipe failed, so the start fails at once and is retried. The Node test runner does not need this.
  */
-function watchControlPipes(onBrokenPipe: () => void) {
+function watchControlPipes(onBrokenPipe: (error: unknown) => void) {
   const spawn = childProcess.spawn;
   childProcess.spawn = ((...args: Parameters<typeof spawn>) => {
     const child = spawn(...args) as ChildProcess;
     const control = child.stdio[3] as Readable | null | undefined;
-    control?.on("error", () => {
-      onBrokenPipe();
+    control?.on("error", (error: unknown) => {
       // Miniflare may still be writing the config; that start is abandoned, so its EPIPE is expected.
       child.stdin?.on("error", () => undefined);
       child.kill();
+      onBrokenPipe(error);
     });
     return child;
   }) as typeof spawn;
@@ -111,15 +111,11 @@ function createD1MiniflareOptions(persistDir?: string): MiniflareOptions {
   };
 }
 
-async function openMiniflare(persistDir?: string): Promise<Miniflare> {
-  const mf = new Miniflare(createD1MiniflareOptions(persistDir));
-  try {
-    await mf.ready;
-    return mf;
-  } catch (error) {
-    await mf.dispose().catch(() => undefined);
-    throw error;
-  }
+async function verifyMiniflareReady(mf: Miniflare): Promise<D1Database> {
+  await mf.ready;
+  const db = (await mf.getD1Database("DB")) as unknown as D1Database;
+  await db.prepare("SELECT 1").first();
+  return db;
 }
 
 type AttemptResources = {
@@ -127,65 +123,122 @@ type AttemptResources = {
   readonly cleanup?: () => Promise<void>;
 };
 
-async function startWithRetries(
+export type StartD1Options = {
+  readonly create?: (persistDir?: string) => Miniflare;
+  readonly verify?: (mf: Miniflare) => Promise<D1Database>;
+  readonly timeoutMs?: number;
+  readonly maxAttempts?: number;
+};
+
+/**
+ * Starts and verifies a Miniflare D1 instance with bounded retries on Bun.
+ * Retains the Miniflare handle immediately so timeout or broken-pipe failures
+ * can dispose it and clean up temp storage without waiting for `ready` to settle.
+ */
+export async function startD1WithRetries(
   prepareAttempt: () => Promise<AttemptResources>,
-  open: (persistDir?: string) => Promise<Miniflare> = openMiniflare
-): Promise<{ mf: Miniflare; cleanup: () => Promise<void> }> {
+  options: StartD1Options = {}
+): Promise<{ mf: Miniflare; db: D1Database; cleanup: () => Promise<void> }> {
+  const create =
+    options.create ??
+    ((persistDir?: string) =>
+      new Miniflare(createD1MiniflareOptions(persistDir)));
+  const verify = options.verify ?? verifyMiniflareReady;
+  const timeoutMs = options.timeoutMs ?? START_TIMEOUT_MS;
+  const maxAttempts = options.maxAttempts ?? START_ATTEMPTS;
+
   if (!("Bun" in globalThis)) {
     const attempt = await prepareAttempt();
+    let mf: Miniflare | undefined;
     try {
-      const mf = await open(attempt.persistDir);
+      mf = create(attempt.persistDir);
+      const db = await verify(mf);
       return {
         mf,
+        db,
         cleanup: async () => {
           await attempt.cleanup?.();
         },
       };
     } catch (error) {
+      await mf?.dispose().catch(() => undefined);
       await attempt.cleanup?.().catch(() => undefined);
       throw error;
     }
   }
+
   let brokenPipes = 0;
-  const restore = watchControlPipes(() => {
+  let rejectBrokenPipe: ((error: Error) => void) | undefined;
+  const restore = watchControlPipes((error) => {
     brokenPipes++;
+    rejectBrokenPipe?.(
+      error instanceof Error ? error : new Error(String(error))
+    );
   });
+
+  const runAttempt = async (): Promise<
+    | { ok: true; mf: Miniflare; db: D1Database; cleanup: () => Promise<void> }
+    | { ok: false; error: unknown }
+  > => {
+    const attempt = await prepareAttempt();
+    let mf: Miniflare | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    const brokenPipe = new Promise<never>((_resolve, reject) => {
+      rejectBrokenPipe = (error) => {
+        if (!settled) reject(error);
+      };
+    });
+    // Prevent unhandled rejection if a broken pipe fires after another branch wins.
+    brokenPipe.catch(() => undefined);
+    const timedOut = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(new Error(`Miniflare startup timed out after ${timeoutMs}ms`)),
+        timeoutMs
+      );
+    });
+    timedOut.catch(() => undefined);
+    try {
+      mf = create(attempt.persistDir);
+      const init = verify(mf);
+      init.catch(() => undefined);
+      const db = await Promise.race([init, timedOut, brokenPipe]);
+      settled = true;
+      return {
+        ok: true,
+        mf,
+        db,
+        cleanup: async () => {
+          await attempt.cleanup?.();
+        },
+      };
+    } catch (error) {
+      settled = true;
+      await mf?.dispose().catch(() => undefined);
+      await attempt.cleanup?.().catch(() => undefined);
+      return { ok: false, error };
+    } finally {
+      settled = true;
+      rejectBrokenPipe = undefined;
+      clearTimeout(timer);
+    }
+  };
+
   try {
     for (let attemptNumber = 1; ; attemptNumber++) {
-      const attempt = await prepareAttempt();
-      const start = open(attempt.persistDir);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), START_TIMEOUT_MS);
-      });
-      let failure: unknown;
-      const mf = await Promise.race([start, timedOut])
-        .catch((error: unknown) => {
-          failure = error;
-          return null;
-        })
-        .finally(() => clearTimeout(timer));
-      if (mf) {
+      const outcome = await runAttempt();
+      if (outcome.ok) {
         return {
-          mf,
-          cleanup: async () => {
-            await attempt.cleanup?.();
-          },
+          mf: outcome.mf,
+          db: outcome.db,
+          cleanup: outcome.cleanup,
         };
       }
-      // If the abandoned start finishes after all, stop its workerd before cleaning its directory.
-      void start
-        .then(
-          (late) => late.dispose(),
-          () => undefined
-        )
-        .finally(() => {
-          void attempt.cleanup?.().catch(() => undefined);
-        });
-      if (attemptNumber === START_ATTEMPTS) {
+      if (attemptNumber === maxAttempts) {
         throw new Error(
-          `Miniflare did not start in ${START_ATTEMPTS} attempts (${brokenPipes} broken control pipes)`,
-          { cause: failure }
+          `Miniflare did not start in ${maxAttempts} attempts (${brokenPipes} broken control pipes)`,
+          { cause: outcome.error }
         );
       }
     }
@@ -198,7 +251,7 @@ async function startWithRetries(
 export async function startD1Miniflare(
   persistDir?: string
 ): Promise<Miniflare> {
-  const { mf } = await startWithRetries(async () =>
+  const { mf } = await startD1WithRetries(async () =>
     persistDir ? { persistDir } : {}
   );
   return mf;
@@ -218,15 +271,17 @@ export async function applyAllD1Migrations(db: D1Database, through?: string) {
  * A fresh, empty Miniflare D1 database with every file in `migrations/` applied in order, the way
  * `wrangler d1 migrations apply` does. When Vitest's D1 `globalSetup` provides a pre-migrated template
  * directory and `through` is omitted, copies that SQLite state instead of replaying every migration.
- * Each Bun retry attempt gets its own copied directory so an abandoned start never shares SQLite files.
+ * Each template-backed Bun retry attempt gets its own copied directory so an abandoned start never
+ * shares SQLite files; standalone callers without a template fall back to ephemeral SQLite and replay.
  */
 export async function freshD1(
   through?: string
 ): Promise<{ db: D1Database; dispose: () => Promise<void> }> {
   const templateDir = process.env.BA_D1_TEMPLATE_PERSIST_DIR;
+  const tempRoot = process.env.BA_D1_TMPDIR || tmpdir();
   if (!through && templateDir && existsSync(templateDir)) {
-    const started = await startWithRetries(async () => {
-      const tempDir = await mkdtemp(join(tmpdir(), "ba-d1-"));
+    const started = await startD1WithRetries(async () => {
+      const tempDir = await mkdtemp(join(tempRoot, "ba-d1-"));
       try {
         await cp(templateDir, tempDir, { recursive: true });
       } catch (error) {
@@ -239,44 +294,34 @@ export async function freshD1(
       };
     });
     let disposed = false;
-    try {
-      const db = (await started.mf.getD1Database(
-        "DB"
-      )) as unknown as D1Database;
-      return {
-        db,
-        dispose: async () => {
-          if (disposed) return;
-          disposed = true;
-          try {
-            await started.mf.dispose();
-          } finally {
-            await started.cleanup();
-          }
-        },
-      };
-    } catch (error) {
-      await started.mf.dispose().catch(() => undefined);
-      await started.cleanup().catch(() => undefined);
-      throw error;
-    }
-  }
-
-  const mf = await startD1Miniflare();
-  let disposed = false;
-  try {
-    const db = (await mf.getD1Database("DB")) as unknown as D1Database;
-    await applyAllD1Migrations(db, through);
     return {
-      db,
+      db: started.db,
       dispose: async () => {
         if (disposed) return;
         disposed = true;
-        await mf.dispose();
+        try {
+          await started.mf.dispose();
+        } finally {
+          await started.cleanup();
+        }
+      },
+    };
+  }
+
+  const started = await startD1WithRetries(async () => ({}));
+  let disposed = false;
+  try {
+    await applyAllD1Migrations(started.db, through);
+    return {
+      db: started.db,
+      dispose: async () => {
+        if (disposed) return;
+        disposed = true;
+        await started.mf.dispose();
       },
     };
   } catch (error) {
-    await mf.dispose().catch(() => undefined);
+    await started.mf.dispose().catch(() => undefined);
     throw error;
   }
 }

@@ -30,7 +30,7 @@ Seed an isolated local build with a free, in-scope, scheduled listing with artwo
 
 To check the event-to-agenda funnel, build with `PUBLIC_POSTHOG_KEY=` and `PUBLIC_POSTHOG_HOST=https://analytics.invalid`, then run `node scripts/check-event-agenda-browser.mjs` with Playwright Chromium installed. The script seeds local D1, runs the built app and PostHog SDK with a fixture key, and intercepts every request. It verifies both navigation and named events without using a live analytics property.
 
-Tests of D1 SQL start local Miniflare 5 directly from `tests/support/wrangler.d1-test.jsonc` (`freshD1()` in `tests/support/d1.ts`). During Vitest `d1` project runs, `globalSetup` applies `migrations/` once into a temporary SQLite template that each `freshD1()` copies into its own disposable directory; standalone callers and `freshD1(through)` migration-boundary tests fall back to ephemeral in-memory Miniflare with migration replay. See [D1 baseline](d1.md).
+Tests of D1 SQL start local Miniflare 5 directly from `tests/support/wrangler.d1-test.jsonc` (`freshD1()` in `tests/support/d1.ts`). During Vitest `d1` project runs, `globalSetup` applies `migrations/` once into a temporary SQLite template that each `freshD1()` copies into its own disposable directory; standalone callers and `freshD1(through)` migration-boundary tests fall back to ephemeral local SQLite managed by Miniflare with migration replay. See [D1 baseline](d1.md).
 
 ## Atlas capture
 

@@ -12,6 +12,7 @@ let templateDir: string | undefined;
 type TemplateSetupDeps = {
   readonly start?: (dir: string) => Promise<Miniflare>;
   readonly migrate?: (db: D1Database) => Promise<void>;
+  readonly tmpRoot?: string;
 };
 
 export async function setupD1Template(
@@ -19,7 +20,8 @@ export async function setupD1Template(
 ): Promise<string> {
   const start = deps.start ?? startD1Miniflare;
   const migrate = deps.migrate ?? applyAllD1Migrations;
-  const dir = await mkdtemp(join(tmpdir(), "ba-d1-template-"));
+  const rootDir = deps.tmpRoot ?? (process.env.BA_D1_TMPDIR || tmpdir());
+  const dir = await mkdtemp(join(rootDir, "ba-d1-template-"));
   let mf: Miniflare | undefined;
   try {
     mf = await start(dir);
