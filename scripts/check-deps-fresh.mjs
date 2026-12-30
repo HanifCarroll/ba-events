@@ -13,7 +13,7 @@ const EFFECT_CORE_PACKAGES = [
   "@effect/vitest",
 ];
 
-const PLAYWRIGHT_IMAGE_PREFIX = "mcr.microsoft.com/playwright:";
+const PLAYWRIGHT_IMAGE_BASE_RE = /^mcr\.microsoft\.com\/playwright(?:$|:|@)/;
 const PLAYWRIGHT_IMAGE_RE =
   /^mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)(?:-[A-Za-z0-9._-]+)?(?:@sha256:[0-9a-f]+)?$/;
 
@@ -88,7 +88,13 @@ function inspectWorkflowBunPins(label, doc, pkgBun, issues) {
   }
 }
 
-function inspectWorkflowPlaywrightImages(label, doc, pkgPlaywright, issues) {
+function inspectWorkflowPlaywrightImages(
+  label,
+  doc,
+  pkgPlaywright,
+  issues,
+  { required }
+) {
   let imageCount = 0;
   for (const [jobId, job] of Object.entries(doc.jobs)) {
     const images = [];
@@ -108,7 +114,7 @@ function inspectWorkflowPlaywrightImages(label, doc, pkgPlaywright, issues) {
     }
 
     for (const image of images) {
-      if (!image.startsWith(PLAYWRIGHT_IMAGE_PREFIX)) continue;
+      if (!PLAYWRIGHT_IMAGE_BASE_RE.test(image)) continue;
       imageCount++;
       const match = PLAYWRIGHT_IMAGE_RE.exec(image);
       if (!match) {
@@ -122,7 +128,7 @@ function inspectWorkflowPlaywrightImages(label, doc, pkgPlaywright, issues) {
       }
     }
   }
-  if (imageCount === 0) {
+  if (required && imageCount === 0) {
     issues.push(
       `${label} is missing active mcr.microsoft.com/playwright container image tag.`
     );
@@ -170,17 +176,29 @@ export function checkDependencyAlignment({
     }
   }
 
-  // 2. Playwright dependency matches every active CI container/service image tag.
+  // 2. Playwright dependency matches every active CI/generative container or service image tag.
   const pkgPlaywright = pkg.dependencies?.playwright;
   if (!pkgPlaywright) {
     issues.push("package.json is missing dependencies.playwright.");
-  } else if (ciDoc) {
-    inspectWorkflowPlaywrightImages(
-      ".github/workflows/ci.yml",
-      ciDoc,
-      pkgPlaywright,
-      issues
-    );
+  } else {
+    if (ciDoc) {
+      inspectWorkflowPlaywrightImages(
+        ".github/workflows/ci.yml",
+        ciDoc,
+        pkgPlaywright,
+        issues,
+        { required: true }
+      );
+    }
+    if (generativeDoc) {
+      inspectWorkflowPlaywrightImages(
+        ".github/workflows/generative.yml",
+        generativeDoc,
+        pkgPlaywright,
+        issues,
+        { required: false }
+      );
+    }
   }
 
   // 3. Core Effect packages share one exact version.

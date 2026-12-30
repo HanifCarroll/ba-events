@@ -106,6 +106,40 @@ describe("checkDependencyAlignment", () => {
       true
     );
 
+    const generativeContainerPwDrift = checkDependencyAlignment({
+      ...base,
+      generativeYaml: `${base.generativeYaml}\n  extra-browser:\n    runs-on: ubuntu-24.04\n    container: mcr.microsoft.com/playwright:v1.56.0-jammy\n    steps: []\n`,
+    });
+    expect(
+      generativeContainerPwDrift.some(
+        (item) =>
+          item.includes("generative.yml") && item.includes("v1.56.0-jammy")
+      )
+    ).toBe(true);
+
+    const generativeServicePwDrift = checkDependencyAlignment({
+      ...base,
+      generativeYaml: `${base.generativeYaml}\n  extra-service:\n    runs-on: ubuntu-24.04\n    services:\n      pw:\n        image: mcr.microsoft.com/playwright:v1.56.0-oracular\n    steps: []\n`,
+    });
+    expect(
+      generativeServicePwDrift.some(
+        (item) =>
+          item.includes("generative.yml") && item.includes("v1.56.0-oracular")
+      )
+    ).toBe(true);
+
+    const untaggedServicePw = checkDependencyAlignment({
+      ...base,
+      ciYaml: `${base.ciYaml}\n  extra-untagged:\n    runs-on: ubuntu-24.04\n    services:\n      pw:\n        image: mcr.microsoft.com/playwright\n    steps: []\n`,
+    });
+    expect(
+      untaggedServicePw.some(
+        (item) =>
+          item.includes("unparseable Playwright container image") &&
+          item.includes("mcr.microsoft.com/playwright")
+      )
+    ).toBe(true);
+
     const commentedPwDrift = checkDependencyAlignment({
       ...base,
       ciYaml: base.ciYaml.replace(

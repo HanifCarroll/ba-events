@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -580,6 +582,127 @@ test("Atlas capture preserves previous outputs when local app setup fails after 
     expect(readFileSync(shotPath, "utf8")).toBe("previous-shot");
     expect(readFileSync(resultPath, "utf8")).toBe('{"previous":true}\n');
   } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("Atlas capture rolls back publication cleanly when writing the second viewport image fails", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "ba-events-atlas-publish-fail-"));
+  const repo = join(scratch, "repo");
+  const out = join(scratch, "out");
+  const desktopDir = join(out, "shots/desktop");
+  const phoneDir = join(out, "shots/phone");
+  try {
+    mkdirSync(join(repo, "atlas"), { recursive: true });
+    mkdirSync(join(repo, "tests/atlas"), { recursive: true });
+    mkdirSync(join(repo, "node_modules/playwright"), { recursive: true });
+    cpSync(join(root, "atlas/atlas.json"), join(repo, "atlas/atlas.json"));
+    cpSync(join(root, "tests/atlas"), join(repo, "tests/atlas"), {
+      recursive: true,
+    });
+
+    writeFileSync(
+      join(repo, "node_modules/playwright/package.json"),
+      JSON.stringify({
+        name: "playwright",
+        type: "module",
+        exports: "./index.mjs",
+      })
+    );
+    writeFileSync(
+      join(repo, "node_modules/playwright/index.mjs"),
+      [
+        "const page = { setDefaultTimeout() {} };",
+        "const context = { addInitScript: async () => {}, routeWebSocket: async () => {}, route: async () => {}, newPage: async () => page, close: async () => {} };",
+        "export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };",
+      ].join("\n") + "\n"
+    );
+    writeFileSync(
+      join(repo, "tests/atlas/local-app.mjs"),
+      [
+        'export const ids = { featured: "f" };',
+        "export const mockChat = async () => () => {};",
+        "export const posters = async () => [];",
+        'export const withLocalApp = async (_f, _x, fn) => fn({ origin: "https://127.0.0.1:1", mail: {}, db: {} });',
+      ].join("\n") + "\n"
+    );
+    writeFileSync(
+      join(repo, "tests/atlas/screenshot.mjs"),
+      [
+        "export class PresentationError extends Error {}",
+        "export const viewports = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 } } };",
+        'export const screenshot = async (_p, viewport) => Buffer.from("new-" + viewport);',
+      ].join("\n") + "\n"
+    );
+    writeFileSync(
+      join(repo, "tests/atlas/screens.mjs"),
+      [
+        "const proof = { waitFor: async () => {}, isVisible: async () => true };",
+        'export const scenarios = [{ fixture: "default", steps: { home: async () => proof } }];',
+      ].join("\n") + "\n"
+    );
+
+    const certPath = join(scratch, "cert.pem");
+    const keyPath = join(scratch, "key.pem");
+    spawnSync(
+      "openssl",
+      [
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=127.0.0.1",
+        "-keyout",
+        keyPath,
+        "-out",
+        certPath,
+      ],
+      { stdio: "ignore" }
+    );
+
+    mkdirSync(desktopDir, { recursive: true });
+    mkdirSync(phoneDir, { recursive: true });
+    const desktopShot = join(desktopDir, "home.png");
+    const phoneShot = join(phoneDir, "home.png");
+    const resultPath = join(out, "result.json");
+    writeFileSync(desktopShot, "previous-desktop");
+    writeFileSync(phoneShot, "previous-phone");
+    writeFileSync(resultPath, '{"previous":true}\n');
+    chmodSync(phoneDir, 0o555);
+
+    spawnSync("git", ["init", "-b", "main"], { cwd: repo });
+    spawnSync("git", ["config", "user.email", "test@example.test"], {
+      cwd: repo,
+    });
+    spawnSync("git", ["config", "user.name", "Test"], { cwd: repo });
+    spawnSync("git", ["add", "atlas", "tests"], { cwd: repo });
+    spawnSync("git", ["commit", "-m", "fixture"], { cwd: repo });
+
+    const run = spawnSync("node", ["tests/atlas/capture.mjs"], {
+      cwd: repo,
+      env: {
+        ...process.env,
+        ATLAS_OUT: out,
+        ATLAS_ONLY: "home",
+        ATLAS_COMMIT: "0".repeat(40),
+        ATLAS_CERT: certPath,
+      },
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain("Atlas: captured desktop/home");
+    expect(run.stderr).toContain("Atlas: captured phone/home");
+    expect(readFileSync(desktopShot, "utf8")).toBe("previous-desktop");
+    expect(readFileSync(phoneShot, "utf8")).toBe("previous-phone");
+    expect(readFileSync(resultPath, "utf8")).toBe('{"previous":true}\n');
+    expect(readdirSync(desktopDir)).toEqual(["home.png"]);
+  } finally {
+    chmodSync(phoneDir, 0o755);
     rmSync(scratch, { recursive: true, force: true });
   }
 });

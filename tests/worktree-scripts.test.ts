@@ -34,7 +34,10 @@ function makeTempRepo() {
   git(repo, ["config", "user.email", "test@example.test"]);
   git(repo, ["config", "user.name", "Test User"]);
   writeFileSync(join(repo, "README.md"), "hello\n");
-  writeFileSync(join(repo, ".gitignore"), ".worktrees/\n.env\n");
+  writeFileSync(
+    join(repo, ".gitignore"),
+    ".worktrees/\n.env\n.env.*\n!.env.example\n.dev.vars\n.dev.vars.*\n"
+  );
   git(repo, ["add", "README.md", ".gitignore"]);
   git(repo, ["commit", "-m", "initial"]);
   git(repo, ["remote", "add", "origin", remote]);
@@ -98,6 +101,17 @@ describe("worktree scripts", () => {
       git(repo, ["worktree", "add", "-b", "feat/env", envWt, "origin/main"]);
       writeFileSync(join(envWt, ".env"), "LOCAL_SECRET=1\n");
 
+      const upperEnvWt = join(worktreesDir, "upper-env-merged");
+      git(repo, [
+        "worktree",
+        "add",
+        "-b",
+        "feat/upper-env",
+        upperEnvWt,
+        "origin/main",
+      ]);
+      writeFileSync(join(upperEnvWt, ".ENV"), "UPPER_SECRET=1\n");
+
       const configEnvWt = join(worktreesDir, "config-env-merged");
       git(repo, [
         "worktree",
@@ -108,7 +122,18 @@ describe("worktree scripts", () => {
         "origin/main",
       ]);
       mkdirSync(join(configEnvWt, "config"), { recursive: true });
-      writeFileSync(join(configEnvWt, "config/.env"), "CONFIG_SECRET=1\n");
+      writeFileSync(join(configEnvWt, "config/.ENV"), "CONFIG_SECRET=1\n");
+
+      const mixedDevVarsWt = join(worktreesDir, "mixed-dev-vars-merged");
+      git(repo, [
+        "worktree",
+        "add",
+        "-b",
+        "feat/mixed-dev-vars",
+        mixedDevVarsWt,
+        "origin/main",
+      ]);
+      writeFileSync(join(mixedDevVarsWt, ".Dev.Vars"), "MIXED_SECRET=1\n");
 
       const devVarsWt = join(worktreesDir, "dev-vars-merged");
       git(repo, [
@@ -183,17 +208,66 @@ describe("worktree scripts", () => {
       expect(existsSync(join(nestedWt, "nested.txt"))).toBe(true);
       expect(existsSync(envWt)).toBe(true);
       expect(existsSync(join(envWt, ".env"))).toBe(true);
+      expect(existsSync(upperEnvWt)).toBe(true);
+      expect(existsSync(join(upperEnvWt, ".ENV"))).toBe(true);
       expect(existsSync(configEnvWt)).toBe(true);
-      expect(existsSync(join(configEnvWt, "config/.env"))).toBe(true);
+      expect(existsSync(join(configEnvWt, "config/.ENV"))).toBe(true);
+      expect(existsSync(mixedDevVarsWt)).toBe(true);
+      expect(existsSync(join(mixedDevVarsWt, ".Dev.Vars"))).toBe(true);
       expect(existsSync(devVarsWt)).toBe(true);
       expect(existsSync(join(devVarsWt, "packages/local/.dev.vars"))).toBe(
         true
+      );
+      expect(run.stdout).toContain(
+        "contains local env file packages/local/.dev.vars"
       );
       expect(existsSync(cleanParentWt)).toBe(true);
       expect(existsSync(cleanNestedWt)).toBe(true);
       expect(existsSync(lockedWt)).toBe(true);
       expect(existsSync(unmergedWt)).toBe(true);
-      expect(run.stdout).toContain("Summary: 1 removed, 8 kept.");
+      expect(run.stdout).toContain("Summary: 1 removed, 10 kept.");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed and keeps worktrees when scanning for local env files fails", () => {
+    const { base, repo } = makeTempRepo();
+    try {
+      const worktreesDir = join(repo, ".worktrees");
+      mkdirSync(worktreesDir, { recursive: true });
+
+      const cleanWt = join(worktreesDir, "clean-merged");
+      git(repo, [
+        "worktree",
+        "add",
+        "-b",
+        "feat/clean",
+        cleanWt,
+        "origin/main",
+      ]);
+
+      const envWt = join(worktreesDir, "env-merged");
+      git(repo, ["worktree", "add", "-b", "feat/env", envWt, "origin/main"]);
+      writeFileSync(join(envWt, ".env"), "LOCAL_SECRET=1\n");
+
+      const binDir = join(base, "bin");
+      mkdirSync(binDir, { recursive: true });
+      const stubFind = join(binDir, "find");
+      writeFileSync(stubFind, "#!/bin/sh\nexit 1\n");
+      chmodSync(stubFind, 0o755);
+
+      const run = spawnSync("/bin/bash", [pruneScript], {
+        cwd: repo,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ""}` },
+      });
+      expect(run.status, run.stderr + run.stdout).toBe(0);
+      expect(existsSync(cleanWt)).toBe(true);
+      expect(existsSync(envWt)).toBe(true);
+      expect(existsSync(join(envWt, ".env"))).toBe(true);
+      expect(run.stdout).toContain("could not scan for local env files");
+      expect(run.stdout).toContain("Summary: 0 removed, 2 kept.");
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

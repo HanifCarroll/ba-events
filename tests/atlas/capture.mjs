@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import {
+  access,
   cp,
   mkdir,
   mkdtemp,
@@ -135,6 +136,139 @@ async function withPages(browser, origin, viewport, scenario, run) {
   }
 }
 
+async function fileExists(path) {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function publishOutputsTransactionally(stage, states, failures, unknown) {
+  await mkdir(out, { recursive: true });
+  const stamp = `${process.pid}.${Date.now()}`;
+  const replacements = [];
+  const removals = [];
+  let idx = 0;
+
+  for (const state of states) {
+    if (failures.has(state.id)) {
+      for (const [, image] of imagesOf(state)) {
+        const target = join(out, image);
+        removals.push({
+          target,
+          backup: `${target}.${stamp}.${idx++}.bak`,
+        });
+      }
+    } else {
+      for (const [, image] of imagesOf(state)) {
+        const target = join(out, image);
+        const id = idx++;
+        replacements.push({
+          source: join(stage, image),
+          target,
+          temp: `${target}.${stamp}.${id}.tmp`,
+          backup: `${target}.${stamp}.${id}.bak`,
+        });
+      }
+    }
+  }
+
+  const resultTarget = join(out, "result.json");
+  const resultId = idx++;
+  replacements.push({
+    content:
+      JSON.stringify({
+        commit: process.env.ATLAS_COMMIT,
+        captured: states
+          .filter(({ id }) => !failures.has(id))
+          .map(({ id }) => id),
+        failed: [
+          ...unknown,
+          ...[...failures].map(([id, reason]) => ({ id, reason })),
+        ],
+      }) + "\n",
+    target: resultTarget,
+    temp: `${resultTarget}.${stamp}.${resultId}.tmp`,
+    backup: `${resultTarget}.${stamp}.${resultId}.bak`,
+  });
+
+  // Phase 1: prepare every destination temp file before modifying any existing output.
+  const preparedTemps = [];
+  try {
+    for (const item of replacements) {
+      await mkdir(dirname(item.target), { recursive: true });
+      if (item.source !== undefined) {
+        await cp(item.source, item.temp);
+      } else {
+        await writeFile(item.temp, item.content);
+      }
+      preparedTemps.push(item.temp);
+    }
+  } catch (error) {
+    await Promise.all(
+      preparedTemps.map((temp) => rm(temp, { force: true }).catch(() => {}))
+    );
+    throw error;
+  }
+
+  // Phase 2: swap backups and replacements, rolling back every change on any rename error.
+  const applied = [];
+  try {
+    for (const item of replacements) {
+      const existed = await fileExists(item.target);
+      if (existed) {
+        await rename(item.target, item.backup);
+        applied.push({
+          target: item.target,
+          backup: item.backup,
+          existed: true,
+        });
+      }
+      await rename(item.temp, item.target);
+      if (!existed) {
+        applied.push({
+          target: item.target,
+          backup: item.backup,
+          existed: false,
+        });
+      }
+    }
+    for (const item of removals) {
+      const existed = await fileExists(item.target);
+      if (existed) {
+        await rename(item.target, item.backup);
+        applied.push({
+          target: item.target,
+          backup: item.backup,
+          existed: true,
+        });
+      }
+    }
+  } catch (error) {
+    for (let i = applied.length - 1; i >= 0; i--) {
+      const entry = applied[i];
+      if (entry.existed) {
+        await rename(entry.backup, entry.target).catch(() => {});
+      } else {
+        await rm(entry.target, { force: true }).catch(() => {});
+      }
+    }
+    await Promise.all(
+      preparedTemps.map((temp) => rm(temp, { force: true }).catch(() => {}))
+    );
+    throw error;
+  }
+
+  await Promise.all(
+    applied
+      .filter((entry) => entry.existed)
+      .map((entry) => rm(entry.backup, { force: true }).catch(() => {}))
+  );
+  return failures.size || unknown.length ? 2 : 0;
+}
+
 async function capture() {
   const known = new Set(scenarios.flatMap(({ steps }) => Object.keys(steps)));
   for (const state of states) {
@@ -261,30 +395,11 @@ async function capture() {
     } finally {
       await browser.close();
     }
-    await mkdir(out, { recursive: true });
-    for (const state of states) {
-      if (failures.has(state.id)) {
-        for (const [, image] of imagesOf(state))
-          await rm(join(out, image), { force: true });
-      } else {
-        for (const [, image] of imagesOf(state)) {
-          const source = join(stage, image);
-          const target = join(out, image);
-          await mkdir(dirname(target), { recursive: true });
-          const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
-          try {
-            await cp(source, temp);
-            await rename(temp, target);
-          } catch (error) {
-            await rm(temp, { force: true }).catch(() => undefined);
-            throw error;
-          }
-        }
-      }
-    }
-    return await result(
-      states.filter(({ id }) => !failures.has(id)).map(({ id }) => id),
-      [...unknown, ...[...failures].map(([id, reason]) => ({ id, reason }))]
+    return await publishOutputsTransactionally(
+      stage,
+      states,
+      failures,
+      unknown
     );
   } finally {
     await rm(stage, { recursive: true, force: true });

@@ -80,21 +80,6 @@ has_nested_worktree() {
   return 1
 }
 
-find_local_env_file() {
-  local wt=$1
-  local found
-  found=$(find "$wt" \
-    \( -name .git -o -name node_modules \) -prune -o \
-    \( -name '.env' -o -name '.env.*' -o -name '.dev.vars' -o -name '.dev.vars.*' \) \
-    ! -name '.env.example' \
-    -print -quit 2>/dev/null || true)
-  if [[ -n "$found" ]]; then
-    printf '%s\n' "${found#"$wt/"}"
-    return 0
-  fi
-  return 1
-}
-
 process_worktree() {
   local wt=$1
   local wt_real=$2
@@ -137,9 +122,20 @@ process_worktree() {
     skipped=$((skipped + 1))
     return 0
   fi
-  local env_file
-  if env_file=$(find_local_env_file "$wt"); then
-    printf 'keep  %s (contains local env file %s)\n' "$wt" "$env_file"
+  local env_out=""
+  local env_rc=0
+  env_out=$(find "$wt" \
+    \( -name .git -o -name node_modules \) -prune -o \
+    \( -iname '.env' -o -iname '.env.*' -o -iname '.dev.vars' -o -iname '.dev.vars.*' \) \
+    ! -iname '.env.example' \
+    -print -quit 2>/dev/null) || env_rc=$?
+  if (( env_rc != 0 )); then
+    printf 'keep  %s (could not scan for local env files)\n' "$wt"
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  if [[ -n "$env_out" ]]; then
+    printf 'keep  %s (contains local env file %s)\n' "$wt" "${env_out#"$wt/"}"
     skipped=$((skipped + 1))
     return 0
   fi
