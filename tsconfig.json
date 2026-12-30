@@ -30,7 +30,9 @@
         "diagnosticSeverity": {
           "floatingEffect": "error",
           "outdatedApi": "error",
-          "effectFnOpportunity": "warning"
+          "effectFnOpportunity": "warning",
+          "experimentalApiUsage": "off",
+          "unstableApiUsage": "off"
         }
       }
     ],

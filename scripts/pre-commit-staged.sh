@@ -44,11 +44,10 @@ while IFS= read -r file; do
 done <<< "$staged_files"
 
 if (( ${#fmt_files[@]} > 0 )); then
-  bunx oxfmt --check "${fmt_files[@]}"
+  bunx --no-install oxfmt --check "${fmt_files[@]}"
 fi
 
 if (( ${#lint_files[@]} > 0 )); then
-  bunx effect-tsgo oxlint --type-aware --deny-warnings "${lint_files[@]}"
-  bunx effect-language-service diagnostics --project tsconfig.json --strict --format text
-  bunx tsc --noEmit
+  bunx --no-install effect-tsgo oxlint --type-aware --deny-warnings "${lint_files[@]}"
+  bunx --no-install effect-tsgo tsc --noEmit
 fi

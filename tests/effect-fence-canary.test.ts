@@ -13,7 +13,10 @@ import { describe, expect, it } from "vitest";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
-function runEffectDiagnostics(tsconfigPath: string): {
+function runEffectOxlint(
+  filePath: string,
+  tsconfigPath: string
+): {
   readonly exitCode: number;
   readonly output: string;
 } {
@@ -21,13 +24,16 @@ function runEffectDiagnostics(tsconfigPath: string): {
     const stdout = execFileSync(
       "bunx",
       [
-        "effect-language-service",
-        "diagnostics",
-        "--project",
+        "--no-install",
+        "effect-tsgo",
+        "oxlint",
+        "--type-aware",
+        "--deny-warnings",
+        "--tsconfig",
         tsconfigPath,
-        "--strict",
-        "--format",
-        "text",
+        "-c",
+        path.join(repoRoot, "oxlint.config.ts"),
+        filePath,
       ],
       {
         cwd: repoRoot,
@@ -60,10 +66,11 @@ describe("Effect language-service fence canary", () => {
       const srcDir = path.join(workDir, "src");
       mkdirSync(srcDir, { recursive: true });
 
-      const makeProject = (name: string, fileContent: string) => {
+      const makeFixture = (name: string, fileContent: string) => {
         const dir = path.join(srcDir, name);
         mkdirSync(dir, { recursive: true });
-        writeFileSync(path.join(dir, "index.ts"), fileContent);
+        const filePath = path.join(dir, "index.ts");
+        writeFileSync(filePath, fileContent);
         const tsconfig = path.join(dir, "tsconfig.json");
         writeFileSync(
           tsconfig,
@@ -77,10 +84,10 @@ describe("Effect language-service fence canary", () => {
             2
           )
         );
-        return tsconfig;
+        return { filePath, tsconfig };
       };
 
-      const floatingTsconfig = makeProject(
+      const floating = makeFixture(
         "floating",
         `import { Effect } from "effect";
 export const run = Effect.fn("canary.floating")(function* () {
@@ -89,11 +96,14 @@ export const run = Effect.fn("canary.floating")(function* () {
 });
 `
       );
-      const floatingResult = runEffectDiagnostics(floatingTsconfig);
+      const floatingResult = runEffectOxlint(
+        floating.filePath,
+        floating.tsconfig
+      );
       expect(floatingResult.exitCode).not.toBe(0);
-      expect(floatingResult.output).toContain("floatingEffect");
+      expect(floatingResult.output).toContain("floating-effect");
 
-      const missingSpanTsconfig = makeProject(
+      const missingSpan = makeFixture(
         "missing-span",
         `import { Effect } from "effect";
 export const untraced = () =>
@@ -102,11 +112,14 @@ export const untraced = () =>
   });
 `
       );
-      const missingSpanResult = runEffectDiagnostics(missingSpanTsconfig);
+      const missingSpanResult = runEffectOxlint(
+        missingSpan.filePath,
+        missingSpan.tsconfig
+      );
       expect(missingSpanResult.exitCode).not.toBe(0);
-      expect(missingSpanResult.output).toContain("effectFnOpportunity");
+      expect(missingSpanResult.output).toContain("effect-fn-opportunity");
 
-      const cleanTsconfig = makeProject(
+      const clean = makeFixture(
         "clean",
         `import { Effect } from "effect";
 export const clean = Effect.fn("canary.clean")(function* () {
@@ -114,7 +127,7 @@ export const clean = Effect.fn("canary.clean")(function* () {
 });
 `
       );
-      const cleanResult = runEffectDiagnostics(cleanTsconfig);
+      const cleanResult = runEffectOxlint(clean.filePath, clean.tsconfig);
       expect(cleanResult.exitCode).toBe(0);
     } finally {
       rmSync(workDir, { recursive: true, force: true });

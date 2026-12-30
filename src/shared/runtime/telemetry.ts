@@ -1,9 +1,6 @@
 import { Clock, Context, Effect, Layer } from "effect";
 
-import {
-  flushLangfuse,
-  type ConciergeTraceContext,
-} from "#shared/lib/ai/langfuse.server.ts";
+import type { ConciergeTraceContext } from "#shared/lib/ai/langfuse.server.ts";
 import { logger } from "#shared/lib/logger.ts";
 
 export interface TelemetryEvent {
@@ -37,7 +34,11 @@ export class Telemetry extends Context.Service<Telemetry, TelemetryInterface>()(
           timestamp: new Date(timestampMs).toISOString(),
         });
       }),
-      flush: Effect.promise(() => flushLangfuse()),
+      flush: Effect.promise(() =>
+        import("#shared/lib/ai/langfuse.server.ts").then((mod) =>
+          mod.flushLangfuse()
+        )
+      ),
       traceContext: Effect.fn("Telemetry.traceContext")(
         (ctx: ConciergeTraceContext) => Effect.succeed(ctx)
       ),
