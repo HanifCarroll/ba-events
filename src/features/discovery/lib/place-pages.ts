@@ -756,3 +756,36 @@ export function selectRelatedEventCards(
     cards: combined,
   };
 }
+
+/**
+ * Split a venue's upcoming schedule into "Esta semana" and "Próximas semanas"
+ * before applying the display cap so a busy week never hides later occurrences.
+ */
+export function partitionVenueSections(
+  cards: ReadonlyArray<HomeAgendaCardEvent>,
+  weekEndIso: string,
+  headings: { readonly week: string; readonly later: string },
+  limit = 30
+): Array<{
+  heading?: string;
+  cards: HomeAgendaCardEvent[];
+}> {
+  if (cards.length === 0) return [{ cards: [] }];
+  const weekEndMs = Date.parse(weekEndIso);
+  const thisWeek = cards.filter(
+    (card) => Date.parse(card.starts_at) < weekEndMs
+  );
+  const later = cards.filter((card) => Date.parse(card.starts_at) >= weekEndMs);
+  if (thisWeek.length > 0 && later.length > 0) {
+    const laterSlots = Math.min(
+      later.length,
+      Math.max(Math.min(6, limit - 1), limit - thisWeek.length)
+    );
+    const weekSlots = Math.max(0, limit - laterSlots);
+    return [
+      { heading: headings.week, cards: thisWeek.slice(0, weekSlots) },
+      { heading: headings.later, cards: later.slice(0, laterSlots) },
+    ];
+  }
+  return [{ cards: cards.slice(0, limit) }];
+}

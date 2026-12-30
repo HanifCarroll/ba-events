@@ -4,6 +4,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 
 import { pickDescriptionSummary } from "#features/events/lib/description-presentation.ts";
+import { formatDisplayVenueName } from "#features/events/lib/location-presentation.ts";
 import {
   getExternalActionKindForEvent,
   getExternalDestinationLabel,
@@ -56,6 +57,7 @@ export const EventCardProps = Schema.Struct({
   tips: Schema.optional(Schema.Array(Schema.String)),
   locale: Schema.Literals(["es", "en"]),
   userId: Schema.NullOr(Schema.String),
+  inactive: Schema.optional(Schema.Boolean),
 });
 
 export const EventCardEvents = UiSchema.TaggedEnum({
@@ -127,7 +129,9 @@ export const EventCard = Html.component({
       const event = $.props.event as RichEventCardItem;
       const locale: AppLocale = $.props.locale;
       const shareUrl = getEventUrl(event.id);
-      const shareVenue = isPublicLocation(event) ? event.venue_name : null;
+      const shareVenue = isPublicLocation(event)
+        ? formatDisplayVenueName(event.venue_name, event.venue_address)
+        : null;
       const shareText = shareVenue
         ? t(locale, "event_share_text_venue", {
             name: event.name,
@@ -183,15 +187,25 @@ export const EventCard = Html.component({
       props.commentary?.trim() || event.recommendation_reason?.trim() || null;
     const hasDescription = Boolean(summaryDescription);
     const sourceLabel = getSourceLabel(event.source);
+    const displayVenueName = formatDisplayVenueName(
+      event.venue_name,
+      event.venue_address
+    );
     const placeLabel = event.location_hidden
       ? t(locale, "event_location_hidden")
       : event.location_tba
         ? t(locale, "concierge_location_tba")
-        : [event.venue_name, event.venue_neighborhood]
+        : [displayVenueName, event.venue_neighborhood]
             .filter(Boolean)
             .join(" · ") || t(locale, "concierge_location_tba");
     const externalUrl = getExternalEventUrl(event);
-    const externalActionKind = getExternalActionKindForEvent(event);
+    const isInactive =
+      props.inactive === true ||
+      event.status === "past" ||
+      event.status === "canceled";
+    const externalActionKind = isInactive
+      ? "source"
+      : getExternalActionKindForEvent(event);
     const externalDestinationLabel = getExternalDestinationLabel(
       event.source,
       externalUrl
@@ -200,7 +214,7 @@ export const EventCard = Html.component({
       externalActionKind,
       externalDestinationLabel,
       locale,
-      { isPaid: resolveAdmission(event)._tag === "Paid" }
+      { isPaid: !isInactive && resolveAdmission(event)._tag === "Paid" }
     );
     const eventKindLabel = event.event_kind
       ? formatEventKindForLocale(event.event_kind, locale)

@@ -43,11 +43,11 @@ beforeAll(async () => {
   bindTestRequestBindings({ DB: fixture.db });
   await fixture.db.batch([
     fixture.db.prepare(
-      `INSERT INTO venues (id, name, neighborhood, address)
+      `INSERT INTO venues (id, name, neighborhood, address, instagram_handle)
        VALUES
-        ('v-1', 'Sala de Ejemplo', 'Palermo', 'Honduras 4800'),
-        ('v-2', 'Bar Cultural Ejemplo', 'Villa Crespo', '1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414'),
-        ('v-3', '788 Loyola, Buenos Aires, CABA, C1414', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414')`
+        ('v-1', 'Sala de Ejemplo', 'Palermo', 'Honduras 4800', NULL),
+        ('v-2', 'Bar Cultural Ejemplo', 'Villa Crespo', '1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414', NULL),
+        ('v-3', '788 Loyola, Buenos Aires, CABA, C1414', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414', 'loyolademo')`
     ),
     fixture.db
       .prepare(
@@ -67,9 +67,15 @@ beforeAll(async () => {
        VALUES
         ('paid-ig', 'Tributo de Ejemplo', 'instagram', 'v-2', ?, ?, 'scheduled', 'in', 'Show pago.', 'Paid show.', 0, 16000, 'https://www.instagram.com/p/demo/', 'https://example.test/flyer.jpg', 'music'),
         ('paid-ig-ended', 'Tributo Pasado', 'instagram', 'v-2', ?, ?, 'past', 'in', 'Show pasado.', 'Past show.', 0, 16000, 'https://www.instagram.com/p/past/', 'https://example.test/flyer.jpg', 'exhibition'),
-        ('raw-addr-exhibition', 'Muestra en Loyola', 'instagram', 'v-3', ?, ?, 'scheduled', 'in', 'Muestra contemporánea.', 'Contemporary exhibition.', 0, 5000, 'https://www.instagram.com/p/exh/', 'https://example.test/flyer2.jpg', 'exhibition')`
+        ('raw-addr-exhibition', 'Muestra en Loyola', 'instagram', 'v-3', ?, ?, 'scheduled', 'in', 'Muestra contemporánea.', 'Contemporary exhibition.', 0, 5000, 'https://www.instagram.com/p/exh/', 'https://example.test/flyer2.jpg', 'exhibition'),
+        ('paid-ig-passline-ended', 'Muestra Pasada Passline', 'instagram', 'v-2', ?, ?, 'past', 'in', 'Muestra pasada.', 'Past exhibition.', 0, 12000, 'https://www.instagram.com/p/past2/', 'https://example.test/flyer2.jpg', 'exhibition'),
+        ('paid-ig-canceled', 'Show Cancelado IG', 'instagram', 'v-2', ?, ?, 'canceled', 'in', 'Show cancelado.', 'Canceled show.', 0, 15000, 'https://www.instagram.com/p/canceled/', 'https://example.test/flyer.jpg', 'music')`
       )
       .bind(
+        soon,
+        "2026-11-28T01:00:00.000Z",
+        past,
+        "2026-11-26T22:00:00.000Z",
         soon,
         "2026-11-28T01:00:00.000Z",
         past,
@@ -78,7 +84,7 @@ beforeAll(async () => {
         "2026-11-28T01:00:00.000Z"
       ),
     fixture.db.prepare(
-      `UPDATE events SET ticket_url = 'https://www.passline.com/eventos/muestra-demo' WHERE id = 'raw-addr-exhibition'`
+      `UPDATE events SET ticket_url = 'https://www.passline.com/eventos/muestra-demo' WHERE id IN ('raw-addr-exhibition', 'paid-ig-passline-ended')`
     ),
     fixture.db.prepare(
       `UPDATE events SET location_hidden = 1 WHERE id = 'hidden-loc'`
@@ -252,7 +258,15 @@ describe("Effect UI EventDetailPage SSR", () => {
         );
         expect(resPasslineEs.html).toContain("Más muestras");
         expect(resPasslineEs.html).toContain("Loyola 788");
+        expect(resPasslineEs.html).toContain(
+          'aria-label="Instagram de Loyola 788: @loyolademo"'
+        );
         expect(resPasslineEs.html).not.toContain("788 Loyola");
+
+        // Related-event cards on a same-barrio event also format raw-address venue names.
+        const resUpcomingPalermo = yield* renderEventDetail("upcoming", "es");
+        expect(resUpcomingPalermo.html).toContain("Loyola 788");
+        expect(resUpcomingPalermo.html).not.toContain("788 Loyola");
 
         const resPasslineEn = yield* renderEventDetail(
           "raw-addr-exhibition",
@@ -263,10 +277,38 @@ describe("Effect UI EventDetailPage SSR", () => {
         expect(resPasslineEn.html).toContain('href="/en/art-exhibitions"');
         expect(resPasslineEn.html).toContain('href="/en/palermo"');
 
-        // Ended paid Instagram event falls back to "Ver en Instagram".
+        // Ended and canceled events use informational labels without purchase prompts in both locales.
         const resEndedIg = yield* renderEventDetail("paid-ig-ended", "es");
         expect(resEndedIg.html).toContain("Ver en Instagram");
         expect(resEndedIg.html).not.toContain("Entradas e info en Instagram");
+
+        const resEndedPasslineEs = yield* renderEventDetail(
+          "paid-ig-passline-ended",
+          "es"
+        );
+        expect(resEndedPasslineEs.html).toContain("Ver en Passline");
+        expect(resEndedPasslineEs.html).not.toContain("Conseguir entradas");
+
+        const resEndedPasslineEn = yield* renderEventDetail(
+          "paid-ig-passline-ended",
+          "en"
+        );
+        expect(resEndedPasslineEn.html).toContain("View on Passline");
+        expect(resEndedPasslineEn.html).not.toContain("Get tickets");
+
+        const resCanceledEs = yield* renderEventDetail(
+          "paid-ig-canceled",
+          "es"
+        );
+        expect(resCanceledEs.html).toContain("Ver en Instagram");
+        expect(resCanceledEs.html).not.toContain("Entradas e info");
+
+        const resCanceledEn = yield* renderEventDetail(
+          "paid-ig-canceled",
+          "en"
+        );
+        expect(resCanceledEn.html).toContain("View on Instagram");
+        expect(resCanceledEn.html).not.toContain("Tickets &amp; info");
       })
   );
 });

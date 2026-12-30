@@ -454,13 +454,16 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const displayDescription = pickDisplayDescription(event, locale);
         const hasDescription = Boolean(displayDescription?.trim());
         const sourceLabel = getSourceLabel(event.source);
-        const externalActionKind = getExternalActionKindForEvent(event);
+        const isInactiveEvent = followUp.ended || event.status === "canceled";
+        const externalActionKind = isInactiveEvent
+          ? "source"
+          : getExternalActionKindForEvent(event);
         const externalDestinationLabel = getExternalDestinationLabel(
           event.source,
           externalEventUrl
         );
         const isPaidAdmission =
-          !followUp.ended && resolveAdmission(event)._tag === "Paid";
+          !isInactiveEvent && resolveAdmission(event)._tag === "Paid";
         const sourceCtaLabel = getExternalActionLabelForLocale(
           externalActionKind,
           externalDestinationLabel,
@@ -647,7 +650,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                       ? t(locale, "event_location_hidden")
                       : item.location_tba
                         ? t(locale, "concierge_location_tba")
-                        : [item.venue_name, itemBarrio]
+                        : [formatDisplayVenueName(item.venue_name), itemBarrio]
                             .filter(Boolean)
                             .join(" · ") || t(locale, "concierge_location_tba");
                     const itemPrice = formatAdmissionForLocale(item, locale);
@@ -1031,7 +1034,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                               "event_venue_instagram_aria",
                                                               {
                                                                 venue:
-                                                                  event.venue_name ||
+                                                                  displayVenueName ||
                                                                   t(
                                                                     locale,
                                                                     "event_venue_fallback"
@@ -1361,9 +1364,6 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                     h.button
                                       .attrs({
                                         type: "button",
-                                        "aria-pressed": model.flyerZoomed
-                                          ? "true"
-                                          : "false",
                                       })
                                       .class(
                                         "pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card/95 px-4 text-sm font-medium text-foreground shadow-lg hover:border-primary hover:text-primary"

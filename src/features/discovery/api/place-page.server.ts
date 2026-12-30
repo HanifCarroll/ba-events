@@ -27,6 +27,7 @@ import {
   currentPlaceEvents,
   englishBarrioPaths,
   eventsByVenue,
+  partitionVenueSections,
   rankBarrios,
   selectBarrio,
   selectFeaturedBarrios,
@@ -313,21 +314,18 @@ export async function loadVenuePage(
           ? [{ heading: fallbackHeading, cards: fallback.cards }]
           : [];
       }
-      const visible = cards.slice(0, 30);
-      const weekEndMs = Date.parse(snapshot.window.end);
-      const thisWeek = visible.filter(
-        (card) => Date.parse(card.starts_at) < weekEndMs
-      );
-      const later = visible.filter(
-        (card) => Date.parse(card.starts_at) >= weekEndMs
-      );
-      if (thisWeek.length > 0 && later.length > 0) {
-        return [
-          { heading: page.weekHeading, cards: thisWeek },
-          { heading: page.laterHeading, cards: later },
-        ];
-      }
-      return [{ cards: visible }];
+      const formattedCards =
+        displayVenueName !== venue.name
+          ? cards.map((card) =>
+              card.venue_name === venue.name
+                ? { ...card, venue_name: displayVenueName }
+                : card
+            )
+          : cards;
+      return partitionVenueSections(formattedCards, snapshot.window.end, {
+        week: page.weekHeading,
+        later: page.laterHeading,
+      });
     })(),
     info,
     venueProfile,

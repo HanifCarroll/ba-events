@@ -30,6 +30,22 @@ describe("formatDisplayVenueAddress", () => {
         "Armenia 1900, C1152 Cdad. Autónoma de Buenos Aires"
       )
     ).toBe("Armenia 1900");
+    expect(
+      formatDisplayVenueAddress(
+        "Centro Cultural, Loyola, 1200, Buenos Aires, CABA, C1414"
+      )
+    ).toBe("Centro Cultural, Loyola 1200");
+    expect(
+      formatDisplayVenueAddress("788 Loyola, 1414 Buenos Aires, Argentina")
+    ).toBe("Loyola 788");
+    expect(
+      formatDisplayVenueAddress("Av. Corrientes 1530, Buenos Aires, 1042")
+    ).toBe("Av. Corrientes 1530");
+    expect(
+      formatDisplayVenueAddress(
+        "2155 Paraguay, ABG, Cdad. Autónoma de Buenos Aires, C1121"
+      )
+    ).toBe("Paraguay 2155");
   });
 
   it("reorders leading house numbers before numbered BA streets while preserving local order", () => {
@@ -56,6 +72,17 @@ describe("formatDisplayVenueAddress", () => {
     expect(formatDisplayVenueAddress("33 Orientales 1200, CABA")).toBe(
       "33 Orientales 1200"
     );
+    expect(
+      formatDisplayVenueAddress(
+        "2488 11 de Septiembre de 1888, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1428"
+      )
+    ).toBe("11 de Septiembre de 1888 2488");
+    expect(formatDisplayVenueAddress("11 de Septiembre de 1888 2488")).toBe(
+      "11 de Septiembre de 1888 2488"
+    );
+    expect(formatDisplayVenueAddress("Av. Santa Fe y Callao")).toBe(
+      "Av. Santa Fe y Callao"
+    );
     expect(formatDisplayVenueAddress("Fitz Roy 1245")).toBe("Fitz Roy 1245");
   });
 
@@ -74,11 +101,23 @@ describe("formatDisplayVenueName", () => {
       )
     ).toBe("Loyola 788");
     expect(
+      formatDisplayVenueName("788 Loyola, Buenos Aires, CABA, C1414")
+    ).toBe("Loyola 788");
+    expect(
+      formatDisplayVenueName(
+        "788 Loyola",
+        "788 Loyola, Buenos Aires, CABA, C1414"
+      )
+    ).toBe("Loyola 788");
+    expect(
       formatDisplayVenueName(
         "Bar de Fondo Cultural",
         "1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414"
       )
     ).toBe("Bar de Fondo Cultural");
+    expect(formatDisplayVenueName("5 a La Cara", "5 a La Cara")).toBe(
+      "5 a La Cara"
+    );
   });
 });
 

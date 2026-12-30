@@ -333,6 +333,7 @@ export const SavedPageNoDeps = Html.component({
                             variant: "default",
                             locale,
                             userId: props.user?.id ?? null,
+                            inactive: model.filter === "past",
                           },
                           onEmit: {
                             SaveChanged: ({ eventId, saved }) =>

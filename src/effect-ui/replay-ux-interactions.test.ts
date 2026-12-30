@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Router } from "@effect/ui";
-import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, ssr } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
@@ -11,6 +11,7 @@ import {
   type EventKind,
 } from "#shared/lib/event-kind.ts";
 
+import { EventCard } from "./components/chat/EventCard.ts";
 import { NewsletterSignupBox } from "./components/NewsletterSignupBox.ts";
 import { t, type MessageKey } from "./i18n.ts";
 import { AgendaPage } from "./pages/AgendaPage.ts";
@@ -18,6 +19,7 @@ import { EventDetailPage } from "./pages/EventDetailPage.ts";
 import { NewsletterConfirmPage } from "./pages/NewsletterConfirmPage.ts";
 import { AppRoute } from "./routes.ts";
 import { CatalogFeed } from "./services/CatalogFeed.ts";
+import { makeStoryEvent, makeStoryLayer } from "./stories/fixtures.ts";
 
 const { capture } = vi.hoisted(() => ({ capture: vi.fn() }));
 
@@ -186,11 +188,13 @@ describe("mounted replay UX and analytics interactions", () => {
         yield* play
           .expect(HtmlLocator.role("button", { name: "Acercar" }))
           .toExist();
+        yield* play.expect(Locator.attr("aria-pressed", "false")).toBeAbsent();
 
         yield* play.click(HtmlLocator.role("button", { name: "Acercar" }));
         yield* play
           .expect(HtmlLocator.role("button", { name: "Alejar" }))
           .toExist();
+        yield* play.expect(Locator.attr("aria-pressed", "true")).toBeAbsent();
 
         yield* play.click(HtmlLocator.role("button", { name: "Cerrar" }));
         yield* play
@@ -479,5 +483,75 @@ describe("mounted replay UX and analytics interactions", () => {
           )
         )
       )
+  );
+
+  it.effect(
+    "EventCard suppresses purchase prompts for past, canceled, and inactive saved events and formats raw venue names",
+    () =>
+      Effect.gen(function* () {
+        const pastSavedPassline = makeStoryEvent({
+          source: "instagram",
+          price: 12000,
+          is_free: false,
+          status: "scheduled",
+          link: "https://www.instagram.com/p/past-saved/",
+          ticket_url: "https://www.passline.com/eventos/saved-demo",
+          venue_name: "788 Loyola, Buenos Aires, CABA, C1414",
+          venue_address: "788 Loyola, Buenos Aires, CABA, C1414",
+        });
+
+        const playSavedEs = yield* HtmlPlay.make(EventCard, {
+          event: pastSavedPassline,
+          source: "saved_page",
+          variant: "default",
+          locale: "es",
+          userId: null,
+          inactive: true,
+        });
+        yield* playSavedEs
+          .expect(HtmlLocator.role("link", { name: "Ver en Passline" }))
+          .toExist();
+        yield* playSavedEs.expect(Locator.text("Loyola 788")).toExist();
+        const savedHtml = yield* ssr(EventCard, {
+          event: pastSavedPassline,
+          source: "saved_page",
+          variant: "default",
+          locale: "es",
+          userId: null,
+          inactive: true,
+        });
+        expect(savedHtml.html).toContain("Ver en Passline");
+        expect(savedHtml.html).not.toContain("Conseguir entradas");
+        expect(savedHtml.html).toContain("Loyola 788");
+        expect(savedHtml.html).not.toContain("788 Loyola");
+
+        const canceledIgEn = makeStoryEvent({
+          source: "instagram",
+          price: 15000,
+          is_free: false,
+          status: "canceled",
+          link: "https://www.instagram.com/p/canceled-ig/",
+          ticket_url: null,
+        });
+        const playCanceledEn = yield* HtmlPlay.make(EventCard, {
+          event: canceledIgEn,
+          source: "chat",
+          variant: "default",
+          locale: "en",
+          userId: null,
+        });
+        yield* playCanceledEn
+          .expect(HtmlLocator.role("link", { name: "View on Instagram" }))
+          .toExist();
+        const canceledHtml = yield* ssr(EventCard, {
+          event: canceledIgEn,
+          source: "chat",
+          variant: "default",
+          locale: "en",
+          userId: null,
+        });
+        expect(canceledHtml.html).toContain("View on Instagram");
+        expect(canceledHtml.html).not.toContain("Tickets &amp; info");
+      }).pipe(Effect.provide(makeStoryLayer()))
   );
 });

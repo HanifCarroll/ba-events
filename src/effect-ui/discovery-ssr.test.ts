@@ -38,7 +38,7 @@ beforeAll(async () => {
   ).toISOString();
   await fixture.db.batch([
     fixture.db.prepare(
-      `INSERT INTO venues (id, name, neighborhood, address) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro', '788 Loyola, Buenos Aires, CABA, C1414'), ('paused-sala', 'Sala En Pausa', 'Palermo', NULL)`
+      `INSERT INTO venues (id, name, neighborhood, address) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro', '788 Loyola, Buenos Aires, CABA, C1414'), ('raw-addr-sala', '788 Loyola, Buenos Aires, CABA, C1414', 'Villa Crespo', '788 Loyola, Buenos Aires, CABA, C1414'), ('paused-sala', 'Sala En Pausa', 'Palermo', NULL)`
     ),
     fixture.db
       .prepare(
@@ -46,9 +46,17 @@ beforeAll(async () => {
         (id, name, source, starts_at, ends_at, status, scope, image_url, venue_id, is_free, facets, description_summary_es, description_summary_en)
        VALUES
         ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}', 'Muestra gratuita en Almagro.', 'Free exhibition in Almagro.'),
-        ('later-concert', 'Recital del mes próximo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/concert.png', 'fixture-sala', 0, '{"eventType":["music"]}', 'Recital futuro en Almagro.', 'Future concert in Almagro.')`
+        ('later-concert', 'Recital del mes próximo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/concert.png', 'fixture-sala', 0, '{"eventType":["music"]}', 'Recital futuro en Almagro.', 'Future concert in Almagro.'),
+        ('raw-venue-card', 'Noche en Loyola', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/concert.png', 'raw-addr-sala', 1, '{"eventType":["music"]}', 'Música en Villa Crespo.', 'Music in Villa Crespo.')`
       )
-      .bind(futureStart, futureEnd, laterStart, laterEnd),
+      .bind(
+        futureStart,
+        futureEnd,
+        laterStart,
+        laterEnd,
+        futureStart,
+        futureEnd
+      ),
   ]);
 }, 60_000);
 
@@ -388,6 +396,16 @@ describe("Effect UI discovery SSR", () => {
         expect(venue.html).not.toContain("788 Loyola");
         expect(venue.html).toContain("Esta semana");
         expect(venue.html).toContain("Próximas semanas");
+
+        // Venue whose stored name & address are both a raw Google address renders
+        // formatted "Loyola 788" in both heading and agenda cards.
+        const rawVenue = yield* renderDiscovery(
+          "/lugares/788-loyola-buenos-aires-caba-c1414",
+          "es"
+        );
+        expect(rawVenue.html).toContain("Loyola 788");
+        expect(rawVenue.html).toContain("Noche en Loyola");
+        expect(rawVenue.html).not.toContain("788 Loyola, Buenos Aires");
       })
   );
 });
