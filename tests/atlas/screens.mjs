@@ -419,7 +419,7 @@ export const scenarios = [
           .getByRole("textbox", { name: "Contame qué estás buscando" })
           .fill("¿Dónde hay música en vivo en salas chicas?");
         await button(composer(p), "Buscar eventos").click();
-        await p.waitForURL(/\/chat\/[^/?]+$/);
+        await p.waitForURL((url) => /^\/chat\/[^/]+$/.test(url.pathname));
         return button(main(p), "Detener respuesta");
       },
       "chat-results": async ({ p, finishChat }) => {

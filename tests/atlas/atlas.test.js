@@ -308,6 +308,32 @@ test("saved-upcoming requires the selected tab and the featured card on /saved",
   await expect(step({ p })).rejects.toThrow("Upcoming tab not selected");
 });
 
+test("chat-pending accepts a new conversation URL that carries the language", async () => {
+  const step = scenarios.find(({ steps }) =>
+    Object.hasOwn(steps, "chat-pending")
+  ).steps["chat-pending"];
+  const stop = {};
+  const control = { click: vi.fn(), fill: vi.fn() };
+  const composer = { getByRole: () => control };
+  const p = {
+    getByRole: () => ({ getByRole: () => stop }),
+    locator: () => composer,
+    waitForLoadState: vi.fn(),
+    waitForURL: vi.fn(),
+  };
+
+  expect(await step({ p, go: vi.fn() })).toBe(stop);
+  const [isConversation] = p.waitForURL.mock.calls[0];
+  for (const path of ["/chat/abc", "/chat/abc?lang=es"])
+    expect(isConversation(new URL(path, "https://example.test")), path).toBe(
+      true
+    );
+  for (const path of ["/chat", "/chat?lang=es", "/?next=/chat/abc"])
+    expect(isConversation(new URL(path, "https://example.test")), path).toBe(
+      false
+    );
+});
+
 test("the capture plan selects only requested states and reports unknown IDs", () => {
   const { states, unknown } = requestedStates(
     manifest,
