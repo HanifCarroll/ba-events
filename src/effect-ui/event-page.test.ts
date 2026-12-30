@@ -44,7 +44,9 @@ beforeAll(async () => {
   await fixture.db.batch([
     fixture.db.prepare(
       `INSERT INTO venues (id, name, neighborhood, address)
-       VALUES ('v-1', 'Sala de Ejemplo', 'Palermo', 'Honduras 4800')`
+       VALUES
+        ('v-1', 'Sala de Ejemplo', 'Palermo', 'Honduras 4800'),
+        ('v-2', 'Bar Cultural Ejemplo', 'Villa Crespo', '1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414')`
     ),
     fixture.db
       .prepare(
@@ -57,6 +59,14 @@ beforeAll(async () => {
         ('past', 'Show Pasado', 'passline', 'v-1', ?, '2026-11-26T22:00:00.000Z', 'past', 'in', 'Ya pasó.', 'Already ended.', 0)`
       )
       .bind(soon, "2026-11-28T01:00:00.000Z", started, soon, past),
+    fixture.db
+      .prepare(
+        `INSERT INTO events
+        (id, name, source, venue_id, starts_at, ends_at, status, scope, description_display_es, description_display_en, is_free, price, link, image_url, event_kind)
+       VALUES
+        ('paid-ig', 'Tributo de Ejemplo', 'instagram', 'v-2', ?, ?, 'scheduled', 'in', 'Show pago.', 'Paid show.', 0, 16000, 'https://www.instagram.com/p/demo/', 'https://example.test/flyer.jpg', 'music')`
+      )
+      .bind(soon, "2026-11-28T01:00:00.000Z"),
     fixture.db.prepare(
       `UPDATE events SET location_hidden = 1 WHERE id = 'hidden-loc'`
     ),
@@ -185,6 +195,27 @@ describe("Effect UI EventDetailPage SSR", () => {
             (m) => m.name === "robots" && m.content === "noindex, follow"
           )
         ).toBe(true);
+      })
+  );
+
+  it.live(
+    "renders paid Instagram CTA, chat label, flyer lightbox trigger, formatted address, and keep-exploring links",
+    () =>
+      Effect.gen(function* () {
+        const resEs = yield* renderEventDetail("paid-ig", "es");
+        expect(resEs.html).toContain("Entradas e info en Instagram");
+        expect(resEs.html).toContain("Preguntar en el chat");
+        expect(resEs.html).toContain("Ampliar el flyer de Tributo de Ejemplo");
+        expect(resEs.html).toContain("Julián Álvarez 1200");
+        expect(resEs.html).not.toContain("1200 Julián Álvarez");
+        expect(resEs.html).toContain('data-section="event-explore-links"');
+        expect(resEs.html).toContain("Ver qué hay en Villa Crespo");
+        expect(resEs.html).toContain("Más música");
+
+        const resEn = yield* renderEventDetail("paid-ig", "en");
+        expect(resEn.html).toContain("Tickets &amp; info on Instagram");
+        expect(resEn.html).toContain("Ask the chat");
+        expect(resEn.html).toContain("Enlarge flyer for Tributo de Ejemplo");
       })
   );
 });

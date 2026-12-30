@@ -39,6 +39,12 @@ export const CopyToClipboard = Command.make(
     }).pipe(Effect.orElseSucceed(() => false))
 );
 
+export const ShareOutcomeSchema = Schema.Literals([
+  "shared",
+  "copied",
+  "cancelled",
+]);
+
 export const ShareOrCopyUrl = Command.make(
   "ba-events/ShareOrCopyUrl",
   {
@@ -50,19 +56,19 @@ export const ShareOrCopyUrl = Command.make(
   },
   ({ title, text, url }) =>
     Effect.tryPromise({
-      try: async () => {
+      try: async (): Promise<"shared" | "copied" | "cancelled"> => {
         if (typeof navigator !== "undefined" && navigator.share) {
           await navigator.share({ title, text, url });
-          return false;
+          return "shared";
         }
         if (typeof navigator !== "undefined" && navigator.clipboard) {
           await navigator.clipboard.writeText(url);
-          return true;
+          return "copied";
         }
-        return false;
+        return "cancelled";
       },
-      catch: () => false,
-    }).pipe(Effect.orElseSucceed(() => false))
+      catch: () => "cancelled" as const,
+    }).pipe(Effect.orElseSucceed(() => "cancelled" as const))
 );
 
 export const OpenExternalUrl = Command.make(

@@ -5,6 +5,7 @@ import {
   dateNavigation,
   discoveryAlternate,
   footerGroups,
+  topicNavigation,
 } from "#features/discovery/lib/discovery-links.ts";
 import {
   formatVenueProfileChips,
@@ -16,6 +17,7 @@ import { t, type AppLocale } from "../i18n.ts";
 import { BaButton } from "./BaButton.ts";
 import { IconCamera, IconMessageSquare, IconSend } from "./Icons.ts";
 import { PageShell } from "./PageShell.ts";
+import { pillClasses } from "./Pill.ts";
 
 export function CopyText<M>(
   h: Html.H<M>,
@@ -175,6 +177,7 @@ export function DiscoveryShell<M, R>(
 ): View.Content<M, R> {
   const { heading, path, lang, updated, agenda = false, children } = options;
   const navigation = dateNavigation(lang);
+  const topics = topicNavigation(lang);
   const alternate = discoveryAlternate(path);
 
   return h.div
@@ -236,6 +239,42 @@ export function DiscoveryShell<M, R>(
                         )
                         .children(link.label),
                 ])
+              ),
+          agenda &&
+            h.nav
+              .attrs({
+                "aria-label": t(lang, "agenda_topics_nav_label"),
+                "data-section": "agenda-topic-pills",
+              })
+              .class(
+                "flex items-center gap-2 overflow-x-auto pb-1 whitespace-nowrap sm:flex-wrap"
+              )
+              .children(
+                topics.map((topic) =>
+                  topic.href === path
+                    ? h.span
+                        .key(topic.href)
+                        .attr("aria-current", "page")
+                        .class(
+                          pillClasses({
+                            variant: "active",
+                            size: "md",
+                            class: "shrink-0 whitespace-nowrap",
+                          })
+                        )
+                        .children(topic.label)
+                    : h.a
+                        .key(topic.href)
+                        .attr("href", topic.href)
+                        .class(
+                          pillClasses({
+                            variant: "default",
+                            size: "md",
+                            class: "shrink-0 whitespace-nowrap",
+                          })
+                        )
+                        .children(topic.label)
+                )
               ),
         ],
       }),

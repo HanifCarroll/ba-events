@@ -10,7 +10,7 @@ import {
   getExternalLinkType,
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
-import { isFreeAdmission } from "#shared/domain/admission.ts";
+import { isFreeAdmission, resolveAdmission } from "#shared/domain/admission.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import { getEventUrl } from "#shared/lib/utils/url.ts";
@@ -26,6 +26,7 @@ import {
 } from "../../i18n.ts";
 import {
   ShareOrCopyUrl,
+  ShareOutcomeSchema,
   TrackAnalytics,
 } from "../../services/BrowserEffects.ts";
 import { EventArtwork } from "../EventArtwork.ts";
@@ -65,7 +66,7 @@ const EventCardMessage = UiSchema.TaggedEnum({
   ToggledSave: { saved: Schema.Boolean },
   ClickedExternal: { linkType: Schema.String },
   ClickedShare: {},
-  CompletedShare: { copied: Schema.Boolean },
+  CompletedShare: { outcome: ShareOutcomeSchema },
   ResetCopied: {},
 });
 
@@ -138,15 +139,26 @@ export const EventCard = Html.component({
           text: shareText,
           url: shareUrl,
         }).pipe(
-          Command.map((copied) => EventCardMessage.CompletedShare({ copied }))
+          Command.map((outcome) => EventCardMessage.CompletedShare({ outcome }))
         )
       );
     },
 
-    CompletedShare: ($, { copied }) =>
-      copied
-        ? $.evolve({ copied: true }).run(ResetCopiedTimer.make({}))
-        : $.model,
+    CompletedShare: ($, { outcome }) => {
+      if (outcome === "cancelled") return $.model;
+      const event = $.props.event as RichEventCardItem;
+      const trackShare = TrackAnalytics.make({
+        event: "event:shared",
+        props: {
+          event_id: event.id,
+          method: outcome === "shared" ? "web_share" : "clipboard",
+          surface: $.props.source,
+        },
+      });
+      return outcome === "copied"
+        ? $.evolve({ copied: true }).run(trackShare, ResetCopiedTimer.make({}))
+        : $.run(trackShare);
+    },
 
     ResetCopied: ($) => $.evolve({ copied: false }),
   },
@@ -182,7 +194,8 @@ export const EventCard = Html.component({
     const externalActionLabel = getExternalActionLabelForLocale(
       externalActionKind,
       sourceLabel,
-      locale
+      locale,
+      { isPaid: resolveAdmission(event)._tag === "Paid" }
     );
     const eventKindLabel = event.event_kind
       ? formatEventKindForLocale(event.event_kind, locale)

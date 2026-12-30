@@ -1,4 +1,4 @@
-import { Component, Head } from "@effect/ui";
+import { Component, Head, UiSchema } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Cause, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -18,6 +18,7 @@ import { renderHomeAgenda } from "../components/HomeAgenda.ts";
 import { NewsletterSignupBox } from "../components/NewsletterSignupBox.ts";
 import { t } from "../i18n.ts";
 import { AppRoute } from "../routes.ts";
+import { TrackAnalytics } from "../services/BrowserEffects.ts";
 import { DiscoveryAgendaQuery } from "../services/CatalogFeed.ts";
 
 export const AgendaPageProps = Schema.Struct({
@@ -26,11 +27,17 @@ export const AgendaPageProps = Schema.Struct({
   fallbackLocale: Schema.Literals(["es", "en"]),
 });
 
+const AgendaPageMessage = UiSchema.TaggedEnum({
+  ClickedVenueExternalLink: {
+    linkType: Schema.Literals(["venue_instagram", "venue_website"]),
+  },
+});
+
 const AgendaPageDef = Html.component({
   name: "AgendaPage",
   props: AgendaPageProps,
   model: Schema.Null,
-  message: Schema.Never,
+  message: AgendaPageMessage,
   queries: {
     page: {
       query: DiscoveryAgendaQuery,
@@ -41,7 +48,19 @@ const AgendaPageDef = Html.component({
 
 export const AgendaPageNoDeps = AgendaPageDef.make({
   init: () => null,
-  update: ($) => $.model,
+  update: {
+    ClickedVenueExternalLink: ($, { linkType }) =>
+      $.run(
+        TrackAnalytics.make({
+          event: "event:link_clicked",
+          props: {
+            venue_slug: $.props.slug,
+            link_type: linkType,
+            surface: "venue_page",
+          },
+        })
+      ),
+  },
 
   head: ({ queries }) => {
     if (queries.page._tag !== "Success") {
@@ -251,6 +270,19 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                                     : {}),
                                 })
                                 .class("text-primary underline")
+                                .on("click", () =>
+                                  isExternal
+                                    ? AgendaPageMessage.ClickedVenueExternalLink(
+                                        {
+                                          linkType: item.href?.includes(
+                                            "instagram.com"
+                                          )
+                                            ? "venue_instagram"
+                                            : "venue_website",
+                                        }
+                                      )
+                                    : undefined
+                                )
                                 .children(
                                   item.value,
                                   isExternal &&

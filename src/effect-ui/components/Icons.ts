@@ -507,3 +507,6 @@ export const IconFlag: IconSvg = (h, cls = "size-4") =>
     ),
     h.line.attrs({ x1: "4", x2: "4", y1: "22", y2: "15" }),
   ]);
+
+export const IconMaximize2: IconSvg = (h, cls = "size-4") =>
+  svgIcon(h, cls, ["M15 3h6v6", "m21 3-7 7", "m3 21 7-7", "M9 21H3v-6"]);

@@ -1,5 +1,5 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
-import { Button } from "@effect/ui-kit";
+import { Button, Dialog } from "@effect/ui-kit";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Cause, Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -15,7 +15,10 @@ import {
   getExternalLinkType,
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
-import { hasKnownAdmission } from "#shared/domain/admission.ts";
+import {
+  hasKnownAdmission,
+  resolveAdmission,
+} from "#shared/domain/admission.ts";
 import { buildGoogleMapsSearchUrl } from "#shared/domain/links.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { EVENT_KIND_TOPIC_HREF, isEventKind } from "#shared/lib/event-kind.ts";
@@ -35,10 +38,12 @@ import {
   IconArrowUpRight,
   IconCheck,
   IconExternalLink,
+  IconMaximize2,
   IconMessageCircle,
   IconMic,
   IconShare2,
   IconUsersRound,
+  IconX,
 } from "../components/Icons.ts";
 import { renderMarkdownView } from "../components/MarkdownContent.ts";
 import { NewsletterSignupBox } from "../components/NewsletterSignupBox.ts";
@@ -61,6 +66,7 @@ import { AppRoute } from "../routes.ts";
 import {
   OpenExternalUrl,
   ShareOrCopyUrl,
+  ShareOutcomeSchema,
   TrackAgendaCard,
   TrackAnalytics,
   TrackEventAgenda,
@@ -88,9 +94,12 @@ const EventDetailMessage = UiSchema.TaggedEnum({
     text: Schema.String,
     url: Schema.String,
   },
-  CompletedShare: { copied: Schema.Boolean },
+  CompletedShare: { outcome: ShareOutcomeSchema },
   ResetCopied: {},
   ClickedMaps: { url: Schema.String },
+  ClickedVenueInstagram: {},
+  OpenedFlyer: {},
+  ClosedFlyer: {},
   ClickedAgendaFollowUp: { kind: Schema.Literals(["barrio", "city"]) },
   ClickedRelatedCard: { targetEventId: Schema.String },
 });
@@ -104,7 +113,7 @@ const ResetCopiedAfterDelay = Command.make(
 const EventDetailDef = Html.component({
   name: "EventDetailPage",
   props: EventDetailPageProps,
-  model: Schema.Struct({ copied: Schema.Boolean }),
+  model: Schema.Struct({ copied: Schema.Boolean, flyerOpen: Schema.Boolean }),
   message: EventDetailMessage,
   events: EventDetailEvents,
   queries: {
@@ -116,14 +125,18 @@ const EventDetailDef = Html.component({
 });
 
 export const EventDetailPageNoDeps = EventDetailDef.make({
-  init: () => ({ copied: false }),
+  init: () => ({ copied: false, flyerOpen: false }),
 
   update: {
     ClickedExternal: ($, { url, linkType }) =>
       $.run(
         TrackAnalytics.make({
           event: "event:link_clicked",
-          props: { event_id: $.props.eventId, link_type: linkType },
+          props: {
+            event_id: $.props.eventId,
+            link_type: linkType,
+            surface: "event_detail",
+          },
         }),
         OpenExternalUrl.make({ url })
       ),
@@ -148,18 +161,60 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
     ClickedShare: ($, { title, text, url }) =>
       $.run(
         ShareOrCopyUrl.make({ title, text, url }).pipe(
-          Command.map((copied) => EventDetailMessage.CompletedShare({ copied }))
+          Command.map((outcome) =>
+            EventDetailMessage.CompletedShare({ outcome })
+          )
         )
       ),
 
-    CompletedShare: ($, { copied }) =>
-      copied
-        ? $.evolve({ copied: true }).run(ResetCopiedAfterDelay.make({}))
-        : $.model,
+    CompletedShare: ($, { outcome }) => {
+      if (outcome === "cancelled") return $.model;
+      const trackShare = TrackAnalytics.make({
+        event: "event:shared",
+        props: {
+          event_id: $.props.eventId,
+          method: outcome === "shared" ? "web_share" : "clipboard",
+          surface: "event_detail",
+        },
+      });
+      return outcome === "copied"
+        ? $.evolve({ copied: true }).run(
+            trackShare,
+            ResetCopiedAfterDelay.make({})
+          )
+        : $.run(trackShare);
+    },
 
     ResetCopied: ($) => $.evolve({ copied: false }),
 
-    ClickedMaps: ($, { url }) => $.run(OpenExternalUrl.make({ url })),
+    ClickedMaps: ($, { url }) =>
+      $.run(
+        TrackAnalytics.make({
+          event: "event:link_clicked",
+          props: {
+            event_id: $.props.eventId,
+            link_type: "maps",
+            surface: "event_detail",
+          },
+        }),
+        OpenExternalUrl.make({ url })
+      ),
+
+    ClickedVenueInstagram: ($) =>
+      $.run(
+        TrackAnalytics.make({
+          event: "event:link_clicked",
+          props: {
+            event_id: $.props.eventId,
+            link_type: "venue_instagram",
+            surface: "event_detail",
+          },
+        })
+      ),
+
+    OpenedFlyer: ($) => $.evolve({ flyerOpen: true }),
+
+    ClosedFlyer: ($) => $.evolve({ flyerOpen: false }),
 
     ClickedAgendaFollowUp: ($, { kind }) =>
       $.run(
@@ -350,6 +405,9 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
           ?.map(({ name }) => name)
           .join(", ");
         const externalEventUrl = getExternalEventUrl(event);
+        const detailImageUrl = event.image_url
+          ? resolveSiteUrl(event.image_url)
+          : null;
         const publicLoc = isPublicLocation(event);
         const address = event.venue_address || event.venue_name;
         const mapUrl =
@@ -361,10 +419,12 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const hasDescription = Boolean(displayDescription?.trim());
         const sourceLabel = getSourceLabel(event.source);
         const externalActionKind = getExternalActionKind(event.source);
+        const isPaidAdmission = resolveAdmission(event)._tag === "Paid";
         const sourceCtaLabel = getExternalActionLabelForLocale(
           externalActionKind,
           sourceLabel,
-          locale
+          locale,
+          { isPaid: isPaidAdmission }
         );
         const distinctVenueAddress = getDistinctVenueAddress(
           event.venue_name,
@@ -691,23 +751,42 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                   .children(
                     event.image_url &&
                       h.div.class("lg:sticky lg:top-8").children(
-                        EventArtwork(h, {
-                          key: `detail-art-${event.id}`,
-                          props: {
-                            eventId: event.id,
-                            sizes:
-                              "(min-width: 1280px) 464px, (min-width: 1024px) 400px, calc(100vw - 32px)",
-                            imageUrl: resolveSiteUrl(event.image_url),
-                            imageWidth: event.image_width ?? null,
-                            imageHeight: event.image_height ?? null,
-                            aspectRatio: "4 / 5",
-                            blurFill: true,
-                            alt: event.name,
-                            loading: "eager",
-                            fetchpriority: "high",
-                            className: "w-full rounded-none! bg-popover!",
-                          },
-                        })
+                        h.button
+                          .attrs({
+                            type: "button",
+                            "aria-label": t(locale, "event_enlarge_flyer", {
+                              name: event.name,
+                            }),
+                          })
+                          .class(
+                            "group relative block w-full cursor-zoom-in text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          )
+                          .on("click", EventDetailMessage.OpenedFlyer())
+                          .children(
+                            EventArtwork(h, {
+                              key: `detail-art-${event.id}`,
+                              props: {
+                                eventId: event.id,
+                                sizes:
+                                  "(min-width: 1280px) 464px, (min-width: 1024px) 400px, calc(100vw - 32px)",
+                                imageUrl: resolveSiteUrl(event.image_url),
+                                imageWidth: event.image_width ?? null,
+                                imageHeight: event.image_height ?? null,
+                                aspectRatio: "4 / 5",
+                                blurFill: true,
+                                alt: event.name,
+                                loading: "eager",
+                                fetchpriority: "high",
+                                className: "w-full rounded-none! bg-popover!",
+                              },
+                            }),
+                            h.span
+                              .attr("aria-hidden", "true")
+                              .class(
+                                "pointer-events-none absolute right-2.5 bottom-2.5 inline-flex size-8 items-center justify-center rounded-full border border-border/60 bg-background/80 text-foreground backdrop-blur-xs transition-transform group-hover:scale-105"
+                              )
+                              .children(IconMaximize2(h, "size-4"))
+                          )
                       ),
                     h.section
                       .attr("aria-labelledby", "event-title")
@@ -896,6 +975,10 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                           .class(
                                                             "inline-flex min-h-11 -my-2.5 items-center gap-0.5 font-medium text-primary underline-offset-4 hover:underline"
                                                           )
+                                                          .on(
+                                                            "click",
+                                                            EventDetailMessage.ClickedVenueInstagram()
+                                                          )
                                                           .children(
                                                             h.span.children(
                                                               `@${venueInstagramHandle}`
@@ -988,7 +1071,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                 }),
                               })
                               .class(
-                                "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-primary/60 bg-primary-tint px-5 text-sm font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-tint-hover"
+                                "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-transparent px-5 text-sm font-medium text-foreground transition-colors hover:border-primary hover:bg-card hover:text-primary"
                               )
                               .on(
                                 "click",
@@ -1021,7 +1104,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                               )
                               .children(
                                 IconMessageCircle(h, "size-4 shrink-0"),
-                                h.span.children(t(locale, "home_ask"))
+                                h.span.children(t(locale, "nav_ask_chat"))
                               ),
                             SaveEventButton(h, {
                               key: `save-${event.id}`,
@@ -1078,6 +1161,59 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                               })
                             ),
                         !followUp.ended &&
+                          h.nav
+                            .attrs({
+                              "data-section": "event-explore-links",
+                              "aria-label": t(locale, "event_keep_exploring"),
+                            })
+                            .class(
+                              "mt-7 flex flex-wrap items-center gap-2.5 border-t border-border-subtle pt-5"
+                            )
+                            .children(
+                              h.a
+                                .attrs({ href: followUp.href, hreflang: "es" })
+                                .class(
+                                  "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                                )
+                                .on(
+                                  "click",
+                                  EventDetailMessage.ClickedAgendaFollowUp({
+                                    kind: followUp.kind,
+                                  })
+                                )
+                                .children(
+                                  h.span.children(
+                                    followUp.kind === "barrio" &&
+                                      event.venue_neighborhood
+                                      ? t(locale, "event_barrio_agenda", {
+                                          barrio: event.venue_neighborhood,
+                                        })
+                                      : t(locale, "event_weekly_agenda")
+                                  ),
+                                  IconArrowRight(h, "size-3.5 shrink-0")
+                                ),
+                              eventKindTopicHref &&
+                                eventKindLabel &&
+                                h.a
+                                  .attrs({
+                                    href: eventKindTopicHref,
+                                    hreflang: "es",
+                                  })
+                                  .class(
+                                    "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                                  )
+                                  .children(
+                                    h.span.children(
+                                      t(locale, "event_more_kind", {
+                                        kind: eventKindLabel.toLocaleLowerCase(
+                                          locale === "es" ? "es-AR" : "en-US"
+                                        ),
+                                      })
+                                    ),
+                                    IconArrowRight(h, "size-3.5 shrink-0")
+                                  )
+                            ),
+                        !followUp.ended &&
                           ReportEventIssue(h, {
                             key: `report-${event.id}-${locale}`,
                             props: { eventId: event.id, locale },
@@ -1105,7 +1241,69 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                     signupBarrio: event.venue_neighborhood ?? null,
                     variant: "inline",
                   },
-                })
+                }),
+                detailImageUrl &&
+                  Dialog(h, {
+                    props: { open: model.flyerOpen, modal: true },
+                    onEmit: {
+                      RequestedOpen: () => EventDetailMessage.OpenedFlyer(),
+                      RequestedClose: () => EventDetailMessage.ClosedFlyer(),
+                      Settled: () => undefined,
+                    },
+                    view: (dialog) =>
+                      dialog.portal(h.div)?.children(
+                        dialog.backdrop(
+                          h.div.class(
+                            "fixed inset-0 z-50 bg-background/90 backdrop-blur-xs transition-opacity"
+                          )
+                        ),
+                        dialog
+                          .viewport(
+                            h.div.class(
+                              "fixed inset-0 z-50 flex items-center justify-center p-4"
+                            )
+                          )
+                          .children(
+                            dialog
+                              .popup(
+                                h.div.class(
+                                  "relative flex max-h-[92vh] max-w-[94vw] items-center justify-center outline-none"
+                                )
+                              )
+                              .children(
+                                dialog.title(h.h2.class("sr-only")).children(
+                                  t(locale, "event_flyer_dialog_title", {
+                                    name: event.name,
+                                  })
+                                ),
+                                dialog
+                                  .close(
+                                    h.button
+                                      .attr("type", "button")
+                                      .attr(
+                                        "aria-label",
+                                        t(locale, "dialog_close")
+                                      )
+                                      .class(
+                                        "absolute -top-3 -right-3 z-10 inline-flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg hover:border-primary hover:text-primary"
+                                      )
+                                  )
+                                  .children(IconX(h, "size-5")),
+                                h.img
+                                  .attrs({
+                                    src: detailImageUrl,
+                                    alt: t(locale, "event_image_alt", {
+                                      name: event.name,
+                                    }),
+                                    decoding: "async",
+                                  })
+                                  .class(
+                                    "max-h-[88vh] max-w-[92vw] rounded-sm object-contain shadow-2xl"
+                                  )
+                              )
+                          )
+                      ) ?? h.span.class("hidden"),
+                  })
               )
           );
       },

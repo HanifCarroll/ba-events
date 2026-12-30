@@ -13,8 +13,10 @@ export type AnalyticsEvent =
   | "event:saved"
   | "event:unsaved"
   | "event:link_clicked"
+  | "event:shared"
   | "event:agenda_clicked"
   | "agenda:card_clicked"
+  | "newsletter:subscribed"
   | "feedback:submitted"
   | "telegram:link_clicked"
   | "mcp:signpost_clicked"
@@ -256,5 +258,13 @@ export function trackAgendaCardClick(
   surface: AgendaCardSurface,
   kind: "event_detail" | "source"
 ): void {
+  if (kind === "source") {
+    track("event:link_clicked", {
+      event_id: eventId,
+      link_type: "source",
+      surface,
+    });
+    return;
+  }
   track("agenda:card_clicked", { event_id: eventId, surface, link_kind: kind });
 }

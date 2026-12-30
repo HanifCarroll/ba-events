@@ -45,15 +45,23 @@ export const topicLinks = [
   { label: navEs.topics.film, href: "/agenda/cine" },
 ];
 
-export const englishTopicLinks = [
+export const englishCategoryTopicLinks = [
   { label: navEn.topics.liveMusic, href: "/en/live-music" },
   { label: navEn.topics.jazz, href: "/en/jazz" },
   { label: navEn.topics.markets, href: "/en/markets" },
   { label: navEn.topics.theater, href: "/en/theater" },
   { label: navEn.topics.exhibitions, href: "/en/art-exhibitions" },
+];
+
+export const englishTopicLinks = [
+  ...englishCategoryTopicLinks,
   { label: navEn.venuesShort, href: "/en/venues" },
   ...englishBarrioLinks,
 ];
+
+export function topicNavigation(lang: "es" | "en") {
+  return lang === "en" ? englishCategoryTopicLinks : topicLinks;
+}
 
 export const footerGroups = [
   {

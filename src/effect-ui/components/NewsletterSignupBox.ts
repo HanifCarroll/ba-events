@@ -6,6 +6,7 @@ import { getSampleNewsletterItems } from "#features/newsletter/lib/email-templat
 import { normalizeNewsletterEmail } from "#shared/contracts/newsletter.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 
+import { TrackAnalytics } from "../services/BrowserEffects.ts";
 import {
   SubscribeNewsletterCommand,
   SubscribeNewsletterResult,
@@ -102,7 +103,17 @@ export const NewsletterSignupBoxNoDeps = Html.component({
           email: "",
           website: "",
           error: null,
-        });
+        }).run(
+          TrackAnalytics.make({
+            event: "newsletter:subscribed",
+            props: {
+              signup_path: $.props.signupPath,
+              ...($.props.signupBarrio
+                ? { signup_barrio: $.props.signupBarrio }
+                : {}),
+            },
+          })
+        );
       }
       const error =
         result.message === "rate_limited"

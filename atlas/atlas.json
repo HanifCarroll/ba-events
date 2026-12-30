@@ -4263,7 +4263,8 @@
         "src/effect-ui/components/PageShell.ts",
         "src/effect-ui/components/BaButton.ts",
         "src/effect-ui/components/Pill.ts",
-        "src/effect-ui/components/FormField.ts"
+        "src/effect-ui/components/FormField.ts",
+        "src/features/events/lib/location-presentation.ts"
       ]
     },
     {

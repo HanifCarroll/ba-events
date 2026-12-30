@@ -2,6 +2,7 @@ import {
   agendaDisplayDay,
   selectHomeEvents,
 } from "#features/events/lib/home-feed.ts";
+import { formatDisplayVenueAddress } from "#features/events/lib/location-presentation.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { readLatestCompletedVenueProfile } from "#shared/lib/background/store.server.ts";
 import { getDiscoveryVenues } from "#shared/lib/db/client.server.ts";
@@ -211,7 +212,7 @@ export async function loadVenuePage(
       ? snapshot.window.start
       : first.starts_at
     : undefined;
-  const address = venue.address?.trim();
+  const address = formatDisplayVenueAddress(venue.address) ?? undefined;
   const barrio = venue.neighborhood ?? undefined;
   const site = publicWeb(venue.website);
   const handle = normalizeInstagramHandle(venue.instagram_handle);
@@ -294,11 +295,28 @@ export async function loadVenuePage(
       proxima_fecha: firstDay ? listDate(firstDay) : undefined,
       fecha_actualizacion: readDate(snapshot.asOf),
     },
-    sections: isPaused
-      ? fallback?.cards.length
-        ? [{ heading: fallbackHeading, cards: fallback.cards }]
-        : []
-      : [{ cards: cards.slice(0, 30) }],
+    sections: (() => {
+      if (isPaused) {
+        return fallback?.cards.length
+          ? [{ heading: fallbackHeading, cards: fallback.cards }]
+          : [];
+      }
+      const visible = cards.slice(0, 30);
+      const weekEndMs = Date.parse(snapshot.window.end);
+      const thisWeek = visible.filter(
+        (card) => Date.parse(card.starts_at) < weekEndMs
+      );
+      const later = visible.filter(
+        (card) => Date.parse(card.starts_at) >= weekEndMs
+      );
+      if (thisWeek.length > 0 && later.length > 0) {
+        return [
+          { heading: page.weekHeading, cards: thisWeek },
+          { heading: page.laterHeading, cards: later },
+        ];
+      }
+      return [{ cards: visible }];
+    })(),
     info,
     venueProfile,
     venueSchema: {

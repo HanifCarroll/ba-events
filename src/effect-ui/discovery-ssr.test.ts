@@ -32,18 +32,23 @@ beforeAll(async () => {
   bindTestRequestBindings({ DB: fixture.db });
   const futureStart = new Date(Date.now() + 2 * 3600_000).toISOString();
   const futureEnd = new Date(Date.now() + 5 * 3600_000).toISOString();
+  const laterStart = new Date(Date.now() + 12 * 86_400_000).toISOString();
+  const laterEnd = new Date(
+    Date.now() + 12 * 86_400_000 + 3 * 3600_000
+  ).toISOString();
   await fixture.db.batch([
     fixture.db.prepare(
-      `INSERT INTO venues (id, name, neighborhood) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro'), ('paused-sala', 'Sala En Pausa', 'Palermo')`
+      `INSERT INTO venues (id, name, neighborhood, address) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro', '788 Loyola, Buenos Aires, CABA, C1414'), ('paused-sala', 'Sala En Pausa', 'Palermo', NULL)`
     ),
     fixture.db
       .prepare(
         `INSERT INTO events
         (id, name, source, starts_at, ends_at, status, scope, image_url, venue_id, is_free, facets, description_summary_es, description_summary_en)
        VALUES
-        ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}', 'Muestra gratuita en Almagro.', 'Free exhibition in Almagro.')`
+        ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}', 'Muestra gratuita en Almagro.', 'Free exhibition in Almagro.'),
+        ('later-concert', 'Recital del mes próximo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/concert.png', 'fixture-sala', 0, '{"eventType":["music"]}', 'Recital futuro en Almagro.', 'Future concert in Almagro.')`
       )
-      .bind(futureStart, futureEnd),
+      .bind(futureStart, futureEnd, laterStart, laterEnd),
   ]);
 }, 60_000);
 
@@ -362,6 +367,27 @@ describe("Effect UI discovery SSR", () => {
           );
           expect(callout).toContain(`href="${guide.path}"`);
         }
+      })
+  );
+
+  it.effect(
+    "renders horizontal topic switcher pills on agenda pages and splits venue events into this week vs later",
+    () =>
+      Effect.gen(function* () {
+        const agendaEs = yield* renderDiscovery("/agenda/teatro", "es");
+        expect(agendaEs.html).toContain('data-section="agenda-topic-pills"');
+        expect(agendaEs.html).toContain('href="/agenda/jazz"');
+        expect(agendaEs.html).toContain('aria-current="page"');
+
+        const agendaEn = yield* renderDiscovery("/en/jazz", "en");
+        expect(agendaEn.html).toContain('data-section="agenda-topic-pills"');
+        expect(agendaEn.html).toContain('href="/en/theater"');
+
+        const venue = yield* renderDiscovery("/lugares/sala-de-ejemplo", "es");
+        expect(venue.html).toContain("Loyola 788");
+        expect(venue.html).not.toContain("788 Loyola");
+        expect(venue.html).toContain("Esta semana");
+        expect(venue.html).toContain("Próximas semanas");
       })
   );
 });
