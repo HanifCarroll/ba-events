@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 
+import { prepareHomePagingFixture } from "../tests/support/browser-fixtures.mjs";
 import { launchChromium, withLoopbackApp } from "./lib/browser-harness.mjs";
 
 const explicitUrl = process.argv[2];
@@ -409,13 +410,7 @@ if (explicitUrl) {
       launchOptions: { channel: "chrome" },
     },
     async ({ browser, origin, db }) => {
-      // Seed has 9 Music events inside the 7-day home window; reclassify the 9th so the
-      // Music filter exercises an exact 8-card short desktop grid.
-      await db
-        .prepare(
-          "UPDATE events SET event_kind = 'theater', categories = '[]', facets = '{}' WHERE id = '00000000-0000-4000-8000-000000000031'"
-        )
-        .run();
+      await prepareHomePagingFixture(db);
       await runChecks(browser, new URL(origin));
     }
   );
