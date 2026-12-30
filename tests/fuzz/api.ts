@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 
+import type { D1Database } from "@cloudflare/workers-types";
+
 import { createBaEventosWebHandler } from "../../src/effect-ui/server/BaEventosServerLive.ts";
 import type { ChatTurnBootstrapInput } from "../../src/features/chat/api/turn-authority.ts";
 import { openTelegramEnvelope } from "../../src/features/telegram/envelope.server.ts";
@@ -35,7 +37,10 @@ await runSchemathesis(async (origin: string) => {
       writes++;
       return db.batch(...args);
     },
-  };
+    exec: db.exec.bind(db),
+    withSession: db.withSession.bind(db),
+    dump: db.dump.bind(db),
+  } as unknown as D1Database;
   const webApp = createBaEventosWebHandler({
     env: { DB: trackedDb },
     sessionOverride: (request: Request) =>

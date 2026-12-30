@@ -28,14 +28,14 @@ bun run dev
 bun run test:stories
 ```
 
-`bun run dev` starts the local Effect UI dev server on port 3001, and `bun run test:stories` runs deterministic Spanish and English component story suites using synthetic fixtures. See [Component stories](storybook.md) for story testing details.
+`bun run dev` starts the local Effect UI dev server on port 3001 and automatically seeds a persisted local Miniflare D1 database with synthetic Buenos Aires events and PNG posters (`bun run seed:local --reset` recreates the fixture; set `BA_DEV_NO_SEED=1` to opt out). `bun run test:stories` runs deterministic Spanish and English component story suites using synthetic fixtures. See [Component stories](storybook.md) for story testing details.
 
 ## Reading the operational code
 
 Deployment files, database migrations, channel integrations, and import jobs are included to show how the hosted product works. They are maintainer references, not a supported installation guide. Self-hosting is outside the project’s scope.
 
 - [Chat streaming](chat-streaming.md) explains durable delivery.
-- [The MCP specification](../openspec/specs/public-event-mcp/spec.md) describes public event discovery.
+- [The MCP Worker](../src/mcp-worker/index.ts) exposes public event discovery.
 - [Import/enrichment](event-import-enrichment.md) describes the catalog pipeline.
 - [Deployment](deployment.md) documents the hosted deployment topology.
 

@@ -52,6 +52,7 @@ export const D1_TEST_FILES = [
   "src/shared/lib/db/search-d1.server.test.ts",
   "src/shared/lib/db/vector-sync-metadata.test.ts",
   "src/telegram-worker/index.test.ts",
+  "tests/local-dev-bindings.test.ts",
   "tests/support/d1.test.ts",
 ];
 

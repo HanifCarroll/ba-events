@@ -43,6 +43,7 @@
     "src/**/*.ts",
     "evals/**/*.ts",
     "scripts/**/*.ts",
+    "tests/**/*.ts",
     "vite.config.ts",
     "oxlint.config.ts",
     "oxfmt.config.ts",

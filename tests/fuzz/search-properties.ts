@@ -116,8 +116,9 @@ try {
         expected
       );
       assert.equal(await countEventsWithFilters(filters), expected.length);
+      const { avoidGenres: _ignored, ...filtersWithoutAvoid } = filters;
       assert.equal(
-        await countEventsWithFilters({ ...filters, avoidGenres: undefined }),
+        await countEventsWithFilters(filtersWithoutAvoid),
         withoutAvoid.length
       );
       assert.deepEqual(

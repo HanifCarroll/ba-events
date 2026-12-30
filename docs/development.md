@@ -2,6 +2,17 @@
 
 BA Eventos uses Effect 4.2.1, Effect UI, Vite 8, and TypeScript 6. Bun is the package manager and command runner.
 
+## Local development server
+
+```sh
+bun run dev                # auto-seeds .wrangler/state/local-dev-d1 + PNG artwork on first request
+bun run seed:local         # ensure local D1 + synthetic PNG posters exist (pass --reset to recreate)
+BA_DEV_NO_SEED=1 bun run dev  # skip local dev seeding
+bun run dev:alchemy        # run the Alchemy Cloudflare dev environment
+```
+
+By default `bun run dev` attaches a persisted Miniflare 5 SQLite database, synthetic PNG posters served through `ARTWORK`, and a console-logging `EMAIL` binding so pages render with realistic Buenos Aires data without production credentials. Set `BA_DEV_NO_SEED=1` to skip automatic seeding.
+
 ## Checks
 
 ```sh
@@ -13,6 +24,10 @@ bun run test:fast          # unit + unit-isolated projects only (skips Miniflare
 bun run test:d1            # Miniflare D1 project using a shared pre-migrated SQLite template
 bun run test:tear          # real-workerd Durable Object concurrency suites (50 runs, parallel)
 bun run test:tear:deep     # deeper concurrency suites (200 runs; also nightly in generative.yml)
+bun run test:browser       # all four Playwright checks against the built app (--only <name,...>)
+bun run deps:check         # verify Bun, Playwright, Effect, @effect/ui, and Alchemy version alignment
+bun run wt <slug>          # create .worktrees/<slug> and install locked dependencies
+bun run wt:prune           # remove clean .worktrees/* already merged into origin/main (--dry-run)
 bunx vitest run <path>     # focused Vitest suite
 ```
 
@@ -24,9 +39,11 @@ Unit tests do not require real provider credentials or staging bindings. Orchest
 
 The Reel layout test uses Google Chrome in headless mode with vendored fonts and synthetic artwork. With Chrome installed, run `bun run test src/features/instagram-publisher/reel/project.layout.test.ts`. To use Playwright's Chromium instead, set `PLAYWRIGHT_BROWSERS_PATH` to its install directory. Set `BA_REEL_LAYOUT_STILL` to an absolute PNG path outside the checkout to save the long-venue test frame.
 
-Run `node scripts/check-home-paging-browser.mjs <local-url>` with Chrome installed against an isolated local build seeded with at least 25 homepage cards, exactly eight Music cards, and a small Free view that scrolls less than two viewport heights at 390×844. It checks composer placement with and without JavaScript from 390 to 1440 pixels, mobile paging, back-to-top clearance and footer visibility, and both motion modes. It also checks that returning from event details does not count as a second install-hint visit, and that a late install prompt does not move the first card.
+Run `bun run test:browser` (after `bun run build`) to execute all four Playwright checks sequentially against auto-booted local HTTPS fixtures (`--only recovery,event-agenda,home-paging,agenda-start-date` selects a subset). The individual scripts also remain runnable directly:
 
-Seed an isolated local build with a free, in-scope, scheduled listing with artwork that started on the previous Buenos Aires day and ends after the current time. With Playwright Chromium installed, run `node scripts/check-agenda-start-date-browser.mjs <local-url> <ongoing-event-id> <start-iso>` to verify that the homepage and `/agenda/gratis` show En curso and its actual start date at 390 and 1440 CSS pixels, with the card under Hoy on mobile with JavaScript disabled.
+Run `node scripts/check-home-paging-browser.mjs [<local-url>]` with Chrome installed (or `PLAYWRIGHT_BROWSERS_PATH` set). When `<local-url>` is omitted it boots a seeded HTTPS fixture with 25+ homepage cards, eight Music cards, and a short Free view. It checks composer placement with and without JavaScript from 390 to 1440 pixels, mobile paging, back-to-top clearance and footer visibility, and both motion modes. It also checks that returning from event details does not count as a second install-hint visit, and that a late install prompt does not move the first card.
+
+Run `node scripts/check-agenda-start-date-browser.mjs [<local-url> <ongoing-event-id> <start-iso>]` with Playwright Chromium installed. When arguments are omitted it boots a seeded HTTPS fixture with a free, in-scope, scheduled listing with artwork that started on the previous Buenos Aires day and ends after the current time. It verifies that the homepage and `/agenda/gratis` show En curso and its actual start date at 390 and 1440 CSS pixels, with the card under Hoy on mobile with JavaScript disabled.
 
 To check the event-to-agenda funnel, build with `PUBLIC_POSTHOG_KEY=` and `PUBLIC_POSTHOG_HOST=https://analytics.invalid`, then run `node scripts/check-event-agenda-browser.mjs` with Playwright Chromium installed. The script seeds local D1, runs the built app and PostHog SDK with a fixture key, and intercepts every request. It verifies both navigation and named events without using a live analytics property.
 
@@ -39,9 +56,10 @@ Run the capture from a clean capture worktree on the Pro with Bun 1.3.14, Node 2
 ```sh
 atlas/capture.sh --out "$output"
 bun run atlas:capture --out "$output" --only home,event-detail,chat-results
+bun run atlas:capture --out "$output" --only home --skip-install --skip-build
 ```
 
-Bun installs locked dependencies and builds SvelteKit. Node runs the capture with fixture D1 over HTTPS loopback, intercepts model responses, and sends magic links to a fixture outbox. Capture needs access to Google's public font assets: missing styles or failed font loads trigger a retry rather than a fallback screenshot. If the main checkout or `ATLAS_ENV_DIR` has an `.env`, the runner keeps its temporary copy outside Bun and Vite's lookup and removes it on exit. It never moves or loads the original. Use `PLAYWRIGHT_BROWSERS_PATH` to select an installed Playwright Chromium instead of Chrome.
+Bun installs locked dependencies (reusing `ATLAS_BUN_CACHE`, defaulting to `~/.bun/install/cache`) and builds the Effect UI app unless `--skip-install` or `--skip-build` is passed for fast local iteration. Node runs the capture with fixture D1 over HTTPS loopback, intercepts model responses, and sends magic links to a fixture outbox. Capture needs access to Google's public font assets: missing styles or failed font loads trigger a retry rather than a fallback screenshot. If the main checkout or `ATLAS_ENV_DIR` has an `.env`, the runner keeps its temporary copy outside Bun and Vite's lookup and removes it on exit. It never moves or loads the original. Use `PLAYWRIGHT_BROWSERS_PATH` to select an installed Playwright Chromium instead of Chrome.
 
 `result.json` records the commit and completed or failed states. Exit status `2` means some requested states failed; other nonzero statuses mean setup failed. Keep the output out of Git. `bun run test tests/atlas/atlas.test.js` checks the map, viewport pairs, and page and capture inventories without launching a browser.
 
@@ -85,9 +103,9 @@ node evals/search/inspect-events.ts --staging
 
 ## Contracts and architecture
 
-The exact installed `effect@4.1.4` package provides version-matched guidance in `node_modules/effect/AGENTS.md`, `ai-docs/`, and `src/`. [Effect 4](effect-4.md) documents application boundaries and deliberate exceptions.
+The exact installed `effect@4.2.1` package provides version-matched guidance in `node_modules/effect/AGENTS.md`, `ai-docs/`, and `src/`. [Effect 4](effect-4.md) documents application boundaries and deliberate exceptions.
 
-The main specs under [openspec/specs](../openspec/specs/) are the canonical requirements for product behavior. Changes to observable behavior, persisted shapes, security, compatibility, or channel/search/import/agent contracts belong in the affected specs alongside code and deterministic tests. Implementation-only refactors do not require spec changes. Validate changed specs with `openspec validate --specs --json`; separate proposal/design/task artifacts are not required for work planned outside OpenSpec, and existing active changes retain their lifecycle.
+[The documentation index](README.md) links current architecture, operational runbooks, and historical records under `docs/solutions/`. Changes to observable behavior, persisted shapes, security, compatibility, or channel/search/import/agent contracts belong in the affected docs alongside code and deterministic tests.
 
 [Applied AI engineering work](applied-ai-engineering-work.md) tracks the remaining work for BA Eventos and Casamo, including task status and verification receipts. Local implementation and production release are separate checkpoints. Historical problem-solving records live under `docs/solutions/`; [the documentation index](README.md) links current architecture and archived plans.
 

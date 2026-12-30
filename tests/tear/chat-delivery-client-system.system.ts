@@ -147,39 +147,38 @@ class ClientDriver extends Context.Service<
       };
 
       return ClientDriver.of({
-        act: (action) =>
-          Effect.gen(function* () {
-            if (action.op === "start-stream") {
-              if (status !== "idle") return { ignored: true };
-              void runStream();
-              return { started: true };
+        act: Effect.fnUntraced(function* (action: ClientAction) {
+          if (action.op === "start-stream") {
+            if (status !== "idle") return { ignored: true };
+            void runStream();
+            return { started: true };
+          }
+          if (action.op === "abort-local") {
+            abortController?.abort();
+            return { aborted: true };
+          }
+          return yield* Effect.tryPromise(async () => {
+            try {
+              const res = await globalThis.fetch(
+                new URL(`/api/chat/${TURN_ID}/stop`, cfBaseUrl).href,
+                {
+                  method: "POST",
+                  headers: {
+                    ...deliveryHeaders(identity),
+                    [DELIVERY_OWNER_HEADER]: OWNER,
+                  },
+                }
+              );
+              stopStatus = res.status;
+              return { stopStatus: res.status };
+            } catch (err) {
+              return {
+                stopStatus: 0,
+                error: err instanceof Error ? err.message : String(err),
+              };
             }
-            if (action.op === "abort-local") {
-              abortController?.abort();
-              return { aborted: true };
-            }
-            return yield* Effect.tryPromise(async () => {
-              try {
-                const res = await globalThis.fetch(
-                  new URL(`/api/chat/${TURN_ID}/stop`, cfBaseUrl).href,
-                  {
-                    method: "POST",
-                    headers: {
-                      ...deliveryHeaders(identity),
-                      [DELIVERY_OWNER_HEADER]: OWNER,
-                    },
-                  }
-                );
-                stopStatus = res.status;
-                return { stopStatus: res.status };
-              } catch (err) {
-                return {
-                  stopStatus: 0,
-                  error: err instanceof Error ? err.message : String(err),
-                };
-              }
-            });
-          }),
+          }).pipe(Effect.orDie);
+        }),
         snapshot: Effect.sync(() => ({
           status,
           receivedTypes: [...receivedTypes],
@@ -204,16 +203,14 @@ const client = effectHost<
       Layer.provideMerge(tear.httpClient),
       Layer.provideMerge(tear.runtime)
     ),
-  act: (action) =>
-    Effect.gen(function* () {
-      const d = yield* ClientDriver;
-      return yield* d.act(action);
-    }),
-  observe: () =>
-    Effect.gen(function* () {
-      const d = yield* ClientDriver;
-      return yield* d.snapshot;
-    }),
+  act: Effect.fnUntraced(function* (action: ClientAction) {
+    const d = yield* ClientDriver;
+    return yield* d.act(action);
+  }),
+  observe: Effect.fnUntraced(function* () {
+    const d = yield* ClientDriver;
+    return yield* d.snapshot;
+  }),
 });
 
 type StoredMeta = {
@@ -273,7 +270,7 @@ const cf = cloudflare({
     const file = observer.storageFile(node);
     const metadata = (file.get("metadata") as StoredMeta | undefined) ?? null;
     const events: { sequence: number; data: string }[] = [];
-    for (const [key, value] of file.list("event:")) {
+    for (const [key, value] of file.list({ prefix: "event:" })) {
       if (key.startsWith("event:")) {
         events.push(value as { sequence: number; data: string });
       }
@@ -312,13 +309,13 @@ interface State {
 }
 
 function headerValue(
-  headers: Record<string, string | string[]>,
+  headers: Readonly<Record<string, string | readonly string[]>>,
   name: string
 ): string | undefined {
   const lower = name.toLowerCase();
   for (const [k, v] of Object.entries(headers)) {
     if (k.toLowerCase() === lower) {
-      return Array.isArray(v) ? v[0] : v;
+      return typeof v === "string" ? v : v[0];
     }
   }
   return undefined;

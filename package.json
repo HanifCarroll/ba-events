@@ -21,6 +21,8 @@
   },
   "scripts": {
     "dev": "vite dev --port 3001",
+    "dev:alchemy": "alchemy dev",
+    "seed:local": "bun scripts/seed-local-d1.ts",
     "build": "vite build",
     "deploy": "bun run alchemy:deploy:production",
     "cloudflare:ci": "bun run test && bun run check && git diff --check",
@@ -73,7 +75,11 @@
     "test:tear:deep": "tear test tests/tear/chat-delivery.system.ts tests/tear/telegram-inbox.system.ts tests/tear/chat-delivery-client-system.system.ts --runs 200",
     "test:effect-ui": "vitest run src/effect-ui",
     "test:stories": "vitest run src/effect-ui/stories",
-    "test:browser:recovery": "bun scripts/check-page-script-recovery-browser.mjs"
+    "test:browser": "node scripts/run-browser-checks.mjs",
+    "test:browser:recovery": "bun scripts/check-page-script-recovery-browser.mjs",
+    "wt": "bash scripts/new-worktree.sh",
+    "wt:prune": "bash scripts/prune-worktrees.sh",
+    "deps:check": "node scripts/check-deps-fresh.mjs"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.37",

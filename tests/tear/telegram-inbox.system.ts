@@ -80,13 +80,13 @@ const cf = cloudflare({
     const file = observer.storageFile(node);
     const alarm = file.alarm();
     const items: { key: string; item: StoredInboxItem }[] = [];
-    for (const [key, value] of file.list("item:")) {
+    for (const [key, value] of file.list({ prefix: "item:" })) {
       if (key.startsWith("item:")) {
         items.push({ key, item: value as StoredInboxItem });
       }
     }
     const seen: string[] = [];
-    for (const [key] of file.list("seen:")) {
+    for (const [key] of file.list({ prefix: "seen:" })) {
       if (key.startsWith("seen:")) seen.push(key.slice("seen:".length));
     }
     return {
@@ -344,7 +344,7 @@ export default test<Act, State, { cf: typeof cf }, readonly ["telegram"]>({
         for (const [node, expectedMs] of Object.entries(
           w.state.minExpectedAlarmMs
         )) {
-          if (targetNow >= expectedMs) {
+          if (expectedMs !== undefined && targetNow >= expectedMs) {
             w.state.minExpectedAlarmMs[node] = undefined;
           }
         }

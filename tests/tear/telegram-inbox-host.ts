@@ -73,7 +73,10 @@ type TearTelegramEnv = Env & {
 };
 
 type TelegramInboxRuntimeHandle = {
-  readonly instance: TelegramInbox;
+  readonly instance: {
+    fetch(request: Request): Promise<Response>;
+    alarm(): Promise<void>;
+  };
 };
 
 const TelegramInboxRuntime = Context.Service<TelegramInboxRuntimeHandle>(
@@ -136,16 +139,14 @@ export const telegramInboxDurableObject: EffectDurableObject<
           )
       ),
     })),
-  fetch: (request) =>
-    Effect.gen(function* () {
-      const { instance } = yield* TelegramInboxRuntime;
-      return yield* Effect.tryPromise(() => instance.fetch(request));
-    }),
-  alarm: () =>
-    Effect.gen(function* () {
-      const { instance } = yield* TelegramInboxRuntime;
-      yield* Effect.tryPromise(() => instance.alarm());
-    }),
+  fetch: Effect.fnUntraced(function* (request: Request) {
+    const { instance } = yield* TelegramInboxRuntime;
+    return yield* Effect.tryPromise(() => instance.fetch(request));
+  }),
+  alarm: Effect.fnUntraced(function* () {
+    const { instance } = yield* TelegramInboxRuntime;
+    yield* Effect.tryPromise(() => instance.alarm());
+  }),
 };
 
 export default {

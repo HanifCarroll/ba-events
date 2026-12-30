@@ -78,24 +78,22 @@ export const chatDeliveryDurableObject: EffectDurableObject<
         )
       ),
     })),
-  fetch: (request) =>
-    Effect.gen(function* () {
-      const { instance } = yield* ChatDeliveryRuntime;
-      const url = new URL(request.url);
-      const response = yield* Effect.tryPromise(() => instance.fetch(request));
-      if (
-        url.pathname === DELIVERY_PATH.start ||
-        url.pathname === DELIVERY_PATH.stream
-      ) {
-        return yield* Effect.tryPromise(() => snapshotSseResponse(response));
-      }
-      return response;
-    }),
-  alarm: () =>
-    Effect.gen(function* () {
-      const { instance } = yield* ChatDeliveryRuntime;
-      yield* Effect.tryPromise(() => instance.alarm());
-    }),
+  fetch: Effect.fnUntraced(function* (request: Request) {
+    const { instance } = yield* ChatDeliveryRuntime;
+    const url = new URL(request.url);
+    const response = yield* Effect.tryPromise(() => instance.fetch(request));
+    if (
+      url.pathname === DELIVERY_PATH.start ||
+      url.pathname === DELIVERY_PATH.stream
+    ) {
+      return yield* Effect.tryPromise(() => snapshotSseResponse(response));
+    }
+    return response;
+  }),
+  alarm: Effect.fnUntraced(function* () {
+    const { instance } = yield* ChatDeliveryRuntime;
+    yield* Effect.tryPromise(() => instance.alarm());
+  }),
 };
 
 type WorkerEnv = ChatDeliveryEnv;
