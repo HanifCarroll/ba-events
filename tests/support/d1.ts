@@ -1,4 +1,5 @@
 import childProcess, { type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -68,27 +69,51 @@ function withBunStartLock<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
+const D1_ATTEMPT_ENV_KEY = "BA_D1_MINIFLARE_ATTEMPT";
+
+type ActiveAttempt = {
+  readonly token: string;
+  readonly children: Set<ChildProcess>;
+  readonly onBrokenPipe: (error: unknown) => void;
+};
+
+function isOwnedWorkerdSpawn(
+  args: Parameters<typeof childProcess.spawn>,
+  attemptToken: string
+): boolean {
+  const spawnArgs = Array.isArray(args[1]) ? args[1] : undefined;
+  if (!spawnArgs?.includes("--control-fd=3")) {
+    return false;
+  }
+  const options = (Array.isArray(args[1]) ? args[2] : args[1]) as
+    | childProcess.SpawnOptions
+    | undefined;
+  return options?.env?.[D1_ATTEMPT_ENV_KEY] === attemptToken;
+}
+
 /**
  * Bun 1.3.14 sometimes fails to open a child's extra stdio pipe (`connect ENOENT` on fd 3; about 1 spawn in 10 in a
  * plain `bun` loop). Miniflare reads workerd's ready signal from fd 3 and has no listener for that error, so under
- * Bun-based fuzzing and local diagnostics still need this. While Miniflare starts, listen on fd 3 and kill a
- * workerd whose pipe failed, so the start fails at once and is retried. Callers hold `withBunStartLock` so
- * concurrent startups never overlap or leave the spawn wrapper installed. The Node test runner does not need this.
+ * Bun-based fuzzing and local diagnostics still need this. While Miniflare starts, track only `workerd` processes
+ * tagged with the active attempt's `BA_D1_MINIFLARE_ATTEMPT` token and `--control-fd=3`, listen on fd 3, and kill
+ * a matching `workerd` whose pipe failed so the start fails at once and is retried. Callers hold `withBunStartLock`
+ * so concurrent startups never overlap or leave the spawn wrapper installed. The Node test runner does not need this.
  */
-function watchControlPipes(
-  attemptChildren: Set<ChildProcess>,
-  onBrokenPipe: (error: unknown) => void
-) {
+function watchControlPipes(getActiveAttempt: () => ActiveAttempt | undefined) {
   const spawn = childProcess.spawn;
   childProcess.spawn = ((...args: Parameters<typeof spawn>) => {
     const child = spawn(...args) as ChildProcess;
-    attemptChildren.add(child);
+    const active = getActiveAttempt();
+    if (!active || !isOwnedWorkerdSpawn(args, active.token)) {
+      return child;
+    }
+    active.children.add(child);
     // Miniflare may still be writing config when a timeout or broken pipe kills the child; ignore expected EPIPE.
     child.stdin?.on("error", () => undefined);
     const control = child.stdio[3] as Readable | null | undefined;
     control?.on("error", (error: unknown) => {
       child.kill();
-      onBrokenPipe(error);
+      active.onBrokenPipe(error);
     });
     return child;
   }) as typeof spawn;
@@ -117,10 +142,16 @@ async function disposeWithTimeout(
   }
 }
 
-function createD1MiniflareOptions(persistDir?: string): MiniflareOptions {
+function createD1MiniflareOptions(
+  persistDir?: string,
+  attemptToken?: string
+): MiniflareOptions {
   return {
     logRequests: false,
     telemetry: { enabled: false },
+    ...(attemptToken
+      ? { unsafeRuntimeEnv: { [D1_ATTEMPT_ENV_KEY]: attemptToken } }
+      : {}),
     ...(persistDir ? { resourcePersistencePath: persistDir } : {}),
     workers: [
       {
@@ -161,7 +192,7 @@ type AttemptResources = {
 };
 
 export type StartD1Options = {
-  readonly create?: (persistDir?: string) => Miniflare;
+  readonly create?: (persistDir?: string, attemptToken?: string) => Miniflare;
   readonly verify?: (mf: Miniflare) => Promise<D1Database>;
   readonly timeoutMs?: number;
   readonly disposeTimeoutMs?: number;
@@ -179,8 +210,8 @@ export async function startD1WithRetries(
 ): Promise<{ mf: Miniflare; db: D1Database; cleanup: () => Promise<void> }> {
   const create =
     options.create ??
-    ((persistDir?: string) =>
-      new Miniflare(createD1MiniflareOptions(persistDir)));
+    ((persistDir?: string, attemptToken?: string) =>
+      new Miniflare(createD1MiniflareOptions(persistDir, attemptToken)));
   const verify = options.verify ?? verifyMiniflareReady;
   const timeoutMs = options.timeoutMs ?? START_TIMEOUT_MS;
   const disposeTimeoutMs = options.disposeTimeoutMs ?? DISPOSE_TIMEOUT_MS;
@@ -208,14 +239,8 @@ export async function startD1WithRetries(
 
   return withBunStartLock(async () => {
     let brokenPipes = 0;
-    let rejectBrokenPipe: ((error: Error) => void) | undefined;
-    const attemptChildren = new Set<ChildProcess>();
-    const restore = watchControlPipes(attemptChildren, (error) => {
-      brokenPipes++;
-      rejectBrokenPipe?.(
-        error instanceof Error ? error : new Error(String(error))
-      );
-    });
+    let activeAttempt: ActiveAttempt | undefined;
+    const restore = watchControlPipes(() => activeAttempt);
 
     const runAttempt = async (): Promise<
       | {
@@ -227,9 +252,12 @@ export async function startD1WithRetries(
       | { ok: false; error: unknown }
     > => {
       const attempt = await prepareAttempt();
+      const attemptToken = randomUUID();
+      const attemptChildren = new Set<ChildProcess>();
       let mf: Miniflare | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let settled = false;
+      let rejectBrokenPipe: (error: Error) => void = () => undefined;
       const brokenPipe = new Promise<never>((_resolve, reject) => {
         rejectBrokenPipe = (error) => {
           if (!settled) reject(error);
@@ -247,8 +275,20 @@ export async function startD1WithRetries(
         );
       });
       timedOut.catch(() => undefined);
+      activeAttempt = {
+        token: attemptToken,
+        children: attemptChildren,
+        onBrokenPipe: (error) => {
+          brokenPipes++;
+          if (!settled) {
+            rejectBrokenPipe(
+              error instanceof Error ? error : new Error(String(error))
+            );
+          }
+        },
+      };
       try {
-        mf = create(attempt.persistDir);
+        mf = create(attempt.persistDir, attemptToken);
         const init = verify(mf);
         init.catch(() => undefined);
         const db = await Promise.race([init, timedOut, brokenPipe]);
@@ -273,8 +313,8 @@ export async function startD1WithRetries(
         return { ok: false, error };
       } finally {
         settled = true;
+        activeAttempt = undefined;
         attemptChildren.clear();
-        rejectBrokenPipe = undefined;
         clearTimeout(timer);
       }
     };

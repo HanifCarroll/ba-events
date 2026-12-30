@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Readable } from "node:stream";
 
 import type { D1Database } from "@cloudflare/workers-types";
 import type { Miniflare } from "miniflare";
@@ -215,4 +216,102 @@ it("removes its copied temp directory on dispose, ignores double dispose, and le
       expect(existsSync(process.env.BA_D1_TEMPLATE_PERSIST_DIR)).toBe(true);
     }
   });
+}, 90_000);
+
+it("leaves unrelated concurrent subprocesses untouched when Bun D1 startup fails or times out", async () => {
+  type ExitResult = { code: number | null; signal: NodeJS.Signals | null };
+  const waitForExit = (child: childProcess.ChildProcess) =>
+    new Promise<ExitResult>((resolve) => {
+      child.once("exit", (code, signal) => resolve({ code, signal }));
+    });
+
+  vi.stubGlobal("Bun", {});
+  const originalSpawn = childProcess.spawn;
+  let workerdSpawns = 0;
+  let unrelatedExits: [Promise<ExitResult>, Promise<ExitResult>] | undefined;
+  let unrelatedStdinListeners = -1;
+  let unrelatedControlListeners = -1;
+
+  const wrappedSpawn = ((...args: Parameters<typeof originalSpawn>) => {
+    const child = originalSpawn(...args);
+    const isWorkerd =
+      Array.isArray(args[1]) && args[1].includes("--control-fd=3");
+    if (isWorkerd && workerdSpawns++ === 0) {
+      const unrelatedPlain = childProcess.spawn("/bin/sleep", ["0.25"], {
+        stdio: "ignore",
+      });
+      const unrelatedWithPipe = childProcess.spawn(
+        "/bin/sh",
+        ["-c", "sleep 0.25"],
+        { stdio: ["pipe", "pipe", "pipe", "pipe"] }
+      );
+      unrelatedExits = [
+        waitForExit(unrelatedPlain),
+        waitForExit(unrelatedWithPipe),
+      ];
+      unrelatedStdinListeners =
+        unrelatedWithPipe.stdin?.listenerCount("error") ?? -1;
+      unrelatedControlListeners =
+        (unrelatedWithPipe.stdio[3] as Readable | null)?.listenerCount(
+          "error"
+        ) ?? -1;
+      process.nextTick(() =>
+        child.stdio[3]?.emit(
+          "error",
+          Object.assign(new Error("Failed to connect"), { code: "ENOENT" })
+        )
+      );
+    }
+    return child;
+  }) as typeof originalSpawn;
+  childProcess.spawn = wrappedSpawn;
+
+  try {
+    await withPrivateTmpRoot(async (privateTmp) => {
+      const { db, dispose } = await freshD1();
+      try {
+        expect(
+          await db.prepare("SELECT count(*) AS n FROM users").first("n")
+        ).toBe(0);
+      } finally {
+        await dispose();
+      }
+      expect(readdirSync(privateTmp)).toEqual([]);
+    });
+
+    expect(workerdSpawns).toBe(2);
+    expect(unrelatedStdinListeners).toBe(0);
+    expect(unrelatedControlListeners).toBe(0);
+    expect(unrelatedExits).toBeDefined();
+    expect(await Promise.all(unrelatedExits!)).toEqual([
+      { code: 0, signal: null },
+      { code: 0, signal: null },
+    ]);
+    expect(childProcess.spawn).toBe(wrappedSpawn);
+
+    let timeoutSleepExit: Promise<ExitResult> | undefined;
+    await expect(
+      startD1WithRetries(async () => ({}), {
+        maxAttempts: 1,
+        timeoutMs: 25,
+        disposeTimeoutMs: 25,
+        create: () => {
+          const sleepChild = childProcess.spawn("/bin/sleep", ["0.25"], {
+            stdio: "ignore",
+          });
+          timeoutSleepExit = waitForExit(sleepChild);
+          return {
+            ready: new Promise<void>(() => {}),
+            dispose: async () => undefined,
+          } as unknown as Miniflare;
+        },
+      })
+    ).rejects.toThrow("Miniflare did not start in 1 attempts");
+    expect(timeoutSleepExit).toBeDefined();
+    expect(await timeoutSleepExit!).toEqual({ code: 0, signal: null });
+    expect(childProcess.spawn).toBe(wrappedSpawn);
+  } finally {
+    childProcess.spawn = originalSpawn;
+    vi.unstubAllGlobals();
+  }
 }, 90_000);
