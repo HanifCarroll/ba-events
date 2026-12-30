@@ -2,7 +2,10 @@ import {
   agendaDisplayDay,
   selectHomeEvents,
 } from "#features/events/lib/home-feed.ts";
-import { formatDisplayVenueAddress } from "#features/events/lib/location-presentation.ts";
+import {
+  formatDisplayVenueAddress,
+  formatDisplayVenueName,
+} from "#features/events/lib/location-presentation.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { readLatestCompletedVenueProfile } from "#shared/lib/background/store.server.ts";
 import { getDiscoveryVenues } from "#shared/lib/db/client.server.ts";
@@ -212,7 +215,16 @@ export async function loadVenuePage(
       ? snapshot.window.start
       : first.starts_at
     : undefined;
-  const address = formatDisplayVenueAddress(venue.address) ?? undefined;
+  const displayVenueName =
+    formatDisplayVenueName(venue.name, venue.address) ?? venue.name;
+  const rawDisplayAddress =
+    formatDisplayVenueAddress(venue.address) ?? undefined;
+  const address =
+    rawDisplayAddress &&
+    rawDisplayAddress.toLocaleLowerCase("es-AR") !==
+      displayVenueName.toLocaleLowerCase("es-AR")
+      ? rawDisplayAddress
+      : undefined;
   const barrio = venue.neighborhood ?? undefined;
   const site = publicWeb(venue.website);
   const handle = normalizeInstagramHandle(venue.instagram_handle);
@@ -287,7 +299,7 @@ export async function loadVenuePage(
     extraDetails: fallback?.details ?? [],
     copy: resolvedCopy,
     values: {
-      venue: venue.name,
+      venue: displayVenueName,
       direccion: address || undefined,
       barrio,
       hoy: listDate(snapshot.window.start),
@@ -320,7 +332,7 @@ export async function loadVenuePage(
     info,
     venueProfile,
     venueSchema: {
-      name: venue.name,
+      name: displayVenueName,
       path: `/lugares/${slug}`,
       address: address || undefined,
       neighborhood: barrio,

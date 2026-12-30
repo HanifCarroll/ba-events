@@ -138,9 +138,10 @@ describe("agenda actions", () => {
       link_type: "venue_website",
       surface: "venue_page",
     });
-    track("newsletter:subscribed", {
+    track("newsletter:signup_submitted", {
       signup_path: "/agenda/gratis",
     });
+    track("newsletter:confirmed");
     await vi.waitFor(() =>
       expect(capture.mock.calls).toEqual([
         [
@@ -171,9 +172,15 @@ describe("agenda actions", () => {
           },
         ],
         [
-          "newsletter:subscribed",
+          "newsletter:signup_submitted",
           {
             signup_path: "/agenda/gratis",
+            locale: "es",
+          },
+        ],
+        [
+          "newsletter:confirmed",
+          {
             locale: "es",
           },
         ],

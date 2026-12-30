@@ -4,13 +4,20 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import { Cause, Effect, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
-import { barrioPaths } from "#features/discovery/lib/place-pages.ts";
+import {
+  barrioPaths,
+  englishBarrioPaths,
+} from "#features/discovery/lib/place-pages.ts";
 import { HOME_ARTWORK_SIZES } from "#features/events/lib/artwork-delivery.ts";
 import { pickDisplayDescription } from "#features/events/lib/description-presentation.ts";
 import { buildEventSummary } from "#features/events/lib/event-summary.ts";
-import { getDistinctVenueAddress } from "#features/events/lib/location-presentation.ts";
 import {
-  getExternalActionKind,
+  formatDisplayVenueName,
+  getDistinctVenueAddress,
+} from "#features/events/lib/location-presentation.ts";
+import {
+  getExternalActionKindForEvent,
+  getExternalDestinationLabel,
   getExternalEventUrl,
   getExternalLinkType,
   getSourceLabel,
@@ -21,7 +28,11 @@ import {
 } from "#shared/domain/admission.ts";
 import { buildGoogleMapsSearchUrl } from "#shared/domain/links.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
-import { EVENT_KIND_TOPIC_HREF, isEventKind } from "#shared/lib/event-kind.ts";
+import {
+  EVENT_KIND_TOPIC_HREF,
+  isEventKind,
+  type EventKind,
+} from "#shared/lib/event-kind.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import {
   normalizeInstagramHandle,
@@ -61,7 +72,25 @@ import {
   getExternalActionLabelForLocale,
   t,
   type AppLocale,
+  type MessageKey,
 } from "../i18n.ts";
+
+const MORE_KIND_COPY_KEY: Partial<Record<EventKind, MessageKey>> = {
+  music: "event_more_kind_music",
+  theater: "event_more_kind_theater",
+  exhibition: "event_more_kind_exhibition",
+  fair: "event_more_kind_fair",
+  literature: "event_more_kind_literature",
+  film: "event_more_kind_film",
+  dance: "event_more_kind_dance",
+};
+
+const EN_EVENT_KIND_TOPIC_HREF: Partial<Record<EventKind, string>> = {
+  music: "/en/live-music",
+  theater: "/en/theater",
+  exhibition: "/en/art-exhibitions",
+  fair: "/en/markets",
+};
 import { AppRoute } from "../routes.ts";
 import {
   OpenExternalUrl,
@@ -100,6 +129,7 @@ const EventDetailMessage = UiSchema.TaggedEnum({
   ClickedVenueInstagram: {},
   OpenedFlyer: {},
   ClosedFlyer: {},
+  ToggledFlyerZoom: {},
   ClickedAgendaFollowUp: { kind: Schema.Literals(["barrio", "city"]) },
   ClickedRelatedCard: { targetEventId: Schema.String },
 });
@@ -113,7 +143,11 @@ const ResetCopiedAfterDelay = Command.make(
 const EventDetailDef = Html.component({
   name: "EventDetailPage",
   props: EventDetailPageProps,
-  model: Schema.Struct({ copied: Schema.Boolean, flyerOpen: Schema.Boolean }),
+  model: Schema.Struct({
+    copied: Schema.Boolean,
+    flyerOpen: Schema.Boolean,
+    flyerZoomed: Schema.Boolean,
+  }),
   message: EventDetailMessage,
   events: EventDetailEvents,
   queries: {
@@ -125,7 +159,7 @@ const EventDetailDef = Html.component({
 });
 
 export const EventDetailPageNoDeps = EventDetailDef.make({
-  init: () => ({ copied: false, flyerOpen: false }),
+  init: () => ({ copied: false, flyerOpen: false, flyerZoomed: false }),
 
   update: {
     ClickedExternal: ($, { url, linkType }) =>
@@ -212,9 +246,11 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         })
       ),
 
-    OpenedFlyer: ($) => $.evolve({ flyerOpen: true }),
+    OpenedFlyer: ($) => $.evolve({ flyerOpen: true, flyerZoomed: false }),
 
-    ClosedFlyer: ($) => $.evolve({ flyerOpen: false }),
+    ClosedFlyer: ($) => $.evolve({ flyerOpen: false, flyerZoomed: false }),
+
+    ToggledFlyerZoom: ($) => $.evolve({ flyerZoomed: (zoomed) => !zoomed }),
 
     ClickedAgendaFollowUp: ($, { kind }) =>
       $.run(
@@ -418,13 +454,22 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const displayDescription = pickDisplayDescription(event, locale);
         const hasDescription = Boolean(displayDescription?.trim());
         const sourceLabel = getSourceLabel(event.source);
-        const externalActionKind = getExternalActionKind(event.source);
-        const isPaidAdmission = resolveAdmission(event)._tag === "Paid";
+        const externalActionKind = getExternalActionKindForEvent(event);
+        const externalDestinationLabel = getExternalDestinationLabel(
+          event.source,
+          externalEventUrl
+        );
+        const isPaidAdmission =
+          !followUp.ended && resolveAdmission(event)._tag === "Paid";
         const sourceCtaLabel = getExternalActionLabelForLocale(
           externalActionKind,
-          sourceLabel,
+          externalDestinationLabel,
           locale,
           { isPaid: isPaidAdmission }
+        );
+        const displayVenueName = formatDisplayVenueName(
+          event.venue_name,
+          event.venue_address
         );
         const distinctVenueAddress = getDistinctVenueAddress(
           event.venue_name,
@@ -457,9 +502,33 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
         const eventKindLabel = eventKind
           ? formatEventKindForLocale(eventKind, locale)
           : null;
-        const eventKindTopicHref = eventKind
-          ? EVENT_KIND_TOPIC_HREF[eventKind]
-          : undefined;
+        const enEventKindTopicHref =
+          locale === "en" && eventKind
+            ? EN_EVENT_KIND_TOPIC_HREF[eventKind]
+            : undefined;
+        const eventKindTopicHref =
+          enEventKindTopicHref ??
+          (eventKind ? EVENT_KIND_TOPIC_HREF[eventKind] : undefined);
+        const eventKindTopicHreflang = enEventKindTopicHref ? "en" : "es";
+        const eventKindMoreLabel =
+          eventKind && MORE_KIND_COPY_KEY[eventKind]
+            ? t(locale, MORE_KIND_COPY_KEY[eventKind])
+            : null;
+        const enBarrioHref =
+          locale === "en" &&
+          followUp.kind === "barrio" &&
+          event.venue_neighborhood
+            ? englishBarrioPaths.get(event.venue_neighborhood)
+            : undefined;
+        const exploreAgendaHref =
+          enBarrioHref ??
+          (locale === "en" && followUp.kind === "city"
+            ? "/en/this-week"
+            : followUp.href);
+        const exploreAgendaHreflang =
+          enBarrioHref || (locale === "en" && followUp.kind === "city")
+            ? "en"
+            : "es";
 
         const descriptionBody = h.div
           .attrs({ "data-section": "event-description" })
@@ -708,7 +777,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                         ? h.a
                             .attrs({
                               href: eventKindTopicHref,
-                              hreflang: "es",
+                              hreflang: eventKindTopicHreflang,
                               "data-event-kind": eventKind ?? "",
                             })
                             .class(
@@ -884,7 +953,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                                   "block font-medium text-foreground"
                                                 )
                                                 .children(
-                                                  event.venue_name ||
+                                                  displayVenueName ||
                                                     event.venue_neighborhood ||
                                                     ""
                                                 ),
@@ -1066,9 +1135,13 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                             h.button
                               .attrs({
                                 type: "button",
-                                "aria-label": t(locale, "home_ask_event", {
-                                  name: event.name,
-                                }),
+                                "aria-label": t(
+                                  locale,
+                                  "event_ask_ai_chat_for",
+                                  {
+                                    name: event.name,
+                                  }
+                                ),
                               })
                               .class(
                                 "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-transparent px-5 text-sm font-medium text-foreground transition-colors hover:border-primary hover:bg-card hover:text-primary"
@@ -1104,7 +1177,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                               )
                               .children(
                                 IconMessageCircle(h, "size-4 shrink-0"),
-                                h.span.children(t(locale, "nav_ask_chat"))
+                                h.span.children(t(locale, "event_ask_ai_chat"))
                               ),
                             SaveEventButton(h, {
                               key: `save-${event.id}`,
@@ -1171,7 +1244,10 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                             )
                             .children(
                               h.a
-                                .attrs({ href: followUp.href, hreflang: "es" })
+                                .attrs({
+                                  href: exploreAgendaHref,
+                                  hreflang: exploreAgendaHreflang,
+                                })
                                 .class(
                                   "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
                                 )
@@ -1193,23 +1269,17 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                   IconArrowRight(h, "size-3.5 shrink-0")
                                 ),
                               eventKindTopicHref &&
-                                eventKindLabel &&
+                                eventKindMoreLabel &&
                                 h.a
                                   .attrs({
                                     href: eventKindTopicHref,
-                                    hreflang: "es",
+                                    hreflang: eventKindTopicHreflang,
                                   })
                                   .class(
                                     "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
                                   )
                                   .children(
-                                    h.span.children(
-                                      t(locale, "event_more_kind", {
-                                        kind: eventKindLabel.toLocaleLowerCase(
-                                          locale === "es" ? "es-AR" : "en-US"
-                                        ),
-                                      })
-                                    ),
+                                    h.span.children(eventKindMoreLabel),
                                     IconArrowRight(h, "size-3.5 shrink-0")
                                   )
                             ),
@@ -1254,21 +1324,28 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                       dialog.portal(h.div)?.children(
                         dialog.backdrop(
                           h.div.class(
-                            "fixed inset-0 z-50 bg-background/90 backdrop-blur-xs transition-opacity"
+                            "fixed inset-0 z-50 bg-background/95 backdrop-blur-xs transition-opacity"
                           )
                         ),
                         dialog
                           .viewport(
                             h.div.class(
-                              "fixed inset-0 z-50 flex items-center justify-center p-4"
+                              "fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center p-0 sm:p-4"
                             )
                           )
                           .children(
                             dialog
                               .popup(
-                                h.div.class(
-                                  "relative flex max-h-[92vh] max-w-[94vw] items-center justify-center outline-none"
-                                )
+                                h.div
+                                  .attr("data-section", "event-flyer-dialog")
+                                  .class(
+                                    "relative flex h-dvh w-dvw flex-col outline-none sm:h-[92dvh] sm:w-[94vw]"
+                                  )
+                                  .on("keydown", (e) =>
+                                    e.key === "Escape"
+                                      ? EventDetailMessage.ClosedFlyer()
+                                      : undefined
+                                  )
                               )
                               .children(
                                 dialog.title(h.h2.class("sr-only")).children(
@@ -1276,29 +1353,81 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                     name: event.name,
                                   })
                                 ),
-                                dialog
-                                  .close(
-                                    h.button
-                                      .attr("type", "button")
-                                      .attr(
-                                        "aria-label",
-                                        t(locale, "dialog_close")
-                                      )
-                                      .class(
-                                        "absolute -top-3 -right-3 z-10 inline-flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg hover:border-primary hover:text-primary"
-                                      )
-                                  )
-                                  .children(IconX(h, "size-5")),
-                                h.img
-                                  .attrs({
-                                    src: detailImageUrl,
-                                    alt: t(locale, "event_image_alt", {
-                                      name: event.name,
-                                    }),
-                                    decoding: "async",
-                                  })
+                                h.div
                                   .class(
-                                    "max-h-[88vh] max-w-[92vw] rounded-sm object-contain shadow-2xl"
+                                    "pointer-events-none fixed top-3 right-3 z-20 flex items-center gap-2 sm:absolute sm:top-2 sm:right-2"
+                                  )
+                                  .children(
+                                    h.button
+                                      .attrs({
+                                        type: "button",
+                                        "aria-pressed": model.flyerZoomed
+                                          ? "true"
+                                          : "false",
+                                      })
+                                      .class(
+                                        "pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card/95 px-4 text-sm font-medium text-foreground shadow-lg hover:border-primary hover:text-primary"
+                                      )
+                                      .on(
+                                        "click",
+                                        EventDetailMessage.ToggledFlyerZoom()
+                                      )
+                                      .children(
+                                        IconMaximize2(h, "size-4 shrink-0"),
+                                        h.span.children(
+                                          t(
+                                            locale,
+                                            model.flyerZoomed
+                                              ? "event_flyer_zoom_out"
+                                              : "event_flyer_zoom_in"
+                                          )
+                                        )
+                                      ),
+                                    dialog
+                                      .close(
+                                        h.button
+                                          .attr("type", "button")
+                                          .attr(
+                                            "aria-label",
+                                            t(locale, "dialog_close")
+                                          )
+                                          .class(
+                                            "pointer-events-auto inline-flex size-11 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-lg hover:border-primary hover:text-primary"
+                                          )
+                                      )
+                                      .children(IconX(h, "size-5"))
+                                  ),
+                                h.div
+                                  .attr(
+                                    "data-flyer-zoomed",
+                                    model.flyerZoomed ? "true" : "false"
+                                  )
+                                  .class(
+                                    model.flyerZoomed
+                                      ? "h-full w-full overflow-auto p-2 pt-16 sm:p-4"
+                                      : "flex h-full w-full items-center justify-center overflow-auto p-0 sm:p-2"
+                                  )
+                                  .style({
+                                    touchAction: "pan-x pan-y pinch-zoom",
+                                  })
+                                  .children(
+                                    h.img
+                                      .attrs({
+                                        src: detailImageUrl,
+                                        alt: t(locale, "event_image_alt", {
+                                          name: event.name,
+                                        }),
+                                        decoding: "async",
+                                      })
+                                      .class(
+                                        model.flyerZoomed
+                                          ? "block w-[200vw] max-w-none cursor-zoom-out rounded-sm shadow-2xl sm:mx-auto sm:w-[160%]"
+                                          : "block max-h-[96dvh] w-full max-w-[100vw] cursor-zoom-in object-contain shadow-2xl sm:max-h-[88dvh] sm:w-auto sm:max-w-[92vw] sm:rounded-sm"
+                                      )
+                                      .on(
+                                        "click",
+                                        EventDetailMessage.ToggledFlyerZoom()
+                                      )
                                   )
                               )
                           )

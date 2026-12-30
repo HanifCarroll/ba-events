@@ -234,6 +234,46 @@ async function seed(db, postersByKey, artwork, fixture) {
       )
       .run();
   }
+  // Seed one event >7 days out at capture-venue-0 so /lugares/sala-del-pasaje
+  // shows both "Esta semana" and "Próximas semanas" without changing 7d home counts.
+  const laterKey =
+    createHash("sha256").update(artwork[30]).digest("hex") + ".png";
+  postersByKey.set(laterKey, artwork[30]);
+  const laterImage = encodeArtworkRef({
+    kind: "stored",
+    contentType: "image/png",
+    key: laterKey,
+  });
+  await db
+    .prepare(`INSERT INTO events (id, name, starts_at, venue_id, description_es, description_display_es, description_en, description_display_en,
+      price, is_free, image_url, image_width, image_height, source, scope, event_kind, extended_event_kind, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(
+      known(all.length),
+      "Ciclo de música del mes próximo",
+      startToday(20, 0, 10).toISOString(),
+      "capture-venue-0",
+      "Una fecha futura en Sala del Pasaje para las próximas semanas.",
+      "Una fecha futura en Sala del Pasaje para las próximas semanas.",
+      "An upcoming concert at Sala del Pasaje next week.",
+      "An upcoming concert at Sala del Pasaje next week.",
+      12000,
+      0,
+      laterImage,
+      640,
+      800,
+      "ba_tourism",
+      "music",
+      null,
+      "scheduled",
+      JSON.stringify({ eventType: ["music"] }),
+      JSON.stringify(["music"]),
+      0,
+      0,
+      "https://example.test/tickets/later",
+      "ciclo de musica del mes proximo sala del pasaje almagro"
+    )
+    .run();
   const priceEvidence = JSON.stringify({
     intent: "create",
     price_kind: "fixed",

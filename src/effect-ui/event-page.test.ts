@@ -46,7 +46,8 @@ beforeAll(async () => {
       `INSERT INTO venues (id, name, neighborhood, address)
        VALUES
         ('v-1', 'Sala de Ejemplo', 'Palermo', 'Honduras 4800'),
-        ('v-2', 'Bar Cultural Ejemplo', 'Villa Crespo', '1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414')`
+        ('v-2', 'Bar Cultural Ejemplo', 'Villa Crespo', '1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414'),
+        ('v-3', '788 Loyola, Buenos Aires, CABA, C1414', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414')`
     ),
     fixture.db
       .prepare(
@@ -64,9 +65,21 @@ beforeAll(async () => {
         `INSERT INTO events
         (id, name, source, venue_id, starts_at, ends_at, status, scope, description_display_es, description_display_en, is_free, price, link, image_url, event_kind)
        VALUES
-        ('paid-ig', 'Tributo de Ejemplo', 'instagram', 'v-2', ?, ?, 'scheduled', 'in', 'Show pago.', 'Paid show.', 0, 16000, 'https://www.instagram.com/p/demo/', 'https://example.test/flyer.jpg', 'music')`
+        ('paid-ig', 'Tributo de Ejemplo', 'instagram', 'v-2', ?, ?, 'scheduled', 'in', 'Show pago.', 'Paid show.', 0, 16000, 'https://www.instagram.com/p/demo/', 'https://example.test/flyer.jpg', 'music'),
+        ('paid-ig-ended', 'Tributo Pasado', 'instagram', 'v-2', ?, ?, 'past', 'in', 'Show pasado.', 'Past show.', 0, 16000, 'https://www.instagram.com/p/past/', 'https://example.test/flyer.jpg', 'exhibition'),
+        ('raw-addr-exhibition', 'Muestra en Loyola', 'instagram', 'v-3', ?, ?, 'scheduled', 'in', 'Muestra contemporánea.', 'Contemporary exhibition.', 0, 5000, 'https://www.instagram.com/p/exh/', 'https://example.test/flyer2.jpg', 'exhibition')`
       )
-      .bind(soon, "2026-11-28T01:00:00.000Z"),
+      .bind(
+        soon,
+        "2026-11-28T01:00:00.000Z",
+        past,
+        "2026-11-26T22:00:00.000Z",
+        soon,
+        "2026-11-28T01:00:00.000Z"
+      ),
+    fixture.db.prepare(
+      `UPDATE events SET ticket_url = 'https://www.passline.com/eventos/muestra-demo' WHERE id = 'raw-addr-exhibition'`
+    ),
     fixture.db.prepare(
       `UPDATE events SET location_hidden = 1 WHERE id = 'hidden-loc'`
     ),
@@ -199,23 +212,61 @@ describe("Effect UI EventDetailPage SSR", () => {
   );
 
   it.live(
-    "renders paid Instagram CTA, chat label, flyer lightbox trigger, formatted address, and keep-exploring links",
+    "renders destination-accurate paid CTAs, AI chat label-in-name, flyer trigger, formatted addresses, and grammatical localized browse links",
     () =>
       Effect.gen(function* () {
         const resEs = yield* renderEventDetail("paid-ig", "es");
         expect(resEs.html).toContain("Entradas e info en Instagram");
-        expect(resEs.html).toContain("Preguntar en el chat");
+        expect(resEs.html).toContain("Preguntar al chat IA");
+        expect(resEs.html).toContain(
+          'aria-label="Preguntar al chat IA sobre Tributo de Ejemplo"'
+        );
         expect(resEs.html).toContain("Ampliar el flyer de Tributo de Ejemplo");
         expect(resEs.html).toContain("Julián Álvarez 1200");
         expect(resEs.html).not.toContain("1200 Julián Álvarez");
         expect(resEs.html).toContain('data-section="event-explore-links"');
         expect(resEs.html).toContain("Ver qué hay en Villa Crespo");
-        expect(resEs.html).toContain("Más música");
+        expect(resEs.html).toContain("Más música en vivo");
 
         const resEn = yield* renderEventDetail("paid-ig", "en");
         expect(resEn.html).toContain("Tickets &amp; info on Instagram");
-        expect(resEn.html).toContain("Ask the chat");
+        expect(resEn.html).toContain("Ask AI chat");
+        expect(resEn.html).toContain(
+          'aria-label="Ask AI chat about Tributo de Ejemplo"'
+        );
         expect(resEn.html).toContain("Enlarge flyer for Tributo de Ejemplo");
+        expect(resEn.html).toContain('href="/en/live-music"');
+        expect(resEn.html).toContain('href="/en/villa-crespo"');
+        expect(resEn.html).toContain("More live music");
+
+        // Paid Instagram event with a Passline ticket_url must not say Instagram,
+        // must use grammatical plural "Más muestras" / "More exhibitions",
+        // and must format a raw Google address stored as venue_name.
+        const resPasslineEs = yield* renderEventDetail(
+          "raw-addr-exhibition",
+          "es"
+        );
+        expect(resPasslineEs.html).toContain("Conseguir entradas en Passline");
+        expect(resPasslineEs.html).not.toContain(
+          "Entradas e info en Instagram"
+        );
+        expect(resPasslineEs.html).toContain("Más muestras");
+        expect(resPasslineEs.html).toContain("Loyola 788");
+        expect(resPasslineEs.html).not.toContain("788 Loyola");
+
+        const resPasslineEn = yield* renderEventDetail(
+          "raw-addr-exhibition",
+          "en"
+        );
+        expect(resPasslineEn.html).toContain("Get tickets on Passline");
+        expect(resPasslineEn.html).toContain("More exhibitions");
+        expect(resPasslineEn.html).toContain('href="/en/art-exhibitions"');
+        expect(resPasslineEn.html).toContain('href="/en/palermo"');
+
+        // Ended paid Instagram event falls back to "Ver en Instagram".
+        const resEndedIg = yield* renderEventDetail("paid-ig-ended", "es");
+        expect(resEndedIg.html).toContain("Ver en Instagram");
+        expect(resEndedIg.html).not.toContain("Entradas e info en Instagram");
       })
   );
 });

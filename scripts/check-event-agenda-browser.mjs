@@ -260,8 +260,8 @@ try {
         assert.deepEqual(actions, [
           ["event:agenda_clicked", ids.past, "event_detail", "barrio"],
           ["agenda:card_clicked", ids.featured, "discovery", "event_detail"],
-          ["event:link_clicked", ids.featured, null, "ticket"],
-          ["agenda:card_clicked", ids.featured, "home", "source"],
+          ["event:link_clicked", ids.featured, "event_detail", "ticket"],
+          ["event:link_clicked", ids.featured, "home", "source"],
         ]);
         console.log(
           "PASS exact named action sequence",
@@ -273,7 +273,10 @@ try {
         await run({}, async (p, events) => {
           await p.goto(site + hidden);
           await p.waitForFunction(() => window.posthog);
-          await link(p, "Ver la agenda de esta semana").tap();
+          await link(
+            p.locator('[data-section="event-explore-links"]'),
+            "Ver la agenda de esta semana"
+          ).tap();
           await p.waitForURL(site + week);
           await p.getByRole("heading", { level: 1 }).waitFor();
           const actions = events.filter(
@@ -300,7 +303,7 @@ try {
             .addCookies([{ name: "PARAGLIDE_LOCALE", value: "en", url: site }]);
           await p.goto(site + past);
           await p.getByText("This event has ended.", { exact: true }).waitFor();
-          await link(p, "See what’s on in Almagro").tap();
+          await link(p, "See events in Almagro").tap();
           await p.waitForURL(site + barrio);
           assert.equal(await p.locator("html").getAttribute("lang"), "es");
           assert.equal(

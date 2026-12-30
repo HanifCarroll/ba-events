@@ -5,7 +5,8 @@ import { Effect, Schema } from "effect";
 
 import { pickDescriptionSummary } from "#features/events/lib/description-presentation.ts";
 import {
-  getExternalActionKind,
+  getExternalActionKindForEvent,
+  getExternalDestinationLabel,
   getExternalEventUrl,
   getExternalLinkType,
   getSourceLabel,
@@ -190,10 +191,14 @@ export const EventCard = Html.component({
             .filter(Boolean)
             .join(" · ") || t(locale, "concierge_location_tba");
     const externalUrl = getExternalEventUrl(event);
-    const externalActionKind = getExternalActionKind(event.source);
+    const externalActionKind = getExternalActionKindForEvent(event);
+    const externalDestinationLabel = getExternalDestinationLabel(
+      event.source,
+      externalUrl
+    );
     const externalActionLabel = getExternalActionLabelForLocale(
       externalActionKind,
-      sourceLabel,
+      externalDestinationLabel,
       locale,
       { isPaid: resolveAdmission(event)._tag === "Paid" }
     );

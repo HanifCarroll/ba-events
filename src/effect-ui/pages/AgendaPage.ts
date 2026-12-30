@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity";
 
 import { discoveryAlternate } from "#features/discovery/lib/discovery-links.ts";
 import { getGuideByParentHub } from "#features/discovery/lib/guide-pages.ts";
+import { isInstagramUrl } from "#features/events/lib/source-presentation.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { resolveSiteUrl } from "#shared/lib/utils/url.ts";
 
@@ -274,9 +275,7 @@ export const AgendaPageNoDeps = AgendaPageDef.make({
                                   isExternal
                                     ? AgendaPageMessage.ClickedVenueExternalLink(
                                         {
-                                          linkType: item.href?.includes(
-                                            "instagram.com"
-                                          )
+                                          linkType: isInstagramUrl(item.href)
                                             ? "venue_instagram"
                                             : "venue_website",
                                         }

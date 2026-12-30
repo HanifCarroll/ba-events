@@ -343,7 +343,7 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
 
         yield* play.click(
           HtmlLocator.role("button", {
-            name: t("es", "home_ask_event", {
+            name: t("es", "event_ask_ai_chat_for", {
               name: "Noche de Museos en MALBA",
             }),
           })
@@ -434,7 +434,7 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
 
           yield* play.click(
             HtmlLocator.role("button", {
-              name: t("en", "home_ask_event", {
+              name: t("en", "event_ask_ai_chat_for", {
                 name: "Noche de Museos en MALBA",
               }),
             })

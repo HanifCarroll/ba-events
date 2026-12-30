@@ -177,7 +177,11 @@ export function DiscoveryShell<M, R>(
 ): View.Content<M, R> {
   const { heading, path, lang, updated, agenda = false, children } = options;
   const navigation = dateNavigation(lang);
-  const topics = topicNavigation(lang);
+  const rawTopics = topicNavigation(lang);
+  const activeTopic = rawTopics.find((topic) => topic.href === path);
+  const topics = activeTopic
+    ? [activeTopic, ...rawTopics.filter((topic) => topic.href !== path)]
+    : rawTopics;
   const alternate = discoveryAlternate(path);
 
   return h.div

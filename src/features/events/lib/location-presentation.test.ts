@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatDisplayVenueAddress,
+  formatDisplayVenueName,
   getDistinctVenueAddress,
 } from "./location-presentation.ts";
 
@@ -16,11 +17,36 @@ describe("formatDisplayVenueAddress", () => {
       formatDisplayVenueAddress("788 Loyola, Buenos Aires, CABA, C1414")
     ).toBe("Loyola 788");
     expect(
+      formatDisplayVenueAddress("Loyola, 1200, Buenos Aires, CABA, C1414")
+    ).toBe("Loyola 1200");
+    expect(
       formatDisplayVenueAddress("Av. San Martín 5885, CABA, Argentina")
     ).toBe("Av. San Martín 5885");
+    expect(formatDisplayVenueAddress("Av. de Mayo 1370, C1085 CABA")).toBe(
+      "Av. de Mayo 1370"
+    );
+    expect(
+      formatDisplayVenueAddress(
+        "Armenia 1900, C1152 Cdad. Autónoma de Buenos Aires"
+      )
+    ).toBe("Armenia 1900");
   });
 
-  it("preserves numbered Buenos Aires street names and standard local addresses", () => {
+  it("reorders leading house numbers before numbered BA streets while preserving local order", () => {
+    expect(
+      formatDisplayVenueAddress(
+        "201 25 de Mayo, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1002"
+      )
+    ).toBe("25 de Mayo 201");
+    expect(formatDisplayVenueAddress("345 25 de Mayo, CABA")).toBe(
+      "25 de Mayo 345"
+    );
+    expect(formatDisplayVenueAddress("1000 9 de Julio, CABA")).toBe(
+      "9 de Julio 1000"
+    );
+    expect(formatDisplayVenueAddress("1200 33 Orientales, CABA")).toBe(
+      "33 Orientales 1200"
+    );
     expect(formatDisplayVenueAddress("25 de Mayo 345, CABA")).toBe(
       "25 de Mayo 345"
     );
@@ -39,6 +65,23 @@ describe("formatDisplayVenueAddress", () => {
   });
 });
 
+describe("formatDisplayVenueName", () => {
+  it("formats raw Google addresses stored as venue names while leaving ordinary names alone", () => {
+    expect(
+      formatDisplayVenueName(
+        "788 Loyola, Buenos Aires, CABA, C1414",
+        "788 Loyola, Buenos Aires, CABA, C1414"
+      )
+    ).toBe("Loyola 788");
+    expect(
+      formatDisplayVenueName(
+        "Bar de Fondo Cultural",
+        "1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414"
+      )
+    ).toBe("Bar de Fondo Cultural");
+  });
+});
+
 describe("getDistinctVenueAddress", () => {
   it("hides an address that duplicates the venue name", () => {
     expect(
@@ -48,6 +91,12 @@ describe("getDistinctVenueAddress", () => {
       getDistinctVenueAddress(
         "Julián Álvarez 1200",
         "1200 Julián Álvarez, Buenos Aires, CABA"
+      )
+    ).toBeNull();
+    expect(
+      getDistinctVenueAddress(
+        "788 Loyola, Buenos Aires, CABA, C1414",
+        "788 Loyola, Buenos Aires, CABA, C1414"
       )
     ).toBeNull();
   });
