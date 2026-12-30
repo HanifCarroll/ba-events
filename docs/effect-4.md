@@ -1,6 +1,6 @@
 # Effect 4 architecture and service standard
 
-BA Eventos runs on the pinned `effect@4.2.1` release and companion `@effect/*` packages installed in `node_modules/effect/`, plus `@effect/ui`, `@effect/ui-kit`, and `@effect/ui-devtools`. Read `node_modules/effect/AGENTS.md` and `node_modules/@effect/ui/AGENTS.md` (and reference `~/projects/.refs/effect` and `~/projects/.refs/effect-ui` when installed types leave a detail unclear) as the version-matched source of truth. `@effect/language-service@0.87.5` (`--strict`) and `@effect/tsgo@0.76.2` enforce Effect diagnostics and lint rules in `bun run check`, with `strict` and `exactOptionalPropertyTypes` enabled in `tsconfig.json`.
+BA Eventos runs on the pinned `effect@4.2.1` release and companion `@effect/*` packages installed in `node_modules/effect/`, plus `@effect/ui`, `@effect/ui-kit`, and `@effect/ui-devtools`. Read `node_modules/effect/AGENTS.md` and `node_modules/@effect/ui/AGENTS.md` (and reference `~/projects/.refs/effect` and `~/projects/.refs/effect-ui` when installed types leave a detail unclear) as the version-matched source of truth. `@effect/tsgo@0.76.2` enforces Effect diagnostics, type checking, and type-aware lint rules in `bun run check`, with `strict` and `exactOptionalPropertyTypes` enabled in `tsconfig.json` and `bun run typecheck:ts6` verifying TypeScript 6 parity in CI.
 
 ## Service-Driven Effect standard
 
@@ -54,9 +54,11 @@ Production modules under `src/` form a strict 5-layer DAG enforced in CI by `bae
 ## Verification commands
 
 ```sh
-bun run check            # typecheck + type-aware oxlint + effect-language-service --strict + oxfmt --check
+bun run check            # effect-tsgo typecheck + type-aware oxlint + oxfmt --check + debt:check
+bun run typecheck:ts6    # TypeScript 6 parity check
 bun run test             # deterministic Vitest suite
-bun run test:tear        # real-workerd Durable Object concurrency suites
-bun run cloudflare:ci    # full CI gate
+bun run test:tear        # real-workerd Durable Object concurrency suites (50 runs, parallel)
+bun run test:tear:deep   # deep concurrency suites (200 runs, nightly)
+bun run cloudflare:ci    # tests + check + whitespace check
 bun run build            # production Cloudflare bundle
 ```

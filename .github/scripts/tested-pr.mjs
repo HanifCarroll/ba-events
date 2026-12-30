@@ -33,6 +33,15 @@ async function lastBaseChange(api, repo, number) {
   }
 }
 
+function runBelongsToPr(run, prNumber) {
+  if (!Array.isArray(run.pull_requests) || run.pull_requests.length === 0) {
+    return false;
+  }
+  return run.pull_requests.some(
+    (entry) => entry.number === prNumber && entry.base?.ref === "main"
+  );
+}
+
 export async function decide({ api, repo, sha }) {
   const pulls = await api(`/repos/${repo}/commits/${sha}/pulls`);
   const pr = pulls.find(
@@ -72,25 +81,51 @@ export async function decide({ api, repo, sha }) {
   const { workflow_runs: runs } = await api(
     `/repos/${repo}/actions/runs?head_sha=${head}&event=pull_request&status=completed&per_page=100`
   );
-  for (const run of runs.filter(
-    (r) => r.path === WORKFLOW_PATH && r.created_at > baseChangedAt
-  )) {
-    const { jobs } = await api(
-      `/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`
-    );
-    const passed = REQUIRED_JOBS.every((name) =>
-      jobs.some((job) => job.name === name && job.conclusion === "success")
-    );
-    if (passed) {
-      return {
-        reuse: true,
-        reason: `#${pr.number} run ${run.id} passed all ${REQUIRED_JOBS.length} required jobs on ${head}`,
-      };
-    }
+  const matching = runs
+    .filter(
+      (r) =>
+        r.path === WORKFLOW_PATH &&
+        r.created_at > baseChangedAt &&
+        runBelongsToPr(r, pr.number)
+    )
+    .sort((a, b) => {
+      if (a.created_at !== b.created_at) {
+        return a.created_at < b.created_at ? 1 : -1;
+      }
+      return (b.id ?? 0) - (a.id ?? 0);
+    });
+
+  const latest = matching[0];
+  if (!latest) {
+    return {
+      reuse: false,
+      reason: `no completed PR #${pr.number} run on head ${head} targeting main`,
+    };
   }
+  if (latest.conclusion !== "success") {
+    return {
+      reuse: false,
+      reason: `latest PR #${pr.number} run ${latest.id} concluded with ${latest.conclusion ?? "unknown"}`,
+    };
+  }
+
+  const { jobs } = await api(
+    `/repos/${repo}/actions/runs/${latest.id}/jobs?filter=latest&per_page=100`
+  );
+  const missing = REQUIRED_JOBS.filter(
+    (name) =>
+      !jobs.some((job) => job.name === name && job.conclusion === "success")
+  );
+  if (missing.length > 0) {
+    return {
+      reuse: false,
+      reason: `latest PR #${pr.number} run ${latest.id} is missing passing jobs: ${missing.join(", ")}`,
+    };
+  }
+
   return {
-    reuse: false,
-    reason: `no completed PR run on #${pr.number} head ${head} passed all required jobs`,
+    reuse: true,
+    reason: `#${pr.number} run ${latest.id} passed all ${REQUIRED_JOBS.length} required jobs on ${head}`,
   };
 }
 

@@ -18,12 +18,10 @@ import {
 import {
   createDoManagedRuntime,
   DoContext,
-  type DoStateLike,
-} from "#shared/runtime/do-runtime.ts";
-import {
   makeMinimalRequestLayer,
+  type DoStateLike,
   type MinimalWorkerServices,
-} from "#shared/runtime/worker-runtime.ts";
+} from "#shared/runtime/do-runtime.ts";
 
 import { createInboxLifecycle } from "./inbox-lifecycle.ts";
 

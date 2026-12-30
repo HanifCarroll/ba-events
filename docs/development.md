@@ -6,16 +6,17 @@ BA Eventos uses Effect 4.2.1, Effect UI, Vite 8, and TypeScript 6. Bun is the pa
 
 ```sh
 bun run lint               # type-aware Effect rules; warnings fail the check
-bun run check
+bun run check              # effect-tsgo tsc, Oxlint, Oxfmt, and debt ledger
+bun run typecheck:ts6      # TypeScript 6 parity check (also runs in CI)
 bun run test               # deterministic Vitest suite
-bun run test:tear          # real-workerd Durable Object concurrency suites
+bun run test:tear          # real-workerd Durable Object concurrency suites (50 runs, parallel)
+bun run test:tear:deep     # deeper concurrency suites (200 runs; also nightly in generative.yml)
 bunx vitest run <path>     # focused Vitest suite
-bunx tsc --noEmit
 ```
 
-`bun run test` runs Vitest on Node and is the same suite CI runs. It includes `src/`, `tests/`, `scripts/`, and `evals/concierge/deterministic.test.ts`. Do not use the native `bun test` runner. A few suites launch isolated Bun fixtures with no `.env` access. Tear and the generative workflow keep their own commands.
+`bun run test` runs Vitest on Node and is the same suite CI shards 3 ways. It includes `src/`, `tests/`, `scripts/`, and `evals/concierge/deterministic.test.ts`. Do not use the native `bun test` runner. A few suites launch isolated Bun fixtures with no `.env` access. Tear and the generative workflow keep their own commands.
 
-`bun run check` runs TypeScript type checking, Effect Oxlint, strict Effect language-service diagnostics, and Oxfmt checks. CI runs it through `bun run cloudflare:ci`. The `effect-tsgo oxlint` wrapper uses the pinned native lint engine without patching dependencies or changing the project's TypeScript version. Bilingual UI and cross-surface copy lives in typed TypeScript modules under `src/shared/copy/` and is checked by `src/shared/copy/copy.test.ts`.
+`bun run check` runs native `effect-tsgo tsc --noEmit`, type-aware Effect Oxlint (`effect-tsgo oxlint --type-aware --deny-warnings`), Oxfmt checks (including `tests/`), and `debt:check`. CI runs `bun run check` alongside `bun run typecheck:ts6` in the parallel `Static checks` job, and `build-and-smoke` runs inside `mcr.microsoft.com/playwright:v1.57.0-noble`. Bilingual UI and cross-surface copy lives in typed TypeScript modules under `src/shared/copy/` and is checked by `src/shared/copy/copy.test.ts`.
 
 Unit tests do not require real provider credentials or staging bindings. Orchestration tests use synthetic repository fixtures.
 

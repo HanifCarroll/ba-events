@@ -3,23 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - "LICENSE"
-      - "THIRD_PARTY_NOTICES.md"
-      - "GLOSSARY.md"
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "SECURITY.md"
-      - "LICENSE"
-      - "THIRD_PARTY_NOTICES.md"
-      - "GLOSSARY.md"
   workflow_dispatch:
 
 permissions:
@@ -56,7 +40,7 @@ jobs:
   static:
     name: Static checks
     needs: [tested-pr]
-    if: ${{ always() && (github.event_name != 'push' || needs.tested-pr.outputs.reuse != 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.tested-pr.outputs.reuse != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -85,7 +69,7 @@ jobs:
   tests:
     name: Unit and D1 tests (${{ matrix.shard }}/3)
     needs: [tested-pr]
-    if: ${{ always() && (github.event_name != 'push' || needs.tested-pr.outputs.reuse != 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.tested-pr.outputs.reuse != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -114,7 +98,7 @@ jobs:
   tear:
     name: Tear DO concurrency (${{ matrix.suite }})
     needs: [tested-pr]
-    if: ${{ always() && (github.event_name != 'push' || needs.tested-pr.outputs.reuse != 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.tested-pr.outputs.reuse != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -146,7 +130,7 @@ jobs:
   build-and-smoke:
     name: Build and browser smoke
     needs: [tested-pr]
-    if: ${{ always() && (github.event_name != 'push' || needs.tested-pr.outputs.reuse != 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.tested-pr.outputs.reuse != 'true') }}
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.57.0-noble
@@ -157,6 +141,8 @@ jobs:
           persist-credentials: false
       - name: Test Instagram intake automation
         run: bash scripts/instagram-intake-agent/test-run.sh
+      - name: Install unzip for Bun installer
+        run: apt-get update -qq && apt-get install -y --no-install-recommends unzip
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24.18.0
@@ -201,7 +187,29 @@ jobs:
   deploy:
     name: Deploy production
     needs: [tested-pr, static, tests, tear, build-and-smoke, secrets]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.static.result == 'success' || needs.static.result == 'skipped') && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && (needs.tear.result == 'success' || needs.tear.result == 'skipped') && (needs.build-and-smoke.result == 'success' || needs.build-and-smoke.result == 'skipped') && needs.secrets.result == 'success' }}
+    if: >-
+      ${{
+        !cancelled() &&
+        github.event_name == 'push' &&
+        github.ref == 'refs/heads/main' &&
+        needs.tested-pr.result == 'success' &&
+        needs.secrets.result == 'success' &&
+        (
+          (
+            needs.tested-pr.outputs.reuse == 'true' &&
+            needs.static.result == 'skipped' &&
+            needs.tests.result == 'skipped' &&
+            needs.tear.result == 'skipped' &&
+            needs.build-and-smoke.result == 'skipped'
+          ) || (
+            needs.tested-pr.outputs.reuse != 'true' &&
+            needs.static.result == 'success' &&
+            needs.tests.result == 'success' &&
+            needs.tear.result == 'success' &&
+            needs.build-and-smoke.result == 'success'
+          )
+        )
+      }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

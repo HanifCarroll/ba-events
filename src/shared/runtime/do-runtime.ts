@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, ManagedRuntime } from "effect";
 
+import { AppConfig } from "#shared/lib/effect/config.ts";
 import { httpLayer, type HttpClient } from "#shared/lib/effect/http.ts";
 
 import { Telemetry } from "./telemetry.ts";
@@ -106,6 +107,21 @@ export function createDoManagedRuntime<R, E>(
 }
 
 export type DoCoreServices = DoContext | HttpClient.HttpClient | Telemetry;
+
+export type MinimalWorkerServices =
+  | AppConfig
+  | HttpClient.HttpClient
+  | Telemetry;
+
+/**
+ * Builds the lightweight base Layer (config, HTTP client, telemetry) without
+ * AI, concierge, or external provider clients.
+ */
+export function makeMinimalRequestLayer(
+  env: Readonly<Record<string, unknown>> = {}
+): Layer.Layer<MinimalWorkerServices> {
+  return Layer.mergeAll(AppConfig.layer(env), httpLayer, Telemetry.layer);
+}
 
 export function createDoCoreLayer(
   state: DoStateLike,
