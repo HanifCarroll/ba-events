@@ -99,6 +99,11 @@ describe("formatDisplayVenueAddress", () => {
     expect(
       formatDisplayVenueAddress("11 de Septiembre de 1888, 2488, Buenos Aires")
     ).toBe("11 de Septiembre de 1888 2488");
+    expect(
+      formatDisplayVenueAddress(
+        "Calle 11 de Septiembre de 1888, 2488, Buenos Aires"
+      )
+    ).toBe("Calle 11 de Septiembre de 1888 2488");
     expect(formatDisplayVenueAddress("Av. Santa Fe y Callao")).toBe(
       "Av. Santa Fe y Callao"
     );
@@ -126,6 +131,15 @@ describe("formatDisplayVenueName", () => {
       formatDisplayVenueName(
         "788 Loyola",
         "788 Loyola, Buenos Aires, CABA, C1414"
+      )
+    ).toBe("Loyola 788");
+    expect(
+      formatDisplayVenueName("788 Loyola", "788 Loyola, Buenos Aires, 1414")
+    ).toBe("Loyola 788");
+    expect(
+      formatDisplayVenueName(
+        "788 Loyola, Buenos Aires, 1414",
+        "788 Loyola, Buenos Aires, 1414"
       )
     ).toBe("Loyola 788");
     expect(
@@ -170,6 +184,15 @@ describe("getDistinctVenueAddress", () => {
         "788 Loyola, Buenos Aires, CABA, C1414"
       )
     ).toBe("Loyola 788");
+    expect(
+      formatStructuredVenueAddress(
+        "788 Loyola, Buenos Aires, 1414",
+        "788 Loyola, Buenos Aires, 1414"
+      )
+    ).toBe("Loyola 788");
+    expect(
+      getDistinctVenueAddress("788 Loyola", "788 Loyola, Buenos Aires, 1414")
+    ).toBeNull();
     expect(formatStructuredVenueAddress("5 a La Cara", "5 a La Cara")).toBe(
       "5 a La Cara"
     );

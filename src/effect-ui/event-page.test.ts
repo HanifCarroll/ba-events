@@ -48,7 +48,9 @@ beforeAll(async () => {
         ('v-1', 'Sala de Ejemplo', 'Palermo', 'Honduras 4800', NULL),
         ('v-2', 'Bar Cultural Ejemplo', 'Villa Crespo', '1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414', NULL),
         ('v-3', '788 Loyola, Buenos Aires, CABA, C1414', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414', 'loyolademo'),
-        ('v-4', '788 Loyola', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414', NULL)`
+        ('v-4', '788 Loyola', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414', NULL),
+        ('v-5', '788 Loyola', 'Villa Crespo', '788 Loyola, Buenos Aires, 1414', NULL),
+        ('v-6', '788 Loyola, Buenos Aires, 1414', 'Villa Crespo', '788 Loyola, Buenos Aires, 1414', NULL)`
     ),
     fixture.db
       .prepare(
@@ -71,7 +73,9 @@ beforeAll(async () => {
         ('raw-addr-exhibition', 'Muestra en Loyola', 'instagram', 'v-3', ?, ?, 'scheduled', 'in', 'Muestra contemporánea.', 'Contemporary exhibition.', 0, 5000, 'https://www.instagram.com/p/exh/', 'https://example.test/flyer2.jpg', 'exhibition'),
         ('abbr-addr-concert', 'Ciclo en Loyola', 'instagram', 'v-4', ?, ?, 'scheduled', 'in', 'Ciclo acústico.', 'Acoustic session.', 1, 0, 'https://www.instagram.com/p/abbr/', 'https://example.test/flyer2.jpg', 'music'),
         ('paid-ig-passline-ended', 'Muestra Pasada Passline', 'instagram', 'v-2', ?, ?, 'past', 'in', 'Muestra pasada.', 'Past exhibition.', 0, 12000, 'https://www.instagram.com/p/past2/', 'https://example.test/flyer2.jpg', 'exhibition'),
-        ('paid-ig-canceled', 'Show Cancelado IG', 'instagram', 'v-2', ?, ?, 'canceled', 'in', 'Show cancelado.', 'Canceled show.', 0, 15000, 'https://www.instagram.com/p/canceled/', 'https://example.test/flyer.jpg', 'music')`
+        ('paid-ig-canceled', 'Show Cancelado IG', 'instagram', 'v-2', ?, ?, 'canceled', 'in', 'Show cancelado.', 'Canceled show.', 0, 15000, 'https://www.instagram.com/p/canceled/', 'https://example.test/flyer.jpg', 'music'),
+        ('numeric-postal-abbr', 'Ciclo Postal Corto', 'instagram', 'v-5', ?, ?, 'scheduled', 'in', 'Show en Villa Crespo.', 'Show in Villa Crespo.', 1, 0, 'https://www.instagram.com/p/p1/', 'https://example.test/flyer.jpg', 'music'),
+        ('numeric-postal-full', 'Ciclo Postal Completo', 'instagram', 'v-6', ?, ?, 'scheduled', 'in', 'Show en Villa Crespo.', 'Show in Villa Crespo.', 1, 0, 'https://www.instagram.com/p/p2/', 'https://example.test/flyer.jpg', 'music')`
       )
       .bind(
         soon,
@@ -84,6 +88,10 @@ beforeAll(async () => {
         "2026-11-28T01:00:00.000Z",
         past,
         "2026-11-26T22:00:00.000Z",
+        soon,
+        "2026-11-28T01:00:00.000Z",
+        soon,
+        "2026-11-28T01:00:00.000Z",
         soon,
         "2026-11-28T01:00:00.000Z"
       ),
@@ -320,6 +328,20 @@ describe("Effect UI EventDetailPage SSR", () => {
         );
         expect(resCanceledEn.html).toContain("View on Instagram");
         expect(resCanceledEn.html).not.toContain("Tickets &amp; info");
+
+        // Trailing numeric postal codes ("..., Buenos Aires, 1414") format and deduplicate
+        // identically in HTML and JSON-LD for both abbreviated and identical full venue names.
+        for (const id of ["numeric-postal-abbr", "numeric-postal-full"]) {
+          const resPostal = yield* renderEventDetail(id, "es");
+          expect(resPostal.html).toContain("Loyola 788");
+          expect(resPostal.html).not.toContain("788 Loyola");
+          expect(resPostal.head.jsonLd[0]?.value).toMatchObject({
+            location: {
+              name: "Loyola 788",
+              address: { streetAddress: "Loyola 788" },
+            },
+          });
+        }
       })
   );
 });

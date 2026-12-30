@@ -406,7 +406,7 @@ removing rank fusion.
 
 **Rationale:** `ticket_url` is not semantic (all six transformers mirror the event page into it), so the source string is the only reliable signal. Reusing one helper in both surfaces keeps labels and analytics `link_type` (`ticket`/`rsvp`/`register`/`source`) consistent. Related Decision: Surprise-me and list diversity (2026-08-14).
 
-**Update (2026-12-30):** Instagram-sourced events are an explicit exception when `ticket_url` points off `instagram.com` (e.g., Passline, Venti, Alpogo, or WhatsApp). Because the button opens `ticket_url`, `getExternalActionKindForEvent` and `getExternalDestinationLabel` classify active non-Instagram `ticket_url` destinations as `tickets` named after the actual host (or generic "Conseguir entradas" / "Get tickets" for unknown hosts) instead of promising Instagram. Past and canceled events always fall back to an informational `source` label ("Ver en Passline" / "Ver en Instagram") without purchase prompts.
+**Update (2026-12-30):** Instagram-sourced events are an explicit exception when `ticket_url` points off `instagram.com` (e.g., Passline, Venti, Alpogo, or WhatsApp). Because the button opens `ticket_url`, `getExternalActionKindForEvent` and `getExternalDestinationLabel` classify active non-Instagram `ticket_url` destinations as `tickets` named after the actual host (or generic "Conseguir entradas" / "Get tickets" for unknown hosts) instead of promising Instagram. Past, canceled, and expired `scheduled` events (where `occurrenceEnd(event) <= Date.now()`) fall back to an informational `source` label ("Ver en Passline" / "Ver en Instagram") without purchase prompts, while ongoing multi-day events keep their active CTA until `occurrenceEnd`.
 
 ### Surprise-me and list diversity (Phase 9)
 

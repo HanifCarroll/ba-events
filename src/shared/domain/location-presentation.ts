@@ -27,7 +27,7 @@ const LEADING_NUMBER_STREET = /^(\d{1,5})\s+(.+)$/;
 const STREET_TYPE_PREFIX =
   /^(?:\d{1,5}\s+)?(?:av\.?|avenida|calle|pasaje|pje\.?|boulevard|bv\.?|diag\.?|diagonal)\b/i;
 const NUMBERED_BA_STREET_ONLY =
-  /^(?:\d{1,2}\s+(?:de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+de\s+\d{4})?|orientales))$/i;
+  /^(?:(?:av\.?|avenida|calle|pasaje|pje\.?|boulevard|bv\.?|diag\.?|diagonal)\s+)?(?:\d{1,2}\s+(?:de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+de\s+\d{4})?|orientales))$/i;
 const NUMBERED_BA_STREET_TAIL =
   /^(?:de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)|orientales)\b/i;
 
@@ -43,49 +43,7 @@ export function formatDisplayVenueAddress(
   const trimmed = venueAddress?.trim();
   if (!trimmed) return null;
 
-  const segments = trimmed
-    .split(",")
-    .map((segment) => segment.trim())
-    .filter(Boolean);
-
-  let strippedCityOrCpa = false;
-  while (segments.length > 1) {
-    const tail = segments[segments.length - 1] ?? "";
-    if (REDUNDANT_CITY_OR_CPA_SEGMENT.test(tail)) {
-      segments.pop();
-      strippedCityOrCpa = true;
-      continue;
-    }
-    // Strip a bare 4-digit postal code when it follows a city/CPA segment
-    // ("..., Buenos Aires, 1414"), or sits between a street that already has a
-    // house number and stripped city/CPA boilerplate ("1530 Av. Corrientes, 1042, Buenos Aires").
-    // Never strip it when it follows an unnumbered street ("Loyola, 1200" or "Centro Cultural, Loyola, 1200").
-    const prev = segments[segments.length - 2] ?? "";
-    const prevIsNumberedStreetOnly = NUMBERED_BA_STREET_ONLY.test(prev);
-    const prevHasHouseNumber =
-      !prevIsNumberedStreetOnly &&
-      (/\b\d{1,5}[a-z]?$/i.test(prev) || /^\d{1,5}\s+/.test(prev));
-    if (
-      FOUR_DIGIT_POSTAL.test(tail) &&
-      (REDUNDANT_CITY_OR_CPA_SEGMENT.test(prev) ||
-        (strippedCityOrCpa && prevHasHouseNumber))
-    ) {
-      segments.pop();
-      strippedCityOrCpa = true;
-      continue;
-    }
-    // Strip stray 3-letter CPA suffixes ("2155 Paraguay, ABG, Cdad. Autónoma..., C1121")
-    // when they sat right before stripped city/CPA boilerplate and after a numbered street.
-    if (
-      strippedCityOrCpa &&
-      STRAY_CPA_LETTERS.test(tail) &&
-      (/\b\d{1,5}[a-z]?$/i.test(prev) || /^\d{1,5}\s+/.test(prev))
-    ) {
-      segments.pop();
-      continue;
-    }
-    break;
-  }
+  const { segments } = stripRedundantAddressSuffixes(trimmed);
 
   // Merge trailing comma-separated street + house number
   // ("Loyola, 1200" -> "Loyola 1200", "Centro Cultural, Loyola, 1200" -> "Centro Cultural, Loyola 1200").
@@ -140,15 +98,59 @@ export function formatDisplayVenueAddress(
  * Format a venue's display name when the importer stored a raw Google-Maps
  * street address as the venue name itself. Ordinary venue names are unchanged.
  */
-function hasRedundantAddressSuffix(value: string): boolean {
+function stripRedundantAddressSuffixes(value: string): {
+  segments: string[];
+  strippedCityOrCpa: boolean;
+} {
   const segments = value
     .split(",")
     .map((segment) => segment.trim())
     .filter(Boolean);
-  return (
-    segments.length > 1 &&
-    REDUNDANT_CITY_OR_CPA_SEGMENT.test(segments[segments.length - 1] ?? "")
-  );
+
+  let strippedCityOrCpa = false;
+  while (segments.length > 1) {
+    const tail = segments[segments.length - 1] ?? "";
+    if (REDUNDANT_CITY_OR_CPA_SEGMENT.test(tail)) {
+      segments.pop();
+      strippedCityOrCpa = true;
+      continue;
+    }
+    // Strip a bare 4-digit postal code when it follows a city/CPA segment
+    // ("..., Buenos Aires, 1414"), or sits between a street that already has a
+    // house number and stripped city/CPA boilerplate ("1530 Av. Corrientes, 1042, Buenos Aires").
+    // Never strip it when it follows an unnumbered street ("Loyola, 1200" or "Centro Cultural, Loyola, 1200").
+    const prev = segments[segments.length - 2] ?? "";
+    const prevIsNumberedStreetOnly = NUMBERED_BA_STREET_ONLY.test(prev);
+    const prevHasHouseNumber =
+      !prevIsNumberedStreetOnly &&
+      (/\b\d{1,5}[a-z]?$/i.test(prev) || /^\d{1,5}\s+/.test(prev));
+    if (
+      FOUR_DIGIT_POSTAL.test(tail) &&
+      (REDUNDANT_CITY_OR_CPA_SEGMENT.test(prev) ||
+        (strippedCityOrCpa && prevHasHouseNumber))
+    ) {
+      segments.pop();
+      strippedCityOrCpa = true;
+      continue;
+    }
+    // Strip stray 3-letter CPA suffixes ("2155 Paraguay, ABG, Cdad. Autónoma..., C1121")
+    // when they sat right before stripped city/CPA boilerplate and after a numbered street.
+    if (
+      strippedCityOrCpa &&
+      STRAY_CPA_LETTERS.test(tail) &&
+      (/\b\d{1,5}[a-z]?$/i.test(prev) || /^\d{1,5}\s+/.test(prev))
+    ) {
+      segments.pop();
+      continue;
+    }
+    break;
+  }
+
+  return { segments, strippedCityOrCpa };
+}
+
+function hasRedundantAddressSuffix(value: string): boolean {
+  return stripRedundantAddressSuffixes(value).strippedCityOrCpa;
 }
 
 function looksLikeExplicitStreet(value: string): boolean {
