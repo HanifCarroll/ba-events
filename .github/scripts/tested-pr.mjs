@@ -18,6 +18,10 @@ const BASE_CHANGES = new Set([
   "automatic_base_change_succeeded",
 ]);
 
+export function expectedPrRunTitle(prNumber, baseRef = "main") {
+  return `CI PR #${prNumber} -> ${baseRef}`;
+}
+
 async function lastBaseChange(api, repo, number) {
   let last = "";
   for (let page = 1; ; page += 1) {
@@ -34,12 +38,9 @@ async function lastBaseChange(api, repo, number) {
 }
 
 function runBelongsToPr(run, prNumber) {
-  if (!Array.isArray(run.pull_requests) || run.pull_requests.length === 0) {
-    return false;
-  }
-  return run.pull_requests.some(
-    (entry) => entry.number === prNumber && entry.base?.ref === "main"
-  );
+  // GitHub clears workflow_run.pull_requests once a PR closes/merges, so bind
+  // ownership using the immutable trigger-time run-name (display_title).
+  return run.display_title === expectedPrRunTitle(prNumber, "main");
 }
 
 export async function decide({ api, repo, sha }) {
@@ -78,8 +79,10 @@ export async function decide({ api, repo, sha }) {
     };
   }
   const baseChangedAt = await lastBaseChange(api, repo, pr.number);
+  // Omit status=completed so newer queued or in-progress runs are not hidden
+  // behind an older passing run on the same head SHA.
   const { workflow_runs: runs } = await api(
-    `/repos/${repo}/actions/runs?head_sha=${head}&event=pull_request&status=completed&per_page=100`
+    `/repos/${repo}/actions/runs?head_sha=${head}&event=pull_request&per_page=100`
   );
   const matching = runs
     .filter(
@@ -99,13 +102,13 @@ export async function decide({ api, repo, sha }) {
   if (!latest) {
     return {
       reuse: false,
-      reason: `no completed PR #${pr.number} run on head ${head} targeting main`,
+      reason: `no PR #${pr.number} run on head ${head} targeting main`,
     };
   }
-  if (latest.conclusion !== "success") {
+  if (latest.status !== "completed" || latest.conclusion !== "success") {
     return {
       reuse: false,
-      reason: `latest PR #${pr.number} run ${latest.id} concluded with ${latest.conclusion ?? "unknown"}`,
+      reason: `latest PR #${pr.number} run ${latest.id} has status ${latest.status ?? "unknown"} and conclusion ${latest.conclusion ?? "unknown"}`,
     };
   }
 
