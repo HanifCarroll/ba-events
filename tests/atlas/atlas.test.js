@@ -491,3 +491,95 @@ test("skip-install and skip-build fail fast and preserve existing capture output
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test("Atlas capture preserves previous outputs when local app setup fails after poster generation", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "ba-events-atlas-post-posters-"));
+  const repo = join(scratch, "repo");
+  const out = join(scratch, "out");
+  try {
+    mkdirSync(join(repo, "atlas"), { recursive: true });
+    mkdirSync(join(repo, "tests/atlas"), { recursive: true });
+    mkdirSync(join(repo, "node_modules/playwright"), { recursive: true });
+    cpSync(join(root, "atlas/atlas.json"), join(repo, "atlas/atlas.json"));
+    cpSync(join(root, "tests/atlas"), join(repo, "tests/atlas"), {
+      recursive: true,
+    });
+
+    writeFileSync(
+      join(repo, "node_modules/playwright/package.json"),
+      JSON.stringify({
+        name: "playwright",
+        type: "module",
+        exports: "./index.mjs",
+      })
+    );
+    writeFileSync(
+      join(repo, "node_modules/playwright/index.mjs"),
+      "export const chromium = { launch: async () => ({ close: async () => {} }) };\n"
+    );
+    writeFileSync(
+      join(repo, "tests/atlas/local-app.mjs"),
+      [
+        'export const ids = { featured: "f" };',
+        "export const mockChat = async () => () => {};",
+        'export const posters = async () => { console.error("POSTERS_OK"); return []; };',
+        'export const withLocalApp = async () => { throw new Error("simulated D1 setup failure"); };',
+      ].join("\n") + "\n"
+    );
+
+    const certPath = join(scratch, "cert.pem");
+    const keyPath = join(scratch, "key.pem");
+    spawnSync(
+      "openssl",
+      [
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=127.0.0.1",
+        "-keyout",
+        keyPath,
+        "-out",
+        certPath,
+      ],
+      { stdio: "ignore" }
+    );
+
+    const shotPath = join(out, "shots/desktop/home.png");
+    mkdirSync(join(out, "shots/desktop"), { recursive: true });
+    writeFileSync(shotPath, "previous-shot");
+    const resultPath = join(out, "result.json");
+    writeFileSync(resultPath, '{"previous":true}\n');
+
+    spawnSync("git", ["init", "-b", "main"], { cwd: repo });
+    spawnSync("git", ["config", "user.email", "test@example.test"], {
+      cwd: repo,
+    });
+    spawnSync("git", ["config", "user.name", "Test"], { cwd: repo });
+    spawnSync("git", ["add", "atlas", "tests"], { cwd: repo });
+    spawnSync("git", ["commit", "-m", "fixture"], { cwd: repo });
+
+    const run = spawnSync("node", ["tests/atlas/capture.mjs"], {
+      cwd: repo,
+      env: {
+        ...process.env,
+        ATLAS_OUT: out,
+        ATLAS_ONLY: "home",
+        ATLAS_COMMIT: "0".repeat(40),
+        ATLAS_CERT: certPath,
+      },
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain("POSTERS_OK");
+    expect(readFileSync(shotPath, "utf8")).toBe("previous-shot");
+    expect(readFileSync(resultPath, "utf8")).toBe('{"previous":true}\n');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});

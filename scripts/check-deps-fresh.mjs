@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parse as parseYaml } from "yaml";
+
 const EFFECT_CORE_PACKAGES = [
   "effect",
   "@effect/platform-cloudflare",
@@ -11,14 +13,30 @@ const EFFECT_CORE_PACKAGES = [
   "@effect/vitest",
 ];
 
-function stripYamlComments(yaml) {
-  return (yaml ?? "")
-    .split(/\r?\n/)
-    .map((line) => {
-      if (/^\s*#/.test(line)) return "";
-      return line.replace(/\s+#.*$/, "");
-    })
-    .join("\n");
+const PLAYWRIGHT_IMAGE_PREFIX = "mcr.microsoft.com/playwright:";
+const PLAYWRIGHT_IMAGE_RE =
+  /^mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)(?:-[A-Za-z0-9._-]+)?(?:@sha256:[0-9a-f]+)?$/;
+
+function parseWorkflowYaml(label, source, issues) {
+  let doc;
+  try {
+    doc = parseYaml(source ?? "");
+  } catch (error) {
+    issues.push(
+      `${label} failed to parse as YAML: ${error instanceof Error ? error.message : String(error)}.`
+    );
+    return null;
+  }
+  if (
+    !doc ||
+    typeof doc !== "object" ||
+    !doc.jobs ||
+    typeof doc.jobs !== "object"
+  ) {
+    issues.push(`${label} is missing top-level jobs mapping.`);
+    return null;
+  }
+  return doc;
 }
 
 function collectDeclaredSpecs(pkg, names) {
@@ -35,6 +53,82 @@ function collectDeclaredSpecs(pkg, names) {
   return found;
 }
 
+function inspectWorkflowBunPins(label, doc, pkgBun, issues) {
+  let pinCount = 0;
+  for (const [jobId, job] of Object.entries(doc.jobs)) {
+    const steps = Array.isArray(job?.steps) ? job.steps : [];
+    for (const step of steps) {
+      if (!step || typeof step !== "object") continue;
+      const usesSetupBun =
+        typeof step.uses === "string" &&
+        step.uses.startsWith("oven-sh/setup-bun");
+      const withMap =
+        step.with && typeof step.with === "object" ? step.with : undefined;
+      const hasBunVersionKey =
+        withMap !== undefined && Object.hasOwn(withMap, "bun-version");
+      if (!usesSetupBun && !hasBunVersionKey) continue;
+
+      pinCount++;
+      const raw = withMap?.["bun-version"];
+      const version =
+        raw === undefined || raw === null ? "" : String(raw).trim();
+      if (!version) {
+        issues.push(
+          `${label} job "${jobId}" setup-bun step is missing bun-version.`
+        );
+      } else if (version !== pkgBun) {
+        issues.push(
+          `Bun version drift: package.json=${pkgBun}, ${label} (${jobId})=${version}.`
+        );
+      }
+    }
+  }
+  if (pinCount === 0) {
+    issues.push(`${label} is missing active bun-version pins.`);
+  }
+}
+
+function inspectWorkflowPlaywrightImages(label, doc, pkgPlaywright, issues) {
+  let imageCount = 0;
+  for (const [jobId, job] of Object.entries(doc.jobs)) {
+    const images = [];
+    if (typeof job?.container === "string") {
+      images.push(job.container);
+    } else if (typeof job?.container?.image === "string") {
+      images.push(job.container.image);
+    }
+    if (job?.services && typeof job.services === "object") {
+      for (const service of Object.values(job.services)) {
+        if (typeof service === "string") {
+          images.push(service);
+        } else if (typeof service?.image === "string") {
+          images.push(service.image);
+        }
+      }
+    }
+
+    for (const image of images) {
+      if (!image.startsWith(PLAYWRIGHT_IMAGE_PREFIX)) continue;
+      imageCount++;
+      const match = PLAYWRIGHT_IMAGE_RE.exec(image);
+      if (!match) {
+        issues.push(
+          `${label} job "${jobId}" uses unparseable Playwright container image: ${image}.`
+        );
+      } else if (match[1] !== pkgPlaywright) {
+        issues.push(
+          `Playwright version drift: package.json=${pkgPlaywright}, ${label} (${jobId})=${match[1]} (${image}).`
+        );
+      }
+    }
+  }
+  if (imageCount === 0) {
+    issues.push(
+      `${label} is missing active mcr.microsoft.com/playwright container image tag.`
+    );
+  }
+}
+
 /** Validates version alignment across package.json, mise.toml, and CI workflow config. */
 export function checkDependencyAlignment({
   pkg,
@@ -43,8 +137,12 @@ export function checkDependencyAlignment({
   generativeYaml,
 }) {
   const issues = [];
-  const activeCiYaml = stripYamlComments(ciYaml);
-  const activeGenerativeYaml = stripYamlComments(generativeYaml);
+  const ciDoc = parseWorkflowYaml(".github/workflows/ci.yml", ciYaml, issues);
+  const generativeDoc = parseWorkflowYaml(
+    ".github/workflows/generative.yml",
+    generativeYaml,
+    issues
+  );
 
   // 1. Bun version in package.json matches mise.toml and every active setup-bun pin in workflows.
   const pkgBun = /^bun@(.+)$/.exec(pkg.packageManager ?? "")?.[1];
@@ -59,48 +157,30 @@ export function checkDependencyAlignment({
     );
   }
   if (pkgBun) {
-    for (const [label, yaml] of [
-      [".github/workflows/ci.yml", activeCiYaml],
-      [".github/workflows/generative.yml", activeGenerativeYaml],
-    ]) {
-      const versions = [
-        ...yaml.matchAll(/^\s*bun-version:\s*["']?([^"'\s]+)["']?\s*$/gm),
-      ].map((match) => match[1]);
-      if (versions.length === 0) {
-        issues.push(`${label} is missing active bun-version pins.`);
-      } else {
-        const mismatched = [...new Set(versions.filter((v) => v !== pkgBun))];
-        if (mismatched.length > 0) {
-          issues.push(
-            `Bun version drift: package.json=${pkgBun}, ${label}=${mismatched.join(", ")}.`
-          );
-        }
-      }
+    if (ciDoc) {
+      inspectWorkflowBunPins(".github/workflows/ci.yml", ciDoc, pkgBun, issues);
+    }
+    if (generativeDoc) {
+      inspectWorkflowBunPins(
+        ".github/workflows/generative.yml",
+        generativeDoc,
+        pkgBun,
+        issues
+      );
     }
   }
 
-  // 2. Playwright dependency matches every active CI container image tag.
+  // 2. Playwright dependency matches every active CI container/service image tag.
   const pkgPlaywright = pkg.dependencies?.playwright;
-  const ciPlaywrightTags = [
-    ...activeCiYaml.matchAll(
-      /^\s*image:\s*["']?mcr\.microsoft\.com\/playwright:v([^-\s"']+)-noble["']?\s*$/gm
-    ),
-  ].map((match) => match[1]);
   if (!pkgPlaywright) {
     issues.push("package.json is missing dependencies.playwright.");
-  } else if (ciPlaywrightTags.length === 0) {
-    issues.push(
-      ".github/workflows/ci.yml is missing active mcr.microsoft.com/playwright container image tag."
+  } else if (ciDoc) {
+    inspectWorkflowPlaywrightImages(
+      ".github/workflows/ci.yml",
+      ciDoc,
+      pkgPlaywright,
+      issues
     );
-  } else {
-    const mismatched = [
-      ...new Set(ciPlaywrightTags.filter((tag) => tag !== pkgPlaywright)),
-    ];
-    if (mismatched.length > 0) {
-      issues.push(
-        `Playwright version drift: package.json=${pkgPlaywright}, ci.yml=${mismatched.join(", ")}.`
-      );
-    }
   }
 
   // 3. Core Effect packages share one exact version.

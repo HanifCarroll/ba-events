@@ -82,16 +82,16 @@ has_nested_worktree() {
 
 find_local_env_file() {
   local wt=$1
-  local f
-  for f in "$wt"/.env "$wt"/.env.* "$wt"/.dev.vars "$wt"/.dev.vars.*; do
-    if [[ -e "$f" || -L "$f" ]]; then
-      if [[ "${f##*/}" == ".env.example" ]]; then
-        continue
-      fi
-      printf '%s\n' "${f##*/}"
-      return 0
-    fi
-  done
+  local found
+  found=$(find "$wt" \
+    \( -name .git -o -name node_modules \) -prune -o \
+    \( -name '.env' -o -name '.env.*' -o -name '.dev.vars' -o -name '.dev.vars.*' \) \
+    ! -name '.env.example' \
+    -print -quit 2>/dev/null || true)
+  if [[ -n "$found" ]]; then
+    printf '%s\n' "${found#"$wt/"}"
+    return 0
+  fi
   return 1
 }
 
@@ -99,12 +99,16 @@ process_worktree() {
   local wt=$1
   local wt_real=$2
   local locked=$3
-  case "$wt" in
-    "$managed_prefix"*) ;;
-    *) return 0 ;;
-  esac
+  local rel="${wt#"$managed_prefix"}"
+  if [[ "$wt" != "$managed_prefix"* || -z "$rel" || "$rel" == */* ]]; then
+    return 0
+  fi
   if [[ ! -d "$wt" ]]; then
-    printf 'stale %s (directory missing; pruned metadata)\n' "$wt"
+    if (( dry_run == 1 )); then
+      printf 'stale %s (directory missing; would prune metadata)\n' "$wt"
+    else
+      printf 'stale %s (directory missing; pruned metadata)\n' "$wt"
+    fi
     return 0
   fi
   if [[ -n "$current_top" && "$wt_real" == "$current_top" ]]; then

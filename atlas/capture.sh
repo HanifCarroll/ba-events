@@ -104,8 +104,8 @@ if (( skip_install == 0 )); then
 elif [[ ! -d node_modules ]]; then
   printf 'Atlas: --skip-install requires node_modules to exist.\n' >&2
   exit 1
-elif ! run "${clean[@]}" node --input-type=module -e 'import.meta.resolve("playwright"); import.meta.resolve("miniflare");'; then
-  printf 'Atlas: --skip-install requires resolvable playwright and miniflare packages.\n' >&2
+elif ! run "${clean[@]}" node --input-type=module -e 'import.meta.resolve("playwright"); import.meta.resolve("miniflare"); import.meta.resolve("wrangler");'; then
+  printf 'Atlas: --skip-install requires resolvable playwright, miniflare, and wrangler packages.\n' >&2
   exit 1
 fi
 if (( skip_build == 0 )); then

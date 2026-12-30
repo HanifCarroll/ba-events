@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { access, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type {
@@ -142,10 +142,25 @@ function startToday(now: Date, hour: number, minute = 0, day = 0): Date {
   return new Date(base + ((day * 24 + hour) * 60 + minute) * 60_000);
 }
 
-async function fileExists(path: string): Promise<boolean> {
+async function writeFileAtomic(target: string, bytes: Buffer): Promise<void> {
+  const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
   try {
-    await access(path);
-    return true;
+    await writeFile(temp, bytes);
+    await rename(temp, target);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function isValidStoredArtwork(
+  target: string,
+  expectedKey: string
+): Promise<boolean> {
+  try {
+    const bytes = await readFile(target);
+    const actualKey = `${createHash("sha256").update(bytes).digest("hex")}.png`;
+    return actualKey === expectedKey;
   } catch {
     return false;
   }
@@ -158,26 +173,26 @@ async function ensureArtworkFile(
 ): Promise<{ key: string; written: boolean }> {
   const key = `${createHash("sha256").update(png).digest("hex")}.png`;
   const target = join(artworkDir, key);
-  if (reset || !(await fileExists(target))) {
-    await writeFile(target, png);
+  if (reset || !(await isValidStoredArtwork(target, key))) {
+    await writeFileAtomic(target, png);
     return { key, written: true };
   }
   return { key, written: false };
 }
 
-/** Repairs any missing synthetic PNG posters without modifying existing files or D1 rows. */
+/** Repairs any missing or corrupted synthetic PNG posters without modifying D1 rows. */
 export async function repairMissingLocalDevArtwork(
   artworkDir: string,
   expectedKeys: readonly string[]
 ): Promise<number> {
-  let anyMissing = false;
+  let anyInvalid = false;
   for (const key of expectedKeys) {
-    if (!(await fileExists(join(artworkDir, key)))) {
-      anyMissing = true;
+    if (!(await isValidStoredArtwork(join(artworkDir, key), key))) {
+      anyInvalid = true;
       break;
     }
   }
-  if (!anyMissing) return 0;
+  if (!anyInvalid) return 0;
 
   let writtenCount = 0;
   for (let i = 0; i < ALL_EVENT_NAMES.length; i++) {

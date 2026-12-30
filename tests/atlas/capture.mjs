@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -32,11 +41,19 @@ const ios =
 
 async function result(captured, failed) {
   await mkdir(out, { recursive: true });
-  await writeFile(
-    join(out, "result.json"),
-    JSON.stringify({ commit: process.env.ATLAS_COMMIT, captured, failed }) +
-      "\n"
-  );
+  const target = join(out, "result.json");
+  const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(
+      temp,
+      JSON.stringify({ commit: process.env.ATLAS_COMMIT, captured, failed }) +
+        "\n"
+    );
+    await rename(temp, target);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined);
+    throw error;
+  }
   return failed.length ? 2 : 0;
 }
 
@@ -139,125 +156,139 @@ async function capture() {
     await readFile(process.env.ATLAS_CERT)
   ).publicKey.export({ type: "spki", format: "der" });
   const pin = createHash("sha256").update(spki).digest("base64");
-  const browser = await chromium.launch({
-    headless: true,
-    args: [`--ignore-certificate-errors-spki-list=${pin}`],
-    ...(process.env.PLAYWRIGHT_BROWSERS_PATH ? {} : { channel: "chrome" }),
-  });
+  const stage = await mkdtemp(join(tmpdir(), "ba-atlas-stage-"));
   let failures;
   try {
-    const flyers = await posters(browser);
-    await mkdir(out, { recursive: true });
-    for (const state of states) {
-      for (const [, image] of imagesOf(state))
-        await rm(join(out, image), { force: true });
-    }
-    await rm(join(out, "result.json"), { force: true });
-    failures = await captureStates(
-      states,
-      scenarios,
-      async (scenario, viewport, wanted) => {
-        const failed = new Map();
-        await withLocalApp(
-          flyers,
-          scenario.fixture,
-          async ({ origin, mail, db }) => {
-            await withPages(
-              browser,
-              origin,
-              viewport,
-              scenario,
-              async (p, newPage) => {
-                const finishChat = scenario.chat
-                  ? await mockChat(p.context(), db, origin)
-                  : undefined;
-                const env = {
-                  p,
-                  newPage,
-                  mobile: viewport === "phone",
-                  origin,
-                  mail,
-                  finishChat,
-                  go: (path) =>
-                    p.goto(origin + path, { waitUntil: "domcontentloaded" }),
-                  event: (kind = "featured") => `/events/${ids[kind]}`,
-                };
-                try {
-                  for (const [id, step] of Object.entries(scenario.steps)) {
-                    if (!wanted.size) break;
-                    let reached = false;
-                    let stage = "interaction";
-                    try {
-                      const reachedState = await step(env);
-                      const checkpoint = reachedState.proof
-                        ? reachedState
-                        : { proof: reachedState };
-                      await checkpoint.proof.waitFor({ state: "visible" });
-                      reached = true;
-                      if (wanted.has(id)) {
-                        stage = "screenshot";
-                        const png = await screenshot(
-                          checkpoint.page ?? env.p,
-                          viewport,
-                          checkpoint.viewportOnly
-                        );
-                        if (checkpoint.transient)
-                          assert.ok(
-                            await checkpoint.proof.isVisible(),
-                            "Checkpoint expired during screenshot"
+    const browser = await chromium.launch({
+      headless: true,
+      args: [`--ignore-certificate-errors-spki-list=${pin}`],
+      ...(process.env.PLAYWRIGHT_BROWSERS_PATH ? {} : { channel: "chrome" }),
+    });
+    try {
+      const flyers = await posters(browser);
+      failures = await captureStates(
+        states,
+        scenarios,
+        async (scenario, viewport, wanted) => {
+          const failed = new Map();
+          await withLocalApp(
+            flyers,
+            scenario.fixture,
+            async ({ origin, mail, db }) => {
+              await withPages(
+                browser,
+                origin,
+                viewport,
+                scenario,
+                async (p, newPage) => {
+                  const finishChat = scenario.chat
+                    ? await mockChat(p.context(), db, origin)
+                    : undefined;
+                  const env = {
+                    p,
+                    newPage,
+                    mobile: viewport === "phone",
+                    origin,
+                    mail,
+                    finishChat,
+                    go: (path) =>
+                      p.goto(origin + path, { waitUntil: "domcontentloaded" }),
+                    event: (kind = "featured") => `/events/${ids[kind]}`,
+                  };
+                  try {
+                    for (const [id, step] of Object.entries(scenario.steps)) {
+                      if (!wanted.size) break;
+                      let reached = false;
+                      let stageLabel = "interaction";
+                      try {
+                        const reachedState = await step(env);
+                        const checkpoint = reachedState.proof
+                          ? reachedState
+                          : { proof: reachedState };
+                        await checkpoint.proof.waitFor({ state: "visible" });
+                        reached = true;
+                        if (wanted.has(id)) {
+                          stageLabel = "screenshot";
+                          const png = await screenshot(
+                            checkpoint.page ?? env.p,
+                            viewport,
+                            checkpoint.viewportOnly
                           );
-                        const path = join(out, wanted.get(id));
-                        await mkdir(dirname(path), { recursive: true });
-                        await writeFile(path, png);
-                        wanted.delete(id);
-                        console.error(`Atlas: captured ${viewport}/${id}`);
-                      }
-                    } catch (error) {
-                      // Never put a raw Playwright error (with URLs or form values) in a receipt or log.
-                      const outcome =
-                        error instanceof PresentationError
-                          ? error.message
-                          : error?.name === "TimeoutError"
-                            ? "timed out"
-                            : error?.message ===
-                                "Visible artwork failed to decode"
-                              ? "failed to decode artwork"
-                              : "failed";
-                      const reason = `${stage} at ${id} ${outcome}`;
-                      console.error(`Atlas: ${viewport} ${reason}`);
-                      if (reached) {
-                        failed.set(id, reason);
-                        wanted.delete(id);
-                      } else {
-                        for (const pending of wanted.keys())
-                          failed.set(pending, reason);
-                        break;
+                          if (checkpoint.transient)
+                            assert.ok(
+                              await checkpoint.proof.isVisible(),
+                              "Checkpoint expired during screenshot"
+                            );
+                          const path = join(stage, wanted.get(id));
+                          await mkdir(dirname(path), { recursive: true });
+                          await writeFile(path, png);
+                          wanted.delete(id);
+                          console.error(`Atlas: captured ${viewport}/${id}`);
+                        }
+                      } catch (error) {
+                        // Never put a raw Playwright error (with URLs or form values) in a receipt or log.
+                        const outcome =
+                          error instanceof PresentationError
+                            ? error.message
+                            : error?.name === "TimeoutError"
+                              ? "timed out"
+                              : error?.message ===
+                                  "Visible artwork failed to decode"
+                                ? "failed to decode artwork"
+                                : "failed";
+                        const reason = `${stageLabel} at ${id} ${outcome}`;
+                        console.error(`Atlas: ${viewport} ${reason}`);
+                        if (reached) {
+                          failed.set(id, reason);
+                          wanted.delete(id);
+                        } else {
+                          for (const pending of wanted.keys())
+                            failed.set(pending, reason);
+                          break;
+                        }
                       }
                     }
+                  } finally {
+                    finishChat?.();
                   }
-                } finally {
-                  finishChat?.();
                 }
-              }
-            );
+              );
+            }
+          );
+          return failed;
+        }
+      );
+    } finally {
+      await browser.close();
+    }
+    await mkdir(out, { recursive: true });
+    for (const state of states) {
+      if (failures.has(state.id)) {
+        for (const [, image] of imagesOf(state))
+          await rm(join(out, image), { force: true });
+      } else {
+        for (const [, image] of imagesOf(state)) {
+          const source = join(stage, image);
+          const target = join(out, image);
+          await mkdir(dirname(target), { recursive: true });
+          const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
+          try {
+            await cp(source, temp);
+            await rename(temp, target);
+          } catch (error) {
+            await rm(temp, { force: true }).catch(() => undefined);
+            throw error;
           }
-        );
-        return failed;
+        }
       }
+    }
+    return await result(
+      states.filter(({ id }) => !failures.has(id)).map(({ id }) => id),
+      [...unknown, ...[...failures].map(([id, reason]) => ({ id, reason }))]
     );
   } finally {
-    await browser.close();
+    await rm(stage, { recursive: true, force: true });
   }
-  for (const state of states) {
-    if (failures.has(state.id)) {
-      for (const [, image] of imagesOf(state))
-        await rm(join(out, image), { force: true });
-    }
-  }
-  return result(
-    states.filter(({ id }) => !failures.has(id)).map(({ id }) => id),
-    [...unknown, ...[...failures].map(([id, reason]) => ({ id, reason }))]
-  );
 }
 
 async function main() {

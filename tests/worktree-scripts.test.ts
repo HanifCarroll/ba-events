@@ -98,6 +98,53 @@ describe("worktree scripts", () => {
       git(repo, ["worktree", "add", "-b", "feat/env", envWt, "origin/main"]);
       writeFileSync(join(envWt, ".env"), "LOCAL_SECRET=1\n");
 
+      const configEnvWt = join(worktreesDir, "config-env-merged");
+      git(repo, [
+        "worktree",
+        "add",
+        "-b",
+        "feat/config-env",
+        configEnvWt,
+        "origin/main",
+      ]);
+      mkdirSync(join(configEnvWt, "config"), { recursive: true });
+      writeFileSync(join(configEnvWt, "config/.env"), "CONFIG_SECRET=1\n");
+
+      const devVarsWt = join(worktreesDir, "dev-vars-merged");
+      git(repo, [
+        "worktree",
+        "add",
+        "-b",
+        "feat/dev-vars",
+        devVarsWt,
+        "origin/main",
+      ]);
+      mkdirSync(join(devVarsWt, "packages/local"), { recursive: true });
+      writeFileSync(
+        join(devVarsWt, "packages/local/.dev.vars"),
+        "DEV_VARS_SECRET=1\n"
+      );
+
+      const cleanParentWt = join(worktreesDir, "parent-clean-child");
+      git(repo, [
+        "worktree",
+        "add",
+        "-b",
+        "feat/parent-clean",
+        cleanParentWt,
+        "origin/main",
+      ]);
+      const cleanNestedWt = join(cleanParentWt, ".worktrees", "nested-clean");
+      mkdirSync(join(cleanParentWt, ".worktrees"), { recursive: true });
+      git(repo, [
+        "worktree",
+        "add",
+        "-b",
+        "feat/nested-clean",
+        cleanNestedWt,
+        "origin/main",
+      ]);
+
       const lockedWt = join(worktreesDir, "locked-merged");
       git(repo, [
         "worktree",
@@ -136,9 +183,17 @@ describe("worktree scripts", () => {
       expect(existsSync(join(nestedWt, "nested.txt"))).toBe(true);
       expect(existsSync(envWt)).toBe(true);
       expect(existsSync(join(envWt, ".env"))).toBe(true);
+      expect(existsSync(configEnvWt)).toBe(true);
+      expect(existsSync(join(configEnvWt, "config/.env"))).toBe(true);
+      expect(existsSync(devVarsWt)).toBe(true);
+      expect(existsSync(join(devVarsWt, "packages/local/.dev.vars"))).toBe(
+        true
+      );
+      expect(existsSync(cleanParentWt)).toBe(true);
+      expect(existsSync(cleanNestedWt)).toBe(true);
       expect(existsSync(lockedWt)).toBe(true);
       expect(existsSync(unmergedWt)).toBe(true);
-      expect(run.stdout).toContain("Summary: 1 removed, 6 kept.");
+      expect(run.stdout).toContain("Summary: 1 removed, 8 kept.");
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

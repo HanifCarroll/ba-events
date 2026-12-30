@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { cp, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -246,6 +248,79 @@ describe("local dev bindings", () => {
         expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
       } finally {
         await second.dispose();
+      }
+    } finally {
+      await rm(stateDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("repairs truncated poster PNGs on both interrupted-seed recreate and warm restart", async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), "ba-local-dev-corrupt-"));
+    try {
+      let featuredKey = "";
+      const first = await createLocalDevBindings({ stateDir });
+      try {
+        const featured = await first.db
+          .prepare("SELECT image_url FROM events WHERE id = ?")
+          .bind(LOCAL_DEV_FEATURED_EVENT_ID)
+          .first<{ image_url: string | null }>();
+        const ref = decodeArtworkRef(
+          featured?.image_url,
+          LOCAL_DEV_FEATURED_EVENT_ID
+        );
+        expect(ref?.kind).toBe("stored");
+        if (ref?.kind !== "stored") return;
+        featuredKey = ref.key;
+      } finally {
+        await first.dispose();
+      }
+
+      const posterPath = join(stateDir, "local-dev-artwork", featuredKey);
+      const truncated = Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      ]);
+      await writeFile(posterPath, truncated);
+      await rm(join(stateDir, "local-dev-seed.json"), { force: true });
+
+      const recreated = await createLocalDevBindings({ stateDir });
+      try {
+        expect(recreated.stats.artworkFiles).toBe(1);
+        const obj = await recreated.env.ARTWORK!.get(featuredKey);
+        const bytes = Buffer.from(await new Response(obj!.body).arrayBuffer());
+        expect(`${createHash("sha256").update(bytes).digest("hex")}.png`).toBe(
+          featuredKey
+        );
+        const meta = await sharp(bytes).metadata();
+        expect(meta.width).toBe(640);
+        expect(meta.height).toBe(800);
+
+        await recreated.db
+          .prepare("UPDATE events SET name = 'Custom Local Name' WHERE id = ?")
+          .bind(LOCAL_DEV_FEATURED_EVENT_ID)
+          .run();
+      } finally {
+        await recreated.dispose();
+      }
+
+      await writeFile(posterPath, truncated);
+      const warmed = await createLocalDevBindings({ stateDir });
+      try {
+        expect(warmed.stats.artworkFiles).toBe(1);
+        const kept = await warmed.db
+          .prepare("SELECT name FROM events WHERE id = ?")
+          .bind(LOCAL_DEV_FEATURED_EVENT_ID)
+          .first<{ name: string }>();
+        expect(kept?.name).toBe("Custom Local Name");
+
+        const obj = await warmed.env.ARTWORK!.get(featuredKey);
+        const bytes = Buffer.from(await new Response(obj!.body).arrayBuffer());
+        expect(`${createHash("sha256").update(bytes).digest("hex")}.png`).toBe(
+          featuredKey
+        );
+        const meta = await sharp(bytes).metadata();
+        expect(meta.format).toBe("png");
+      } finally {
+        await warmed.dispose();
       }
     } finally {
       await rm(stateDir, { recursive: true, force: true });
