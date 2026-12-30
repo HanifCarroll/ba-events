@@ -7,13 +7,14 @@ import { baLocal } from "./format.ts";
 export const eventId = Schema.String.check(
   Schema.isPattern(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
 );
-export const line = (max: number) =>
-  Schema.Trim.check(
+export const lineChecks = (max: number) =>
+  [
     Schema.isMinLength(1),
     Schema.isMaxLength(max),
     // oxlint-disable-next-line no-control-regex -- intentional control-character rejection
-    Schema.isPattern(/^[^\x00-\x1f\x7f]+$/u)
-  );
+    Schema.isPattern(/^[^\x00-\x1f\x7f]+$/u),
+  ] as const;
+export const line = (max: number) => Schema.Trim.check(...lineChecks(max));
 export const fixFields = [
   "description_display_es",
   "description_display_en",
