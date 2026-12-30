@@ -32,6 +32,9 @@ const COMPOSER_LOAD_MS = 60_000;
 export const EDITOR_LOAD_MS = 45_000;
 const MENTION_LOOKUP_MS = 5_000;
 const DRAG_SETTLE_MS = 3_000;
+const OPEN_STEP = "open the Business Suite story composer";
+// Meta shows this page, asking for a refresh, when the composer fails to load.
+const LOAD_ERROR = /Couldn['’]t open the story creation screen/;
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Rule = {
@@ -686,7 +689,7 @@ async function composeAttempt(
     cap.throwIfAborted();
     const { tab } = owned;
     await tab.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    step = "open the Business Suite story composer";
+    step = OPEN_STEP;
     const navigation = await tab.send<{ errorText?: string }>("Page.navigate", {
       url: COMPOSER_URL.href,
     });
@@ -696,9 +699,12 @@ async function composeAttempt(
       async () => {
         const page = await tab
           .evaluate(
-            (text) => ({
+            (text, loadError) => ({
               url: location.href,
               signInError: document.body?.innerText.includes(text),
+              loadError: new RegExp(loadError).test(
+                document.body?.innerText ?? ""
+              ),
               ready: [
                 ...document.querySelectorAll<HTMLElement>(
                   'button,[role="button"]'
@@ -709,7 +715,8 @@ async function composeAttempt(
                     "Add photo/video" && node.getClientRects().length > 0
               ),
             }),
-            SIGN_IN_TEXT
+            SIGN_IN_TEXT,
+            LOAD_ERROR.source
           )
           .catch((error) => {
             if (
@@ -725,6 +732,8 @@ async function composeAttempt(
         lastUrl = page.url;
         if (needsFacebookSignIn(page.url) || page.signInError)
           throw new StoryComposerError(step, true);
+        if (page.loadError)
+          throw new Error("Business Suite could not load the Story composer.");
         return page.ready;
       },
       COMPOSER_LOAD_MS,
@@ -837,7 +846,9 @@ async function composeAttempt(
       failedStep,
       signIn,
       evidenceDir,
-      commandTimedOut && !signIn && !shareGateEntered
+      (commandTimedOut || failedStep === OPEN_STEP) &&
+        !signIn &&
+        !shareGateEntered
     );
   } finally {
     try {
