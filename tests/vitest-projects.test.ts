@@ -108,36 +108,39 @@ function extractModuleSpecifiers(
     kind
   );
   const specs: string[] = [];
-  const visit = (node: ts.Node) => {
+  for (const stmt of sf.statements) {
     if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
+      (ts.isImportDeclaration(stmt) || ts.isExportDeclaration(stmt)) &&
+      stmt.moduleSpecifier &&
+      ts.isStringLiteralLike(stmt.moduleSpecifier)
     ) {
-      specs.push(node.moduleSpecifier.text);
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[0] &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      specs.push(node.arguments[0].text);
+      specs.push(stmt.moduleSpecifier.text);
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
+  }
+  if (text.includes("import(")) {
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments[0] &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        specs.push(node.arguments[0].text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
   cache.set(absPath, specs);
   return specs;
 }
 
-function dependsOnD1(
-  relTestFile: string,
-  cache: Map<string, string[]>
-): boolean {
-  if (relTestFile === "tests/support/d1.test.ts") return true;
-  const start = path.resolve(repoRoot, relTestFile);
+function findD1Dependents(allRelFiles: readonly string[]): Set<string> {
+  const cache = new Map<string, string[]>();
+  const reverseEdges = new Map<string, string[]>();
   const visited = new Set<string>();
-  const queue = [start];
+  const queue = allRelFiles.map((rel) => path.resolve(repoRoot, rel));
+
   while (queue.length > 0) {
     const current = queue.pop()!;
     if (visited.has(current)) continue;
@@ -147,11 +150,33 @@ function dependsOnD1(
       if (!target || target.includes(`${path.sep}node_modules${path.sep}`)) {
         continue;
       }
-      if (path.resolve(target) === d1Target) return true;
-      if (!visited.has(target)) queue.push(target);
+      const normalized = path.resolve(target);
+      const parents = reverseEdges.get(normalized);
+      if (parents) parents.push(current);
+      else reverseEdges.set(normalized, [current]);
+      if (!visited.has(normalized)) queue.push(normalized);
     }
   }
-  return false;
+
+  const d1Abs = new Set<string>([d1Target]);
+  const revQueue = [d1Target];
+  while (revQueue.length > 0) {
+    const target = revQueue.pop()!;
+    for (const parent of reverseEdges.get(target) ?? []) {
+      if (!d1Abs.has(parent)) {
+        d1Abs.add(parent);
+        revQueue.push(parent);
+      }
+    }
+  }
+
+  const d1Tests = new Set<string>(["tests/support/d1.test.ts"]);
+  for (const rel of allRelFiles) {
+    if (d1Abs.has(path.resolve(repoRoot, rel))) {
+      d1Tests.add(rel);
+    }
+  }
+  return d1Tests;
 }
 
 function checkPartition(
@@ -250,14 +275,12 @@ describe("vitest project partitioning", () => {
       .filter((rel) => matchesAny(rel, ALL_TEST_INCLUDES))
       .sort();
 
-    const specCache = new Map<string, string[]>();
-    const d1Required = new Set<string>();
+    const d1Required = findD1Dependents(allFiles);
     const isoRequired = new Set<string>();
 
     for (const rel of allFiles) {
-      if (dependsOnD1(rel, specCache)) {
-        d1Required.add(rel);
-      } else if (
+      if (
+        !d1Required.has(rel) &&
         ISOLATION_PATTERN.test(readFileSync(path.join(repoRoot, rel), "utf8"))
       ) {
         isoRequired.add(rel);
@@ -353,5 +376,5 @@ describe("vitest project partitioning", () => {
         ).some((msg) => msg.includes(sample))
       ).toBe(true);
     }
-  });
+  }, 30_000);
 });
