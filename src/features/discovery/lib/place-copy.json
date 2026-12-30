@@ -33,6 +33,8 @@
     "updated": "Actualizado el {{fecha_actualizacion}}",
     "intro": "{{venue}} está en {{direccion}}, en {{barrio}}, Buenos Aires. Hoy, {{hoy}}, BA Eventos tiene {{n_proximos}} por venir en {{venue}}; el próximo es el {{proxima_fecha}}.",
     "empty": "{{venue}} está en {{direccion}}, en {{barrio}}, Buenos Aires. Hoy, {{hoy}}, BA Eventos no tiene eventos próximos en {{venue}}.",
+    "weekHeading": "Esta semana",
+    "laterHeading": "Próximas semanas",
     "nearbyHeading": "Cerca de {{barrio}} esta semana",
     "cityFallbackHeading": "Esta semana en Buenos Aires",
     "faq": [

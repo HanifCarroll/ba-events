@@ -358,7 +358,21 @@ export const scenarios = [
         await visible(barrioMore(p));
         return eventTitle(p);
       },
-      "event-actions": async ({ p }) => center(button(main(p), "Compartir")),
+      "event-flyer-open": async ({ p }) => {
+        await button(main(p), `Ampliar el flyer de ${featured}`).click();
+        const dialog = p.getByRole("dialog", { name: `Flyer de ${featured}` });
+        await visible(dialog);
+        await visible(button(dialog, "Acercar"));
+        return dialog;
+      },
+      "event-actions": async ({ p }) => {
+        const dialog = p.getByRole("dialog", { name: `Flyer de ${featured}` });
+        if ((await dialog.count()) > 0) {
+          await p.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+        }
+        return center(button(main(p), "Compartir"));
+      },
       "event-link-copied": async ({ p, origin, event }) => {
         // Warm up the visual assets before the short-lived button label changes.
         await waitForVisualAssets(p);

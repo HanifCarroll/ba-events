@@ -14,6 +14,7 @@ import {
 } from "#shared/contracts/agenda.ts";
 import type { DiscoveryVenue } from "#shared/contracts/venue.ts";
 import { isPayWhatYouCan } from "#shared/domain/admission.ts";
+import { formatDisplayVenueName } from "#shared/domain/location-presentation.ts";
 
 import { catalogArtworkUrl } from "../artwork-url.ts";
 import { isEventKind } from "../event-kind.ts";
@@ -189,6 +190,7 @@ type AgendaRow = Omit<
   music: number;
   priceNote: string | null;
   priceAdvance: number;
+  venue_address: string | null;
   description_es: string | null;
   sourceUrl: string | null;
 };
@@ -218,6 +220,7 @@ type DiscoveryRow = AgendaRow &
 const AGENDA_CARD_COLUMNS = `e.id, e.name, e.description_es, e.starts_at, e.ends_at, e.doors_at, e.time_tba, e.is_all_day, e.image_url, e.image_width, e.image_height,
       CASE WHEN ${sqlPublicLocation("e")} THEN v.id END AS venue_id,
       CASE WHEN ${sqlPublicLocation("e")} THEN v.name END AS venue_name,
+      CASE WHEN ${sqlPublicLocation("e")} THEN v.address END AS venue_address,
       CASE WHEN ${sqlPublicLocation("e")} THEN v.neighborhood END AS venue_neighborhood,
       e.location_hidden, e.location_tba, e.price, e.is_free, ${EVENT_KIND_SQL} AS event_kind,
       (${EVENT_KIND_SQL} = 'music'
@@ -272,12 +275,14 @@ function toAgendaEvent({
   music,
   priceNote,
   priceAdvance,
+  venue_address,
   description_es,
   sourceUrl,
   ...card
 }: AgendaRow): HomeAgendaEvent {
   return {
     ...card,
+    venue_name: formatDisplayVenueName(card.venue_name, venue_address),
     image_url: catalogArtworkUrl(card.id, card.image_url) ?? "",
     is_free: is_free === 1,
     time_tba: time_tba === 1,

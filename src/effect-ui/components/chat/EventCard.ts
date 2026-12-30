@@ -4,13 +4,16 @@ import { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 
 import { pickDescriptionSummary } from "#features/events/lib/description-presentation.ts";
+import { occurrenceEnd } from "#features/events/lib/home-feed.ts";
+import { formatDisplayVenueName } from "#features/events/lib/location-presentation.ts";
 import {
-  getExternalActionKind,
+  getExternalActionKindForEvent,
+  getExternalDestinationLabel,
   getExternalEventUrl,
   getExternalLinkType,
   getSourceLabel,
 } from "#features/events/lib/source-presentation.ts";
-import { isFreeAdmission } from "#shared/domain/admission.ts";
+import { isFreeAdmission, resolveAdmission } from "#shared/domain/admission.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
 import { getEventUrl } from "#shared/lib/utils/url.ts";
@@ -26,6 +29,7 @@ import {
 } from "../../i18n.ts";
 import {
   ShareOrCopyUrl,
+  ShareOutcomeSchema,
   TrackAnalytics,
 } from "../../services/BrowserEffects.ts";
 import { EventArtwork } from "../EventArtwork.ts";
@@ -54,6 +58,7 @@ export const EventCardProps = Schema.Struct({
   tips: Schema.optional(Schema.Array(Schema.String)),
   locale: Schema.Literals(["es", "en"]),
   userId: Schema.NullOr(Schema.String),
+  inactive: Schema.optional(Schema.Boolean),
 });
 
 export const EventCardEvents = UiSchema.TaggedEnum({
@@ -65,7 +70,7 @@ const EventCardMessage = UiSchema.TaggedEnum({
   ToggledSave: { saved: Schema.Boolean },
   ClickedExternal: { linkType: Schema.String },
   ClickedShare: {},
-  CompletedShare: { copied: Schema.Boolean },
+  CompletedShare: { outcome: ShareOutcomeSchema },
   ResetCopied: {},
 });
 
@@ -125,7 +130,9 @@ export const EventCard = Html.component({
       const event = $.props.event as RichEventCardItem;
       const locale: AppLocale = $.props.locale;
       const shareUrl = getEventUrl(event.id);
-      const shareVenue = isPublicLocation(event) ? event.venue_name : null;
+      const shareVenue = isPublicLocation(event)
+        ? formatDisplayVenueName(event.venue_name, event.venue_address)
+        : null;
       const shareText = shareVenue
         ? t(locale, "event_share_text_venue", {
             name: event.name,
@@ -138,15 +145,26 @@ export const EventCard = Html.component({
           text: shareText,
           url: shareUrl,
         }).pipe(
-          Command.map((copied) => EventCardMessage.CompletedShare({ copied }))
+          Command.map((outcome) => EventCardMessage.CompletedShare({ outcome }))
         )
       );
     },
 
-    CompletedShare: ($, { copied }) =>
-      copied
-        ? $.evolve({ copied: true }).run(ResetCopiedTimer.make({}))
-        : $.model,
+    CompletedShare: ($, { outcome }) => {
+      if (outcome === "cancelled") return $.model;
+      const event = $.props.event as RichEventCardItem;
+      const trackShare = TrackAnalytics.make({
+        event: "event:shared",
+        props: {
+          event_id: event.id,
+          method: outcome === "shared" ? "web_share" : "clipboard",
+          surface: $.props.source,
+        },
+      });
+      return outcome === "copied"
+        ? $.evolve({ copied: true }).run(trackShare, ResetCopiedTimer.make({}))
+        : $.run(trackShare);
+    },
 
     ResetCopied: ($) => $.evolve({ copied: false }),
   },
@@ -170,19 +188,35 @@ export const EventCard = Html.component({
       props.commentary?.trim() || event.recommendation_reason?.trim() || null;
     const hasDescription = Boolean(summaryDescription);
     const sourceLabel = getSourceLabel(event.source);
+    const displayVenueName = formatDisplayVenueName(
+      event.venue_name,
+      event.venue_address
+    );
     const placeLabel = event.location_hidden
       ? t(locale, "event_location_hidden")
       : event.location_tba
         ? t(locale, "concierge_location_tba")
-        : [event.venue_name, event.venue_neighborhood]
+        : [displayVenueName, event.venue_neighborhood]
             .filter(Boolean)
             .join(" · ") || t(locale, "concierge_location_tba");
     const externalUrl = getExternalEventUrl(event);
-    const externalActionKind = getExternalActionKind(event.source);
+    const isInactive =
+      props.inactive === true ||
+      event.status === "past" ||
+      event.status === "canceled" ||
+      (event.status === "scheduled" && occurrenceEnd(event) <= Date.now());
+    const externalActionKind = isInactive
+      ? "source"
+      : getExternalActionKindForEvent(event);
+    const externalDestinationLabel = getExternalDestinationLabel(
+      event.source,
+      externalUrl
+    );
     const externalActionLabel = getExternalActionLabelForLocale(
       externalActionKind,
-      sourceLabel,
-      locale
+      externalDestinationLabel,
+      locale,
+      { isPaid: !isInactive && resolveAdmission(event)._tag === "Paid" }
     );
     const eventKindLabel = event.event_kind
       ? formatEventKindForLocale(event.event_kind, locale)

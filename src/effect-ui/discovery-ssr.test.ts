@@ -32,18 +32,37 @@ beforeAll(async () => {
   bindTestRequestBindings({ DB: fixture.db });
   const futureStart = new Date(Date.now() + 2 * 3600_000).toISOString();
   const futureEnd = new Date(Date.now() + 5 * 3600_000).toISOString();
+  const laterStart = new Date(Date.now() + 12 * 86_400_000).toISOString();
+  const laterEnd = new Date(
+    Date.now() + 12 * 86_400_000 + 3 * 3600_000
+  ).toISOString();
   await fixture.db.batch([
     fixture.db.prepare(
-      `INSERT INTO venues (id, name, neighborhood) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro'), ('paused-sala', 'Sala En Pausa', 'Palermo')`
+      `INSERT INTO venues (id, name, neighborhood, address) VALUES ('fixture-sala', 'Sala de Ejemplo', 'Almagro', '788 Loyola, Buenos Aires, CABA, C1414'), ('raw-addr-sala', '788 Loyola, Buenos Aires, CABA, C1414', 'Villa Crespo', '788 Loyola, Buenos Aires, CABA, C1414'), ('abbr-addr-sala', '788 Loyola', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414'), ('plain-title-sala', '5 a La Cara', 'Almagro', '5 a La Cara'), ('paused-sala', 'Sala En Pausa', 'Palermo', NULL)`
     ),
     fixture.db
       .prepare(
         `INSERT INTO events
         (id, name, source, starts_at, ends_at, status, scope, image_url, venue_id, is_free, facets, description_summary_es, description_summary_en)
        VALUES
-        ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}', 'Muestra gratuita en Almagro.', 'Free exhibition in Almagro.')`
+        ('ongoing-exhibition', 'Muestra de ejemplo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/exhibition.png', 'fixture-sala', 1, '{"eventType":["exhibition"]}', 'Muestra gratuita en Almagro.', 'Free exhibition in Almagro.'),
+        ('later-concert', 'Recital del mes próximo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/concert.png', 'fixture-sala', 0, '{"eventType":["music"]}', 'Recital futuro en Almagro.', 'Future concert in Almagro.'),
+        ('raw-venue-card', 'Noche en Loyola', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/concert.png', 'raw-addr-sala', 1, '{"eventType":["music"]}', 'Música en Villa Crespo.', 'Music in Villa Crespo.'),
+        ('abbr-venue-card', 'Acústico en Palermo', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/concert.png', 'abbr-addr-sala', 1, '{"eventType":["music"]}', 'Acústico en Palermo.', 'Acoustic in Palermo.'),
+        ('plain-title-card', 'Peña en 5 a La Cara', 'luma', ?, ?, 'scheduled', 'in', 'https://example.test/concert.png', 'plain-title-sala', 1, '{"eventType":["music"]}', 'Peña en Almagro.', 'Music in Almagro.')`
       )
-      .bind(futureStart, futureEnd),
+      .bind(
+        futureStart,
+        futureEnd,
+        laterStart,
+        laterEnd,
+        futureStart,
+        futureEnd,
+        futureStart,
+        futureEnd,
+        futureStart,
+        futureEnd
+      ),
   ]);
 }, 60_000);
 
@@ -362,6 +381,77 @@ describe("Effect UI discovery SSR", () => {
           );
           expect(callout).toContain(`href="${guide.path}"`);
         }
+      })
+  );
+
+  it.effect(
+    "renders horizontal topic switcher pills on agenda pages and splits venue events into this week vs later",
+    () =>
+      Effect.gen(function* () {
+        const agendaEs = yield* renderDiscovery("/agenda/teatro", "es");
+        expect(agendaEs.html).toContain('data-section="agenda-topic-pills"');
+        expect(agendaEs.html).toContain('href="/agenda/jazz"');
+        expect(agendaEs.html).toContain('aria-current="page"');
+
+        const agendaEn = yield* renderDiscovery("/en/jazz", "en");
+        expect(agendaEn.html).toContain('data-section="agenda-topic-pills"');
+        expect(agendaEn.html).toContain('href="/en/theater"');
+
+        const venue = yield* renderDiscovery("/lugares/sala-de-ejemplo", "es");
+        expect(venue.html).toContain("Loyola 788");
+        expect(venue.html).not.toContain("788 Loyola");
+        expect(venue.html).toContain("Esta semana");
+        expect(venue.html).toContain("Próximas semanas");
+
+        // Venue whose stored name & address are both a raw Google address renders
+        // formatted "Loyola 788" in both heading and agenda cards.
+        const rawVenue = yield* renderDiscovery(
+          "/lugares/788-loyola-buenos-aires-caba-c1414",
+          "es"
+        );
+        expect(rawVenue.html).toContain("Loyola 788");
+        expect(rawVenue.html).toContain("Noche en Loyola");
+        expect(rawVenue.html).not.toContain("788 Loyola, Buenos Aires");
+        expect(JSON.stringify(rawVenue.head.jsonLd)).toContain(
+          '"streetAddress":"Loyola 788"'
+        );
+
+        // Plain venue title equal to stored address ("5 a La Cara") must not fabricate
+        // a reordered "a La Cara 5" address row.
+        const plainTitleVenue = yield* renderDiscovery(
+          "/lugares/5-a-la-cara",
+          "es"
+        );
+        expect(plainTitleVenue.html).toContain("5 a La Cara");
+        expect(plainTitleVenue.html).not.toContain("a La Cara 5");
+        expect(plainTitleVenue.html).not.toContain("Dirección");
+        expect(JSON.stringify(plainTitleVenue.head.jsonLd)).toContain(
+          '"streetAddress":"5 a La Cara"'
+        );
+        expect(JSON.stringify(plainTitleVenue.head.jsonLd)).not.toContain(
+          "a La Cara 5"
+        );
+
+        // Shared agenda and venue-index routes format both full and abbreviated raw
+        // addresses into "Loyola 788" while leaving "5 a La Cara" intact.
+        const musicAgenda = yield* renderDiscovery("/agenda/esta-semana", "es");
+        expect(musicAgenda.html).toContain("Acústico en Palermo");
+        expect(musicAgenda.html).toContain("Loyola 788");
+        expect(musicAgenda.html).not.toContain("788 Loyola");
+        expect(musicAgenda.html).toContain("5 a La Cara");
+        expect(musicAgenda.html).not.toContain("a La Cara 5");
+
+        const venuesEs = yield* renderDiscovery("/lugares", "es");
+        expect(venuesEs.html).toContain("Loyola 788");
+        expect(venuesEs.html).toContain("5 a La Cara");
+        expect(venuesEs.html).not.toContain("788 Loyola, Buenos Aires");
+        expect(venuesEs.html).not.toContain("a La Cara 5");
+
+        const venuesEn = yield* renderDiscovery("/en/venues", "en");
+        expect(venuesEn.html).toContain("Loyola 788");
+        expect(venuesEn.html).toContain("5 a La Cara");
+        expect(venuesEn.html).not.toContain("788 Loyola, Buenos Aires");
+        expect(venuesEn.html).not.toContain("a La Cara 5");
       })
   );
 });

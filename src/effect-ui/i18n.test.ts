@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatEventDateSpanForLocale,
   formatEventTimeRangeForLocale,
+  getExternalActionLabelForLocale,
 } from "./i18n.ts";
 
 describe("formatEventDateSpanForLocale", () => {
@@ -235,5 +236,26 @@ describe("formatEventTimeRangeForLocale", () => {
         "2026-12-14T00:00:00Z"
       )
     ).toBe("Sun, Dec 13 · Doors 9:00 PM");
+  });
+
+  it("clarifies paid source CTAs as tickets and info while keeping free source CTAs unchanged", () => {
+    expect(
+      getExternalActionLabelForLocale("source", "Instagram", "es", {
+        isPaid: true,
+      })
+    ).toBe("Entradas e info en Instagram");
+    expect(
+      getExternalActionLabelForLocale("source", "Instagram", "en", {
+        isPaid: true,
+      })
+    ).toBe("Tickets & info on Instagram");
+    expect(
+      getExternalActionLabelForLocale("source", "Instagram", "es", {
+        isPaid: false,
+      })
+    ).toBe("Ver en Instagram");
+    expect(
+      getExternalActionLabelForLocale("source", null, "es", { isPaid: true })
+    ).toBe("Entradas e info");
   });
 });

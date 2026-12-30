@@ -2,6 +2,11 @@ import {
   agendaDisplayDay,
   selectHomeEvents,
 } from "#features/events/lib/home-feed.ts";
+import {
+  formatDisplayVenueName,
+  formatStructuredVenueAddress,
+  getDistinctVenueAddress,
+} from "#features/events/lib/location-presentation.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { readLatestCompletedVenueProfile } from "#shared/lib/background/store.server.ts";
 import { getDiscoveryVenues } from "#shared/lib/db/client.server.ts";
@@ -23,6 +28,7 @@ import {
   currentPlaceEvents,
   englishBarrioPaths,
   eventsByVenue,
+  partitionVenueSections,
   rankBarrios,
   selectBarrio,
   selectFeaturedBarrios,
@@ -211,7 +217,10 @@ export async function loadVenuePage(
       ? snapshot.window.start
       : first.starts_at
     : undefined;
-  const address = venue.address?.trim();
+  const displayVenueName =
+    formatDisplayVenueName(venue.name, venue.address) ?? venue.name;
+  const address =
+    getDistinctVenueAddress(venue.name, venue.address) ?? undefined;
   const barrio = venue.neighborhood ?? undefined;
   const site = publicWeb(venue.website);
   const handle = normalizeInstagramHandle(venue.instagram_handle);
@@ -286,7 +295,7 @@ export async function loadVenuePage(
     extraDetails: fallback?.details ?? [],
     copy: resolvedCopy,
     values: {
-      venue: venue.name,
+      venue: displayVenueName,
       direccion: address || undefined,
       barrio,
       hoy: listDate(snapshot.window.start),
@@ -294,17 +303,32 @@ export async function loadVenuePage(
       proxima_fecha: firstDay ? listDate(firstDay) : undefined,
       fecha_actualizacion: readDate(snapshot.asOf),
     },
-    sections: isPaused
-      ? fallback?.cards.length
-        ? [{ heading: fallbackHeading, cards: fallback.cards }]
-        : []
-      : [{ cards: cards.slice(0, 30) }],
+    sections: (() => {
+      if (isPaused) {
+        return fallback?.cards.length
+          ? [{ heading: fallbackHeading, cards: fallback.cards }]
+          : [];
+      }
+      const formattedCards =
+        displayVenueName !== venue.name
+          ? cards.map((card) =>
+              card.venue_name === venue.name
+                ? { ...card, venue_name: displayVenueName }
+                : card
+            )
+          : cards;
+      return partitionVenueSections(formattedCards, snapshot.window.end, {
+        week: page.weekHeading,
+        later: page.laterHeading,
+      });
+    })(),
     info,
     venueProfile,
     venueSchema: {
-      name: venue.name,
+      name: displayVenueName,
       path: `/lugares/${slug}`,
-      address: address || undefined,
+      address:
+        formatStructuredVenueAddress(venue.name, venue.address) ?? undefined,
       neighborhood: barrio,
       instagramHandle: handle || undefined,
       website: site?.href,

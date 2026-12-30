@@ -6,6 +6,7 @@ import { getSampleNewsletterItems } from "#features/newsletter/lib/email-templat
 import { normalizeNewsletterEmail } from "#shared/contracts/newsletter.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 
+import { TrackAnalytics } from "../services/BrowserEffects.ts";
 import {
   SubscribeNewsletterCommand,
   SubscribeNewsletterResult,
@@ -97,12 +98,26 @@ export const NewsletterSignupBoxNoDeps = Html.component({
 
     CompletedSubmit: ($, { result }) => {
       if (result._tag === "NewsletterSubscribed") {
-        return $.evolve({
+        const isHoneypot = $.model.website.trim().length > 0;
+        const next = $.evolve({
           phase: "submitted",
           email: "",
           website: "",
           error: null,
         });
+        return isHoneypot
+          ? next
+          : next.run(
+              TrackAnalytics.make({
+                event: "newsletter:signup_submitted",
+                props: {
+                  signup_path: $.props.signupPath,
+                  ...($.props.signupBarrio
+                    ? { signup_barrio: $.props.signupBarrio }
+                    : {}),
+                },
+              })
+            );
       }
       const error =
         result.message === "rate_limited"

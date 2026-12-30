@@ -13,10 +13,13 @@ PostHog is proxied through `/_m` on `baeventos.com`, keeps referring domains whi
 | `chat:feedback_shown` | `response_id`, `response_kind`, `events_returned`, `locale` | Completed replies with a visible feedback offer |
 | `chat:helpfulness_rated` | `response_id`, `response_kind`, `events_returned`, `rating`, `previous_rating`, `locale` | Explicit helpful/not-helpful feedback |
 | `chat:event_clicked` | `event_id`, `position`, `source`, optional `response_id`, `locale` | Recommendation engagement |
-| `event:link_clicked` | `event_id`, `link_type`, optional `response_id`, `locale` | The detail’s external action; `source` is informational, unlike `ticket`, `rsvp`, or `register` |
+| `event:link_clicked` | `link_type` (`ticket` \| `rsvp` \| `register` \| `source` \| `maps` \| `venue_instagram` \| `venue_website`), optional `event_id`, `venue_slug`, `surface` (`event_detail` \| `home` \| `discovery` \| `venue_page`), `response_id`, `locale` | Any outbound action: primary ticket/source CTA, direct source link on an Agenda Card, Maps button, or venue social/website link |
+| `event:shared` | `event_id`, `method` (`web_share` \| `clipboard`), `surface`, `locale` | Completed event share or link copy (never fired on cancellation or failure) |
 | `event:agenda_clicked` | `event_id`, `surface: event_detail`, `link_kind: barrio \| city`, `locale` | Activation of the standalone detail’s agenda link; `event_id` identifies the detail the visitor left |
-| `agenda:card_clicked` | `event_id`, `surface: home \| discovery`, `link_kind: event_detail \| source`, `locale` | Opening the detail from a displayed Agenda Card, or activating the card's direct Source Link; `event_id` identifies the listing the card links to even for grouped cards |
+| `agenda:card_clicked` | `event_id`, `surface: home \| discovery \| event_detail`, `link_kind: event_detail`, `locale` | Opening an event detail page from an Agenda Card or related-event card; `event_id` identifies the listing the card links to even for grouped cards |
 | `event:saved` / `event:unsaved` | `event_id`, `source`, optional `response_id`, `locale` | Saved-event value |
+| `newsletter:signup_submitted` | `signup_path`, optional `signup_barrio`, `locale` | Non-honeypot weekly newsletter signup form submission (no email or PII sent) |
+| `newsletter:confirmed` | `locale` | Completed double opt-in newsletter confirmation on `/newsletter/confirm` |
 | `chat:error` | `error_type`, `locale` | Customer-visible chat failures |
 | `feedback:submitted` | `locale` | Feedback volume |
 | `mcp:signpost_clicked` | `source`, `locale` | Homepage MCP interest |
@@ -104,7 +107,7 @@ The core funnel is:
 2. `chat:event_clicked`
 3. `event:saved` or `event:link_clicked`
 
-For the event-to-agenda funnel in PostHog, use an event-detail `$pageview`, `event:agenda_clicked`, an agenda `$pageview`, `agenda:card_clicked` filtered to `link_kind = 'event_detail'`, and another event-detail `$pageview`, ordered within an existing session. The two click IDs refer to different steps, not a join key between them. Break down the exit from detail by `barrio` vs. `city`, and the card action by `home` vs. `discovery`. Count `link_kind = 'source'` separately; it is neither a detail open nor a purchase, registration, or RSVP. The new actions are PostHog-only and add no destination path, Barrio name, referrer, source URL, title, or chat attribution. They measure browser click handlers, not successful arrivals. JavaScript-disabled, opted-out, and blocked SDK traffic is unobserved, as are actions from the browser context menu and non-primary mouse clicks. Homepage header flyers, other barrio links, and chat cards are not Agenda Card actions.
+For the event-to-agenda funnel in PostHog, use an event-detail `$pageview`, `event:agenda_clicked`, an agenda `$pageview`, `agenda:card_clicked` (`link_kind = 'event_detail'`), and another event-detail `$pageview`, ordered within an existing session. The two click IDs refer to different steps, not a join key between them. Break down the exit from detail by `barrio` vs. `city`, and the card action by `home` vs. `discovery`. Direct source links on Agenda Cards emit `event:link_clicked` with `link_type = 'source'` and `surface = 'home' | 'discovery'`; count them separately from detail opens and alongside outbound clicks by `link_type` and `surface`. The new actions are PostHog-only and add no destination path, Barrio name, referrer, source URL, title, or chat attribution. They measure browser click handlers, not successful arrivals. JavaScript-disabled, opted-out, and blocked SDK traffic is unobserved, as are actions from the browser context menu and non-primary mouse clicks. Homepage header flyers, other barrio links, and chat cards are not Agenda Card actions.
 
 The MCP funnel is:
 

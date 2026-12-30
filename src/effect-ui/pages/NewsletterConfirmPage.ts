@@ -14,6 +14,7 @@ import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { EVENT_KIND_LABELS, EVENT_KINDS } from "#shared/lib/event-kind.ts";
 
 import { IconArrowLeft, IconCheck, IconMail } from "../components/Icons.ts";
+import { TrackAnalytics } from "../services/BrowserEffects.ts";
 import {
   ConfirmNewsletterCommand,
   ConfirmNewsletterResult,
@@ -113,7 +114,7 @@ export const NewsletterConfirmPageNoDeps = Html.component({
           kinds: [...result.preferences.kinds],
           preferFree: result.preferences.preferFree,
           prefsPhase: "idle",
-        });
+        }).run(TrackAnalytics.make({ event: "newsletter:confirmed" }));
       }
       if (result.message === "temporary_error") {
         return $.evolve({ phase: "error" });

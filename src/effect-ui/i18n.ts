@@ -186,7 +186,8 @@ export function formatCategoryLabelForLocale(
 export function getExternalActionLabelForLocale(
   kind: ExternalActionKind,
   sourceLabel: string | null,
-  locale: AppLocale
+  locale: AppLocale,
+  options?: { readonly isPaid?: boolean }
 ): string {
   switch (kind) {
     case "tickets":
@@ -202,6 +203,11 @@ export function getExternalActionLabelForLocale(
         ? t(locale, "event_register_on", { source: sourceLabel })
         : t(locale, "event_register");
     case "source":
+      if (options?.isPaid) {
+        return sourceLabel
+          ? t(locale, "event_tickets_and_info_on", { source: sourceLabel })
+          : t(locale, "event_tickets_and_info");
+      }
       return sourceLabel
         ? t(locale, "event_view_on", { source: sourceLabel })
         : t(locale, "event_open_event");

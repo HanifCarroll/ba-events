@@ -83,11 +83,11 @@ describe("agenda actions", () => {
           },
         ],
         [
-          "agenda:card_clicked",
+          "event:link_clicked",
           {
             event_id: "another",
+            link_type: "source",
             surface: "home",
-            link_kind: "source",
             locale: "es",
           },
         ],
@@ -118,6 +118,73 @@ describe("agenda actions", () => {
         response_id: "opaque-response",
         locale: "es",
       })
+    );
+  });
+
+  it("tracks share, maps, venue outbound, and newsletter signup events with locale", async () => {
+    browserAt();
+    track("event:shared", {
+      event_id: "fixture",
+      method: "clipboard",
+      surface: "event_detail",
+    });
+    track("event:link_clicked", {
+      event_id: "fixture",
+      link_type: "maps",
+      surface: "event_detail",
+    });
+    track("event:link_clicked", {
+      venue_slug: "bebop-club",
+      link_type: "venue_website",
+      surface: "venue_page",
+    });
+    track("newsletter:signup_submitted", {
+      signup_path: "/agenda/gratis",
+    });
+    track("newsletter:confirmed");
+    await vi.waitFor(() =>
+      expect(capture.mock.calls).toEqual([
+        [
+          "event:shared",
+          {
+            event_id: "fixture",
+            method: "clipboard",
+            surface: "event_detail",
+            locale: "es",
+          },
+        ],
+        [
+          "event:link_clicked",
+          {
+            event_id: "fixture",
+            link_type: "maps",
+            surface: "event_detail",
+            locale: "es",
+          },
+        ],
+        [
+          "event:link_clicked",
+          {
+            venue_slug: "bebop-club",
+            link_type: "venue_website",
+            surface: "venue_page",
+            locale: "es",
+          },
+        ],
+        [
+          "newsletter:signup_submitted",
+          {
+            signup_path: "/agenda/gratis",
+            locale: "es",
+          },
+        ],
+        [
+          "newsletter:confirmed",
+          {
+            locale: "es",
+          },
+        ],
+      ])
     );
   });
 

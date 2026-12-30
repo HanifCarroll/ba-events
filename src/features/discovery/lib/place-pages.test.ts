@@ -18,6 +18,7 @@ import {
   currentPlaceEvents,
   englishBarrioSlugs,
   eventsForBarrioIndex,
+  partitionVenueSections,
   placeSlug,
   rankBarrios,
   selectBarrio,
@@ -547,4 +548,51 @@ it("builds alphabetical active venue index entries and supports all 6 English ba
     todayCount: 1,
     topKinds: ["music"],
   });
+});
+
+it("partitions venue sections before applying the 30-card cap and preserves week boundaries", () => {
+  const weekEndIso = "2026-12-04T03:00:00.000Z";
+  const headings = { week: "Esta semana", later: "Próximas semanas" };
+  const makeCard = (id: string, starts_at: string) =>
+    agendaEvent(id, starts_at, { ends_at: null, venue_name: "Sala Demo" });
+
+  // 30 current-week cards + 1 later card must keep both sections visible within the 30-card cap.
+  const busyWeek = Array.from({ length: 30 }, (_, index) =>
+    makeCard(`w-${index}`, "2026-11-28T23:00:00.000Z")
+  );
+  const boundaryLater = makeCard("later-boundary", weekEndIso);
+  const busySections = partitionVenueSections(
+    [...busyWeek, boundaryLater],
+    weekEndIso,
+    headings
+  );
+  expect(busySections).toHaveLength(2);
+  expect(busySections[0]?.heading).toBe("Esta semana");
+  expect(busySections[0]?.cards).toHaveLength(29);
+  expect(busySections[1]?.heading).toBe("Próximas semanas");
+  expect(busySections[1]?.cards.map((card) => card.id)).toEqual([
+    "later-boundary",
+  ]);
+
+  // Single-window cases keep one unheaded section.
+  const onlyWeek = partitionVenueSections(
+    busyWeek.slice(0, 3),
+    weekEndIso,
+    headings
+  );
+  expect(onlyWeek).toHaveLength(1);
+  expect(onlyWeek[0]?.heading).toBeUndefined();
+  expect(onlyWeek[0]?.cards).toHaveLength(3);
+
+  const onlyLater = partitionVenueSections(
+    [boundaryLater],
+    weekEndIso,
+    headings
+  );
+  expect(onlyLater).toHaveLength(1);
+  expect(onlyLater[0]?.heading).toBeUndefined();
+  expect(onlyLater[0]?.cards).toHaveLength(1);
+
+  const empty = partitionVenueSections([], weekEndIso, headings);
+  expect(empty).toEqual([{ cards: [] }]);
 });
