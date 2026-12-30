@@ -1,5 +1,9 @@
 import { pickLocaleOnlyDescriptionSummary } from "#features/events/lib/description-presentation.ts";
 import { Admission, resolveAdmission } from "#shared/domain/admission.ts";
+import {
+  formatDisplayVenueName,
+  getDistinctVenueAddress,
+} from "#shared/domain/location-presentation.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { EventWithVenue } from "#shared/lib/types.ts";
@@ -73,7 +77,7 @@ export function buildEventJsonLd(
   const isFree = Admission.$is("Free")(admission);
   const showVenue = isPublicLocation(event);
   const venueName = showVenue
-    ? event.venue_name?.trim() || undefined
+    ? formatDisplayVenueName(event.venue_name, event.venue_address) || undefined
     : undefined;
   // Luma uses is_all_day for long events with actual start and end times.
   const dateOnly =
@@ -140,7 +144,10 @@ export function buildEventJsonLd(
         addressLocality: "Buenos Aires",
         addressCountry: "AR",
         streetAddress: showVenue
-          ? event.venue_address?.trim() || undefined
+          ? getDistinctVenueAddress(
+              event.venue_name,
+              event.venue_address ?? null
+            ) || undefined
           : undefined,
       },
     },

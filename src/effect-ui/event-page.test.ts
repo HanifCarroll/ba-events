@@ -47,7 +47,8 @@ beforeAll(async () => {
        VALUES
         ('v-1', 'Sala de Ejemplo', 'Palermo', 'Honduras 4800', NULL),
         ('v-2', 'Bar Cultural Ejemplo', 'Villa Crespo', '1200 Julián Álvarez, Buenos Aires, Cdad. Autónoma de Buenos Aires, C1414', NULL),
-        ('v-3', '788 Loyola, Buenos Aires, CABA, C1414', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414', 'loyolademo')`
+        ('v-3', '788 Loyola, Buenos Aires, CABA, C1414', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414', 'loyolademo'),
+        ('v-4', '788 Loyola', 'Palermo', '788 Loyola, Buenos Aires, CABA, C1414', NULL)`
     ),
     fixture.db
       .prepare(
@@ -68,6 +69,7 @@ beforeAll(async () => {
         ('paid-ig', 'Tributo de Ejemplo', 'instagram', 'v-2', ?, ?, 'scheduled', 'in', 'Show pago.', 'Paid show.', 0, 16000, 'https://www.instagram.com/p/demo/', 'https://example.test/flyer.jpg', 'music'),
         ('paid-ig-ended', 'Tributo Pasado', 'instagram', 'v-2', ?, ?, 'past', 'in', 'Show pasado.', 'Past show.', 0, 16000, 'https://www.instagram.com/p/past/', 'https://example.test/flyer.jpg', 'exhibition'),
         ('raw-addr-exhibition', 'Muestra en Loyola', 'instagram', 'v-3', ?, ?, 'scheduled', 'in', 'Muestra contemporánea.', 'Contemporary exhibition.', 0, 5000, 'https://www.instagram.com/p/exh/', 'https://example.test/flyer2.jpg', 'exhibition'),
+        ('abbr-addr-concert', 'Ciclo en Loyola', 'instagram', 'v-4', ?, ?, 'scheduled', 'in', 'Ciclo acústico.', 'Acoustic session.', 1, 0, 'https://www.instagram.com/p/abbr/', 'https://example.test/flyer2.jpg', 'music'),
         ('paid-ig-passline-ended', 'Muestra Pasada Passline', 'instagram', 'v-2', ?, ?, 'past', 'in', 'Muestra pasada.', 'Past exhibition.', 0, 12000, 'https://www.instagram.com/p/past2/', 'https://example.test/flyer2.jpg', 'exhibition'),
         ('paid-ig-canceled', 'Show Cancelado IG', 'instagram', 'v-2', ?, ?, 'canceled', 'in', 'Show cancelado.', 'Canceled show.', 0, 15000, 'https://www.instagram.com/p/canceled/', 'https://example.test/flyer.jpg', 'music')`
       )
@@ -76,6 +78,8 @@ beforeAll(async () => {
         "2026-11-28T01:00:00.000Z",
         past,
         "2026-11-26T22:00:00.000Z",
+        soon,
+        "2026-11-28T01:00:00.000Z",
         soon,
         "2026-11-28T01:00:00.000Z",
         past,
@@ -263,8 +267,9 @@ describe("Effect UI EventDetailPage SSR", () => {
         );
         expect(resPasslineEs.html).not.toContain("788 Loyola");
 
-        // Related-event cards on a same-barrio event also format raw-address venue names.
+        // Related-event cards on a same-barrio event format both full and abbreviated raw-address venue names.
         const resUpcomingPalermo = yield* renderEventDetail("upcoming", "es");
+        expect(resUpcomingPalermo.html).toContain("Ciclo en Loyola");
         expect(resUpcomingPalermo.html).toContain("Loyola 788");
         expect(resUpcomingPalermo.html).not.toContain("788 Loyola");
 

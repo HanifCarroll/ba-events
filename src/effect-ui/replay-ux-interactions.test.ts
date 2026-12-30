@@ -552,6 +552,54 @@ describe("mounted replay UX and analytics interactions", () => {
         });
         expect(canceledHtml.html).toContain("View on Instagram");
         expect(canceledHtml.html).not.toContain("Tickets &amp; info");
+
+        // Restored chat recommendations with stale status="scheduled" and an expired
+        // occurrenceEnd must suppress purchase prompts in both default and hero variants.
+        const expiredRestoredChatIg = makeStoryEvent({
+          source: "instagram",
+          price: 16000,
+          is_free: false,
+          status: "scheduled",
+          starts_at: "2025-11-14T00:00:00Z",
+          ends_at: "2025-11-14T03:00:00Z",
+          link: "https://www.instagram.com/p/expired-chat/",
+          ticket_url: null,
+        });
+        for (const variant of ["default", "hero"] as const) {
+          const restoredHtml = yield* ssr(EventCard, {
+            event: expiredRestoredChatIg,
+            source: "chat",
+            variant,
+            locale: "es",
+            userId: null,
+          });
+          expect(restoredHtml.html).toContain("Ver en Instagram");
+          expect(restoredHtml.html).not.toContain("Entradas e info");
+        }
+
+        // An active future paid Instagram event in chat still shows the purchase prompt.
+        const futureStart = new Date(Date.now() + 7 * 86_400_000).toISOString();
+        const futureEnd = new Date(
+          Date.now() + 7 * 86_400_000 + 3 * 3600_000
+        ).toISOString();
+        const activeChatIg = makeStoryEvent({
+          source: "instagram",
+          price: 16000,
+          is_free: false,
+          status: "scheduled",
+          starts_at: futureStart,
+          ends_at: futureEnd,
+          link: "https://www.instagram.com/p/active-chat/",
+          ticket_url: null,
+        });
+        const activeHtml = yield* ssr(EventCard, {
+          event: activeChatIg,
+          source: "chat",
+          variant: "default",
+          locale: "es",
+          userId: null,
+        });
+        expect(activeHtml.html).toContain("Entradas e info en Instagram");
       }).pipe(Effect.provide(makeStoryLayer()))
   );
 });

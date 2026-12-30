@@ -3,8 +3,8 @@ import {
   selectHomeEvents,
 } from "#features/events/lib/home-feed.ts";
 import {
-  formatDisplayVenueAddress,
   formatDisplayVenueName,
+  getDistinctVenueAddress,
 } from "#features/events/lib/location-presentation.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
 import { readLatestCompletedVenueProfile } from "#shared/lib/background/store.server.ts";
@@ -218,14 +218,8 @@ export async function loadVenuePage(
     : undefined;
   const displayVenueName =
     formatDisplayVenueName(venue.name, venue.address) ?? venue.name;
-  const rawDisplayAddress =
-    formatDisplayVenueAddress(venue.address) ?? undefined;
   const address =
-    rawDisplayAddress &&
-    rawDisplayAddress.toLocaleLowerCase("es-AR") !==
-      displayVenueName.toLocaleLowerCase("es-AR")
-      ? rawDisplayAddress
-      : undefined;
+    getDistinctVenueAddress(venue.name, venue.address) ?? undefined;
   const barrio = venue.neighborhood ?? undefined;
   const site = publicWeb(venue.website);
   const handle = normalizeInstagramHandle(venue.instagram_handle);

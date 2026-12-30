@@ -20,6 +20,10 @@ import {
   placeSlug,
   type EnglishBarrioSlug,
 } from "#shared/domain/links.ts";
+import {
+  formatDisplayVenueName,
+  getDistinctVenueAddress,
+} from "#shared/domain/location-presentation.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
 import type { AgendaListing } from "#shared/lib/db/event-reads-d1.server.ts";
@@ -581,10 +585,10 @@ export function buildVenueIndexEntries(
     entries.push({
       id: venue.id,
       slug,
-      name: venue.name,
+      name: formatDisplayVenueName(venue.name, venue.address) ?? venue.name,
       href: `/lugares/${slug}`,
       neighborhood: venue.neighborhood ?? null,
-      address: venue.address?.trim() || null,
+      address: getDistinctVenueAddress(venue.name, venue.address),
       upcomingCount: cards.length,
       todayCount: todayCards.length,
       topKinds: topEventKinds(cards),

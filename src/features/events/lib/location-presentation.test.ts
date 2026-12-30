@@ -42,6 +42,9 @@ describe("formatDisplayVenueAddress", () => {
       formatDisplayVenueAddress("Av. Corrientes 1530, Buenos Aires, 1042")
     ).toBe("Av. Corrientes 1530");
     expect(
+      formatDisplayVenueAddress("1530 Av. Corrientes, 1042, Buenos Aires")
+    ).toBe("Av. Corrientes 1530");
+    expect(
       formatDisplayVenueAddress(
         "2155 Paraguay, ABG, Cdad. Autónoma de Buenos Aires, C1121"
       )
@@ -138,6 +141,7 @@ describe("getDistinctVenueAddress", () => {
         "788 Loyola, Buenos Aires, CABA, C1414"
       )
     ).toBeNull();
+    expect(getDistinctVenueAddress("5 a La Cara", "5 a La Cara")).toBeNull();
   });
 
   it("keeps a distinct street address formatted for local display", () => {

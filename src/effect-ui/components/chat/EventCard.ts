@@ -4,6 +4,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 
 import { pickDescriptionSummary } from "#features/events/lib/description-presentation.ts";
+import { occurrenceEnd } from "#features/events/lib/home-feed.ts";
 import { formatDisplayVenueName } from "#features/events/lib/location-presentation.ts";
 import {
   getExternalActionKindForEvent,
@@ -202,7 +203,8 @@ export const EventCard = Html.component({
     const isInactive =
       props.inactive === true ||
       event.status === "past" ||
-      event.status === "canceled";
+      event.status === "canceled" ||
+      (event.status === "scheduled" && occurrenceEnd(event) <= Date.now());
     const externalActionKind = isInactive
       ? "source"
       : getExternalActionKindForEvent(event);
