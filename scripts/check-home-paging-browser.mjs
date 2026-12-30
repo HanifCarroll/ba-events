@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 
-import { prepareHomePagingFixture } from "../tests/support/browser-fixtures.mjs";
-import { launchChromium, withLoopbackApp } from "./lib/browser-harness.mjs";
+import { chromium } from "playwright";
 
-const explicitUrl = process.argv[2];
-if (explicitUrl) {
-  const url = new URL(explicitUrl);
-  assert.ok(
-    ["127.0.0.1", "localhost"].includes(url.hostname),
-    "use an isolated localhost fixture"
-  );
-}
+// Run against the isolated homepage fixture described in docs/development.md.
+const url = new URL(process.argv[2] ?? "http://127.0.0.1:3001/");
+assert.ok(
+  ["127.0.0.1", "localhost"].includes(url.hostname),
+  "use an isolated localhost fixture"
+);
+const browser = await chromium.launch({ channel: "chrome" });
 const profile = {
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 2,
@@ -23,7 +21,7 @@ const profile = {
   locale: "es-AR",
 };
 
-async function check(browser, url, name, reducedMotion, run) {
+async function check(name, reducedMotion, run) {
   const context = await browser.newContext({ ...profile, reducedMotion });
   try {
     await context.route("**/*", (route) =>
@@ -50,7 +48,7 @@ async function check(browser, url, name, reducedMotion, run) {
   }
 }
 
-async function checkComposerPlacement(browser, url, javaScriptEnabled) {
+async function checkComposerPlacement(javaScriptEnabled) {
   const context = await browser.newContext({
     ...profile,
     isMobile: false,
@@ -153,7 +151,7 @@ async function checkComposerPlacement(browser, url, javaScriptEnabled) {
   }
 }
 
-async function checkInstallHint(browser, url) {
+async function checkInstallHint() {
   const context = await browser.newContext(profile);
   const hint = '[data-section="install-hint"]';
   const card = '[data-section="event-card"]';
@@ -240,13 +238,11 @@ async function checkInstallHint(browser, url) {
   }
 }
 
-async function runChecks(browser, url) {
-  await checkInstallHint(browser, url);
-  await checkComposerPlacement(browser, url, false);
-  await checkComposerPlacement(browser, url, true);
+try {
+  await checkInstallHint();
+  await checkComposerPlacement(false);
+  await checkComposerPlacement(true);
   await check(
-    browser,
-    url,
     "tap near top of viewport reveals card 25 without a scroll jump",
     "reduce",
     async (page, scroller) => {
@@ -288,8 +284,6 @@ async function runChecks(browser, url) {
   );
 
   await check(
-    browser,
-    url,
     "back to top at the end of a short filtered agenda",
     "reduce",
     async (page, scroller, button) => {
@@ -311,8 +305,6 @@ async function runChecks(browser, url) {
 
   for (const reducedMotion of ["reduce", "no-preference"]) {
     await check(
-      browser,
-      url,
       `back to top at the footer (${reducedMotion})`,
       reducedMotion,
       async (page, scroller, button) => {
@@ -393,25 +385,6 @@ async function runChecks(browser, url) {
       }
     );
   }
-}
-
-if (explicitUrl) {
-  const browser = await launchChromium({ channel: "chrome" });
-  try {
-    await runChecks(browser, new URL(explicitUrl));
-  } finally {
-    await browser.close();
-  }
-} else {
-  await withLoopbackApp(
-    {
-      fixture: "default",
-      prefix: "ba-home-paging-",
-      launchOptions: { channel: "chrome" },
-    },
-    async ({ browser, origin, db }) => {
-      await prepareHomePagingFixture(db);
-      await runChecks(browser, new URL(origin));
-    }
-  );
+} finally {
+  await browser.close();
 }

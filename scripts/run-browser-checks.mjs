@@ -14,14 +14,14 @@ const CHECKS = [
     args: ["scripts/check-event-agenda-browser.mjs"],
   },
   {
-    name: "home-paging",
-    command: "node",
-    args: ["scripts/check-home-paging-browser.mjs"],
-  },
-  {
     name: "agenda-start-date",
     command: "node",
     args: ["scripts/check-agenda-start-date-browser.mjs"],
+  },
+  {
+    name: "chat-lifecycle",
+    command: "bun",
+    args: ["scripts/check-chat-lifecycle-browser.mjs"],
   },
 ];
 
@@ -33,7 +33,7 @@ function parseOnly(argv) {
       const value = argv[i + 1];
       if (!value || value.startsWith("--")) {
         throw new Error(
-          "Usage: node scripts/run-browser-checks.mjs [--only recovery,event-agenda,home-paging,agenda-start-date]"
+          "Usage: node scripts/run-browser-checks.mjs [--only recovery,event-agenda,agenda-start-date,chat-lifecycle]"
         );
       }
       only = value

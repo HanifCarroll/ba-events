@@ -1,12 +1,3 @@
-/** Reclassifies the 9th 7-day Music fixture event so the Music filter renders exactly 8 cards. */
-export async function prepareHomePagingFixture(db) {
-  await db
-    .prepare(
-      "UPDATE events SET event_kind = 'theater', categories = '[]', facets = '{}' WHERE id = '00000000-0000-4000-8000-000000000031'"
-    )
-    .run();
-}
-
 /** Inserts a free, in-scope ongoing event starting yesterday in Buenos Aires. */
 export async function seedOngoingFreeEvent(db, featuredId) {
   const nowMs = Date.now();

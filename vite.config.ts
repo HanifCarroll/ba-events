@@ -209,17 +209,17 @@ export default defineConfig(({ command }) => ({
           },
         ]
       : [
+          ...(command === "serve" &&
+          !isAlchemyCloudflare &&
+          process.env.BA_DEV_NO_SEED !== "1"
+            ? [baEventosLocalDevBindings()]
+            : []),
           htmlServer({
             entry: "/src/effect-ui/entry.server.ts",
             serverOutDir: "dist/server",
           }),
           baEventosServiceWorker(),
           ...(isAlchemyCloudflare ? [alchemyEffectUiWorkerFix()] : []),
-          ...(command === "serve" &&
-          !isAlchemyCloudflare &&
-          process.env.BA_DEV_NO_SEED !== "1"
-            ? [baEventosLocalDevBindings()]
-            : []),
           ...(command === "serve" ? [DevToolsVite.plugin()] : []),
         ]),
   ],
