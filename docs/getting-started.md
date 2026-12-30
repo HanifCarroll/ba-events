@@ -11,7 +11,7 @@ bun install --frozen-lockfile
 bun run cloudflare:ci
 ```
 
-`cloudflare:ci` runs the deterministic Vitest suite on Node, native `effect-tsgo` type checking and Effect Oxlint, formatting, debt-ledger checks, and whitespace checks. Bilingual copy lives directly in typed TypeScript modules under `src/shared/copy/` with no separate translation generation step. These checks use synthetic fixtures and do not require a real `.env` file. To compile the app without connecting to providers, use placeholder public settings:
+`cloudflare:ci` runs the deterministic Vitest suite on Node (split into fast `unit`, `unit-isolated`, and pre-migrated Miniflare `d1` projects; run `bun run test:fast` or `bun run test:d1` directly), native `effect-tsgo` type checking and Effect Oxlint, formatting, debt-ledger checks, and whitespace checks. Bilingual copy lives directly in typed TypeScript modules under `src/shared/copy/` with no separate translation generation step. These checks use synthetic fixtures and do not require a real `.env` file. To compile the app without connecting to providers, use placeholder public settings:
 
 ```sh
 PUBLIC_POSTHOG_KEY= \

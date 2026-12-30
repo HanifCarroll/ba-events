@@ -110,12 +110,16 @@ type CityLookup = (
   explicit: boolean
 ) => Effect.Effect<Neighborhood | "ambiguous" | "provincia-namesake" | null>;
 // Nominatim allows one request a second; only the second, city-biased lookup of a `venue` call waits.
-const nominatim: Geocode = (query, options) =>
-  options?.cityBias
-    ? Effect.sleep(1000).pipe(
-        Effect.andThen(searchNominatimEffect(query, 1, options))
-      )
-    : searchNominatimEffect(query);
+export const DEFAULT_CITY_BIAS_DELAY_MS = 1000;
+export const makeNominatimGeocode =
+  (cityBiasDelayMs = DEFAULT_CITY_BIAS_DELAY_MS): Geocode =>
+  (query, options) =>
+    options?.cityBias
+      ? Effect.sleep(cityBiasDelayMs).pipe(
+          Effect.andThen(searchNominatimEffect(query, 1, options))
+        )
+      : searchNominatimEffect(query);
+const nominatim: Geocode = makeNominatimGeocode();
 
 export const INTAKE_VENUE_SOURCE = "instagram-intake";
 const CITY_STATE = "ciudad autonoma de buenos aires";

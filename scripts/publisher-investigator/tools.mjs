@@ -2,11 +2,6 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-const {
-  BA_INVESTIGATION_DIR: dir,
-  BA_INVESTIGATION_ENTRY: entry,
-  BA_INVESTIGATION_NODE: node,
-} = process.env;
 const operations = [
   "overview",
   "image",
@@ -47,6 +42,11 @@ export default function (pi) {
       if (data.length > 12_000)
         return reply("data must be at most 12,000 characters.");
       try {
+        const {
+          BA_INVESTIGATION_DIR: dir,
+          BA_INVESTIGATION_ENTRY: entry,
+          BA_INVESTIGATION_NODE: node,
+        } = process.env;
         let command = ["investigator-tool", dir, action, data];
         if (action === "catalog-fix") {
           const hint =

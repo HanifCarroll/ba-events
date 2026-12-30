@@ -75,14 +75,9 @@ export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export const delayEffect = (ms: number) =>
-  Effect.tryPromise({
-    try: () => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-    catch: (error) =>
-      new NominatimRequestError(
-        error instanceof Error ? error.message : String(error)
-      ),
-  });
+export const delayEffect = (
+  ms: number
+): Effect.Effect<void, NominatimRequestError> => Effect.sleep(ms);
 
 export class NominatimRequestError extends Error {
   readonly _tag = "NominatimRequestError";

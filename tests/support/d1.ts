@@ -1,5 +1,7 @@
 import childProcess, { type ChildProcess } from "node:child_process";
-import { readdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 
@@ -7,11 +9,20 @@ import type {
   D1Database,
   D1PreparedStatement,
 } from "@cloudflare/workers-types";
-import { getPlatformProxy, unstable_splitSqlQuery } from "wrangler";
+import { Miniflare, type MiniflareOptions } from "miniflare";
 
 const root = join(import.meta.dirname, "../..");
+const TEST_DB_ID = "00000000-0000-0000-0000-000000000000";
+const D1_COMPATIBILITY_DATE = "2026-08-25";
 
-type Proxy = Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>;
+let splitSqlQueryPromise: Promise<(sql: string) => string[]> | undefined;
+
+function loadSplitSqlQuery(): Promise<(sql: string) => string[]> {
+  splitSqlQueryPromise ??= import("wrangler").then(
+    (mod) => mod.unstable_splitSqlQuery
+  );
+  return splitSqlQueryPromise;
+}
 
 /** Exercise the SQL backstop directly, independent of application write policy. */
 export const withTestIntakeContext = (
@@ -52,37 +63,67 @@ function watchControlPipes(onBrokenPipe: () => void) {
   };
 }
 
-function openProxy() {
-  return getPlatformProxy<{ DB: D1Database }>({
-    configPath: join(root, "tests/support/wrangler.d1-test.jsonc"),
-    persist: false,
-    remoteBindings: false,
-    envFiles: [],
-  });
+function createD1MiniflareOptions(persistDir?: string): MiniflareOptions {
+  return {
+    logRequests: false,
+    telemetry: { enabled: false },
+    ...(persistDir ? { resourcePersistencePath: persistDir } : {}),
+    workers: [
+      {
+        config: {
+          type: "worker",
+          name: "baeventos-d1-test",
+          compatibilityDate: D1_COMPATIBILITY_DATE,
+          manifest: {
+            mainModule: "index.mjs",
+            modulesRoot: persistDir ?? root,
+            modules: {
+              "index.mjs": {
+                type: "esm",
+                contents:
+                  'export default { fetch() { return new Response("ok"); } }',
+              },
+            },
+          },
+          env: {
+            DB: { type: "d1", id: TEST_DB_ID },
+          },
+        },
+      },
+    ],
+  };
+}
+
+async function openMiniflare(persistDir?: string): Promise<Miniflare> {
+  const mf = new Miniflare(createD1MiniflareOptions(persistDir));
+  await mf.ready;
+  return mf;
 }
 
 /** Retries a Bun startup that fails or never settles. */
-async function startProxy(): Promise<Proxy> {
-  if (!("Bun" in globalThis)) return openProxy();
+export async function startD1Miniflare(
+  persistDir?: string
+): Promise<Miniflare> {
+  if (!("Bun" in globalThis)) return openMiniflare(persistDir);
   let brokenPipes = 0;
   const restore = watchControlPipes(() => {
     brokenPipes++;
   });
   try {
     for (let attempt = 1; ; attempt++) {
-      const start = openProxy();
+      const start = openMiniflare(persistDir);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), START_TIMEOUT_MS);
       });
       let failure: unknown;
-      const proxy = await Promise.race([start, timedOut])
+      const mf = await Promise.race([start, timedOut])
         .catch((error: unknown) => {
           failure = error;
           return null;
         })
         .finally(() => clearTimeout(timer));
-      if (proxy) return proxy;
+      if (mf) return mf;
       // If the abandoned start finishes after all, stop its workerd.
       void start.then(
         (late) => late.dispose(),
@@ -100,32 +141,74 @@ async function startProxy(): Promise<Proxy> {
   }
 }
 
+export async function applyAllD1Migrations(db: D1Database, through?: string) {
+  const dir = join(root, "migrations");
+  for (const file of (await readdir(dir))
+    .filter((name) => name.endsWith(".sql"))
+    .sort()) {
+    if (through && file > through) break;
+    await applyD1Migration(db, file);
+  }
+}
+
 /**
  * A fresh, empty Miniflare D1 database with every file in `migrations/` applied in order, the way
- * `wrangler d1 migrations apply` does. Nothing is persisted; call `dispose()` when the test file is done.
+ * `wrangler d1 migrations apply` does. When Vitest's D1 `globalSetup` provides a pre-migrated template
+ * directory and `through` is omitted, copies that SQLite state instead of replaying every migration.
  */
 export async function freshD1(
   through?: string
 ): Promise<{ db: D1Database; dispose: () => Promise<void> }> {
-  const proxy = await startProxy();
-  try {
-    const db = proxy.env.DB;
-    const dir = join(root, "migrations");
-    for (const file of (await readdir(dir))
-      .filter((name) => name.endsWith(".sql"))
-      .sort()) {
-      if (through && file > through) break;
-      await applyD1Migration(db, file);
+  const templateDir = process.env.BA_D1_TEMPLATE_PERSIST_DIR;
+  if (!through && templateDir && existsSync(templateDir)) {
+    const tempDir = await mkdtemp(join(tmpdir(), "ba-d1-"));
+    let mf: Miniflare | undefined;
+    let disposed = false;
+    try {
+      await cp(templateDir, tempDir, { recursive: true });
+      mf = await startD1Miniflare(tempDir);
+      const db = (await mf.getD1Database("DB")) as unknown as D1Database;
+      return {
+        db,
+        dispose: async () => {
+          if (disposed) return;
+          disposed = true;
+          try {
+            await mf?.dispose();
+          } finally {
+            await rm(tempDir, { recursive: true, force: true });
+          }
+        },
+      };
+    } catch (error) {
+      await mf?.dispose().catch(() => undefined);
+      await rm(tempDir, { recursive: true, force: true });
+      throw error;
     }
-    return { db, dispose: proxy.dispose };
+  }
+
+  const mf = await startD1Miniflare();
+  let disposed = false;
+  try {
+    const db = (await mf.getD1Database("DB")) as unknown as D1Database;
+    await applyAllD1Migrations(db, through);
+    return {
+      db,
+      dispose: async () => {
+        if (disposed) return;
+        disposed = true;
+        await mf.dispose();
+      },
+    };
   } catch (error) {
-    await proxy.dispose();
+    await mf.dispose().catch(() => undefined);
     throw error;
   }
 }
 
 export async function applyD1Migration(db: D1Database, file: string) {
-  const statements = unstable_splitSqlQuery(
+  const splitSqlQuery = await loadSplitSqlQuery();
+  const statements = splitSqlQuery(
     await readFile(join(root, "migrations", file), "utf8")
   );
   await db.batch(statements.map((sql) => db.prepare(sql)));

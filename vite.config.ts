@@ -7,6 +7,12 @@ import tailwindcss from "@tailwindcss/vite";
 import { build as viteBuild, loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
+import {
+  ALL_TEST_INCLUDES,
+  D1_TEST_FILES,
+  UNIT_ISOLATED_TEST_FILES,
+} from "./tests/support/vitest-projects.ts";
+
 // Populate missing local environment variables for running Vite directly.
 for (const [key, value] of Object.entries(
   loadEnv(process.env.NODE_ENV ?? "development", process.cwd(), "")
@@ -168,18 +174,36 @@ export default defineConfig(({ command }) => ({
         ]),
   ],
   test: {
-    maxWorkers: process.env.CI ? 3 : 4,
+    ...(process.env.CI ? { maxWorkers: 4 } : {}),
     expect: { requireAssertions: true },
     projects: [
       {
         extends: "./vite.config.ts",
         test: {
-          name: "server",
+          name: "unit",
           environment: "node",
-          include: [
-            "{src,tests,scripts}/**/*.{test,spec}.{js,ts}",
-            "evals/concierge/deterministic.test.ts",
-          ],
+          isolate: false,
+          include: ALL_TEST_INCLUDES,
+          exclude: [...D1_TEST_FILES, ...UNIT_ISOLATED_TEST_FILES],
+        },
+      },
+      {
+        extends: "./vite.config.ts",
+        test: {
+          name: "unit-isolated",
+          environment: "node",
+          isolate: true,
+          include: UNIT_ISOLATED_TEST_FILES,
+        },
+      },
+      {
+        extends: "./vite.config.ts",
+        test: {
+          name: "d1",
+          environment: "node",
+          isolate: true,
+          globalSetup: ["./tests/support/d1-global-setup.ts"],
+          include: D1_TEST_FILES,
         },
       },
     ],

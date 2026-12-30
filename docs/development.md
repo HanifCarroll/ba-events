@@ -8,13 +8,15 @@ BA Eventos uses Effect 4.2.1, Effect UI, Vite 8, and TypeScript 6. Bun is the pa
 bun run lint               # type-aware Effect rules; warnings fail the check
 bun run check              # effect-tsgo tsc, Oxlint, Oxfmt, and debt ledger
 bun run typecheck:ts6      # TypeScript 6 parity check (also runs in CI)
-bun run test               # deterministic Vitest suite
+bun run test               # deterministic Vitest suite (unit, unit-isolated, and d1 projects)
+bun run test:fast          # unit + unit-isolated projects only (skips Miniflare D1)
+bun run test:d1            # Miniflare D1 project using a shared pre-migrated SQLite template
 bun run test:tear          # real-workerd Durable Object concurrency suites (50 runs, parallel)
 bun run test:tear:deep     # deeper concurrency suites (200 runs; also nightly in generative.yml)
 bunx vitest run <path>     # focused Vitest suite
 ```
 
-`bun run test` runs Vitest on Node and is the same suite CI shards 3 ways. It includes `src/`, `tests/`, `scripts/`, and `evals/concierge/deterministic.test.ts`. Do not use the native `bun test` runner. A few suites launch isolated Bun fixtures with no `.env` access. Tear and the generative workflow keep their own commands.
+`bun run test` runs Vitest on Node across three projects (`unit` with `isolate: false`, `unit-isolated` for mock/global/env tests, and `d1` with a shared pre-migrated Miniflare SQLite template) and is the same suite CI shards 3 ways. It includes `src/`, `tests/`, `scripts/`, and `evals/concierge/deterministic.test.ts`. Do not use the native `bun test` runner. A few suites launch isolated Bun fixtures with no `.env` access. Tear and the generative workflow keep their own commands.
 
 `bun run check` runs native `effect-tsgo tsc --noEmit`, type-aware Effect Oxlint (`effect-tsgo oxlint --type-aware --deny-warnings`), Oxfmt checks (including `tests/`), and `debt:check`. CI runs `bun run check` alongside `bun run typecheck:ts6` in the parallel `Static checks` job, and `build-and-smoke` runs inside `mcr.microsoft.com/playwright:v1.57.0-noble`. Bilingual UI and cross-surface copy lives in typed TypeScript modules under `src/shared/copy/` and is checked by `src/shared/copy/copy.test.ts`.
 
