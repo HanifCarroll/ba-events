@@ -18,7 +18,7 @@ it("reserves event facts, the intake ledger, bypass, and correction transport fo
         (entry) =>
           entry.isFile() &&
           /\.(?:[cm]?[jt]sx?|svelte)$/u.test(entry.name) &&
-          !/\.(?:test|spec|d)\.[cm]?[jt]sx?$/u.test(entry.name)
+          !/\.(?:test|spec|fixture|d)\.[cm]?[jt]sx?$/u.test(entry.name)
       )
       .map((entry) => `${entry.parentPath}/${entry.name}`)
       .filter((path) => path !== owner)
