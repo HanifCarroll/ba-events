@@ -133,6 +133,22 @@ export async function decide({ api, repo, sha }) {
     };
   }
 
+  const latestActivity = runActivityAt(latest);
+  const competingFailure = matching.find(
+    (r) =>
+      r.id !== latest.id &&
+      r.conclusion !== "success" &&
+      (!r.run_started_at ||
+        !latest.run_started_at ||
+        (r.updated_at && r.updated_at >= latestActivity))
+  );
+  if (competingFailure) {
+    return {
+      reuse: false,
+      reason: `competing PR #${pr.number} run ${competingFailure.id} concluded with ${competingFailure.conclusion ?? "unknown"} and ordering relative to run ${latest.id} is ambiguous`,
+    };
+  }
+
   const { jobs } = await api(
     `/repos/${repo}/actions/runs/${latest.id}/jobs?filter=latest&per_page=100`
   );

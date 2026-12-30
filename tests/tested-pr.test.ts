@@ -391,6 +391,107 @@ describe("tested-pr reuse decision", () => {
     }
   });
 
+  it("refuses reuse when a competing failed or cancelled run has ambiguous ordering", async () => {
+    const cases: Array<{
+      name: string;
+      competitor: Record<string, unknown>;
+      expectedConclusion: string;
+    }> = [
+      {
+        name: "failed with run_started_at omitted",
+        competitor: {
+          id: 900,
+          created_at: "2026-12-30T11:40:00Z",
+          run_started_at: undefined,
+          updated_at: "2026-12-30T11:59:00Z",
+          conclusion: "failure",
+        },
+        expectedConclusion: "failure",
+      },
+      {
+        name: "cancelled with run_started_at null",
+        competitor: {
+          id: 900,
+          created_at: "2026-12-30T11:40:00Z",
+          run_started_at: null,
+          updated_at: "2026-12-30T11:59:00Z",
+          conclusion: "cancelled",
+        },
+        expectedConclusion: "cancelled",
+      },
+      {
+        name: "earlier run_started_at but updated_at after latest started",
+        competitor: {
+          id: 900,
+          created_at: "2026-12-30T11:40:00Z",
+          run_started_at: "2026-12-30T11:40:05Z",
+          updated_at: "2026-12-30T11:50:05Z",
+          conclusion: "failure",
+        },
+        expectedConclusion: "failure",
+      },
+    ];
+
+    for (const tc of cases) {
+      const result = await decide({
+        api: makeApi({
+          [RUNS_URL]: {
+            workflow_runs: [
+              matchingRun({
+                id: 1000,
+                created_at: "2026-12-30T11:50:00Z",
+                run_started_at: "2026-12-30T11:50:05Z",
+                updated_at: "2026-12-30T11:52:00Z",
+              }),
+              matchingRun(tc.competitor),
+            ],
+          },
+          [`/repos/${REPO}/actions/runs/1000/jobs?filter=latest&per_page=100`]:
+            {
+              jobs: allPassingJobs(),
+            },
+        }),
+        repo: REPO,
+        sha: MERGE_SHA,
+      });
+      expect(result.reuse, tc.name).toBe(false);
+      expect(result.reason, tc.name).toContain("run 900");
+      expect(result.reason, tc.name).toContain(tc.expectedConclusion);
+    }
+  });
+
+  it("reuses the latest passing run when an earlier failed run finished before it started", async () => {
+    const result = await decide({
+      api: makeApi({
+        [RUNS_URL]: {
+          workflow_runs: [
+            matchingRun({
+              id: 900,
+              created_at: "2026-12-30T11:40:00Z",
+              run_started_at: "2026-12-30T11:40:05Z",
+              updated_at: "2026-12-30T11:42:00Z",
+              conclusion: "failure",
+            }),
+            matchingRun({
+              id: 1000,
+              created_at: "2026-12-30T11:50:00Z",
+              run_started_at: "2026-12-30T11:50:05Z",
+              updated_at: "2026-12-30T11:52:00Z",
+              conclusion: "success",
+            }),
+          ],
+        },
+        [`/repos/${REPO}/actions/runs/1000/jobs?filter=latest&per_page=100`]: {
+          jobs: allPassingJobs(),
+        },
+      }),
+      repo: REPO,
+      sha: MERGE_SHA,
+    });
+    expect(result.reuse).toBe(true);
+    expect(result.reason).toContain("run 1000");
+  });
+
   it("refuses reuse when any required job failed or is omitted", async () => {
     const failed = allPassingJobs().map((job, idx) =>
       idx === 0 ? { ...job, conclusion: "failure" } : job
