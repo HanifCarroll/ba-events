@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
 
-// A busy Pro can take well over ten seconds to answer one browser command; the whole flow is still capped at six minutes.
+// A busy Pro can take well over ten seconds to answer one browser command; the whole flow is still capped at ten minutes.
 export const STEP_MS = 30_000;
 const PRO_TUNNEL = "http://127.0.0.1:9342";
 

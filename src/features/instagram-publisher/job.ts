@@ -3345,7 +3345,7 @@ export class Job {
               );
             if (signal.aborted)
               throw new StoryComposerError(
-                "finish the Business Suite flow within six minutes"
+                "finish the Business Suite flow within ten minutes"
               );
             draft.storyShare = {
               at: now.toISOString(),

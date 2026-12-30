@@ -26,7 +26,8 @@ const COMPOSER_URL = new URL(
 );
 const ACCOUNT = "baeventos.app";
 const SIGN_IN_TEXT = "Unable to access Meta Business Suite";
-const FLOW_MS = 6 * 60_000;
+// A six-frame Story took over five minutes on a busy Pro. The systemd unit allows 20.
+const FLOW_MS = 10 * 60_000;
 const COMPOSER_LOAD_MS = 60_000;
 // Meta loads the photo editor and its sticker panel on demand, which can take far longer than one ordinary step.
 export const EDITOR_LOAD_MS = 45_000;
@@ -805,7 +806,7 @@ async function composeAttempt(
     const failedStep =
       known?.step ??
       (cap.aborted
-        ? "finish the Business Suite flow within six minutes"
+        ? "finish the Business Suite flow within ten minutes"
         : step);
     const commandTimedOut = error instanceof StoryCDPTimeout;
     // A stalled socket can report OPEN while neither a URL read nor a screenshot comes back.
