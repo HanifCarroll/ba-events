@@ -74,8 +74,18 @@ const D1_ATTEMPT_ENV_KEY = "BA_D1_MINIFLARE_ATTEMPT";
 type ActiveAttempt = {
   readonly token: string;
   readonly children: Set<ChildProcess>;
+  readonly isSettled: () => boolean;
   readonly onBrokenPipe: (error: unknown) => void;
 };
+
+function forceKillChild(child: ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    child.kill("SIGKILL");
+  } catch {
+    // Process may have exited between the check and signal delivery.
+  }
+}
 
 function isOwnedWorkerdSpawn(
   args: Parameters<typeof childProcess.spawn>,
@@ -107,12 +117,16 @@ function watchControlPipes(getActiveAttempt: () => ActiveAttempt | undefined) {
     if (!active || !isOwnedWorkerdSpawn(args, active.token)) {
       return child;
     }
-    active.children.add(child);
     // Miniflare may still be writing config when a timeout or broken pipe kills the child; ignore expected EPIPE.
     child.stdin?.on("error", () => undefined);
+    if (active.isSettled()) {
+      forceKillChild(child);
+      return child;
+    }
+    active.children.add(child);
     const control = child.stdio[3] as Readable | null | undefined;
     control?.on("error", (error: unknown) => {
-      child.kill();
+      forceKillChild(child);
       active.onBrokenPipe(error);
     });
     return child;
@@ -278,6 +292,7 @@ export async function startD1WithRetries(
       activeAttempt = {
         token: attemptToken,
         children: attemptChildren,
+        isSettled: () => settled,
         onBrokenPipe: (error) => {
           brokenPipes++;
           if (!settled) {
@@ -304,7 +319,7 @@ export async function startD1WithRetries(
       } catch (error) {
         settled = true;
         for (const child of attemptChildren) {
-          child.kill();
+          forceKillChild(child);
         }
         if (mf) {
           await disposeWithTimeout(mf, disposeTimeoutMs, attempt.cleanup);

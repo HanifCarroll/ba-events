@@ -289,7 +289,11 @@ it("leaves unrelated concurrent subprocesses untouched when Bun D1 startup fails
     ]);
     expect(childProcess.spawn).toBe(wrappedSpawn);
 
-    let timeoutSleepExit: Promise<ExitResult> | undefined;
+    let timeoutUnrelatedExits:
+      | [Promise<ExitResult>, Promise<ExitResult>]
+      | undefined;
+    let timeoutUnrelatedStdinListeners = -1;
+    let timeoutUnrelatedControlListeners = -1;
     await expect(
       startD1WithRetries(async () => ({}), {
         maxAttempts: 1,
@@ -299,7 +303,20 @@ it("leaves unrelated concurrent subprocesses untouched when Bun D1 startup fails
           const sleepChild = childProcess.spawn("/bin/sleep", ["0.25"], {
             stdio: "ignore",
           });
-          timeoutSleepExit = waitForExit(sleepChild);
+          const pipeChild = childProcess.spawn(
+            "/bin/sh",
+            ["-c", "sleep 0.25"],
+            { stdio: ["pipe", "pipe", "pipe", "pipe"] }
+          );
+          timeoutUnrelatedStdinListeners =
+            pipeChild.stdin?.listenerCount("error") ?? -1;
+          timeoutUnrelatedControlListeners =
+            (pipeChild.stdio[3] as Readable | null)?.listenerCount("error") ??
+            -1;
+          timeoutUnrelatedExits = [
+            waitForExit(sleepChild),
+            waitForExit(pipeChild),
+          ];
           return {
             ready: new Promise<void>(() => {}),
             dispose: async () => undefined,
@@ -307,10 +324,147 @@ it("leaves unrelated concurrent subprocesses untouched when Bun D1 startup fails
         },
       })
     ).rejects.toThrow("Miniflare did not start in 1 attempts");
-    expect(timeoutSleepExit).toBeDefined();
-    expect(await timeoutSleepExit!).toEqual({ code: 0, signal: null });
+    expect(timeoutUnrelatedStdinListeners).toBe(0);
+    expect(timeoutUnrelatedControlListeners).toBe(0);
+    expect(timeoutUnrelatedExits).toBeDefined();
+    expect(await Promise.all(timeoutUnrelatedExits!)).toEqual([
+      { code: 0, signal: null },
+      { code: 0, signal: null },
+    ]);
     expect(childProcess.spawn).toBe(wrappedSpawn);
   } finally {
+    childProcess.spawn = originalSpawn;
+    vi.unstubAllGlobals();
+  }
+}, 90_000);
+
+it("force-kills a stalled owned workerd waiting for config on both timeout and broken control pipe", async () => {
+  type ExitResult = { code: number | null; signal: NodeJS.Signals | null };
+  const isPidAlive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "ESRCH"
+      ) {
+        return false;
+      }
+      throw error;
+    }
+  };
+  const waitForExitBounded = (child: childProcess.ChildProcess, ms = 5_000) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      return Promise.resolve<ExitResult>({
+        code: child.exitCode,
+        signal: child.signalCode,
+      });
+    }
+    return new Promise<ExitResult>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error(`Timed out waiting for pid ${child.pid} to exit`));
+      }, ms);
+      child.once("exit", (code, signal) => {
+        clearTimeout(timer);
+        resolve({ code, signal });
+      });
+    });
+  };
+  const holdBackConfigWrite = (child: childProcess.ChildProcess) => {
+    const stdin = child.stdin;
+    if (!stdin) return;
+    stdin.write = (() => true) as typeof stdin.write;
+    stdin.end = (() => stdin) as typeof stdin.end;
+  };
+
+  vi.stubGlobal("Bun", {});
+  const originalSpawn = childProcess.spawn;
+  const stalledChildren: childProcess.ChildProcess[] = [];
+
+  try {
+    // Case A: timeout on a real workerd blocked waiting for capnp config on stdin.
+    let timeoutSpawns = 0;
+    let timeoutStalledExit: Promise<ExitResult> | undefined;
+    let timeoutStalledChild: childProcess.ChildProcess | undefined;
+    childProcess.spawn = ((...args: Parameters<typeof originalSpawn>) => {
+      const child = originalSpawn(...args);
+      const isWorkerd =
+        Array.isArray(args[1]) && args[1].includes("--control-fd=3");
+      if (isWorkerd && timeoutSpawns++ === 0) {
+        timeoutStalledChild = child;
+        stalledChildren.push(child);
+        holdBackConfigWrite(child);
+        timeoutStalledExit = waitForExitBounded(child);
+      }
+      return child;
+    }) as typeof originalSpawn;
+
+    await expect(
+      startD1WithRetries(async () => ({}), {
+        maxAttempts: 1,
+        timeoutMs: 150,
+        disposeTimeoutMs: 150,
+      })
+    ).rejects.toThrow("Miniflare did not start in 1 attempts");
+
+    expect(timeoutStalledChild).toBeDefined();
+    expect(timeoutStalledExit).toBeDefined();
+    expect((await timeoutStalledExit!).signal).toBe("SIGKILL");
+    expect(isPidAlive(timeoutStalledChild!.pid!)).toBe(false);
+
+    // Case B: broken control pipe on a stalled real workerd, followed by a healthy retry.
+    let retrySpawns = 0;
+    let pipeStalledExit: Promise<ExitResult> | undefined;
+    let pipeStalledChild: childProcess.ChildProcess | undefined;
+    childProcess.spawn = ((...args: Parameters<typeof originalSpawn>) => {
+      const child = originalSpawn(...args);
+      const isWorkerd =
+        Array.isArray(args[1]) && args[1].includes("--control-fd=3");
+      if (isWorkerd && retrySpawns++ === 0) {
+        pipeStalledChild = child;
+        stalledChildren.push(child);
+        holdBackConfigWrite(child);
+        pipeStalledExit = waitForExitBounded(child);
+        process.nextTick(() =>
+          child.stdio[3]?.emit(
+            "error",
+            Object.assign(new Error("Failed to connect"), { code: "ENOENT" })
+          )
+        );
+      }
+      return child;
+    }) as typeof originalSpawn;
+
+    await withPrivateTmpRoot(async (privateTmp) => {
+      const { db, dispose } = await freshD1();
+      try {
+        expect(
+          await db.prepare("SELECT count(*) AS n FROM users").first("n")
+        ).toBe(0);
+      } finally {
+        await dispose();
+      }
+      expect(readdirSync(privateTmp)).toEqual([]);
+    });
+
+    expect(retrySpawns).toBe(2);
+    expect(pipeStalledChild).toBeDefined();
+    expect(pipeStalledExit).toBeDefined();
+    expect((await pipeStalledExit!).signal).toBe("SIGKILL");
+    expect(isPidAlive(pipeStalledChild!.pid!)).toBe(false);
+  } finally {
+    for (const child of stalledChildren) {
+      if (child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Already exited.
+        }
+      }
+    }
     childProcess.spawn = originalSpawn;
     vi.unstubAllGlobals();
   }
