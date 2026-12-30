@@ -27,7 +27,9 @@ const COMPOSER_URL = new URL(
 const ACCOUNT = "baeventos.app";
 const SIGN_IN_TEXT = "Unable to access Meta Business Suite";
 const FLOW_MS = 6 * 60_000;
-const COMPOSER_LOAD_MS = 30_000;
+const COMPOSER_LOAD_MS = 60_000;
+// Meta loads the photo editor and its sticker panel on demand, which can take far longer than one ordinary step.
+export const EDITOR_LOAD_MS = 45_000;
 const MENTION_LOOKUP_MS = 5_000;
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -101,7 +103,7 @@ export function needsFacebookSignIn(url: string, message = ""): boolean {
 
 /** Read the owned tab, optionally scrolling a control into view or focusing an input. */
 function inspect(
-  tab: StoryCDP,
+  tab: Pick<StoryCDP, "evaluate">,
   rules: Query,
   action: "read" | "scroll" | "clickPoint" | "activate" | "focus" = "read"
 ) {
@@ -217,7 +219,7 @@ async function until<T>(
   throw new Error(`Business Suite did not show ${expected}.`);
 }
 
-const visible = async (tab: StoryCDP, query: Query) =>
+const visible = async (tab: Pick<StoryCDP, "evaluate">, query: Query) =>
   (await inspect(tab, query)).length > 0;
 const one = (tab: StoryCDP, query: Query) =>
   until(async () => single(await inspect(tab, query)));
@@ -251,7 +253,11 @@ async function click(tab: StoryCDP, query: Query, timeout?: number) {
   );
 }
 // React controls can move before a remote pointer click arrives. Resolve and activate editor controls in one task.
-async function activate(tab: StoryCDP, query: Query, timeout?: number) {
+async function activate(
+  tab: Pick<StoryCDP, "evaluate">,
+  query: Query,
+  timeout?: number
+) {
   await until(
     async () => single(await inspect(tab, query, "activate"))?.clicked,
     timeout,
@@ -429,13 +435,14 @@ async function placeSticker(
   throw new Error("The sticker did not move into its intended area.");
 }
 
-async function addLink(tab: StoryCDP, frame: StickerFrame) {
+// Business Suite labelled this tile "Create link sticker" until Dec 2026; it now carries only its visible text "Link".
+const createLink: Query = [
+  ...editor,
+  { css: 'button,[role="button"]', pattern: "^(Create link sticker|Link)$" },
+];
+
+export async function openStickerMenu(tab: Pick<StoryCDP, "evaluate">) {
   // Opening Edit can leave the crop panel active while the media loads. Only retry the menu click from Crop.
-  // Business Suite labelled this tile "Create link sticker" until Dec 2026; it now carries only its visible text "Link".
-  const createLink: Query = [
-    ...editor,
-    { css: 'button,[role="button"]', pattern: "^(Create link sticker|Link)$" },
-  ];
   await until(
     async () => {
       if (await visible(tab, createLink)) return true;
@@ -443,10 +450,14 @@ async function addLink(tab: StoryCDP, frame: StickerFrame) {
         await activate(tab, button("More stickers", editor));
       return false;
     },
-    STEP_MS,
+    EDITOR_LOAD_MS,
     300,
     "the sticker menu"
   );
+}
+
+async function addLink(tab: StoryCDP, frame: StickerFrame) {
+  await openStickerMenu(tab);
   // The link tile opens a popover; use pointer input so its outside-click handler sees the right sequence.
   await click(tab, createLink);
   await fill(tab, linkUrl, frame.url);

@@ -1,10 +1,16 @@
 import { runInNewContext } from "node:vm";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CARD, LAYOUT_VERSION, STICKER_BAND, mentionArea } from "./html.ts";
 import { eventFrameTag } from "./instagram.ts";
-import { needsFacebookSignIn, selectMentionResult } from "./story-composer.ts";
+import type { StoryCDP } from "./story-cdp.ts";
+import {
+  EDITOR_LOAD_MS,
+  needsFacebookSignIn,
+  openStickerMenu,
+  selectMentionResult,
+} from "./story-composer.ts";
 import {
   confirmsStory,
   exactMentionOption,
@@ -494,4 +500,39 @@ it("only confirms the exact number of new, unique Stories in the attempt window"
   expect(
     confirmsStory(attempt, [...frames, { ...frames[0]!, id: "unrelated" }])
   ).toBe(false);
+});
+
+describe("slow Business Suite photo editor", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** An editor that shows only its loading spinner until the sticker menu mounts. */
+  function editorReadyAfter(ms: number): Pick<StoryCDP, "evaluate"> {
+    const readyAt = Date.now() + ms;
+    const evaluate = async (_read: unknown, rules: { pattern?: string }[]) =>
+      rules.at(-1)?.pattern?.includes("Link") && Date.now() >= readyAt
+        ? [{}]
+        : [];
+    return { evaluate: evaluate as unknown as StoryCDP["evaluate"] };
+  }
+
+  it("waits for a Business Suite editor that takes 30 seconds to load", async () => {
+    const opened = openStickerMenu(editorReadyAfter(30_000));
+    await Promise.all([
+      expect(opened).resolves.toBeUndefined(),
+      vi.advanceTimersByTimeAsync(31_000),
+    ]);
+  });
+
+  it("gives up on an editor that never loads, so the Story can go out through Graph", async () => {
+    const opened = openStickerMenu(editorReadyAfter(Infinity));
+    await Promise.all([
+      expect(opened).rejects.toThrow("did not show the sticker menu"),
+      vi.advanceTimersByTimeAsync(EDITOR_LOAD_MS + 1_000),
+    ]);
+  });
 });

@@ -80,6 +80,7 @@ export const UNIT_ISOLATED_TEST_FILES = [
   "src/features/instagram-publisher/investigator-run.test.ts",
   "src/features/instagram-publisher/investigator-web.test.ts",
   "src/features/instagram-publisher/runtime.test.ts",
+  "src/features/instagram-publisher/story-stickers.test.ts",
   "src/jobs-worker/daily-scrape-outcome.test.ts",
   "src/mcp-worker/index.test.ts",
   "src/shared/copy/copy.test.ts",

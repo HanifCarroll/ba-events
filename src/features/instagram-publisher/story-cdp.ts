@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 import { fetchViaHttpLayer } from "#shared/lib/effect/http.ts";
 
-export const STEP_MS = 12_000;
+// A busy Pro can take well over ten seconds to answer one browser command; the whole flow is still capped at six minutes.
+export const STEP_MS = 30_000;
 const PRO_TUNNEL = "http://127.0.0.1:9342";
 
 /** The SSH master can outlive its helper; no inherited stream can delay this wait. */
