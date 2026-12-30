@@ -5,8 +5,6 @@ import { join } from "node:path";
 
 import { chromium } from "playwright";
 
-import { posters, withLocalApp } from "../../tests/atlas/local-app.mjs";
-
 /** Creates a temporary self-signed TLS certificate for loopback HTTPS checks. */
 export async function withSelfSignedCert(prefix, fn) {
   const scratch = await mkdtemp(join(tmpdir(), prefix));
@@ -66,6 +64,8 @@ export async function withLoopbackApp(options, fn) {
     launchOptions = {},
   } = options ?? {};
   return withSelfSignedCert(prefix, async () => {
+    const { posters, withLocalApp } =
+      await import("../../tests/atlas/local-app.mjs");
     const browser = await launchChromium(launchOptions);
     try {
       return await withLocalApp(

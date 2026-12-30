@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -408,4 +416,78 @@ test("Atlas capture keeps a screen that passes on its second retry", async () =>
   );
   expect(attempts).toBe(3);
   expect([...failures]).toEqual([]);
+});
+
+test("skip-install and skip-build fail fast and preserve existing capture outputs when dependencies are incomplete", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "ba-events-atlas-preserve-"));
+  const repo = join(scratch, "repo");
+  const out = join(scratch, "out");
+  try {
+    mkdirSync(join(repo, "atlas"), { recursive: true });
+    mkdirSync(join(repo, "tests/atlas"), { recursive: true });
+    mkdirSync(join(repo, "node_modules"), { recursive: true });
+    mkdirSync(join(repo, "dist/server"), { recursive: true });
+    mkdirSync(join(repo, "dist/client"), { recursive: true });
+    cpSync(join(root, "atlas/capture.sh"), join(repo, "atlas/capture.sh"));
+    cpSync(join(root, "atlas/atlas.json"), join(repo, "atlas/atlas.json"));
+    cpSync(join(root, "tests/atlas"), join(repo, "tests/atlas"), {
+      recursive: true,
+    });
+    writeFileSync(join(repo, "dist/server/index.js"), "export default {};\n");
+
+    const shotPath = join(out, "shots/desktop/home.png");
+    mkdirSync(join(out, "shots/desktop"), { recursive: true });
+    writeFileSync(shotPath, "previous-shot");
+    const resultPath = join(out, "result.json");
+    writeFileSync(resultPath, '{"previous":true}\n');
+
+    spawnSync("git", ["init", "-b", "main"], { cwd: repo });
+    spawnSync("git", ["config", "user.email", "test@example.test"], {
+      cwd: repo,
+    });
+    spawnSync("git", ["config", "user.name", "Test"], { cwd: repo });
+    spawnSync("git", ["add", "atlas", "tests"], { cwd: repo });
+    spawnSync("git", ["commit", "-m", "fixture"], { cwd: repo });
+
+    const run = spawnSync(
+      "bash",
+      [
+        "atlas/capture.sh",
+        "--out",
+        out,
+        "--only",
+        "home",
+        "--skip-install",
+        "--skip-build",
+      ],
+      {
+        cwd: repo,
+        env: { ...process.env, ATLAS_ENV_DIR: out },
+        encoding: "utf8",
+        timeout: 15_000,
+      }
+    );
+    expect(run.status).not.toBe(0);
+    expect(readFileSync(shotPath, "utf8")).toBe("previous-shot");
+    expect(readFileSync(resultPath, "utf8")).toBe('{"previous":true}\n');
+
+    // Direct capture.mjs invocation also preserves previous outputs if playwright cannot import.
+    const direct = spawnSync("node", ["tests/atlas/capture.mjs"], {
+      cwd: repo,
+      env: {
+        ...process.env,
+        ATLAS_OUT: out,
+        ATLAS_ONLY: "home",
+        ATLAS_COMMIT: "0".repeat(40),
+        ATLAS_CERT: join(scratch, "missing-cert.pem"),
+      },
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    expect(direct.status).not.toBe(0);
+    expect(readFileSync(shotPath, "utf8")).toBe("previous-shot");
+    expect(readFileSync(resultPath, "utf8")).toBe('{"previous":true}\n');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });

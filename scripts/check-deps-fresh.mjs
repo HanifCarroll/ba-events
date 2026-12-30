@@ -11,6 +11,16 @@ const EFFECT_CORE_PACKAGES = [
   "@effect/vitest",
 ];
 
+function stripYamlComments(yaml) {
+  return (yaml ?? "")
+    .split(/\r?\n/)
+    .map((line) => {
+      if (/^\s*#/.test(line)) return "";
+      return line.replace(/\s+#.*$/, "");
+    })
+    .join("\n");
+}
+
 function collectDeclaredSpecs(pkg, names) {
   const sections = ["dependencies", "devDependencies", "overrides"];
   const found = new Map();
@@ -26,10 +36,17 @@ function collectDeclaredSpecs(pkg, names) {
 }
 
 /** Validates version alignment across package.json, mise.toml, and CI workflow config. */
-export function checkDependencyAlignment({ pkg, miseToml, ciYaml }) {
+export function checkDependencyAlignment({
+  pkg,
+  miseToml,
+  ciYaml,
+  generativeYaml,
+}) {
   const issues = [];
+  const activeCiYaml = stripYamlComments(ciYaml);
+  const activeGenerativeYaml = stripYamlComments(generativeYaml);
 
-  // 1. Bun version in package.json matches mise.toml.
+  // 1. Bun version in package.json matches mise.toml and every active setup-bun pin in workflows.
   const pkgBun = /^bun@(.+)$/.exec(pkg.packageManager ?? "")?.[1];
   const miseBun = /^\s*bun\s*=\s*"([^"]+)"/m.exec(miseToml ?? "")?.[1];
   if (!pkgBun) {
@@ -41,22 +58,49 @@ export function checkDependencyAlignment({ pkg, miseToml, ciYaml }) {
       `Bun version drift: package.json=${pkgBun}, mise.toml=${miseBun}.`
     );
   }
+  if (pkgBun) {
+    for (const [label, yaml] of [
+      [".github/workflows/ci.yml", activeCiYaml],
+      [".github/workflows/generative.yml", activeGenerativeYaml],
+    ]) {
+      const versions = [
+        ...yaml.matchAll(/^\s*bun-version:\s*["']?([^"'\s]+)["']?\s*$/gm),
+      ].map((match) => match[1]);
+      if (versions.length === 0) {
+        issues.push(`${label} is missing active bun-version pins.`);
+      } else {
+        const mismatched = [...new Set(versions.filter((v) => v !== pkgBun))];
+        if (mismatched.length > 0) {
+          issues.push(
+            `Bun version drift: package.json=${pkgBun}, ${label}=${mismatched.join(", ")}.`
+          );
+        }
+      }
+    }
+  }
 
-  // 2. Playwright dependency matches the CI container image tag.
+  // 2. Playwright dependency matches every active CI container image tag.
   const pkgPlaywright = pkg.dependencies?.playwright;
-  const ciPlaywright = /mcr\.microsoft\.com\/playwright:v([^-\s]+)-noble/.exec(
-    ciYaml ?? ""
-  )?.[1];
+  const ciPlaywrightTags = [
+    ...activeCiYaml.matchAll(
+      /^\s*image:\s*["']?mcr\.microsoft\.com\/playwright:v([^-\s"']+)-noble["']?\s*$/gm
+    ),
+  ].map((match) => match[1]);
   if (!pkgPlaywright) {
     issues.push("package.json is missing dependencies.playwright.");
-  } else if (!ciPlaywright) {
+  } else if (ciPlaywrightTags.length === 0) {
     issues.push(
-      ".github/workflows/ci.yml is missing mcr.microsoft.com/playwright container tag."
+      ".github/workflows/ci.yml is missing active mcr.microsoft.com/playwright container image tag."
     );
-  } else if (pkgPlaywright !== ciPlaywright) {
-    issues.push(
-      `Playwright version drift: package.json=${pkgPlaywright}, ci.yml=${ciPlaywright}.`
-    );
+  } else {
+    const mismatched = [
+      ...new Set(ciPlaywrightTags.filter((tag) => tag !== pkgPlaywright)),
+    ];
+    if (mismatched.length > 0) {
+      issues.push(
+        `Playwright version drift: package.json=${pkgPlaywright}, ci.yml=${mismatched.join(", ")}.`
+      );
+    }
   }
 
   // 3. Core Effect packages share one exact version.
@@ -117,7 +161,16 @@ if (
     resolve(root, ".github/workflows/ci.yml"),
     "utf8"
   );
-  const issues = checkDependencyAlignment({ pkg, miseToml, ciYaml });
+  const generativeYaml = readFileSync(
+    resolve(root, ".github/workflows/generative.yml"),
+    "utf8"
+  );
+  const issues = checkDependencyAlignment({
+    pkg,
+    miseToml,
+    ciYaml,
+    generativeYaml,
+  });
   if (issues.length > 0) {
     for (const issue of issues) console.error(`DRIFT: ${issue}`);
     process.exit(1);

@@ -147,15 +147,18 @@ function baEventosLocalDevBindings(): Plugin {
         | undefined;
       const ensureBindings = () => {
         if (!bindingsPromise) {
-          bindingsPromise = import("./scripts/local-dev-bindings.ts").then(
-            async ({ createLocalDevBindings }) => {
+          bindingsPromise = import("./scripts/local-dev-bindings.ts")
+            .then(async ({ createLocalDevBindings }) => {
               const local = await createLocalDevBindings();
               (
                 globalThis as { __baEventosTestEnv?: unknown }
               ).__baEventosTestEnv = local.env;
               return local;
-            }
-          );
+            })
+            .catch((error) => {
+              bindingsPromise = undefined;
+              throw error;
+            });
         }
         return bindingsPromise;
       };

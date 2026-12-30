@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 
-import { ids } from "../tests/atlas/local-app.mjs";
-import { seedOngoingFreeEvent } from "../tests/support/browser-fixtures.mjs";
 import { launchChromium, withLoopbackApp } from "./lib/browser-harness.mjs";
 
 const args = process.argv.slice(2);
@@ -103,6 +101,9 @@ if (args.length === 3) {
     await browser.close();
   }
 } else {
+  const { ids } = await import("../tests/atlas/local-app.mjs");
+  const { seedOngoingFreeEvent } =
+    await import("../tests/support/browser-fixtures.mjs");
   await withLoopbackApp(
     { fixture: "default", prefix: "ba-agenda-start-" },
     async ({ browser, origin, db }) => {

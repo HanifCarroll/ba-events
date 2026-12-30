@@ -7,21 +7,25 @@ const CHECKS = [
     name: "recovery",
     command: "bun",
     args: ["scripts/check-page-script-recovery-browser.mjs"],
+    needsBuild: true,
   },
   {
     name: "event-agenda",
     command: "node",
     args: ["scripts/check-event-agenda-browser.mjs"],
+    needsBuild: true,
   },
   {
     name: "agenda-start-date",
     command: "node",
     args: ["scripts/check-agenda-start-date-browser.mjs"],
+    needsBuild: true,
   },
   {
     name: "chat-lifecycle",
     command: "bun",
     args: ["scripts/check-chat-lifecycle-browser.mjs"],
+    needsBuild: false,
   },
 ];
 
@@ -48,14 +52,13 @@ function parseOnly(argv) {
   return only;
 }
 
-if (!existsSync(resolve(process.cwd(), "dist/server/index.js"))) {
-  console.error(
-    "Missing dist/server/index.js. Run `bun run build` before `bun run test:browser`."
-  );
+let only;
+try {
+  only = parseOnly(process.argv.slice(2));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
-
-const only = parseOnly(process.argv.slice(2));
 const selected = only
   ? CHECKS.filter((check) => only.includes(check.name))
   : CHECKS;
@@ -69,6 +72,16 @@ if (only) {
     );
     process.exit(1);
   }
+}
+
+if (
+  selected.some((check) => check.needsBuild) &&
+  !existsSync(resolve(process.cwd(), "dist/server/index.js"))
+) {
+  console.error(
+    "Missing dist/server/index.js. Run `bun run build` before `bun run test:browser`."
+  );
+  process.exit(1);
 }
 
 function runCheck(check) {

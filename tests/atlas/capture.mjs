@@ -128,13 +128,6 @@ async function capture() {
       assert.equal(image, `shots/${viewport}/${state.id}.png`);
     }
   }
-  await mkdir(out, { recursive: true });
-  for (const state of states) {
-    for (const [, image] of imagesOf(state))
-      await rm(join(out, image), { force: true });
-  }
-  await rm(join(out, "result.json"), { force: true });
-
   const { chromium } = await import("playwright");
   const { ids, mockChat, posters, withLocalApp } =
     await import("./local-app.mjs");
@@ -154,6 +147,12 @@ async function capture() {
   let failures;
   try {
     const flyers = await posters(browser);
+    await mkdir(out, { recursive: true });
+    for (const state of states) {
+      for (const [, image] of imagesOf(state))
+        await rm(join(out, image), { force: true });
+    }
+    await rm(join(out, "result.json"), { force: true });
     failures = await captureStates(
       states,
       scenarios,

@@ -400,13 +400,17 @@ export async function startD1Miniflare(
   return mf;
 }
 
-export async function applyAllD1Migrations(db: D1Database, through?: string) {
-  const dir = join(root, "migrations");
+export async function applyAllD1Migrations(
+  db: D1Database,
+  through?: string,
+  migrationsDir?: string
+) {
+  const dir = migrationsDir ?? join(root, "migrations");
   for (const file of (await readdir(dir))
     .filter((name) => name.endsWith(".sql"))
     .sort()) {
     if (through && file > through) break;
-    await applyD1Migration(db, file);
+    await applyD1Migration(db, file, dir);
   }
 }
 
@@ -469,10 +473,13 @@ export async function freshD1(
   }
 }
 
-export async function applyD1Migration(db: D1Database, file: string) {
+export async function applyD1Migration(
+  db: D1Database,
+  file: string,
+  migrationsDir?: string
+) {
+  const dir = migrationsDir ?? join(root, "migrations");
   const splitSqlQuery = await loadSplitSqlQuery();
-  const statements = splitSqlQuery(
-    await readFile(join(root, "migrations", file), "utf8")
-  );
+  const statements = splitSqlQuery(await readFile(join(dir, file), "utf8"));
   await db.batch(statements.map((sql) => db.prepare(sql)));
 }

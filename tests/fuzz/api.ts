@@ -31,16 +31,20 @@ await runSchemathesis(async (origin: string) => {
     .run();
   let writes = 0;
   const bootstrappedTurns = new Map<string, string>();
-  const trackedDb = {
-    prepare: db.prepare.bind(db),
-    batch: (...args: Parameters<typeof db.batch>) => {
-      writes++;
-      return db.batch(...args);
+  const trackedDb: D1Database = new Proxy(db, {
+    get(target, prop) {
+      if (prop === "batch") {
+        return <T = unknown>(
+          statements: Parameters<D1Database["batch"]>[0]
+        ) => {
+          writes++;
+          return target.batch<T>(statements);
+        };
+      }
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
     },
-    exec: db.exec.bind(db),
-    withSession: db.withSession.bind(db),
-    dump: db.dump.bind(db),
-  } as unknown as D1Database;
+  });
   const webApp = createBaEventosWebHandler({
     env: { DB: trackedDb },
     sessionOverride: (request: Request) =>

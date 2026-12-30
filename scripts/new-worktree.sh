@@ -13,7 +13,7 @@ slug=$1
 branch=${2:-"feat/$slug"}
 base=${3:-origin/main}
 
-if [[ ! "$slug" =~ ^[A-Za-z0-9._-]+$ ]]; then
+if [[ ! "$slug" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
   printf 'Invalid worktree slug: %s\n' "$slug" >&2
   exit 1
 fi
@@ -33,7 +33,7 @@ mkdir -p "$repo_root/.worktrees"
 if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
   git -C "$repo_root" worktree add "$worktree_dir" "$branch"
 else
-  git -C "$repo_root" worktree add "$worktree_dir" -b "$branch" "$base"
+  git -C "$repo_root" worktree add --no-track "$worktree_dir" -b "$branch" "$base"
 fi
 
 (cd "$worktree_dir" && bun install --frozen-lockfile)

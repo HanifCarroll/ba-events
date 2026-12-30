@@ -104,12 +104,18 @@ if (( skip_install == 0 )); then
 elif [[ ! -d node_modules ]]; then
   printf 'Atlas: --skip-install requires node_modules to exist.\n' >&2
   exit 1
+elif ! run "${clean[@]}" node --input-type=module -e 'import.meta.resolve("playwright"); import.meta.resolve("miniflare");'; then
+  printf 'Atlas: --skip-install requires resolvable playwright and miniflare packages.\n' >&2
+  exit 1
 fi
 if (( skip_build == 0 )); then
   printf 'Atlas: building Effect UI app\n' >&2
   run "${clean[@]}" bun --no-env-file run build || exit 1
-elif [[ ! -f dist/server/index.js || ! -d dist/client ]]; then
+elif [[ ! -s dist/server/index.js || ! -d dist/client ]]; then
   printf 'Atlas: --skip-build requires dist/server/index.js and dist/client.\n' >&2
+  exit 1
+elif ! run "${clean[@]}" node --check dist/server/index.js; then
+  printf 'Atlas: --skip-build found an invalid dist/server/index.js.\n' >&2
   exit 1
 fi
 printf 'Atlas: preparing HTTPS loopback\n' >&2

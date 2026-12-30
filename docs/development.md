@@ -11,7 +11,7 @@ BA_DEV_NO_SEED=1 bun run dev  # skip local dev seeding
 bun run dev:alchemy        # run the Alchemy Cloudflare dev environment
 ```
 
-By default `bun run dev` attaches a persisted Miniflare 5 SQLite database, synthetic PNG posters served through `ARTWORK`, and a console-logging `EMAIL` binding so pages render with realistic Buenos Aires data without production credentials. Set `BA_DEV_NO_SEED=1` to skip automatic seeding.
+By default `bun run dev` attaches a persisted Miniflare 5 SQLite database, synthetic PNG posters served through `ARTWORK`, and a console-logging `EMAIL` binding so pages render with realistic Buenos Aires data without production credentials. Stale (previous Buenos Aires day), incomplete, or schema-outdated local dev databases recreate automatically on startup, and missing synthetic PNG posters are repaired without overwriting local edits. Set `BA_DEV_NO_SEED=1` to skip automatic seeding.
 
 ## Checks
 
@@ -24,10 +24,10 @@ bun run test:fast          # unit + unit-isolated projects only (skips Miniflare
 bun run test:d1            # Miniflare D1 project using a shared pre-migrated SQLite template
 bun run test:tear          # real-workerd Durable Object concurrency suites (50 runs, parallel)
 bun run test:tear:deep     # deeper concurrency suites (200 runs; also nightly in generative.yml)
-bun run test:browser       # all four Playwright checks against the built app (--only <name,...>)
-bun run deps:check         # verify Bun, Playwright, Effect, @effect/ui, and Alchemy version alignment
+bun run test:browser       # all four Playwright checks (three loopback + chat-lifecycle) (--only <name,...>)
+bun run deps:check         # verify Bun (incl. workflows), Playwright, Effect, @effect/ui, and Alchemy alignment
 bun run wt <slug>          # create .worktrees/<slug> and install locked dependencies
-bun run wt:prune           # remove clean .worktrees/* already merged into origin/main (--dry-run)
+bun run wt:prune           # remove clean, unlocked, non-nested .worktrees/* merged into origin/main (--dry-run)
 bunx vitest run <path>     # focused Vitest suite
 ```
 
@@ -39,7 +39,7 @@ Unit tests do not require real provider credentials or staging bindings. Orchest
 
 The Reel layout test uses Google Chrome in headless mode with vendored fonts and synthetic artwork. With Chrome installed, run `bun run test src/features/instagram-publisher/reel/project.layout.test.ts`. To use Playwright's Chromium instead, set `PLAYWRIGHT_BROWSERS_PATH` to its install directory. Set `BA_REEL_LAYOUT_STILL` to an absolute PNG path outside the checkout to save the long-venue test frame.
 
-Run `bun run test:browser` (after `bun run build`) to execute the four active Effect UI Playwright checks sequentially against auto-booted local HTTPS fixtures (`--only recovery,event-agenda,agenda-start-date,chat-lifecycle` selects a subset). The individual scripts also remain runnable directly:
+Run `bun run test:browser` to execute the four active Effect UI Playwright checks sequentially: three built-app HTTPS loopback checks (`recovery`, `event-agenda`, `agenda-start-date`, requiring `bun run build`) plus `chat-lifecycle` (which bundles the chat app and intercepts requests locally, so `--only chat-lifecycle` does not require a prior build). Pass `--only recovery,event-agenda,agenda-start-date,chat-lifecycle` to select a subset. `bun run wt:prune` removes clean, unlocked, non-nested `.worktrees/*` without local `.env`/`.dev.vars` files whose `HEAD` is already an ancestor of `origin/main` (including newly branched worktrees with no commits yet; run `--dry-run` first). `bun run deps:check` checks Bun alignment across `package.json`, `mise.toml`, `.github/workflows/ci.yml`, and `.github/workflows/generative.yml`, along with Playwright, Effect core, `@effect/ui` previews, and Alchemy. The individual browser scripts also remain runnable directly:
 
 Run `node scripts/check-home-paging-browser.mjs <local-url>` with Chrome installed against an isolated local build seeded with at least 25 homepage cards, exactly eight Music cards, and a small Free view that scrolls less than two viewport heights at 390×844. This legacy check still asserts pre-Effect-UI `.back-to-top` overlap, reduced-motion, and focus selectors, so it is excluded from `bun run test:browser` until migrated.
 

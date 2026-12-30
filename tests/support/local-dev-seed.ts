@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { access, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { D1Database } from "@cloudflare/workers-types";
+import type {
+  D1Database,
+  D1PreparedStatement,
+} from "@cloudflare/workers-types";
 import sharp from "sharp";
 
 import { homeWindow } from "../../src/features/events/lib/home-feed.ts";
@@ -122,74 +125,120 @@ async function renderPosterPng(name: string, index: number): Promise<Buffer> {
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
-function startToday(hour: number, minute = 0, day = 0): Date {
-  const base = Date.parse(homeWindow(new Date()).start);
+const ALL_EVENT_NAMES = [
+  ...EVENT_NAMES,
+  "Taller a puertas cerradas",
+  "Tarde de canciones",
+] as const;
+
+export function buenosAiresDateString(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+  }).format(now);
+}
+
+function startToday(now: Date, hour: number, minute = 0, day = 0): Date {
+  const base = Date.parse(homeWindow(now).start);
   return new Date(base + ((day * 24 + hour) * 60 + minute) * 60_000);
+}
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function ensureArtworkFile(
   artworkDir: string,
   png: Buffer,
   reset: boolean
-): Promise<string> {
+): Promise<{ key: string; written: boolean }> {
   const key = `${createHash("sha256").update(png).digest("hex")}.png`;
   const target = join(artworkDir, key);
-  if (reset) {
+  if (reset || !(await fileExists(target))) {
     await writeFile(target, png);
-  } else {
-    try {
-      await readFile(target);
-    } catch {
-      await writeFile(target, png);
+    return { key, written: true };
+  }
+  return { key, written: false };
+}
+
+/** Repairs any missing synthetic PNG posters without modifying existing files or D1 rows. */
+export async function repairMissingLocalDevArtwork(
+  artworkDir: string,
+  expectedKeys: readonly string[]
+): Promise<number> {
+  let anyMissing = false;
+  for (const key of expectedKeys) {
+    if (!(await fileExists(join(artworkDir, key)))) {
+      anyMissing = true;
+      break;
     }
   }
-  return key;
+  if (!anyMissing) return 0;
+
+  let writtenCount = 0;
+  for (let i = 0; i < ALL_EVENT_NAMES.length; i++) {
+    if (i === 32) continue;
+    const png = await renderPosterPng(ALL_EVENT_NAMES[i]!, i);
+    const { written } = await ensureArtworkFile(artworkDir, png, false);
+    if (written) writtenCount++;
+  }
+  return writtenCount;
 }
+
+export type SeedLocalDevOptions = {
+  readonly reset?: boolean;
+  readonly now?: Date;
+};
 
 /** Seeds synthetic Buenos Aires venues, events, and PNG artwork into a local dev D1 database. */
 export async function seedLocalDevDatabase(
   db: D1Database,
   artworkDir: string,
-  reset: boolean
-): Promise<{ events: number; venues: number; artworkFiles: number }> {
-  const allNames = [
-    ...EVENT_NAMES,
-    "Taller a puertas cerradas",
-    "Tarde de canciones",
-  ];
+  options: SeedLocalDevOptions = {}
+): Promise<{
+  events: number;
+  venues: number;
+  artworkFiles: number;
+  artworkKeys: string[];
+}> {
+  const reset = options.reset ?? false;
+  const now = options.now ?? new Date();
   const artworkKeys = new Set<string>();
-  const existingEventsRow = await db
-    .prepare("SELECT count(*) AS n FROM events")
-    .first<{ n: number }>();
-  const existingEvents = Number(existingEventsRow?.n ?? 0);
+  let artworkFiles = 0;
 
-  if (existingEvents > 0) {
-    const existingVenuesRow = await db
-      .prepare("SELECT count(*) AS n FROM venues")
-      .first<{ n: number }>();
-    return {
-      events: existingEvents,
-      venues: Number(existingVenuesRow?.n ?? 0),
-      artworkFiles: 0,
-    };
+  // Render and persist all synthetic PNG posters before writing any D1 rows so an
+  // interrupted poster render never leaves partial fixture rows behind.
+  const posterKeys = new Map<number, string>();
+  let lastPosterKey: string | null = null;
+  for (let i = 0; i < ALL_EVENT_NAMES.length; i++) {
+    if (i === 32) continue;
+    const png = await renderPosterPng(ALL_EVENT_NAMES[i]!, i);
+    const { key, written } = await ensureArtworkFile(artworkDir, png, reset);
+    artworkKeys.add(key);
+    posterKeys.set(i, key);
+    if (written) artworkFiles++;
+    if (i === 30) lastPosterKey = key;
   }
 
-  await db.batch(
-    VENUES.map(([name, neighborhood, address], index) =>
+  const venueStatements: D1PreparedStatement[] = VENUES.map(
+    ([name, neighborhood, address], index) =>
       db
         .prepare(
           "INSERT OR IGNORE INTO venues (id, name, neighborhood, address) VALUES (?, ?, ?, ?)"
         )
         .bind(`local-venue-${index}`, name, neighborhood, address)
-    )
   );
 
-  const baHour = (new Date().getUTCHours() + 21) % 24;
+  const baHour = (now.getUTCHours() + 21) % 24;
   const firstHour = Math.min(Math.max(14, baHour + 1), 23);
-  let lastPosterKey: string | null = null;
+  const eventStatements: D1PreparedStatement[] = [];
 
-  for (let i = 0; i < allNames.length; i++) {
-    const name = allNames[i]!;
+  for (let i = 0; i < ALL_EVENT_NAMES.length; i++) {
+    const name = ALL_EVENT_NAMES[i]!;
     const music = [0, 3, 6, 9, 16, 18, 22, 28, 30, 33].includes(i);
     const guided = i === 2;
     const limited = i === 32;
@@ -199,12 +248,12 @@ export async function seedLocalDevDatabase(
       : `local-venue-${past ? 0 : i % VENUES.length}`;
     const starts = (
       past
-        ? startToday(19, 0, -3)
+        ? startToday(now, 19, 0, -3)
         : limited
-          ? startToday(19, 0, 8)
+          ? startToday(now, 19, 0, 8)
           : i < 6
-            ? startToday(firstHour, i * 5)
-            : startToday(16 + (i % 6), 0, Math.min(5, Math.floor(i / 6)))
+            ? startToday(now, firstHour, i * 5)
+            : startToday(now, 16 + (i % 6), 0, Math.min(5, Math.floor(i / 6)))
     ).toISOString();
     const es =
       i === 0
@@ -222,54 +271,57 @@ export async function seedLocalDevDatabase(
           : limited
             ? null
             : "An independent arts event in Buenos Aires. Ask the venue about the programme and further details.";
-    let image: string | null = null;
-    if (!limited) {
-      const png = await renderPosterPng(name, i);
-      const key = await ensureArtworkFile(artworkDir, png, reset);
-      artworkKeys.add(key);
-      if (i === 30) lastPosterKey = key;
-      image = encodeArtworkRef({
-        kind: "stored",
-        contentType: "image/png",
-        key,
-      });
-    }
+    const key = posterKeys.get(i);
+    const image = key
+      ? encodeArtworkRef({
+          kind: "stored",
+          contentType: "image/png",
+          key,
+        })
+      : null;
     const free = i % 4 === 2 && !limited;
     const status = past ? "past" : "scheduled";
-    await db
-      .prepare(`INSERT INTO events (id, name, starts_at, venue_id, description_es, description_display_es, description_en, description_display_en,
-        price, is_free, image_url, image_width, image_height, source, scope, event_kind, extended_event_kind, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(
-        knownEventId(i),
-        name,
-        starts,
-        venue,
-        es,
-        es,
-        en,
-        en,
-        limited ? null : i === 0 ? 10_000 : free ? 0 : 9_000 + (i % 4) * 2_500,
-        Number(free),
-        image,
-        image ? 640 : null,
-        image ? 800 : null,
-        limited ? "luma" : i === 0 ? "passline" : "ba_tourism",
-        guided ? null : music ? "music" : "theater",
-        guided ? "guided_visit" : null,
-        status,
-        JSON.stringify(music ? { eventType: ["concert"] } : {}),
-        JSON.stringify(music ? ["music"] : []),
-        Number(limited),
-        Number(limited),
-        i === 0
-          ? "https://tickets.example.test/jam"
-          : past
-            ? "https://source.example.test/tarde"
-            : null,
-        `${name} ${es ?? ""}`
-      )
-      .run();
+    eventStatements.push(
+      db
+        .prepare(`INSERT INTO events (id, name, starts_at, venue_id, description_es, description_display_es, description_en, description_display_en,
+          price, is_free, image_url, image_width, image_height, source, scope, event_kind, extended_event_kind, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(
+          knownEventId(i),
+          name,
+          starts,
+          venue,
+          es,
+          es,
+          en,
+          en,
+          limited
+            ? null
+            : i === 0
+              ? 10_000
+              : free
+                ? 0
+                : 9_000 + (i % 4) * 2_500,
+          Number(free),
+          image,
+          image ? 640 : null,
+          image ? 800 : null,
+          limited ? "luma" : i === 0 ? "passline" : "ba_tourism",
+          guided ? null : music ? "music" : "theater",
+          guided ? "guided_visit" : null,
+          status,
+          JSON.stringify(music ? { eventType: ["concert"] } : {}),
+          JSON.stringify(music ? ["music"] : []),
+          Number(limited),
+          Number(limited),
+          i === 0
+            ? "https://tickets.example.test/jam"
+            : past
+              ? "https://source.example.test/tarde"
+              : null,
+          `${name} ${es ?? ""}`
+        )
+    );
   }
 
   const laterImage = lastPosterKey
@@ -279,40 +331,44 @@ export async function seedLocalDevDatabase(
         key: lastPosterKey,
       })
     : null;
-  await db
-    .prepare(`INSERT INTO events (id, name, starts_at, venue_id, description_es, description_display_es, description_en, description_display_en,
-      price, is_free, image_url, image_width, image_height, source, scope, event_kind, extended_event_kind, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(
-      knownEventId(allNames.length),
-      "Ciclo de música del mes próximo",
-      startToday(20, 0, 10).toISOString(),
-      "local-venue-0",
-      "Una fecha futura en Sala del Pasaje para las próximas semanas.",
-      "Una fecha futura en Sala del Pasaje para las próximas semanas.",
-      "An upcoming concert at Sala del Pasaje next week.",
-      "An upcoming concert at Sala del Pasaje next week.",
-      12_000,
-      0,
-      laterImage,
-      laterImage ? 640 : null,
-      laterImage ? 800 : null,
-      "ba_tourism",
-      "music",
-      null,
-      "scheduled",
-      JSON.stringify({ eventType: ["music"] }),
-      JSON.stringify(["music"]),
-      0,
-      0,
-      "https://tickets.example.test/later",
-      "ciclo de musica del mes proximo sala del pasaje almagro"
-    )
-    .run();
+  eventStatements.push(
+    db
+      .prepare(`INSERT INTO events (id, name, starts_at, venue_id, description_es, description_display_es, description_en, description_display_en,
+        price, is_free, image_url, image_width, image_height, source, scope, event_kind, extended_event_kind, status, facets, categories, location_hidden, time_tba, ticket_url, search_document)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(
+        knownEventId(ALL_EVENT_NAMES.length),
+        "Ciclo de música del mes próximo",
+        startToday(now, 20, 0, 10).toISOString(),
+        "local-venue-0",
+        "Una fecha futura en Sala del Pasaje para las próximas semanas.",
+        "Una fecha futura en Sala del Pasaje para las próximas semanas.",
+        "An upcoming concert at Sala del Pasaje next week.",
+        "An upcoming concert at Sala del Pasaje next week.",
+        12_000,
+        0,
+        laterImage,
+        laterImage ? 640 : null,
+        laterImage ? 800 : null,
+        "ba_tourism",
+        "music",
+        null,
+        "scheduled",
+        JSON.stringify({ eventType: ["music"] }),
+        JSON.stringify(["music"]),
+        0,
+        0,
+        "https://tickets.example.test/later",
+        "ciclo de musica del mes proximo sala del pasaje almagro"
+      )
+  );
+
+  await db.batch([...venueStatements, ...eventStatements]);
 
   return {
-    events: allNames.length + 1,
+    events: ALL_EVENT_NAMES.length + 1,
     venues: VENUES.length,
-    artworkFiles: artworkKeys.size,
+    artworkFiles,
+    artworkKeys: [...artworkKeys],
   };
 }
