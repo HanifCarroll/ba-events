@@ -11,35 +11,55 @@ import { fileURLToPath } from "node:url";
 
 import { expect, it, vi } from "vitest";
 
+import registerTool from "../../../scripts/publisher-investigator/tools.mjs";
 import { runJsonFixture } from "../../../tests/support/run-fixture.ts";
 import { recordDelegatedVeto } from "./delegation.ts";
 import { endTime, type InvestigationRequest } from "./investigation.ts";
 import { startInvestigator } from "./investigator-run.ts";
 import { publicResearchUrl } from "./investigator-web.ts";
 
-function invokeTool(
+async function invokeTool(
   action: string,
   data: string,
   env: Record<string, string> = {}
 ) {
-  return runJsonFixture(
-    new URL("./investigator-tool.fixture.mjs", import.meta.url),
-    [action, data],
-    env,
-    4_000,
-    "node"
-  );
+  const prevEnv = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(env)) {
+    prevEnv.set(key, process.env[key]);
+    process.env[key] = value;
+  }
+  try {
+    let pending: Promise<{ content: unknown }> | undefined;
+    registerTool({
+      registerTool(tool: {
+        execute: (
+          id: string,
+          input: { action: string; data: string }
+        ) => Promise<{ content: unknown }>;
+      }) {
+        pending = tool.execute("test", { action, data });
+      },
+    });
+    if (!pending) throw new Error("Tool was not registered");
+    const { content } = await pending;
+    return content;
+  } finally {
+    for (const [key, value] of prevEnv.entries()) {
+      if (value === undefined) Reflect.deleteProperty(process.env, key);
+      else process.env[key] = value;
+    }
+  }
 }
 
-it("names the data field and its limit when the adapter rejects oversized input", () => {
-  expect(invokeTool("finish", "a".repeat(12_001))).toEqual([
+it("names the data field and its limit when the adapter rejects oversized input", async () => {
+  expect(await invokeTool("finish", "a".repeat(12_001))).toEqual([
     { type: "text", text: "data must be at most 12,000 characters." },
   ]);
 });
 
-it("explains the catalog-fix JSON shape without echoing malformed input", () => {
+it("explains the catalog-fix JSON shape without echoing malformed input", async () => {
   for (const data of ['{"id":"/synthetic/private/file"', "[]", "null"]) {
-    expect(invokeTool("catalog-fix", data)).toEqual([
+    expect(await invokeTool("catalog-fix", data)).toEqual([
       {
         type: "text",
         text: "data must be a JSON object with id, field, from, to, and evidence (and optional allOccurrences).",
@@ -97,7 +117,7 @@ it("launches a detached transient user service with the remaining budget and a h
   expect(timeout).toBeLessThan(10_000);
 });
 
-function withInvestigationFixture(
+async function withInvestigationFixture(
   check: (fixture: {
     state: string;
     id: string;
@@ -106,8 +126,8 @@ function withInvestigationFixture(
     eventId: string;
     draft: object;
     receipt: Parameters<typeof recordDelegatedVeto>[2];
-    invoke: (action: string, data: unknown) => unknown;
-  }) => void
+    invoke: (action: string, data: unknown) => Promise<unknown>;
+  }) => Promise<void> | void
 ) {
   const state = mkdtempSync(join(tmpdir(), "publisher-investigation-"));
   try {
@@ -156,7 +176,7 @@ function withInvestigationFixture(
         threads: true,
       },
     };
-    check({ state, id, dir, draftFile, eventId, draft, receipt, invoke });
+    await check({ state, id, dir, draftFile, eventId, draft, receipt, invoke });
   } finally {
     rmSync(state, { recursive: true, force: true });
   }
@@ -167,12 +187,40 @@ const excludedFinding = {
   reason: "Synthetic event is out of scope.",
 };
 
-it("returns a safe finish validation message and accepts a corrected finding", () => {
-  withInvestigationFixture(({ dir, eventId, invoke }) => {
+it("wires the investigator tool adapter end to end for a real finish call in a Node subprocess", async () => {
+  await withInvestigationFixture(({ state, dir, eventId }) => {
+    const resultFile = join(dir, `${eventId}.result.json`);
+    const finding = {
+      ...excludedFinding,
+      hermes_field: "venue",
+      hermes: "Check the venue listing.",
+    };
+    const content = runJsonFixture(
+      new URL("./investigator-tool.fixture.mjs", import.meta.url),
+      ["finish", JSON.stringify([eventId, finding])],
+      {
+        BA_INSTAGRAM_STATE_DIR: state,
+        BA_INVESTIGATION_DIR: dir,
+        BA_INVESTIGATION_ENTRY: fileURLToPath(
+          new URL("../../../scripts/instagram-publisher.ts", import.meta.url)
+        ),
+        BA_INVESTIGATION_NODE: process.execPath,
+        BA_INSTAGRAM_CATALOG_FIX_TOKEN_FILE: join(state, "no-token"),
+      },
+      10_000,
+      "node"
+    );
+    expect(content).toEqual([{ type: "text", text: '"Finding saved."' }]);
+    expect(existsSync(resultFile)).toBe(true);
+  });
+});
+
+it("returns a safe finish validation message and accepts a corrected finding", async () => {
+  await withInvestigationFixture(async ({ dir, eventId, invoke }) => {
     const result = join(dir, `${eventId}.result.json`);
     const finding = { ...excludedFinding, hermes_field: "venue" };
     expect(
-      invoke("finish", [eventId, { ...finding, hermes: "a".repeat(301) }])
+      await invoke("finish", [eventId, { ...finding, hermes: "a".repeat(301) }])
     ).toEqual([
       {
         type: "text",
@@ -181,7 +229,7 @@ it("returns a safe finish validation message and accepts a corrected finding", (
     ]);
     expect(existsSync(result)).toBe(false);
     expect(
-      invoke("finish", [
+      await invoke("finish", [
         eventId,
         { ...finding, hermes: "Check the venue listing." },
       ])
@@ -198,10 +246,10 @@ it.each([
     field: "time",
     checked: "Sources disagree.",
   },
-])("requires a correction field for a $verdict finding", (finding) => {
-  withInvestigationFixture(({ dir, eventId, invoke }) => {
+])("requires a correction field for a $verdict finding", async (finding) => {
+  await withInvestigationFixture(async ({ dir, eventId, invoke }) => {
     expect(
-      invoke("finish", [
+      await invoke("finish", [
         eventId,
         { ...finding, hermes: "Check the venue listing." },
       ])
@@ -215,13 +263,13 @@ it.each([
   });
 });
 
-it("does not expose the path of a missing cover image", () => {
-  withInvestigationFixture(({ dir, invoke }) => {
+it("does not expose the path of a missing cover image", async () => {
+  await withInvestigationFixture(async ({ dir, invoke }) => {
     writeFileSync(
       join(dir, "evidence.json"),
       JSON.stringify({ frames: [join(dir, "missing.jpg")] })
     );
-    expect(invoke("image", "cover")).toEqual([
+    expect(await invoke("image", "cover")).toEqual([
       { type: "text", text: "The operation could not complete." },
     ]);
   });
@@ -236,12 +284,12 @@ const cancellation = (id: string) => ({
   allOccurrences: false,
 });
 
-it("keeps the guarded catalog lock closed before and after a Threads-only approval", () => {
-  withInvestigationFixture(
-    ({ dir, draftFile, eventId, draft, receipt, invoke }) => {
+it("keeps the guarded catalog lock closed before and after a Threads-only approval", async () => {
+  await withInvestigationFixture(
+    async ({ dir, draftFile, eventId, draft, receipt, invoke }) => {
       const fix = cancellation(eventId);
       mkdirSync(join(dir, "catalog-fix.lock"));
-      expect(invoke("catalog-fix", fix)).toEqual([
+      expect(await invoke("catalog-fix", fix)).toEqual([
         { type: "text", text: "The operation could not complete." },
       ]);
       writeFileSync(
@@ -253,7 +301,7 @@ it("keeps the guarded catalog lock closed before and after a Threads-only approv
         })
       );
       // A Threads-only approval reaches the (held) catalog lock rather than losing ownership of the preview.
-      expect(invoke("catalog-fix", fix)).toEqual([
+      expect(await invoke("catalog-fix", fix)).toEqual([
         { type: "text", text: "The operation could not complete." },
       ]);
     }
@@ -269,9 +317,18 @@ const clearEnd = (id: string) => ({
 
 it.each([cancellation, clearEnd])(
   "rejects catalog corrections after an Instagram approval or a veto (%o)",
-  (correction) => {
-    withInvestigationFixture(
-      ({ state, id, dir, draftFile, eventId, draft, receipt, invoke }) => {
+  async (correction) => {
+    await withInvestigationFixture(
+      async ({
+        state,
+        id,
+        dir,
+        draftFile,
+        eventId,
+        draft,
+        receipt,
+        invoke,
+      }) => {
         const fix = correction(eventId);
         mkdirSync(join(dir, "catalog-fix.lock"));
         writeFileSync(
@@ -290,19 +347,19 @@ it.each([cancellation, clearEnd])(
             text: "The investigation no longer owns this preview.",
           },
         ];
-        expect(invoke("catalog-fix", fix)).toEqual(inactive);
+        expect(await invoke("catalog-fix", fix)).toEqual(inactive);
         writeFileSync(draftFile, JSON.stringify(draft));
         recordDelegatedVeto(state, id, receipt);
-        expect(invoke("catalog-fix", fix)).toEqual(inactive);
+        expect(await invoke("catalog-fix", fix)).toEqual(inactive);
       }
     );
   }
 );
 
-it("rejects moving an end time and refuses a clear for an unflagged event", () => {
-  withInvestigationFixture(({ eventId, invoke }) => {
+it("rejects moving an end time and refuses a clear for an unflagged event", async () => {
+  await withInvestigationFixture(async ({ eventId, invoke }) => {
     expect(
-      invoke("catalog-fix", {
+      await invoke("catalog-fix", {
         ...clearEnd(eventId),
         to: "2026-12-03T02:00:00.000Z",
       })
@@ -310,7 +367,10 @@ it("rejects moving an end time and refuses a clear for an unflagged event", () =
       { type: "text", text: "to: An end time can only be cleared to null." },
     ]);
     expect(
-      invoke("catalog-fix", clearEnd("00000000-0000-4000-8000-000000000099"))
+      await invoke(
+        "catalog-fix",
+        clearEnd("00000000-0000-4000-8000-000000000099")
+      )
     ).toEqual([
       { type: "text", text: "Only flagged events can be corrected." },
     ]);

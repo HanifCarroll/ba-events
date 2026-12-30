@@ -1,5 +1,13 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
   applyD1Migration,
@@ -172,9 +180,32 @@ it("preserves old receipts and their locks when end-time corrections are added",
   }
 }, 30_000);
 
-it("queues a mixed write from accepted search facts and keeps manual repair from changing a corrected field", async () => {
-  const { db, dispose } = await freshD1();
-  try {
+describe("publisher field locks on latest schema", () => {
+  const TABLES = [
+    "publisher_fix_context",
+    "publisher_field_lock",
+    "publisher_catalog_fixes",
+    "vector_metadata_sync",
+    "vector_sync",
+    "write_context",
+    "events",
+  ];
+  let db: D1Database;
+  let dispose: () => Promise<void>;
+
+  beforeAll(async () => {
+    ({ db, dispose } = await freshD1());
+  }, 30_000);
+
+  afterAll(async () => {
+    await dispose();
+  });
+
+  beforeEach(async () => {
+    await db.batch(TABLES.map((table) => db.prepare(`DELETE FROM ${table}`)));
+  });
+
+  it("queues a mixed write from accepted search facts and keeps manual repair from changing a corrected field", async () => {
     const { index, vectors } = fakeVectorize();
     await event(db, "mixed");
     await index.upsert([
@@ -223,45 +254,38 @@ it("queues a mixed write from accepted search facts and keeps manual repair from
         .prepare("SELECT event_id FROM vector_sync WHERE event_id = 'mixed'")
         .first()
     ).not.toBeNull();
-  } finally {
-    await dispose();
-  }
-}, 30_000);
+  }, 30_000);
 
-it("does not build a document for a non-search-only write on a publisher-corrected event", async () => {
-  const { db, dispose } = await freshD1();
-  const build = vi.spyOn(embeddings, "buildSearchDocument");
-  try {
-    await event(db, "metadata");
-    await fix(db, "title", "name", [
-      change("metadata", "Publisher title", "Publisher title"),
-    ]);
-    const result = await writeEvent(db, null, {
-      writer: "enrichment",
-      id: "metadata",
-      patch: { min_age: 18 },
-    });
-    expect(result).toMatchObject({
-      applied: ["min_age"],
-      kept: [],
-      vectorUpdated: false,
-    });
-    expect(build).not.toHaveBeenCalled();
-    expect(await db.prepare("SELECT * FROM vector_sync").first()).toBeNull();
-  } finally {
-    build.mockRestore();
-    await dispose();
-  }
-}, 30_000);
-
-it.each([
-  ["price", 1500, "is_free", 1],
-  ["is_free", 1, "price", 1500],
-] as const)(
-  "a publisher %s lock also protects the other admission column",
-  async (locked, to, companion, value) => {
-    const { db, dispose } = await freshD1();
+  it("does not build a document for a non-search-only write on a publisher-corrected event", async () => {
+    const build = vi.spyOn(embeddings, "buildSearchDocument");
     try {
+      await event(db, "metadata");
+      await fix(db, "title", "name", [
+        change("metadata", "Publisher title", "Publisher title"),
+      ]);
+      const result = await writeEvent(db, null, {
+        writer: "enrichment",
+        id: "metadata",
+        patch: { min_age: 18 },
+      });
+      expect(result).toMatchObject({
+        applied: ["min_age"],
+        kept: [],
+        vectorUpdated: false,
+      });
+      expect(build).not.toHaveBeenCalled();
+      expect(await db.prepare("SELECT * FROM vector_sync").first()).toBeNull();
+    } finally {
+      build.mockRestore();
+    }
+  }, 30_000);
+
+  it.each([
+    ["price", 1500, "is_free", 1],
+    ["is_free", 1, "price", 1500],
+  ] as const)(
+    "a publisher %s lock also protects the other admission column",
+    async (locked, to, companion, value) => {
       await event(db, "admission");
       await fix(db, "admission", locked, [change("admission", to)]);
       const before = await db
@@ -280,16 +304,11 @@ it.each([
       expect(
         await db.prepare("SELECT price, is_free FROM events").first()
       ).toEqual(before);
-    } finally {
-      await dispose();
-    }
-  },
-  30_000
-);
+    },
+    30_000
+  );
 
-it("the SQL status exception agrees with hourly aging and refuses an event with a future end", async () => {
-  const { db, dispose } = await freshD1();
-  try {
+  it("the SQL status exception agrees with hourly aging and refuses an event with a future end", async () => {
     const now = new Date(
       (await db
         .prepare("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AS now")
@@ -403,14 +422,9 @@ it("the SQL status exception agrees with hourly aging and refuses an event with 
         .prepare("SELECT status FROM events WHERE id = 'direct-running'")
         .first("status")
     ).toBe("past");
-  } finally {
-    await dispose();
-  }
-}, 30_000);
+  }, 30_000);
 
-it("does not age a locked status in the same UPDATE that changes any timing input", async () => {
-  const { db, dispose } = await freshD1();
-  try {
+  it("does not age a locked status in the same UPDATE that changes any timing input", async () => {
     const start = new Date(Date.now() - 6 * 3_600_000).toISOString();
     await event(db, "mixed-aging", start);
     await fix(db, "mixed-aging-status", "status", [
@@ -450,14 +464,9 @@ it("does not age a locked status in the same UPDATE that changes any timing inpu
       .prepare("UPDATE events SET status = 'past' WHERE id = 'mixed-aging'")
       .run();
     expect(await read()).toEqual({ ...original, status: "past" });
-  } finally {
-    await dispose();
-  }
-}, 30_000);
+  }, 30_000);
 
-it("ages a publisher-locked scheduled status using the publisher-corrected start", async () => {
-  const { db, dispose } = await freshD1();
-  try {
+  it("ages a publisher-locked scheduled status using the publisher-corrected start", async () => {
     for (const id of ["aged", "future"]) {
       await event(db, id, id === "aged" ? future : oldStart);
       await fix(db, `${id}-status`, "status", [change(id, "scheduled")]);
@@ -514,7 +523,5 @@ it("ages a publisher-locked scheduled status using the publisher-corrected start
         .prepare("UPDATE events SET status = 'scheduled' WHERE id = 'aged'")
         .run()
     ).rejects.toThrow("Publisher-corrected event field is locked");
-  } finally {
-    await dispose();
-  }
-}, 30_000);
+  }, 30_000);
+});

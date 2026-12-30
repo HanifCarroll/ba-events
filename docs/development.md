@@ -8,13 +8,15 @@ BA Eventos uses Effect 4.2.1, Effect UI, Vite 8, and TypeScript 6. Bun is the pa
 bun run lint               # type-aware Effect rules; warnings fail the check
 bun run check              # effect-tsgo tsc, Oxlint, Oxfmt, and debt ledger
 bun run typecheck:ts6      # TypeScript 6 parity check (also runs in CI)
-bun run test               # deterministic Vitest suite
+bun run test               # deterministic Vitest suite (unit, unit-isolated, and d1 projects)
+bun run test:fast          # unit + unit-isolated projects only (skips Miniflare D1)
+bun run test:d1            # Miniflare D1 project using a shared pre-migrated SQLite template
 bun run test:tear          # real-workerd Durable Object concurrency suites (50 runs, parallel)
 bun run test:tear:deep     # deeper concurrency suites (200 runs; also nightly in generative.yml)
 bunx vitest run <path>     # focused Vitest suite
 ```
 
-`bun run test` runs Vitest on Node and is the same suite CI shards 3 ways. It includes `src/`, `tests/`, `scripts/`, and `evals/concierge/deterministic.test.ts`. Do not use the native `bun test` runner. A few suites launch isolated Bun fixtures with no `.env` access. Tear and the generative workflow keep their own commands.
+`bun run test` runs Vitest on Node across three projects (`unit` with `isolate: false`, `unit-isolated` for mock/global/env/timer tests, and `d1` with a shared pre-migrated Miniflare 5 SQLite template) and is the same suite CI shards 3 ways (`maxWorkers: 4` on CI, capped at `min(availableParallelism(), 8)` locally). It includes `src/`, `tests/`, `scripts/`, and `evals/concierge/deterministic.test.ts`. Do not use the native `bun test` runner. A few suites launch isolated Bun fixtures with no `.env` access. Tear and the generative workflow keep their own commands.
 
 `bun run check` runs native `effect-tsgo tsc --noEmit`, type-aware Effect Oxlint (`effect-tsgo oxlint --type-aware --deny-warnings`), Oxfmt checks (including `tests/`), and `debt:check`. CI runs `bun run check` alongside `bun run typecheck:ts6` in the parallel `Static checks` job, and `build-and-smoke` runs inside `mcr.microsoft.com/playwright:v1.57.0-noble`. Bilingual UI and cross-surface copy lives in typed TypeScript modules under `src/shared/copy/` and is checked by `src/shared/copy/copy.test.ts`.
 
@@ -28,7 +30,7 @@ Seed an isolated local build with a free, in-scope, scheduled listing with artwo
 
 To check the event-to-agenda funnel, build with `PUBLIC_POSTHOG_KEY=` and `PUBLIC_POSTHOG_HOST=https://analytics.invalid`, then run `node scripts/check-event-agenda-browser.mjs` with Playwright Chromium installed. The script seeds local D1, runs the built app and PostHog SDK with a fixture key, and intercepts every request. It verifies both navigation and named events without using a live analytics property.
 
-Tests of D1 SQL run against a fresh in-memory Miniflare D1 with `migrations/` applied (`freshD1()` in `tests/support/d1.ts`). See [D1 baseline](d1.md).
+Tests of D1 SQL start local Miniflare 5 directly from `tests/support/wrangler.d1-test.jsonc` (`freshD1()` in `tests/support/d1.ts`). During Vitest `d1` project runs, `globalSetup` applies `migrations/` once into a temporary SQLite template that each `freshD1()` copies into its own disposable directory; standalone callers and `freshD1(through)` migration-boundary tests fall back to ephemeral local SQLite managed by Miniflare with migration replay. See [D1 baseline](d1.md).
 
 ## Atlas capture
 

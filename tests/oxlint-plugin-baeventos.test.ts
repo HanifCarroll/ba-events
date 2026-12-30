@@ -7,9 +7,18 @@ import { describe, expect, it } from "vitest";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
-function runOxlint(filePath: string, extraRules: Record<string, string> = {}) {
-  const workDir = path.dirname(filePath);
-  const configPath = path.join(workDir, "oxlint.fixture.json");
+type OxlintDiagnostic = {
+  code: string;
+  filename: string;
+  message: string;
+  severity: string;
+};
+
+function runOxlintBatch(
+  root: string,
+  extraRules: Record<string, string> = {}
+): Map<string, OxlintDiagnostic[]> {
+  const configPath = path.join(root, "oxlint.fixture.json");
   writeFileSync(
     configPath,
     JSON.stringify({
@@ -30,23 +39,48 @@ function runOxlint(filePath: string, extraRules: Record<string, string> = {}) {
       },
     })
   );
+  let raw = "";
   try {
-    const stdout = execFileSync(
+    raw = execFileSync(
       "bunx",
-      ["oxlint", "-c", configPath, "--deny-warnings", filePath],
+      [
+        "--no-install",
+        "oxlint",
+        "-c",
+        configPath,
+        "--deny-warnings",
+        "--format",
+        "json",
+        root,
+      ],
       { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
     );
-    return { exitCode: 0, output: stdout };
   } catch (error) {
-    const execErr = error as {
-      status?: number;
-      stdout?: string;
-      stderr?: string;
-    };
-    return {
-      exitCode: execErr.status ?? 1,
-      output: `${execErr.stdout ?? ""}\n${execErr.stderr ?? ""}`,
-    };
+    const execErr = error as { stdout?: string; stderr?: string };
+    raw = execErr.stdout ?? "";
+    if (!raw.trim()) {
+      throw new Error(
+        `oxlint failed without JSON output: ${execErr.stderr ?? String(error)}`,
+        { cause: error }
+      );
+    }
+  }
+  const parsed = JSON.parse(raw) as { diagnostics?: OxlintDiagnostic[] };
+  const byFile = new Map<string, OxlintDiagnostic[]>();
+  for (const diag of parsed.diagnostics ?? []) {
+    const key = path.resolve(repoRoot, diag.filename);
+    const list = byFile.get(key) ?? [];
+    list.push(diag);
+    byFile.set(key, list);
+  }
+  return byFile;
+}
+
+function writeFixtures(root: string, files: Record<string, string>) {
+  for (const [relPath, code] of Object.entries(files)) {
+    const full = path.join(root, relPath);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, code);
   }
 }
 
@@ -54,55 +88,32 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
   it("catches forbidden browser->server imports, vendor imports in core, global DB helpers, Effect.run in tests, landmines, and unreasoned disables", () => {
     const root = mkdtempSync(path.join(tmpdir(), "ba-oxlint-plugin-"));
     try {
-      const uiFile = path.join(root, "src/effect-ui/pages/BadPage.ts");
-      mkdirSync(path.dirname(uiFile), { recursive: true });
-      writeFileSync(
-        uiFile,
-        `import { something } from "#shared/lib/db/client.server.ts";\nexport const x = something;\n`
-      );
-      const uiRes = runOxlint(uiFile);
-      expect(uiRes.exitCode).not.toBe(0);
-      expect(uiRes.output).toContain("no-browser-server-imports");
+      const files = {
+        "src/effect-ui/pages/BadPage.ts": `import { something } from "#shared/lib/db/client.server.ts";\nexport const x = something;\n`,
+        "src/features/events/lib/bad.ts": `import { createDeepSeek } from "@ai-sdk/deepseek";\nexport const x = createDeepSeek;\n`,
+        "src/features/events/api/bad.ts": `import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";\nexport const x = useCloudflareBindings;\n`,
+        "src/features/events/bad.test.ts": `// oxlint-disable-next-line no-console\nimport { Effect } from "effect";\nexport const opts = { retry: 2 };\nexport const run = () => Effect.runPromise(Effect.succeed(1));\n`,
+        "src/effect-ui/pages/CleanPage.ts": `// oxlint-disable-next-line no-console -- deliberate smoke log\nimport type { EventWithVenue } from "#shared/lib/types.ts";\nexport const ok = (e: EventWithVenue) => e.id;\n`,
+      };
+      writeFixtures(root, files);
+      const byFile = runOxlintBatch(root);
+      const codes = (rel: string) =>
+        (byFile.get(path.resolve(root, rel)) ?? []).map((d) => d.code);
 
-      const coreFile = path.join(root, "src/features/events/lib/bad.ts");
-      mkdirSync(path.dirname(coreFile), { recursive: true });
-      writeFileSync(
-        coreFile,
-        `import { createDeepSeek } from "@ai-sdk/deepseek";\nexport const x = createDeepSeek;\n`
+      expect(codes("src/effect-ui/pages/BadPage.ts")).toContain(
+        "baeventos(no-browser-server-imports)"
       );
-      const coreRes = runOxlint(coreFile);
-      expect(coreRes.exitCode).not.toBe(0);
-      expect(coreRes.output).toContain("no-vendor-in-core");
-
-      const globalDbFile = path.join(root, "src/features/events/api/bad.ts");
-      mkdirSync(path.dirname(globalDbFile), { recursive: true });
-      writeFileSync(
-        globalDbFile,
-        `import { useCloudflareBindings } from "#shared/lib/db/search-bindings.server.ts";\nexport const x = useCloudflareBindings;\n`
+      expect(codes("src/features/events/lib/bad.ts")).toContain(
+        "baeventos(no-vendor-in-core)"
       );
-      const globalDbRes = runOxlint(globalDbFile);
-      expect(globalDbRes.exitCode).not.toBe(0);
-      expect(globalDbRes.output).toContain("no-global-db-bindings");
-
-      const badTestFile = path.join(root, "src/features/events/bad.test.ts");
-      mkdirSync(path.dirname(badTestFile), { recursive: true });
-      writeFileSync(
-        badTestFile,
-        `// oxlint-disable-next-line no-console\nimport { Effect } from "effect";\nexport const opts = { retry: 2 };\nexport const run = () => Effect.runPromise(Effect.succeed(1));\n`
+      expect(codes("src/features/events/api/bad.ts")).toContain(
+        "baeventos(no-global-db-bindings)"
       );
-      const badTestRes = runOxlint(badTestFile);
-      expect(badTestRes.exitCode).not.toBe(0);
-      expect(badTestRes.output).toContain("no-effect-run-in-tests");
-      expect(badTestRes.output).toContain("no-test-landmines");
-      expect(badTestRes.output).toContain("require-override-reason");
-
-      const cleanFile = path.join(root, "src/effect-ui/pages/CleanPage.ts");
-      writeFileSync(
-        cleanFile,
-        `// oxlint-disable-next-line no-console -- deliberate smoke log\nimport type { EventWithVenue } from "#shared/lib/types.ts";\nexport const ok = (e: EventWithVenue) => e.id;\n`
-      );
-      const cleanRes = runOxlint(cleanFile);
-      expect(cleanRes.exitCode).toBe(0);
+      const badTestCodes = codes("src/features/events/bad.test.ts");
+      expect(badTestCodes).toContain("baeventos(no-effect-run-in-tests)");
+      expect(badTestCodes).toContain("baeventos(no-test-landmines)");
+      expect(badTestCodes).toContain("baeventos(require-override-reason)");
+      expect(codes("src/effect-ui/pages/CleanPage.ts")).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -111,113 +122,112 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
   it("enforces strictly downward layers and acyclic intra-layer boundaries via no-layer-inversion", () => {
     const root = mkdtempSync(path.join(tmpdir(), "ba-oxlint-layers-"));
     try {
-      const checkCase = (
-        relPath: string,
-        code: string,
-        expectedRule: string | null
-      ) => {
-        const full = path.join(root, relPath);
-        mkdirSync(path.dirname(full), { recursive: true });
-        writeFileSync(full, code);
-        const res = runOxlint(full);
+      const cases: Array<[string, string, string | null]> = [
+        // Upward layer inversions (including type-only and relative imports)
+        [
+          "src/shared/contracts/bad.ts",
+          `import { readAppConfig } from "#shared/lib/effect/config.ts";\nexport const x = readAppConfig;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        [
+          "src/shared/lib/ai/bad.ts",
+          `import type { ChatTiming } from "#features/chat/lib/timing.ts";\nexport type T = ChatTiming;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        [
+          "src/shared/lib/effect/bad.ts",
+          `import { createTelegramClient } from "#features/telegram/client.ts";\nexport const x = createTelegramClient;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        [
+          "src/features/events/bad.ts",
+          `import { makeRequestLayer } from "#effect-ui/server/backend-live.ts";\nexport const x = makeRequestLayer;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        // Intra-layer back-edges (alias and relative)
+        [
+          "src/shared/domain/bad.ts",
+          `import type { Venue } from "../lib/types.ts";\nexport type V = Venue;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        [
+          "src/shared/lib/effect/bad-runtime.ts",
+          `import { makeRequestLayer } from "#shared/runtime/worker-runtime.ts";\nexport const x = makeRequestLayer;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        [
+          "src/features/auth/api/bad.ts",
+          `import { listConversations } from "#features/chat/api/chat-d1.server.ts";\nexport const x = listConversations;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        [
+          "src/features/events/api/bad.ts",
+          `import { readDiscoveryAgenda } from "#features/discovery/api/read-agenda.server.ts";\nexport const x = readDiscoveryAgenda;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        [
+          "src/features/import/scrapers/bad.ts",
+          `import { matchVenueEffect } from "../core/venue-matcher.ts";\nexport const x = matchVenueEffect;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        // Browser UI importing server D1 directory (non-.server helper) is blocked
+        [
+          "src/effect-ui/pages/BadDbImport.ts",
+          `import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";\nexport const x = sqlDisplayableStatus;\n`,
+          "baeventos(no-browser-server-imports)",
+        ],
+        [
+          "src/effect-ui/entry.client.ts",
+          `import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";\nexport const x = sqlDisplayableStatus;\n`,
+          "baeventos(no-browser-server-imports)",
+        ],
+        [
+          "src/effect-ui/pages/BadDbReexport.ts",
+          `export * from "#shared/lib/db/event-visibility.ts";\n`,
+          "baeventos(no-browser-server-imports)",
+        ],
+        [
+          "src/shared/lib/db/bad-inline-type.ts",
+          `export type W = import("#features/events/lib/home-feed.ts").HomeWindow;\n`,
+          "baeventos(no-layer-inversion)",
+        ],
+        // Valid downward and acyclic same-layer imports pass
+        [
+          "src/shared/contracts/good.ts",
+          `import { BA_TIMEZONE } from "#shared/domain/ba-time.ts";\nexport const tz = BA_TIMEZONE;\n`,
+          null,
+        ],
+        [
+          "src/features/chat/api/good.ts",
+          `import { d1UserStore } from "#features/auth/api/user-store.server.ts";\nexport const x = d1UserStore;\n`,
+          null,
+        ],
+        [
+          "src/effect-ui/pages/GoodClientDb.ts",
+          `import { listGuestConversations } from "#shared/lib/client-db/guest-conversations.ts";\nexport const x = listGuestConversations;\n`,
+          null,
+        ],
+      ];
+      writeFixtures(
+        root,
+        Object.fromEntries(cases.map(([rel, code]) => [rel, code]))
+      );
+      const byFile = runOxlintBatch(root);
+      for (const [rel, _code, expectedRule] of cases) {
+        const fileCodes = (byFile.get(path.resolve(root, rel)) ?? []).map(
+          (d) => d.code
+        );
         if (expectedRule) {
-          expect(res.exitCode, `Expected failure for ${relPath}`).not.toBe(0);
-          expect(res.output).toContain(expectedRule);
+          expect(fileCodes, `Expected ${expectedRule} for ${rel}`).toContain(
+            expectedRule
+          );
         } else {
           expect(
-            res.exitCode,
-            `Expected pass for ${relPath}: ${res.output}`
-          ).toBe(0);
+            fileCodes,
+            `Expected pass for ${rel}: ${fileCodes.join(", ")}`
+          ).toEqual([]);
         }
-      };
-
-      // Upward layer inversions (including type-only and relative imports)
-      checkCase(
-        "src/shared/contracts/bad.ts",
-        `import { readAppConfig } from "#shared/lib/effect/config.ts";\nexport const x = readAppConfig;\n`,
-        "no-layer-inversion"
-      );
-      checkCase(
-        "src/shared/lib/ai/bad.ts",
-        `import type { ChatTiming } from "#features/chat/lib/timing.ts";\nexport type T = ChatTiming;\n`,
-        "no-layer-inversion"
-      );
-      checkCase(
-        "src/shared/lib/effect/bad.ts",
-        `import { createTelegramClient } from "#features/telegram/client.ts";\nexport const x = createTelegramClient;\n`,
-        "no-layer-inversion"
-      );
-      checkCase(
-        "src/features/events/bad.ts",
-        `import { makeRequestLayer } from "#effect-ui/server/backend-live.ts";\nexport const x = makeRequestLayer;\n`,
-        "no-layer-inversion"
-      );
-
-      // Intra-layer back-edges (alias and relative)
-      checkCase(
-        "src/shared/domain/bad.ts",
-        `import type { Venue } from "../lib/types.ts";\nexport type V = Venue;\n`,
-        "no-layer-inversion"
-      );
-      checkCase(
-        "src/shared/lib/effect/bad-runtime.ts",
-        `import { makeRequestLayer } from "#shared/runtime/worker-runtime.ts";\nexport const x = makeRequestLayer;\n`,
-        "no-layer-inversion"
-      );
-      checkCase(
-        "src/features/auth/api/bad.ts",
-        `import { listConversations } from "#features/chat/api/chat-d1.server.ts";\nexport const x = listConversations;\n`,
-        "no-layer-inversion"
-      );
-      checkCase(
-        "src/features/events/api/bad.ts",
-        `import { readDiscoveryAgenda } from "#features/discovery/api/read-agenda.server.ts";\nexport const x = readDiscoveryAgenda;\n`,
-        "no-layer-inversion"
-      );
-      checkCase(
-        "src/features/import/scrapers/bad.ts",
-        `import { matchVenueEffect } from "../core/venue-matcher.ts";\nexport const x = matchVenueEffect;\n`,
-        "no-layer-inversion"
-      );
-
-      // Browser UI importing server D1 directory (non-.server helper) is blocked
-      checkCase(
-        "src/effect-ui/pages/BadDbImport.ts",
-        `import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";\nexport const x = sqlDisplayableStatus;\n`,
-        "no-browser-server-imports"
-      );
-      checkCase(
-        "src/effect-ui/entry.client.ts",
-        `import { sqlDisplayableStatus } from "#shared/lib/db/event-visibility.ts";\nexport const x = sqlDisplayableStatus;\n`,
-        "no-browser-server-imports"
-      );
-      checkCase(
-        "src/effect-ui/pages/BadDbReexport.ts",
-        `export * from "#shared/lib/db/event-visibility.ts";\n`,
-        "no-browser-server-imports"
-      );
-      checkCase(
-        "src/shared/lib/db/bad-inline-type.ts",
-        `export type W = import("#features/events/lib/home-feed.ts").HomeWindow;\n`,
-        "no-layer-inversion"
-      );
-
-      // Valid downward and acyclic same-layer imports pass
-      checkCase(
-        "src/shared/contracts/good.ts",
-        `import { BA_TIMEZONE } from "#shared/domain/ba-time.ts";\nexport const tz = BA_TIMEZONE;\n`,
-        null
-      );
-      checkCase(
-        "src/features/chat/api/good.ts",
-        `import { d1UserStore } from "#features/auth/api/user-store.server.ts";\nexport const x = d1UserStore;\n`,
-        null
-      );
-      checkCase(
-        "src/effect-ui/pages/GoodClientDb.ts",
-        `import { listGuestConversations } from "#shared/lib/client-db/guest-conversations.ts";\nexport const x = listGuestConversations;\n`,
-        null
-      );
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -226,57 +236,37 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
   it("rejects raw Tailwind palette classes and arbitrary hex utilities in Effect UI via no-raw-design-colors", () => {
     const root = mkdtempSync(path.join(tmpdir(), "ba-oxlint-colors-"));
     try {
-      const badHexFile = path.join(root, "src/effect-ui/pages/BadHexPage.ts");
-      mkdirSync(path.dirname(badHexFile), { recursive: true });
-      writeFileSync(
-        badHexFile,
-        `export const cls = "bg-[#19191d] text-[#d0ff36]";\n`
-      );
-      const badHexRes = runOxlint(badHexFile);
-      expect(badHexRes.exitCode).not.toBe(0);
-      expect(badHexRes.output).toContain("no-raw-design-colors");
+      const files = {
+        "src/effect-ui/pages/BadHexPage.ts": `export const cls = "bg-[#19191d] text-[#d0ff36]";\n`,
+        "src/effect-ui/components/BadPalette.ts": `export const cls = \`border border-amber-400/30 text-red-400\`;\n`,
+        "src/effect-ui/components/BadEdgeColors.ts":
+          [
+            `export const a = "border-l-red-400";`,
+            `export const b = "bg-mauve-700";`,
+            `export const c = "shadow-red-500";`,
+            `export const d = "ring-offset-[#abcdef]";`,
+            `export const e = "bg-[rgb(1,2,3)]";`,
+            `export const f = "caret-[#d0ff36]";`,
+          ].join("\n") + "\n",
+        "src/effect-ui/components/GoodCard.ts": `export const cls = "rounded-2xl border border-border bg-card text-foreground hover:text-primary";\n`,
+      };
+      writeFixtures(root, files);
+      const byFile = runOxlintBatch(root);
+      const codes = (rel: string) =>
+        (byFile.get(path.resolve(root, rel)) ?? []).map((d) => d.code);
 
-      const badPaletteFile = path.join(
-        root,
-        "src/effect-ui/components/BadPalette.ts"
+      expect(codes("src/effect-ui/pages/BadHexPage.ts")).toContain(
+        "baeventos(no-raw-design-colors)"
       );
-      mkdirSync(path.dirname(badPaletteFile), { recursive: true });
-      writeFileSync(
-        badPaletteFile,
-        `export const cls = \`border border-amber-400/30 text-red-400\`;\n`
+      expect(codes("src/effect-ui/components/BadPalette.ts")).toContain(
+        "baeventos(no-raw-design-colors)"
       );
-      const badPaletteRes = runOxlint(badPaletteFile);
-      expect(badPaletteRes.exitCode).not.toBe(0);
-      expect(badPaletteRes.output).toContain("no-raw-design-colors");
-
-      const badEdgeCasesFile = path.join(
-        root,
-        "src/effect-ui/components/BadEdgeColors.ts"
-      );
-      writeFileSync(
-        badEdgeCasesFile,
-        [
-          `export const a = "border-l-red-400";`,
-          `export const b = "bg-mauve-700";`,
-          `export const c = "shadow-red-500";`,
-          `export const d = "ring-offset-[#abcdef]";`,
-          `export const e = "bg-[rgb(1,2,3)]";`,
-          `export const f = "caret-[#d0ff36]";`,
-        ].join("\n") + "\n"
-      );
-      const badEdgeRes = runOxlint(badEdgeCasesFile);
-      expect(badEdgeRes.exitCode).not.toBe(0);
       expect(
-        badEdgeRes.output.match(/no-raw-design-colors/g)?.length ?? 0
+        codes("src/effect-ui/components/BadEdgeColors.ts").filter(
+          (code) => code === "baeventos(no-raw-design-colors)"
+        ).length
       ).toBeGreaterThanOrEqual(6);
-
-      const goodFile = path.join(root, "src/effect-ui/components/GoodCard.ts");
-      writeFileSync(
-        goodFile,
-        `export const cls = "rounded-2xl border border-border bg-card text-foreground hover:text-primary";\n`
-      );
-      const goodRes = runOxlint(goodFile);
-      expect(goodRes.exitCode).toBe(0);
+      expect(codes("src/effect-ui/components/GoodCard.ts")).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -285,63 +275,60 @@ describe("oxlint-plugin-baeventos custom boundary and fence rules", () => {
   it("enforces no-module-level-mutable-state, effect-try-needs-catch, and no-inline-bilingual-copy", () => {
     const root = mkdtempSync(path.join(tmpdir(), "ba-oxlint-wave1-"));
     try {
-      const check = (
-        rel: string,
-        code: string,
-        expectedRule: string | null
-      ) => {
-        const file = path.join(root, rel);
-        mkdirSync(path.dirname(file), { recursive: true });
-        writeFileSync(file, code);
-        const res = runOxlint(file);
+      const cases: Array<[string, string, string | null]> = [
+        [
+          "src/effect-ui/server/bad-state.ts",
+          `let leaked = 0;\nexport const read = () => leaked;\n`,
+          "baeventos(no-module-level-mutable-state)",
+        ],
+        [
+          "src/effect-ui/server/good-state.ts",
+          `export const read = () => 1;\n`,
+          null,
+        ],
+        [
+          "src/features/events/api/bad-try.ts",
+          `import { Effect } from "effect";\nexport const x = Effect.tryPromise(() => Promise.resolve(1));\n`,
+          "baeventos(effect-try-needs-catch)",
+        ],
+        [
+          "src/features/events/api/good-try.ts",
+          `import { Effect } from "effect";\nexport const x = Effect.tryPromise({ try: () => Promise.resolve(1), catch: (cause) => cause });\n`,
+          null,
+        ],
+        [
+          "src/effect-ui/components/BadCopy.ts",
+          `export const label = (lang: "es" | "en") => (lang === "en" ? "Save event" : "Guardar evento");\n`,
+          "baeventos(no-inline-bilingual-copy)",
+        ],
+        [
+          "src/effect-ui/components/BadCopyObj.ts",
+          `export const label = { es: "Guardar", en: "Save" };\n`,
+          "baeventos(no-inline-bilingual-copy)",
+        ],
+        [
+          "src/effect-ui/components/GoodLocaleTag.ts",
+          `export const tag = (locale: "es" | "en") => (locale === "es" ? "es-AR" : "en-US");\n`,
+          null,
+        ],
+        [
+          "src/shared/copy/good-copy.ts",
+          `export const label = { es: "Guardar", en: "Save" };\n`,
+          null,
+        ],
+      ];
+      writeFixtures(root, Object.fromEntries(cases.map(([r, c]) => [r, c])));
+      const byFile = runOxlintBatch(root);
+      for (const [rel, _code, expectedRule] of cases) {
+        const fileCodes = (byFile.get(path.resolve(root, rel)) ?? []).map(
+          (d) => d.code
+        );
         if (expectedRule) {
-          expect(res.exitCode, `${rel}: ${res.output}`).not.toBe(0);
-          expect(res.output, rel).toContain(expectedRule);
+          expect(fileCodes, rel).toContain(expectedRule);
         } else {
-          expect(res.exitCode, `${rel}: ${res.output}`).toBe(0);
+          expect(fileCodes, `${rel}: ${fileCodes.join(", ")}`).toEqual([]);
         }
-      };
-
-      check(
-        "src/effect-ui/server/bad-state.ts",
-        `let leaked = 0;\nexport const read = () => leaked;\n`,
-        "no-module-level-mutable-state"
-      );
-      check(
-        "src/effect-ui/server/good-state.ts",
-        `export const read = () => 1;\n`,
-        null
-      );
-      check(
-        "src/features/events/api/bad-try.ts",
-        `import { Effect } from "effect";\nexport const x = Effect.tryPromise(() => Promise.resolve(1));\n`,
-        "effect-try-needs-catch"
-      );
-      check(
-        "src/features/events/api/good-try.ts",
-        `import { Effect } from "effect";\nexport const x = Effect.tryPromise({ try: () => Promise.resolve(1), catch: (cause) => cause });\n`,
-        null
-      );
-      check(
-        "src/effect-ui/components/BadCopy.ts",
-        `export const label = (lang: "es" | "en") => (lang === "en" ? "Save event" : "Guardar evento");\n`,
-        "no-inline-bilingual-copy"
-      );
-      check(
-        "src/effect-ui/components/BadCopyObj.ts",
-        `export const label = { es: "Guardar", en: "Save" };\n`,
-        "no-inline-bilingual-copy"
-      );
-      check(
-        "src/effect-ui/components/GoodLocaleTag.ts",
-        `export const tag = (locale: "es" | "en") => (locale === "es" ? "es-AR" : "en-US");\n`,
-        null
-      );
-      check(
-        "src/shared/copy/good-copy.ts",
-        `export const label = { es: "Guardar", en: "Save" };\n`,
-        null
-      );
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

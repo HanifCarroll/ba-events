@@ -36,6 +36,8 @@
     "debt:write": "bun scripts/check-debt.ts --write",
     "lint": "effect-tsgo oxlint --type-aware --deny-warnings src scripts evals tests vite.config.ts oxlint.config.ts oxfmt.config.ts alchemy.run.ts",
     "test:unit": "vitest run",
+    "test:fast": "vitest run --project=unit --project=unit-isolated",
+    "test:d1": "vitest run --project=d1",
     "test": "vitest run",
     "eval:concierge": "node --env-file-if-exists=.env evals/concierge/run.ts",
     "eval:concierge:langfuse": "node --env-file-if-exists=.env evals/concierge/langfuse.ts",
@@ -69,8 +71,8 @@
     "format:check": "oxfmt --check src scripts evals tests vite.config.ts oxlint.config.ts oxfmt.config.ts alchemy.run.ts",
     "test:tear": "tear test tests/tear/chat-delivery.system.ts tests/tear/telegram-inbox.system.ts tests/tear/chat-delivery-client-system.system.ts --runs 50",
     "test:tear:deep": "tear test tests/tear/chat-delivery.system.ts tests/tear/telegram-inbox.system.ts tests/tear/chat-delivery-client-system.system.ts --runs 200",
-    "test:effect-ui": "vitest run --project=server src/effect-ui",
-    "test:stories": "vitest run --project=server src/effect-ui/stories",
+    "test:effect-ui": "vitest run src/effect-ui",
+    "test:stories": "vitest run src/effect-ui/stories",
     "test:browser:recovery": "bun scripts/check-page-script-recovery-browser.mjs"
   },
   "dependencies": {

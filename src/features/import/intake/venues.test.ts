@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
 
 import { ImportOperationError } from "../core/effect-utils.ts";
 import type { NominatimResult } from "../core/nominatim.ts";
 import type { IntakeStore, VenueRow } from "./store.ts";
-import { addressKey } from "./venue-address.ts";
+import { addressKey, lookupUsig } from "./venue-address.ts";
 import {
   decodeVenueRequest,
   type Geocode,
   groupHeldByVenue,
+  makeNominatimGeocode,
   resolveIntakeVenueEffect,
   type VenueRequest,
 } from "./venues.ts";
@@ -1409,7 +1411,7 @@ describe("intake venue resolution", () => {
         );
         vi.stubGlobal("fetch", fetch);
         const { db } = fakeDb([]);
-        // No geocode override: the command's default searchNominatimEffect makes both requests.
+        // Use the real default searchNominatimEffect path with zero city-bias sleep.
         expect(
           yield* resolveIntakeVenueEffect(
             db,
@@ -1417,7 +1419,8 @@ describe("intake venue resolution", () => {
               name: "Strummer Sintético",
               address: "Godoy Cruz 1631",
               neighborhood: null,
-            })
+            }),
+            { geocode: makeNominatimGeocode(0), cityLookup: lookupUsig }
           )
         ).toMatchObject({
           outcome: "created",
@@ -1430,6 +1433,72 @@ describe("intake venue resolution", () => {
           )
         ).toEqual([null, "-58.5315,-34.5265,-58.3350,-34.7056"]);
       })
+  );
+  it.effect("waits 1000ms before the default city-biased Nominatim retry", () =>
+    Effect.gen(function* () {
+      const pilar = {
+        lat: "-34.45",
+        lon: "-58.91",
+        display_name: "Godoy Cruz, Pilar, Buenos Aires, B1631, Argentina",
+        address: {
+          road: "Godoy Cruz",
+          town: "Pilar",
+          state: "Buenos Aires",
+          postcode: "B1631",
+          country_code: "ar",
+        },
+        extratags: null,
+      };
+      const palermo = {
+        lat: "-34.58",
+        lon: "-58.43",
+        display_name:
+          "1631, Godoy Cruz, Palermo, Buenos Aires, Ciudad Autónoma de Buenos Aires, Argentina",
+        address: {
+          house_number: "1631",
+          road: "Godoy Cruz",
+          suburb: "Palermo",
+          state: "Ciudad Autónoma de Buenos Aires",
+          country_code: "ar",
+        },
+        extratags: null,
+      };
+      const fetch = vi.fn(
+        async (url: string) =>
+          new Response(
+            JSON.stringify([
+              new URL(url).searchParams.has("viewbox") ? palermo : pilar,
+            ]),
+            { status: 200 }
+          )
+      );
+      vi.stubGlobal("fetch", fetch);
+      const { db } = fakeDb([]);
+      const fiber = yield* Effect.forkChild(
+        resolveIntakeVenueEffect(
+          db,
+          request({
+            name: "Strummer Sintético",
+            address: "Godoy Cruz 1631",
+            neighborhood: null,
+          })
+        )
+      );
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      // Wait for the microtask fetch to settle into the 1000ms sleep.
+      yield* Effect.promise(() => Promise.resolve());
+      expect(fetch).toHaveBeenCalledTimes(1);
+      yield* TestClock.adjust("999 millis");
+      expect(fetch).toHaveBeenCalledTimes(1);
+      yield* TestClock.adjust("1 millis");
+      const result = yield* Fiber.join(fiber);
+      expect(result).toMatchObject({
+        outcome: "created",
+        venue: { neighborhood: "Palermo" },
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    })
   );
   describe("numbered CABA addresses and USIG fallback", () => {
     function providers(
@@ -1484,7 +1553,8 @@ describe("intake venue resolution", () => {
       return {
         result: resolveIntakeVenueEffect(
           db,
-          request({ address, neighborhood, ...(evidence && { evidence }) })
+          request({ address, neighborhood, ...(evidence && { evidence }) }),
+          { geocode: makeNominatimGeocode(0), cityLookup: lookupUsig }
         ),
         inserts,
       };
@@ -1505,7 +1575,8 @@ describe("intake venue resolution", () => {
           expect(
             yield* resolveIntakeVenueEffect(
               db,
-              request({ address, neighborhood: null })
+              request({ address, neighborhood: null }),
+              { geocode: makeNominatimGeocode(0), cityLookup: lookupUsig }
             )
           ).toMatchObject({
             outcome: "created",
