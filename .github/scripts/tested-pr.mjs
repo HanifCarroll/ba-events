@@ -43,6 +43,12 @@ function runBelongsToPr(run, prNumber) {
   return run.display_title === expectedPrRunTitle(prNumber, "main");
 }
 
+function runActivityAt(run) {
+  return run.run_started_at && run.run_started_at > run.created_at
+    ? run.run_started_at
+    : run.created_at;
+}
+
 export async function decide({ api, repo, sha }) {
   const pulls = await api(`/repos/${repo}/commits/${sha}/pulls`);
   const pr = pulls.find(
@@ -79,8 +85,8 @@ export async function decide({ api, repo, sha }) {
     };
   }
   const baseChangedAt = await lastBaseChange(api, repo, pr.number);
-  // Omit status=completed so newer queued or in-progress runs are not hidden
-  // behind an older passing run on the same head SHA.
+  // Omit status=completed so newer queued or in-progress runs (including retries
+  // of older runs) are not hidden behind an older passing run on the same head SHA.
   const { workflow_runs: runs } = await api(
     `/repos/${repo}/actions/runs?head_sha=${head}&event=pull_request&per_page=100`
   );
@@ -92,11 +98,26 @@ export async function decide({ api, repo, sha }) {
         runBelongsToPr(r, pr.number)
     )
     .sort((a, b) => {
-      if (a.created_at !== b.created_at) {
-        return a.created_at < b.created_at ? 1 : -1;
+      const aActivity = runActivityAt(a);
+      const bActivity = runActivityAt(b);
+      if (aActivity !== bActivity) {
+        return aActivity < bActivity ? 1 : -1;
+      }
+      const aUpdated = a.updated_at ?? "";
+      const bUpdated = b.updated_at ?? "";
+      if (aUpdated !== bUpdated) {
+        return aUpdated < bUpdated ? 1 : -1;
       }
       return (b.id ?? 0) - (a.id ?? 0);
     });
+
+  const pending = matching.find((r) => r.status !== "completed");
+  if (pending) {
+    return {
+      reuse: false,
+      reason: `matching PR #${pr.number} run ${pending.id} has status ${pending.status ?? "unknown"}`,
+    };
+  }
 
   const latest = matching[0];
   if (!latest) {
@@ -105,7 +126,7 @@ export async function decide({ api, repo, sha }) {
       reason: `no PR #${pr.number} run on head ${head} targeting main`,
     };
   }
-  if (latest.status !== "completed" || latest.conclusion !== "success") {
+  if (latest.conclusion !== "success") {
     return {
       reuse: false,
       reason: `latest PR #${pr.number} run ${latest.id} has status ${latest.status ?? "unknown"} and conclusion ${latest.conclusion ?? "unknown"}`,

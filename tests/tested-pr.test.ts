@@ -25,6 +25,8 @@ const matchingRun = (overrides: Record<string, unknown> = {}) => ({
   status: "completed",
   conclusion: "success",
   created_at: "2026-12-30T11:50:00Z",
+  run_started_at: "2026-12-30T11:50:05Z",
+  updated_at: "2026-12-30T11:52:00Z",
   display_title: expectedPrRunTitle(300, "main"),
   pull_requests: [],
   ...overrides,
@@ -69,97 +71,119 @@ function makeApi(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function evalBoolExpr(source: string): boolean {
+type DeployEnv = {
+  cancelled: boolean;
+  event_name: string;
+  ref: string;
+  testedPrResult: string;
+  reuse: string;
+  secretsResult: string;
+  staticResult: string;
+  testsResult: string;
+  tearResult: string;
+  buildResult: string;
+};
+
+type ExprNode = (env: DeployEnv) => string | boolean;
+
+function compileDeployIf(rawExpr: string): (env: DeployEnv) => boolean {
+  const source = rawExpr.replace(/^\$\{\{\s*/, "").replace(/\s*\}\}$/, "");
   const tokens =
-    source.match(/[=]==|!==|&&|\|\||[()!]|true|false|"(?:[^"\\]|\\.)*"/g) ?? [];
+    source.match(
+      /[=]=|!=|&&|\|\||[()!]|true|false|'[^']*'|needs\.[a-z-]+\.(?:outputs\.)?[a-z]+|github\.[a-z_]+|cancelled\(\)/g
+    ) ?? [];
   let pos = 0;
   const peek = () => tokens[pos];
   const consume = () => tokens[pos++];
 
-  const parseAtom = (): string | boolean => {
-    const tok = consume();
-    if (tok === "true") return true;
-    if (tok === "false") return false;
-    if (tok?.startsWith('"')) return JSON.parse(tok) as string;
-    throw new Error(`unexpected token: ${tok}`);
+  const lookupVar = (name: string): ExprNode => {
+    switch (name) {
+      case "cancelled()":
+        return (env) => env.cancelled;
+      case "github.event_name":
+        return (env) => env.event_name;
+      case "github.ref":
+        return (env) => env.ref;
+      case "needs.tested-pr.result":
+        return (env) => env.testedPrResult;
+      case "needs.tested-pr.outputs.reuse":
+        return (env) => env.reuse;
+      case "needs.secrets.result":
+        return (env) => env.secretsResult;
+      case "needs.static.result":
+        return (env) => env.staticResult;
+      case "needs.tests.result":
+        return (env) => env.testsResult;
+      case "needs.tear.result":
+        return (env) => env.tearResult;
+      case "needs.build-and-smoke.result":
+        return (env) => env.buildResult;
+      default:
+        throw new Error(`unexpected expression identifier: ${name}`);
+    }
   };
-  const parsePrimary = (): boolean => {
+
+  const parseAtom = (): ExprNode => {
+    const tok = consume();
+    if (tok === undefined) throw new Error("unexpected end of expression");
+    if (tok === "true") return () => true;
+    if (tok === "false") return () => false;
+    if (tok.startsWith("'") && tok.endsWith("'")) {
+      const literal = tok.slice(1, -1);
+      return () => literal;
+    }
+    return lookupVar(tok);
+  };
+
+  const parsePrimary = (): ExprNode => {
     if (peek() === "!") {
       consume();
-      return !parsePrimary();
+      const inner = parsePrimary();
+      return (env) => !inner(env);
     }
     if (peek() === "(") {
       consume();
-      const val = parseOr();
+      const inner = parseOr();
       if (consume() !== ")") throw new Error("expected closing paren");
-      return val;
+      return inner;
     }
     const left = parseAtom();
     const op = peek();
-    if (op === "===" || op === "!==") {
+    if (op === "==" || op === "!=") {
       consume();
       const right = parseAtom();
-      return op === "===" ? left === right : left !== right;
+      return op === "=="
+        ? (env) => left(env) === right(env)
+        : (env) => left(env) !== right(env);
     }
-    return Boolean(left);
+    return (env) => Boolean(left(env));
   };
-  const parseAnd = (): boolean => {
-    let val = parsePrimary();
+
+  const parseAnd = (): ExprNode => {
+    const parts: ExprNode[] = [parsePrimary()];
     while (peek() === "&&") {
       consume();
-      const rhs = parsePrimary();
-      val &&= rhs;
+      parts.push(parsePrimary());
     }
-    return val;
+    if (parts.length === 1) return parts[0]!;
+    return (env) => parts.every((part) => Boolean(part(env)));
   };
-  const parseOr = (): boolean => {
-    let val = parseAnd();
+
+  const parseOr = (): ExprNode => {
+    const parts: ExprNode[] = [parseAnd()];
     while (peek() === "||") {
       consume();
-      const rhs = parseAnd();
-      val ||= rhs;
+      parts.push(parseAnd());
     }
-    return val;
+    if (parts.length === 1) return parts[0]!;
+    return (env) => parts.some((part) => Boolean(part(env)));
   };
-  const result = parseOr();
+
+  const root = parseOr();
   if (pos !== tokens.length) {
     throw new Error(`unexpected trailing token: ${tokens[pos]}`);
   }
-  return result;
-}
-
-function evalDeployIf(
-  rawExpr: string,
-  env: {
-    cancelled: boolean;
-    event_name: string;
-    ref: string;
-    testedPrResult: string;
-    reuse: string;
-    secretsResult: string;
-    staticResult: string;
-    testsResult: string;
-    tearResult: string;
-    buildResult: string;
-  }
-): boolean {
-  const expr = rawExpr
-    .replace(/^\$\{\{\s*/, "")
-    .replace(/\s*\}\}$/, "")
-    .replaceAll("!cancelled()", String(!env.cancelled))
-    .replaceAll("github.event_name", JSON.stringify(env.event_name))
-    .replaceAll("github.ref", JSON.stringify(env.ref))
-    .replaceAll("needs.tested-pr.result", JSON.stringify(env.testedPrResult))
-    .replaceAll("needs.tested-pr.outputs.reuse", JSON.stringify(env.reuse))
-    .replaceAll("needs.secrets.result", JSON.stringify(env.secretsResult))
-    .replaceAll("needs.static.result", JSON.stringify(env.staticResult))
-    .replaceAll("needs.tests.result", JSON.stringify(env.testsResult))
-    .replaceAll("needs.tear.result", JSON.stringify(env.tearResult))
-    .replaceAll("needs.build-and-smoke.result", JSON.stringify(env.buildResult))
-    .replaceAll("==", "===")
-    .replaceAll("!=", "!==")
-    .replaceAll("'", '"');
-  return evalBoolExpr(expr);
+  return (env) => Boolean(root(env));
 }
 
 describe("tested-pr reuse decision", () => {
@@ -302,6 +326,71 @@ describe("tested-pr reuse decision", () => {
     expect(result.reason).toContain("conclusion failure");
   });
 
+  it("refuses reuse when an older matching run is retried after a newer pass and is pending, failed, or cancelled", async () => {
+    for (const retry of [
+      {
+        status: "queued",
+        conclusion: null,
+        run_started_at: "2026-12-30T11:58:00Z",
+        updated_at: "2026-12-30T11:58:00Z",
+        expected: "status queued",
+      },
+      {
+        status: "in_progress",
+        conclusion: null,
+        run_started_at: "2026-12-30T11:58:00Z",
+        updated_at: "2026-12-30T11:58:05Z",
+        expected: "status in_progress",
+      },
+      {
+        status: "completed",
+        conclusion: "failure",
+        run_started_at: "2026-12-30T11:58:00Z",
+        updated_at: "2026-12-30T11:59:00Z",
+        expected: "conclusion failure",
+      },
+      {
+        status: "completed",
+        conclusion: "cancelled",
+        run_started_at: "2026-12-30T11:58:00Z",
+        updated_at: "2026-12-30T11:59:00Z",
+        expected: "conclusion cancelled",
+      },
+    ]) {
+      const result = await decide({
+        api: makeApi({
+          [RUNS_URL]: {
+            workflow_runs: [
+              matchingRun({
+                id: 1000,
+                created_at: "2026-12-30T11:50:00Z",
+                run_started_at: "2026-12-30T11:50:05Z",
+                updated_at: "2026-12-30T11:52:00Z",
+              }),
+              matchingRun({
+                id: 900,
+                created_at: "2026-12-30T11:40:00Z",
+                status: retry.status,
+                conclusion: retry.conclusion,
+                run_started_at: retry.run_started_at,
+                updated_at: retry.updated_at,
+              }),
+            ],
+          },
+          [`/repos/${REPO}/actions/runs/1000/jobs?filter=latest&per_page=100`]:
+            {
+              jobs: allPassingJobs(),
+            },
+        }),
+        repo: REPO,
+        sha: MERGE_SHA,
+      });
+      expect(result.reuse).toBe(false);
+      expect(result.reason).toContain("run 900");
+      expect(result.reason).toContain(retry.expected);
+    }
+  });
+
   it("refuses reuse when any required job failed or is omitted", async () => {
     const failed = allPassingJobs().map((job, idx) =>
       idx === 0 ? { ...job, conclusion: "failure" } : job
@@ -336,7 +425,7 @@ describe("tested-pr reuse decision", () => {
     expect(result.reason).toContain("no PR #300 run");
   });
 
-  it("evaluates the exact ci.yml deploy if predicate across reuse, fresh, skipped, failed, and cancelled states", () => {
+  it("evaluates the exact ci.yml deploy if predicate across all 12,288 job/reuse combinations plus cancellation, event, and ref", () => {
     const workflowPath = path.resolve(
       import.meta.dirname,
       "../.github/workflows/ci.yml"
@@ -350,9 +439,9 @@ describe("tested-pr reuse decision", () => {
     const deploySection = yml.slice(yml.indexOf("\n  deploy:\n"));
     const ifMatch = deploySection.match(/if:\s*>-\n([\s\S]*?)\n\s{4}runs-on:/);
     expect(ifMatch?.[1]).toBeTruthy();
-    const rawExpr = ifMatch![1]!.trim();
+    const evalDeployIf = compileDeployIf(ifMatch![1]!.trim());
 
-    const base = {
+    const base: DeployEnv = {
       cancelled: false,
       event_name: "push",
       ref: "refs/heads/main",
@@ -365,65 +454,71 @@ describe("tested-pr reuse decision", () => {
       buildResult: "skipped",
     };
 
-    // Valid reuse path.
-    expect(evalDeployIf(rawExpr, base)).toBe(true);
-    // Valid fresh-check path.
-    expect(
-      evalDeployIf(rawExpr, {
-        ...base,
-        reuse: "false",
-        staticResult: "success",
-        testsResult: "success",
-        tearResult: "success",
-        buildResult: "success",
-      })
-    ).toBe(true);
-    // Workflow cancelled, wrong event, wrong ref, failed tested-pr, failed secrets.
-    expect(evalDeployIf(rawExpr, { ...base, cancelled: true })).toBe(false);
-    expect(evalDeployIf(rawExpr, { ...base, event_name: "pull_request" })).toBe(
-      false
-    );
-    expect(evalDeployIf(rawExpr, { ...base, ref: "refs/heads/other" })).toBe(
-      false
-    );
-    expect(evalDeployIf(rawExpr, { ...base, testedPrResult: "failure" })).toBe(
-      false
-    );
-    expect(evalDeployIf(rawExpr, { ...base, secretsResult: "failure" })).toBe(
-      false
-    );
-    // Skipped checks must NEVER deploy unless reuse == 'true' and ALL 4 skipped.
-    for (const key of [
-      "staticResult",
-      "testsResult",
-      "tearResult",
-      "buildResult",
-    ] as const) {
-      expect(
-        evalDeployIf(rawExpr, {
-          ...base,
-          reuse: "false",
-          staticResult: "success",
-          testsResult: "success",
-          tearResult: "success",
-          buildResult: "success",
-          [key]: "skipped",
-        })
-      ).toBe(false);
-      expect(
-        evalDeployIf(rawExpr, {
-          ...base,
-          reuse: "true",
-          [key]: "failure",
-        })
-      ).toBe(false);
-      expect(
-        evalDeployIf(rawExpr, {
-          ...base,
-          reuse: "true",
-          [key]: "success",
-        })
-      ).toBe(false);
+    const jobStates = ["success", "skipped", "failure", "cancelled"];
+    const reuseStates = ["true", "false", ""];
+    let evaluated = 0;
+    const mismatches: string[] = [];
+
+    for (const testedPrResult of jobStates) {
+      for (const secretsResult of jobStates) {
+        for (const reuse of reuseStates) {
+          for (const staticResult of jobStates) {
+            for (const testsResult of jobStates) {
+              for (const tearResult of jobStates) {
+                for (const buildResult of jobStates) {
+                  const env: DeployEnv = {
+                    ...base,
+                    testedPrResult,
+                    secretsResult,
+                    reuse,
+                    staticResult,
+                    testsResult,
+                    tearResult,
+                    buildResult,
+                  };
+                  const checks = [
+                    staticResult,
+                    testsResult,
+                    tearResult,
+                    buildResult,
+                  ];
+                  const expected =
+                    testedPrResult === "success" &&
+                    secretsResult === "success" &&
+                    ((reuse === "true" &&
+                      checks.every((state) => state === "skipped")) ||
+                      (reuse !== "true" &&
+                        checks.every((state) => state === "success")));
+                  evaluated += 1;
+                  if (evalDeployIf(env) !== expected) {
+                    mismatches.push(JSON.stringify(env));
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(evaluated).toBe(12_288);
+    expect(mismatches).toEqual([]);
+
+    // Explicit guards for cancellation, non-push event, and non-main ref.
+    const freshSuccess: DeployEnv = {
+      ...base,
+      reuse: "false",
+      staticResult: "success",
+      testsResult: "success",
+      tearResult: "success",
+      buildResult: "success",
+    };
+    for (const valid of [base, freshSuccess]) {
+      expect(evalDeployIf({ ...valid, cancelled: true })).toBe(false);
+      expect(evalDeployIf({ ...valid, event_name: "pull_request" })).toBe(
+        false
+      );
+      expect(evalDeployIf({ ...valid, ref: "refs/heads/other" })).toBe(false);
     }
   });
 });
