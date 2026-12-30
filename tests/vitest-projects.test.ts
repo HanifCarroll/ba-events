@@ -25,7 +25,7 @@ function walkTestFiles(dir: string, out: string[] = []): string[] {
 }
 
 const D1_IMPORT_PATTERN =
-  /from\s+["'][^"']*(?:support\/d1|store-d1\.fixture)(?:\.ts)?["']/;
+  /from\s+["'][^"']*support\/(?:d1|store-d1-fixture)(?:\.ts)?["']/;
 const ISOLATION_PATTERN =
   /\b(?:vi\.(?:mock|doMock|resetModules|stubGlobal)|vi\.spyOn\(\s*globalThis|delete\s+globalThis\.|globalThis\.[A-Za-z_]+\s*=|process\.env\.[A-Za-z_]+\s*=)/;
 

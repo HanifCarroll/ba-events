@@ -18,7 +18,7 @@ import {
   HOUR,
   run,
   utc,
-} from "./store-d1.fixture.ts";
+} from "../../../../tests/support/store-d1-fixture.ts";
 import { importSourcesEffect } from "./store-d1.ts";
 import type { IntakeStore } from "./store.ts";
 

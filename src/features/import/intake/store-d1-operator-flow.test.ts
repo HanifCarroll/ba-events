@@ -16,13 +16,6 @@ import {
 } from "#shared/lib/ai/embeddings.ts";
 import { reconcileCatalog } from "#shared/lib/db/vector-sync.ts";
 
-import type { fakeVectorize } from "../../../../tests/support/vectorize.ts";
-import { describeImage } from "./collection.ts";
-import {
-  commitPlanEffect,
-  previewCandidateEffect,
-  submitCandidateEffect,
-} from "./service.ts";
 import {
   baToday,
   bun,
@@ -32,7 +25,14 @@ import {
   publishers,
   run,
   shiftDay,
-} from "./store-d1.fixture.ts";
+} from "../../../../tests/support/store-d1-fixture.ts";
+import type { fakeVectorize } from "../../../../tests/support/vectorize.ts";
+import { describeImage } from "./collection.ts";
+import {
+  commitPlanEffect,
+  previewCandidateEffect,
+  submitCandidateEffect,
+} from "./service.ts";
 import type { IntakeStore } from "./store.ts";
 import { heldBacklogEffect } from "./venues.ts";
 

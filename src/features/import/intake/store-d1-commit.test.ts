@@ -13,10 +13,15 @@ import { Effect } from "effect";
 import { applyCatalogFix } from "#features/instagram-publisher/catalog-fix.ts";
 import { reconcileCatalog } from "#shared/lib/db/vector-sync.ts";
 
+import {
+  bun,
+  createStoreD1Harness,
+  fails,
+  run,
+} from "../../../../tests/support/store-d1-fixture.ts";
 import type { fakeVectorize } from "../../../../tests/support/vectorize.ts";
 import { d1Catalog } from "../core/catalog-store-d1.ts";
 import { commitPlanEffect } from "./service.ts";
-import { bun, createStoreD1Harness, fails, run } from "./store-d1.fixture.ts";
 import type { IntakeStore } from "./store.ts";
 
 const harness = createStoreD1Harness();

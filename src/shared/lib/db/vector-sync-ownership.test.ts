@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const roots = ["src", "scripts", "evals"];
 const owner = "src/shared/lib/db/vector-sync.ts";
 const sourceFile = /\.(?:[cm]?[jt]sx?|svelte)$/u;
-const testFile = /(?:\.test|\.spec|\.fixture|\.d)\.[cm]?[jt]sx?$/u;
+const testFile = /(?:\.test|\.spec|\.d)\.[cm]?[jt]sx?$/u;
 // These write method names are reserved for Vectorize in production code. Include property references so
 // extracting a bound method instead of calling it directly does not bypass the check.
 const writeMethod =

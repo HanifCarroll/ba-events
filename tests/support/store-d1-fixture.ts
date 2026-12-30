@@ -1,11 +1,11 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { Effect } from "effect";
 
-import { freshD1 } from "../../../../tests/support/d1.ts";
-import { fakeR2 } from "../../../../tests/support/r2.ts";
-import { fakeVectorize } from "../../../../tests/support/vectorize.ts";
-import { d1Intake } from "./store-d1.ts";
-import type { IntakeStore } from "./store.ts";
+import { d1Intake } from "../../src/features/import/intake/store-d1.ts";
+import type { IntakeStore } from "../../src/features/import/intake/store.ts";
+import { freshD1 } from "./d1.ts";
+import { fakeR2 } from "./r2.ts";
+import { fakeVectorize } from "./vectorize.ts";
 
 export const bun = "Bun" in globalThis;
 
