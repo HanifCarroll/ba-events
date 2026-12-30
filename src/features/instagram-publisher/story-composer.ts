@@ -31,6 +31,7 @@ const COMPOSER_LOAD_MS = 60_000;
 // Meta loads the photo editor and its sticker panel on demand, which can take far longer than one ordinary step.
 export const EDITOR_LOAD_MS = 45_000;
 const MENTION_LOOKUP_MS = 5_000;
+const DRAG_SETTLE_MS = 3_000;
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Rule = {
@@ -425,12 +426,17 @@ async function placeSticker(
       y: stage.y + centerY * px,
     };
     await drag(tab, from, to);
-    const moved = centerOf(await boxOf(tab, item));
-    if (
-      Math.abs(moved.y - to.y) <= 32 * px &&
-      Math.abs(moved.x - to.x) <= 32 * px
-    )
-      return;
+    // A busy page can redraw the sticker well after the pointer is released.
+    const settleBy = Date.now() + DRAG_SETTLE_MS;
+    do {
+      const moved = centerOf(await boxOf(tab, item));
+      if (
+        Math.abs(moved.y - to.y) <= 32 * px &&
+        Math.abs(moved.x - to.x) <= 32 * px
+      )
+        return;
+      await delay(100);
+    } while (Date.now() < settleBy);
   }
   throw new Error("The sticker did not move into its intended area.");
 }
