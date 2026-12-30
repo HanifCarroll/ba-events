@@ -1,5 +1,5 @@
 name: CI
-run-name: ${{ github.event_name == 'pull_request' && format('CI PR #{0} -> {1}', github.event.pull_request.number, github.base_ref) || format('CI {0} {1}', github.event_name, github.ref_name) }}
+run-name: "${{ github.event_name == 'pull_request' && format('CI PR #{0} -> {1}', github.event.pull_request.number, github.base_ref) || format('CI {0} {1}', github.event_name, github.ref_name) }}"
 
 on:
   push:
