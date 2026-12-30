@@ -1,26 +1,26 @@
 import assert from "node:assert/strict";
 
-import { chromium } from "playwright";
+import { launchChromium, withLoopbackApp } from "./lib/browser-harness.mjs";
 
-const [localUrl, eventId, startsAt] = process.argv.slice(2);
+const args = process.argv.slice(2);
 assert.ok(
-  localUrl && eventId && startsAt,
-  "Usage: node scripts/check-agenda-start-date-browser.mjs <local-url> <ongoing-event-id> <start-iso>"
+  args.length === 0 || args.length === 3,
+  "Usage: node scripts/check-agenda-start-date-browser.mjs [<local-url> <ongoing-event-id> <start-iso>]"
 );
-const url = new URL(localUrl);
-assert.ok(
-  ["127.0.0.1", "localhost"].includes(url.hostname),
-  "use an isolated localhost fixture"
-);
-const dateLabel = new Intl.DateTimeFormat("es", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: "America/Argentina/Buenos_Aires",
-}).format(new Date(startsAt));
 
-const browser = await chromium.launch();
-try {
+async function runChecks(browser, localUrl, eventId, startsAt) {
+  const url = new URL(localUrl);
+  assert.ok(
+    ["127.0.0.1", "localhost"].includes(url.hostname),
+    "use an isolated localhost fixture"
+  );
+  const dateLabel = new Intl.DateTimeFormat("es", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "America/Argentina/Buenos_Aires",
+  }).format(new Date(startsAt));
+
   for (const [width, height] of [
     [390, 844],
     [1440, 900],
@@ -28,6 +28,7 @@ try {
     const context = await browser.newContext({
       viewport: { width, height },
       locale: "es-AR",
+      ignoreHTTPSErrors: true,
       serviceWorkers: "block",
       javaScriptEnabled: false,
     });
@@ -89,6 +90,28 @@ try {
       await context.close();
     }
   }
-} finally {
-  await browser.close();
+}
+
+if (args.length === 3) {
+  const [localUrl, eventId, startsAt] = args;
+  const browser = await launchChromium();
+  try {
+    await runChecks(browser, localUrl, eventId, startsAt);
+  } finally {
+    await browser.close();
+  }
+} else {
+  const { ids } = await import("../tests/atlas/local-app.mjs");
+  const { seedOngoingFreeEvent } =
+    await import("../tests/support/browser-fixtures.mjs");
+  await withLoopbackApp(
+    { fixture: "default", prefix: "ba-agenda-start-" },
+    async ({ browser, origin, db }) => {
+      const { ongoingId, startsAt } = await seedOngoingFreeEvent(
+        db,
+        ids.featured
+      );
+      await runChecks(browser, origin, ongoingId, startsAt);
+    }
+  );
 }

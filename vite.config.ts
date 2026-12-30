@@ -135,6 +135,53 @@ function baEventosServiceWorker(): Plugin {
   };
 }
 
+function baEventosLocalDevBindings(): Plugin {
+  return {
+    name: "ba-events-local-dev-bindings",
+    configureServer(server) {
+      let bindingsPromise:
+        | Promise<{
+            readonly env: unknown;
+            readonly dispose: () => Promise<void>;
+          }>
+        | undefined;
+      const ensureBindings = () => {
+        if (!bindingsPromise) {
+          bindingsPromise = import("./scripts/local-dev-bindings.ts")
+            .then(async ({ createLocalDevBindings }) => {
+              const local = await createLocalDevBindings();
+              (
+                globalThis as { __baEventosTestEnv?: unknown }
+              ).__baEventosTestEnv = local.env;
+              return local;
+            })
+            .catch((error) => {
+              bindingsPromise = undefined;
+              throw error;
+            });
+        }
+        return bindingsPromise;
+      };
+      server.middlewares.use((_req, _res, next) => {
+        void (async () => {
+          try {
+            await ensureBindings();
+            next();
+          } catch (error) {
+            next(error);
+          }
+        })();
+      });
+      server.httpServer?.once("close", () => {
+        if (!bindingsPromise) return;
+        void bindingsPromise
+          .then((local) => local.dispose())
+          .catch(() => undefined);
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   publicDir: "static",
   ...(!isAlchemyCloudflare ? { build: { outDir: "dist/client" } } : {}),
@@ -165,6 +212,11 @@ export default defineConfig(({ command }) => ({
           },
         ]
       : [
+          ...(command === "serve" &&
+          !isAlchemyCloudflare &&
+          process.env.BA_DEV_NO_SEED !== "1"
+            ? [baEventosLocalDevBindings()]
+            : []),
           htmlServer({
             entry: "/src/effect-ui/entry.server.ts",
             serverOutDir: "dist/server",

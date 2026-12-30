@@ -124,6 +124,7 @@ function extractModuleSpecifiers(
     }
   }
   if (text.includes("import(")) {
+    const isViteConfig = absPath === path.resolve(repoRoot, "vite.config.ts");
     const visit = (node: ts.Node) => {
       if (
         ts.isCallExpression(node) &&
@@ -131,7 +132,12 @@ function extractModuleSpecifiers(
         node.arguments[0] &&
         ts.isStringLiteralLike(node.arguments[0])
       ) {
-        specs.push(node.arguments[0].text);
+        const spec = node.arguments[0].text;
+        // Local dev seeding runs only inside Vite's configureServer hook when !isVitest.
+        if (isViteConfig && spec === "./scripts/local-dev-bindings.ts") {
+          return;
+        }
+        specs.push(spec);
       }
       ts.forEachChild(node, visit);
     };

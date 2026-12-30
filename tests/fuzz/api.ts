@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 
+import type { D1Database } from "@cloudflare/workers-types";
+
 import { createBaEventosWebHandler } from "../../src/effect-ui/server/BaEventosServerLive.ts";
 import type { ChatTurnBootstrapInput } from "../../src/features/chat/api/turn-authority.ts";
 import { openTelegramEnvelope } from "../../src/features/telegram/envelope.server.ts";
@@ -29,13 +31,20 @@ await runSchemathesis(async (origin: string) => {
     .run();
   let writes = 0;
   const bootstrappedTurns = new Map<string, string>();
-  const trackedDb = {
-    prepare: db.prepare.bind(db),
-    batch: (...args: Parameters<typeof db.batch>) => {
-      writes++;
-      return db.batch(...args);
+  const trackedDb: D1Database = new Proxy(db, {
+    get(target, prop) {
+      if (prop === "batch") {
+        return <T = unknown>(
+          statements: Parameters<D1Database["batch"]>[0]
+        ) => {
+          writes++;
+          return target.batch<T>(statements);
+        };
+      }
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
     },
-  };
+  });
   const webApp = createBaEventosWebHandler({
     env: { DB: trackedDb },
     sessionOverride: (request: Request) =>

@@ -101,7 +101,7 @@ const cf = cloudflare({
     const alarm = file.alarm();
     const metadata = (file.get("metadata") as StoredMeta | undefined) ?? null;
     const events: { sequence: number; data: string }[] = [];
-    for (const [key, value] of file.list("event:")) {
+    for (const [key, value] of file.list({ prefix: "event:" })) {
       if (key.startsWith("event:")) {
         events.push(value as { sequence: number; data: string });
       }
@@ -161,13 +161,13 @@ function baseHeaders(token = TOKEN): Record<string, string> {
 }
 
 function headerValue(
-  headers: Record<string, string | string[]>,
+  headers: Readonly<Record<string, string | readonly string[]>>,
   name: string
 ): string | undefined {
   const lower = name.toLowerCase();
   for (const [k, v] of Object.entries(headers)) {
     if (k.toLowerCase() === lower) {
-      return Array.isArray(v) ? v[0] : v;
+      return typeof v === "string" ? v : v[0];
     }
   }
   return undefined;
