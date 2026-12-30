@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import {
-  access,
   cp,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -138,10 +138,13 @@ async function withPages(browser, origin, viewport, scenario, run) {
 
 async function fileExists(path) {
   try {
-    await access(path);
+    await lstat(path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "ENOENT") {
+      return false;
+    }
+    throw error;
   }
 }
 
@@ -199,12 +202,12 @@ async function publishOutputsTransactionally(stage, states, failures, unknown) {
   try {
     for (const item of replacements) {
       await mkdir(dirname(item.target), { recursive: true });
+      preparedTemps.push(item.temp);
       if (item.source !== undefined) {
         await cp(item.source, item.temp);
       } else {
         await writeFile(item.temp, item.content);
       }
-      preparedTemps.push(item.temp);
     }
   } catch (error) {
     await Promise.all(
