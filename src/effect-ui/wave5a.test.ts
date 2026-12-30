@@ -170,7 +170,11 @@ const sampleEventDetail: FullEventDetailPayload = {
   },
 };
 
-function makeWave5aLayer(url: string, signedIn = false) {
+function makeWave5aLayer(
+  url: string,
+  signedIn = false,
+  eventOverrides?: Partial<typeof sampleEventDetail.event>
+) {
   let saved = false;
   return Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
@@ -203,7 +207,14 @@ function makeWave5aLayer(url: string, signedIn = false) {
           })
       ),
       getEventDetail: Effect.fn("Wave5a.getEventDetail")(() =>
-        Effect.succeed(sampleEventDetail)
+        Effect.succeed(
+          eventOverrides
+            ? {
+                ...sampleEventDetail,
+                event: { ...sampleEventDetail.event, ...eventOverrides },
+              }
+            : sampleEventDetail
+        )
       ),
       getSession: Effect.succeed(
         signedIn
@@ -367,6 +378,36 @@ describe("Wave 5a: Design System, Bilingual Router, & Public Discovery Pages", (
           )
           .toBeAbsent();
       }).pipe(Effect.provide(makeWave5aLayer("/events/evt-malba-1")))
+  );
+
+  it.effect(
+    "EventDetailPage Ask pins formatted venue name for abbreviated raw-address venues",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(App, Router.props(AppRoute));
+        const router = yield* Router.Router;
+
+        yield* play.click(
+          HtmlLocator.role("button", {
+            name: t("es", "event_ask_ai_chat_for", {
+              name: "Ciclo en Loyola",
+            }),
+          })
+        );
+
+        expect(router.location().url).toBe("/chat");
+        yield* play.expect(Locator.text("Loyola 788")).toExist();
+        yield* play.expect(Locator.text("788 Loyola")).toBeAbsent();
+      }).pipe(
+        Effect.provide(
+          makeWave5aLayer("/events/evt-abbr-loyola", false, {
+            id: "evt-abbr-loyola",
+            name: "Ciclo en Loyola",
+            venue_name: "788 Loyola",
+            venue_address: "788 Loyola, Buenos Aires, CABA, C1414",
+          })
+        )
+      )
   );
 
   it.effect(

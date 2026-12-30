@@ -1161,7 +1161,7 @@ export const EventDetailPageNoDeps = EventDetailDef.make({
                                     is_all_day: Boolean(event.is_all_day),
                                     doors_at: event.doors_at ?? null,
                                     venue_name: publicLoc
-                                      ? (event.venue_name ?? null)
+                                      ? (displayVenueName ?? null)
                                       : null,
                                     venue_neighborhood: publicLoc
                                       ? (event.venue_neighborhood ?? null)

@@ -2,7 +2,7 @@ import { pickLocaleOnlyDescriptionSummary } from "#features/events/lib/descripti
 import { Admission, resolveAdmission } from "#shared/domain/admission.ts";
 import {
   formatDisplayVenueName,
-  getDistinctVenueAddress,
+  formatStructuredVenueAddress,
 } from "#shared/domain/location-presentation.ts";
 import { isPublicLocation } from "#shared/domain/public-location.ts";
 import { BA_TIMEZONE } from "#shared/lib/constants.ts";
@@ -144,7 +144,7 @@ export function buildEventJsonLd(
         addressLocality: "Buenos Aires",
         addressCountry: "AR",
         streetAddress: showVenue
-          ? getDistinctVenueAddress(
+          ? formatStructuredVenueAddress(
               event.venue_name,
               event.venue_address ?? null
             ) || undefined

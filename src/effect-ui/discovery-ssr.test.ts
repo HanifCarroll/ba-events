@@ -412,6 +412,9 @@ describe("Effect UI discovery SSR", () => {
         expect(rawVenue.html).toContain("Loyola 788");
         expect(rawVenue.html).toContain("Noche en Loyola");
         expect(rawVenue.html).not.toContain("788 Loyola, Buenos Aires");
+        expect(JSON.stringify(rawVenue.head.jsonLd)).toContain(
+          '"streetAddress":"Loyola 788"'
+        );
 
         // Plain venue title equal to stored address ("5 a La Cara") must not fabricate
         // a reordered "a La Cara 5" address row.
@@ -422,6 +425,12 @@ describe("Effect UI discovery SSR", () => {
         expect(plainTitleVenue.html).toContain("5 a La Cara");
         expect(plainTitleVenue.html).not.toContain("a La Cara 5");
         expect(plainTitleVenue.html).not.toContain("Dirección");
+        expect(JSON.stringify(plainTitleVenue.head.jsonLd)).toContain(
+          '"streetAddress":"5 a La Cara"'
+        );
+        expect(JSON.stringify(plainTitleVenue.head.jsonLd)).not.toContain(
+          "a La Cara 5"
+        );
 
         // Shared agenda and venue-index routes format both full and abbreviated raw
         // addresses into "Loyola 788" while leaving "5 a La Cara" intact.

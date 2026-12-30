@@ -15,6 +15,7 @@ import {
   adaptStoredMessageToCanonical,
   canonicalToRender,
 } from "#shared/contracts/canonical-chat.ts";
+import { formatDisplayVenueName } from "#shared/domain/location-presentation.ts";
 import { track } from "#shared/lib/analytics.ts";
 import type { GuestConversationWithMessages } from "#shared/lib/client-db/guest-conversations.ts";
 import { warmRecommendationFallback } from "#shared/lib/recommendation-framing.ts";
@@ -1054,7 +1055,7 @@ export const ChatPageNoDeps = Html.component({
           : null;
       return [
         dateTimeStr,
-        pinnedEvent.venue_name,
+        formatDisplayVenueName(pinnedEvent.venue_name),
         pinnedEvent.venue_neighborhood,
         priceStr,
       ]

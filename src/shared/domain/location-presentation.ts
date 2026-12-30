@@ -61,8 +61,10 @@ export function formatDisplayVenueAddress(
     // house number and stripped city/CPA boilerplate ("1530 Av. Corrientes, 1042, Buenos Aires").
     // Never strip it when it follows an unnumbered street ("Loyola, 1200" or "Centro Cultural, Loyola, 1200").
     const prev = segments[segments.length - 2] ?? "";
+    const prevIsNumberedStreetOnly = NUMBERED_BA_STREET_ONLY.test(prev);
     const prevHasHouseNumber =
-      /\b\d{1,5}[a-z]?$/i.test(prev) || /^\d{1,5}\s+/.test(prev);
+      !prevIsNumberedStreetOnly &&
+      (/\b\d{1,5}[a-z]?$/i.test(prev) || /^\d{1,5}\s+/.test(prev));
     if (
       FOUR_DIGIT_POSTAL.test(tail) &&
       (REDUNDANT_CITY_OR_CPA_SEGMENT.test(prev) ||
@@ -94,7 +96,8 @@ export function formatDisplayVenueAddress(
       last &&
       street &&
       PURE_HOUSE_NUMBER.test(last) &&
-      !/\b\d{1,5}[a-z]?$/i.test(street)
+      (NUMBERED_BA_STREET_ONLY.test(street) ||
+        !/\b\d{1,5}[a-z]?$/i.test(street))
     ) {
       segments[segments.length - 2] = `${street} ${last}`;
       segments.pop();
@@ -215,4 +218,26 @@ export function getDistinctVenueAddress(
     return null;
   }
   return displayAddress;
+}
+
+/**
+ * Format a venue address for structured data (JSON-LD `streetAddress`).
+ * Keeps the address even when it equals `venueName` (unlike visible rows),
+ * while preserving plain venue titles like "5 a La Cara" unchanged.
+ */
+export function formatStructuredVenueAddress(
+  venueName: string | null | undefined,
+  venueAddress: string | null | undefined
+): string | null {
+  const trimmed = venueAddress?.trim();
+  if (!trimmed) return null;
+  if (
+    venueName &&
+    normalizeLocationText(venueName) === normalizeLocationText(trimmed) &&
+    !hasRedundantAddressSuffix(trimmed) &&
+    !looksLikeExplicitStreet(trimmed)
+  ) {
+    return trimmed;
+  }
+  return formatDisplayVenueAddress(trimmed);
 }

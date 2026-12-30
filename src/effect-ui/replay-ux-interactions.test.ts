@@ -494,6 +494,8 @@ describe("mounted replay UX and analytics interactions", () => {
           price: 12000,
           is_free: false,
           status: "scheduled",
+          starts_at: "2025-11-14T00:00:00Z",
+          ends_at: "2025-11-14T03:00:00Z",
           link: "https://www.instagram.com/p/past-saved/",
           ticket_url: "https://www.passline.com/eventos/saved-demo",
           venue_name: "788 Loyola, Buenos Aires, CABA, C1414",
@@ -506,7 +508,6 @@ describe("mounted replay UX and analytics interactions", () => {
           variant: "default",
           locale: "es",
           userId: null,
-          inactive: true,
         });
         yield* playSavedEs
           .expect(HtmlLocator.role("link", { name: "Ver en Passline" }))
@@ -518,12 +519,33 @@ describe("mounted replay UX and analytics interactions", () => {
           variant: "default",
           locale: "es",
           userId: null,
-          inactive: true,
         });
         expect(savedHtml.html).toContain("Ver en Passline");
         expect(savedHtml.html).not.toContain("Conseguir entradas");
         expect(savedHtml.html).toContain("Loyola 788");
         expect(savedHtml.html).not.toContain("788 Loyola");
+
+        // Ongoing multi-day saved event (started earlier, ends in the future) keeps its ticket label.
+        const ongoingSavedPassline = makeStoryEvent({
+          source: "instagram",
+          price: 12000,
+          is_free: false,
+          status: "scheduled",
+          starts_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+          ends_at: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+          link: "https://www.instagram.com/p/ongoing-saved/",
+          ticket_url: "https://www.passline.com/eventos/ongoing-demo",
+        });
+        const ongoingSavedHtml = yield* ssr(EventCard, {
+          event: ongoingSavedPassline,
+          source: "saved_page",
+          variant: "default",
+          locale: "es",
+          userId: null,
+        });
+        expect(ongoingSavedHtml.html).toContain(
+          "Conseguir entradas en Passline"
+        );
 
         const canceledIgEn = makeStoryEvent({
           source: "instagram",

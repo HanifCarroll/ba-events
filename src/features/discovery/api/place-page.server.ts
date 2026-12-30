@@ -4,6 +4,7 @@ import {
 } from "#features/events/lib/home-feed.ts";
 import {
   formatDisplayVenueName,
+  formatStructuredVenueAddress,
   getDistinctVenueAddress,
 } from "#features/events/lib/location-presentation.ts";
 import { getSurfaceCopy } from "#shared/copy/index.ts";
@@ -326,7 +327,8 @@ export async function loadVenuePage(
     venueSchema: {
       name: displayVenueName,
       path: `/lugares/${slug}`,
-      address: address || undefined,
+      address:
+        formatStructuredVenueAddress(venue.name, venue.address) ?? undefined,
       neighborhood: barrio,
       instagramHandle: handle || undefined,
       website: site?.href,

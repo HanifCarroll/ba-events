@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatDisplayVenueAddress,
   formatDisplayVenueName,
+  formatStructuredVenueAddress,
   getDistinctVenueAddress,
 } from "./location-presentation.ts";
 
@@ -83,6 +84,21 @@ describe("formatDisplayVenueAddress", () => {
     expect(formatDisplayVenueAddress("11 de Septiembre de 1888 2488")).toBe(
       "11 de Septiembre de 1888 2488"
     );
+    expect(formatDisplayVenueAddress("25 de Mayo, 1200, CABA")).toBe(
+      "25 de Mayo 1200"
+    );
+    expect(formatDisplayVenueAddress("9 de Julio, 1000, CABA")).toBe(
+      "9 de Julio 1000"
+    );
+    expect(formatDisplayVenueAddress("33 Orientales, 1200, CABA")).toBe(
+      "33 Orientales 1200"
+    );
+    expect(formatDisplayVenueAddress("3 de Febrero, 1234, CABA")).toBe(
+      "3 de Febrero 1234"
+    );
+    expect(
+      formatDisplayVenueAddress("11 de Septiembre de 1888, 2488, Buenos Aires")
+    ).toBe("11 de Septiembre de 1888 2488");
     expect(formatDisplayVenueAddress("Av. Santa Fe y Callao")).toBe(
       "Av. Santa Fe y Callao"
     );
@@ -142,6 +158,21 @@ describe("getDistinctVenueAddress", () => {
       )
     ).toBeNull();
     expect(getDistinctVenueAddress("5 a La Cara", "5 a La Cara")).toBeNull();
+  });
+
+  it("preserves structured-data streetAddress when name equals address without fabricating reordered titles", () => {
+    expect(
+      formatStructuredVenueAddress("Manuel Castro 1861", "Manuel Castro 1861")
+    ).toBe("Manuel Castro 1861");
+    expect(
+      formatStructuredVenueAddress(
+        "788 Loyola",
+        "788 Loyola, Buenos Aires, CABA, C1414"
+      )
+    ).toBe("Loyola 788");
+    expect(formatStructuredVenueAddress("5 a La Cara", "5 a La Cara")).toBe(
+      "5 a La Cara"
+    );
   });
 
   it("keeps a distinct street address formatted for local display", () => {

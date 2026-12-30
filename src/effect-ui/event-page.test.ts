@@ -266,6 +266,12 @@ describe("Effect UI EventDetailPage SSR", () => {
           'aria-label="Instagram de Loyola 788: @loyolademo"'
         );
         expect(resPasslineEs.html).not.toContain("788 Loyola");
+        expect(resPasslineEs.head.jsonLd[0]?.value).toMatchObject({
+          location: {
+            name: "Loyola 788",
+            address: { streetAddress: "Loyola 788" },
+          },
+        });
 
         // Related-event cards on a same-barrio event format both full and abbreviated raw-address venue names.
         const resUpcomingPalermo = yield* renderEventDetail("upcoming", "es");
