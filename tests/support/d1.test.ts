@@ -6,11 +6,11 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Miniflare } from "miniflare";
+import { Miniflare } from "miniflare";
 import { expect, it, vi } from "vitest";
 
 import { setupD1Template, teardown } from "./d1-global-setup.ts";
-import { freshD1, startD1WithRetries } from "./d1.ts";
+import { createD1MiniflareOptions, freshD1, startD1WithRetries } from "./d1.ts";
 
 function withPrivateTmpRoot<T>(fn: (root: string) => Promise<T>): Promise<T> {
   const root = mkdtempSync(join(tmpdir(), "ba-d1-test-"));
@@ -158,6 +158,7 @@ it("cleans up the template directory when setup fails during start, migration, o
 
 it("bounds disposal and removes every attempt directory when both ready and dispose hang forever", async () => {
   vi.stubGlobal("Bun", {});
+  const releaseDisposes: Array<() => void> = [];
   try {
     await withPrivateTmpRoot(async (privateTmp) => {
       let created = 0;
@@ -182,7 +183,9 @@ it("bounds disposal and removes every attempt directory when both ready and disp
                 ready: new Promise<void>(() => {}),
                 dispose: () => {
                   disposed++;
-                  return new Promise<void>(() => {});
+                  return new Promise<void>((resolve) => {
+                    releaseDisposes.push(resolve);
+                  });
                 },
               } as unknown as Miniflare;
             },
@@ -199,6 +202,8 @@ it("bounds disposal and removes every attempt directory when both ready and disp
       expect(readdirSync(privateTmp)).toEqual([]);
     });
   } finally {
+    for (const release of releaseDisposes) release();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     vi.unstubAllGlobals();
   }
 });
@@ -457,6 +462,203 @@ it("force-kills a stalled owned workerd waiting for config on both timeout and b
     expect(isPidAlive(pipeStalledChild!.pid!)).toBe(false);
   } finally {
     for (const child of stalledChildren) {
+      if (child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Already exited.
+        }
+      }
+    }
+    childProcess.spawn = originalSpawn;
+    vi.unstubAllGlobals();
+  }
+}, 90_000);
+
+it("force-kills late owned workerd spawns during and after bounded disposal and handles their control-pipe errors", async () => {
+  type ExitResult = { code: number | null; signal: NodeJS.Signals | null };
+  const isPidAlive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "ESRCH"
+      ) {
+        return false;
+      }
+      throw error;
+    }
+  };
+  const waitForExitBounded = (child: childProcess.ChildProcess, ms = 5_000) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      return Promise.resolve<ExitResult>({
+        code: child.exitCode,
+        signal: child.signalCode,
+      });
+    }
+    return new Promise<ExitResult>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error(`Timed out waiting for pid ${child.pid} to exit`));
+      }, ms);
+      child.once("exit", (code, signal) => {
+        clearTimeout(timer);
+        resolve({ code, signal });
+      });
+    });
+  };
+  const holdBackConfigWrite = (child: childProcess.ChildProcess) => {
+    const stdin = child.stdin;
+    if (!stdin) return;
+    stdin.write = (() => true) as typeof stdin.write;
+    stdin.end = (() => stdin) as typeof stdin.end;
+  };
+
+  vi.stubGlobal("Bun", {});
+  const originalSpawn = childProcess.spawn;
+  const spawnedChildren: childProcess.ChildProcess[] = [];
+  const uncaughtErrors: unknown[] = [];
+  const onUncaught = (error: unknown) => {
+    uncaughtErrors.push(error);
+  };
+  process.on("uncaughtException", onUncaught);
+
+  let activeChild: childProcess.ChildProcess | undefined;
+  let activeExit: Promise<ExitResult> | undefined;
+  let resolveSpawned: (() => void) | undefined;
+  let spawnedPromise: Promise<void> = Promise.resolve();
+  let controlListeners = 0;
+
+  const resetCase = () => {
+    activeChild = undefined;
+    activeExit = undefined;
+    controlListeners = 0;
+    spawnedPromise = new Promise<void>((resolve) => {
+      resolveSpawned = resolve;
+    });
+  };
+  const waitForSpawn = (ms: number) =>
+    new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`Timed out waiting for workerd spawn`)),
+        ms
+      );
+      void spawnedPromise.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+
+  const wrappedSpawn = ((...args: Parameters<typeof originalSpawn>) => {
+    const child = originalSpawn(...args);
+    const isWorkerd =
+      Array.isArray(args[1]) && args[1].includes("--control-fd=3");
+    if (isWorkerd) {
+      activeChild = child;
+      spawnedChildren.push(child);
+      holdBackConfigWrite(child);
+      activeExit = waitForExitBounded(child);
+      resolveSpawned?.();
+      process.nextTick(() => {
+        controlListeners =
+          (child.stdio[3] as Readable | null)?.listenerCount("error") ?? 0;
+        child.stdio[3]?.emit(
+          "error",
+          Object.assign(new Error("Failed to connect"), { code: "ENOENT" })
+        );
+      });
+    }
+    return child;
+  }) as typeof originalSpawn;
+  childProcess.spawn = wrappedSpawn;
+
+  const delayedInstances: Miniflare[] = [];
+  const spawnDelayedOwned = (attemptToken: string) => {
+    const delayedMf = new Miniflare(
+      createD1MiniflareOptions(undefined, attemptToken)
+    );
+    delayedMf.ready.catch(() => undefined);
+    delayedInstances.push(delayedMf);
+    return delayedMf;
+  };
+
+  try {
+    // Case 1 (R6-2): late tagged workerd spawned while bounded disposal is still running.
+    let duringToken = "";
+    resetCase();
+    await expect(
+      startD1WithRetries(async () => ({}), {
+        maxAttempts: 1,
+        timeoutMs: 25,
+        disposeTimeoutMs: 500,
+        create: (_persistDir, attemptToken) => {
+          duringToken = attemptToken ?? "";
+          return {
+            ready: new Promise<void>(() => {}),
+            dispose: async () => {
+              const delayedMf = spawnDelayedOwned(duringToken);
+              await waitForSpawn(400);
+              expect(activeExit).toBeDefined();
+              await activeExit;
+              await delayedMf.dispose().catch(() => undefined);
+            },
+          } as unknown as Miniflare;
+        },
+      })
+    ).rejects.toThrow("Miniflare did not start in 1 attempts");
+
+    expect(activeChild).toBeDefined();
+    expect(activeExit).toBeDefined();
+    expect((await activeExit!).signal).toBe("SIGKILL");
+    expect(isPidAlive(activeChild!.pid!)).toBe(false);
+    expect(controlListeners).toBeGreaterThanOrEqual(1);
+    expect(uncaughtErrors).toEqual([]);
+    expect(childProcess.spawn).toBe(wrappedSpawn);
+
+    // Case 2 (R6-1 + R6-2): late tagged workerd spawned after bounded disposal already expired.
+    let afterToken = "";
+    let releaseAfterDispose: (() => void) | undefined;
+    resetCase();
+    await expect(
+      startD1WithRetries(async () => ({}), {
+        maxAttempts: 1,
+        timeoutMs: 25,
+        disposeTimeoutMs: 25,
+        create: (_persistDir, attemptToken) => {
+          afterToken = attemptToken ?? "";
+          return {
+            ready: new Promise<void>(() => {}),
+            dispose: () =>
+              new Promise<void>((resolve) => {
+                releaseAfterDispose = resolve;
+              }),
+          } as unknown as Miniflare;
+        },
+      })
+    ).rejects.toThrow("Miniflare did not start in 1 attempts");
+
+    const lateMf = spawnDelayedOwned(afterToken);
+    await waitForSpawn(3_000);
+    expect(activeChild).toBeDefined();
+    expect(activeExit).toBeDefined();
+    expect((await activeExit!).signal).toBe("SIGKILL");
+    expect(isPidAlive(activeChild!.pid!)).toBe(false);
+    expect(controlListeners).toBeGreaterThanOrEqual(1);
+    expect(uncaughtErrors).toEqual([]);
+
+    releaseAfterDispose?.();
+    await lateMf.dispose().catch(() => undefined);
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(childProcess.spawn).toBe(wrappedSpawn);
+  } finally {
+    process.off("uncaughtException", onUncaught);
+    for (const mf of delayedInstances) {
+      await mf.dispose().catch(() => undefined);
+    }
+    for (const child of spawnedChildren) {
       if (child.exitCode === null && child.signalCode === null) {
         try {
           child.kill("SIGKILL");
