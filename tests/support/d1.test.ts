@@ -53,6 +53,51 @@ it("retries a Miniflare start whose control pipe breaks", async () => {
   expect(spawns).toBeGreaterThan(1);
 }, 90_000);
 
+it("retries concurrent Bun Miniflare starts without overlapping interceptors or leaking spawn hooks", async () => {
+  vi.stubGlobal("Bun", {});
+  const originalSpawn = childProcess.spawn;
+  let spawns = 0;
+  const wrappedSpawn = ((...args: Parameters<typeof originalSpawn>) => {
+    const child = originalSpawn(...args);
+    if (spawns++ === 0) {
+      process.nextTick(() => {
+        child.stdin?.emit(
+          "error",
+          Object.assign(new Error("broken stdin"), { code: "EPIPE" })
+        );
+        child.stdio[3]?.emit(
+          "error",
+          Object.assign(new Error("Failed to connect"), { code: "ENOENT" })
+        );
+      });
+    }
+    return child;
+  }) as typeof originalSpawn;
+  childProcess.spawn = wrappedSpawn;
+  try {
+    await withPrivateTmpRoot(async (privateTmp) => {
+      const [first, second] = await Promise.all([freshD1(), freshD1()]);
+      try {
+        expect(
+          await first.db.prepare("SELECT count(*) AS n FROM users").first("n")
+        ).toBe(0);
+        expect(
+          await second.db.prepare("SELECT count(*) AS n FROM users").first("n")
+        ).toBe(0);
+      } finally {
+        await first.dispose();
+        await second.dispose();
+      }
+      expect(readdirSync(privateTmp)).toEqual([]);
+    });
+    expect(spawns).toBe(3);
+    expect(childProcess.spawn).toBe(wrappedSpawn);
+  } finally {
+    childProcess.spawn = originalSpawn;
+    vi.unstubAllGlobals();
+  }
+}, 90_000);
+
 it("cleans up the template directory when setup fails during start, migration, or final dispose", async () => {
   await withPrivateTmpRoot(async (privateTmp) => {
     const prevTemplate = process.env.BA_D1_TEMPLATE_PERSIST_DIR;
@@ -110,12 +155,13 @@ it("cleans up the template directory when setup fails during start, migration, o
   });
 });
 
-it("disposes Miniflare and removes every attempt directory when ready hangs forever", async () => {
+it("bounds disposal and removes every attempt directory when both ready and dispose hang forever", async () => {
   vi.stubGlobal("Bun", {});
   try {
     await withPrivateTmpRoot(async (privateTmp) => {
       let created = 0;
       let disposed = 0;
+      const startedAt = Date.now();
       await expect(
         startD1WithRetries(
           async () => {
@@ -127,13 +173,15 @@ it("disposes Miniflare and removes every attempt directory when ready hangs fore
           },
           {
             timeoutMs: 25,
+            disposeTimeoutMs: 25,
             maxAttempts: 3,
             create: () => {
               created++;
               return {
                 ready: new Promise<void>(() => {}),
-                dispose: async () => {
+                dispose: () => {
                   disposed++;
+                  return new Promise<void>(() => {});
                 },
               } as unknown as Miniflare;
             },
@@ -144,6 +192,7 @@ it("disposes Miniflare and removes every attempt directory when ready hangs fore
           }
         )
       ).rejects.toThrow("Miniflare did not start in 3 attempts");
+      expect(Date.now() - startedAt).toBeLessThan(1_000);
       expect(created).toBe(3);
       expect(disposed).toBe(3);
       expect(readdirSync(privateTmp)).toEqual([]);

@@ -52,24 +52,41 @@ export const withTestIntakeContext = (
     db.prepare("DELETE FROM write_context"),
   ]);
 
-/** How long one Miniflare start may take before it is abandoned and tried again. */
+/** How long one Miniflare start or failed-start disposal may take before retrying. */
 const START_TIMEOUT_MS = 20_000;
+const DISPOSE_TIMEOUT_MS = 1_000;
 const START_ATTEMPTS = 3;
+
+let bunStartTail: Promise<void> = Promise.resolve();
+
+function withBunStartLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = bunStartTail.then(fn, fn);
+  bunStartTail = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
 
 /**
  * Bun 1.3.14 sometimes fails to open a child's extra stdio pipe (`connect ENOENT` on fd 3; about 1 spawn in 10 in a
  * plain `bun` loop). Miniflare reads workerd's ready signal from fd 3 and has no listener for that error, so under
  * Bun-based fuzzing and local diagnostics still need this. While Miniflare starts, listen on fd 3 and kill a
- * workerd whose pipe failed, so the start fails at once and is retried. The Node test runner does not need this.
+ * workerd whose pipe failed, so the start fails at once and is retried. Callers hold `withBunStartLock` so
+ * concurrent startups never overlap or leave the spawn wrapper installed. The Node test runner does not need this.
  */
-function watchControlPipes(onBrokenPipe: (error: unknown) => void) {
+function watchControlPipes(
+  attemptChildren: Set<ChildProcess>,
+  onBrokenPipe: (error: unknown) => void
+) {
   const spawn = childProcess.spawn;
   childProcess.spawn = ((...args: Parameters<typeof spawn>) => {
     const child = spawn(...args) as ChildProcess;
+    attemptChildren.add(child);
+    // Miniflare may still be writing config when a timeout or broken pipe kills the child; ignore expected EPIPE.
+    child.stdin?.on("error", () => undefined);
     const control = child.stdio[3] as Readable | null | undefined;
     control?.on("error", (error: unknown) => {
-      // Miniflare may still be writing the config; that start is abandoned, so its EPIPE is expected.
-      child.stdin?.on("error", () => undefined);
       child.kill();
       onBrokenPipe(error);
     });
@@ -78,6 +95,26 @@ function watchControlPipes(onBrokenPipe: (error: unknown) => void) {
   return () => {
     childProcess.spawn = spawn;
   };
+}
+
+async function disposeWithTimeout(
+  mf: Miniflare,
+  timeoutMs: number,
+  afterLateDispose?: () => Promise<void>
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const disposePromise = mf.dispose().catch(() => undefined);
+  const bounded = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  await Promise.race([disposePromise, bounded]).finally(() =>
+    clearTimeout(timer)
+  );
+  if (afterLateDispose) {
+    void disposePromise.finally(() => {
+      void afterLateDispose().catch(() => undefined);
+    });
+  }
 }
 
 function createD1MiniflareOptions(persistDir?: string): MiniflareOptions {
@@ -127,13 +164,14 @@ export type StartD1Options = {
   readonly create?: (persistDir?: string) => Miniflare;
   readonly verify?: (mf: Miniflare) => Promise<D1Database>;
   readonly timeoutMs?: number;
+  readonly disposeTimeoutMs?: number;
   readonly maxAttempts?: number;
 };
 
 /**
  * Starts and verifies a Miniflare D1 instance with bounded retries on Bun.
- * Retains the Miniflare handle immediately so timeout or broken-pipe failures
- * can dispose it and clean up temp storage without waiting for `ready` to settle.
+ * Retains the Miniflare handle immediately, kills stalled child processes, and
+ * bounds disposal so timeout or broken-pipe failures clean up without hanging.
  */
 export async function startD1WithRetries(
   prepareAttempt: () => Promise<AttemptResources>,
@@ -145,6 +183,7 @@ export async function startD1WithRetries(
       new Miniflare(createD1MiniflareOptions(persistDir)));
   const verify = options.verify ?? verifyMiniflareReady;
   const timeoutMs = options.timeoutMs ?? START_TIMEOUT_MS;
+  const disposeTimeoutMs = options.disposeTimeoutMs ?? DISPOSE_TIMEOUT_MS;
   const maxAttempts = options.maxAttempts ?? START_ATTEMPTS;
 
   if (!("Bun" in globalThis)) {
@@ -161,90 +200,106 @@ export async function startD1WithRetries(
         },
       };
     } catch (error) {
-      await mf?.dispose().catch(() => undefined);
+      if (mf) await disposeWithTimeout(mf, disposeTimeoutMs, attempt.cleanup);
       await attempt.cleanup?.().catch(() => undefined);
       throw error;
     }
   }
 
-  let brokenPipes = 0;
-  let rejectBrokenPipe: ((error: Error) => void) | undefined;
-  const restore = watchControlPipes((error) => {
-    brokenPipes++;
-    rejectBrokenPipe?.(
-      error instanceof Error ? error : new Error(String(error))
-    );
-  });
-
-  const runAttempt = async (): Promise<
-    | { ok: true; mf: Miniflare; db: D1Database; cleanup: () => Promise<void> }
-    | { ok: false; error: unknown }
-  > => {
-    const attempt = await prepareAttempt();
-    let mf: Miniflare | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let settled = false;
-    const brokenPipe = new Promise<never>((_resolve, reject) => {
-      rejectBrokenPipe = (error) => {
-        if (!settled) reject(error);
-      };
-    });
-    // Prevent unhandled rejection if a broken pipe fires after another branch wins.
-    brokenPipe.catch(() => undefined);
-    const timedOut = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(
-        () =>
-          reject(new Error(`Miniflare startup timed out after ${timeoutMs}ms`)),
-        timeoutMs
+  return withBunStartLock(async () => {
+    let brokenPipes = 0;
+    let rejectBrokenPipe: ((error: Error) => void) | undefined;
+    const attemptChildren = new Set<ChildProcess>();
+    const restore = watchControlPipes(attemptChildren, (error) => {
+      brokenPipes++;
+      rejectBrokenPipe?.(
+        error instanceof Error ? error : new Error(String(error))
       );
     });
-    timedOut.catch(() => undefined);
-    try {
-      mf = create(attempt.persistDir);
-      const init = verify(mf);
-      init.catch(() => undefined);
-      const db = await Promise.race([init, timedOut, brokenPipe]);
-      settled = true;
-      return {
-        ok: true,
-        mf,
-        db,
-        cleanup: async () => {
-          await attempt.cleanup?.();
-        },
-      };
-    } catch (error) {
-      settled = true;
-      await mf?.dispose().catch(() => undefined);
-      await attempt.cleanup?.().catch(() => undefined);
-      return { ok: false, error };
-    } finally {
-      settled = true;
-      rejectBrokenPipe = undefined;
-      clearTimeout(timer);
-    }
-  };
 
-  try {
-    for (let attemptNumber = 1; ; attemptNumber++) {
-      const outcome = await runAttempt();
-      if (outcome.ok) {
-        return {
-          mf: outcome.mf,
-          db: outcome.db,
-          cleanup: outcome.cleanup,
+    const runAttempt = async (): Promise<
+      | {
+          ok: true;
+          mf: Miniflare;
+          db: D1Database;
+          cleanup: () => Promise<void>;
+        }
+      | { ok: false; error: unknown }
+    > => {
+      const attempt = await prepareAttempt();
+      let mf: Miniflare | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let settled = false;
+      const brokenPipe = new Promise<never>((_resolve, reject) => {
+        rejectBrokenPipe = (error) => {
+          if (!settled) reject(error);
         };
-      }
-      if (attemptNumber === maxAttempts) {
-        throw new Error(
-          `Miniflare did not start in ${maxAttempts} attempts (${brokenPipes} broken control pipes)`,
-          { cause: outcome.error }
+      });
+      // Prevent unhandled rejection if a broken pipe fires after another branch wins.
+      brokenPipe.catch(() => undefined);
+      const timedOut = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(`Miniflare startup timed out after ${timeoutMs}ms`)
+            ),
+          timeoutMs
         );
+      });
+      timedOut.catch(() => undefined);
+      try {
+        mf = create(attempt.persistDir);
+        const init = verify(mf);
+        init.catch(() => undefined);
+        const db = await Promise.race([init, timedOut, brokenPipe]);
+        settled = true;
+        return {
+          ok: true,
+          mf,
+          db,
+          cleanup: async () => {
+            await attempt.cleanup?.();
+          },
+        };
+      } catch (error) {
+        settled = true;
+        for (const child of attemptChildren) {
+          child.kill();
+        }
+        if (mf) {
+          await disposeWithTimeout(mf, disposeTimeoutMs, attempt.cleanup);
+        }
+        await attempt.cleanup?.().catch(() => undefined);
+        return { ok: false, error };
+      } finally {
+        settled = true;
+        attemptChildren.clear();
+        rejectBrokenPipe = undefined;
+        clearTimeout(timer);
       }
+    };
+
+    try {
+      for (let attemptNumber = 1; ; attemptNumber++) {
+        const outcome = await runAttempt();
+        if (outcome.ok) {
+          return {
+            mf: outcome.mf,
+            db: outcome.db,
+            cleanup: outcome.cleanup,
+          };
+        }
+        if (attemptNumber === maxAttempts) {
+          throw new Error(
+            `Miniflare did not start in ${maxAttempts} attempts (${brokenPipes} broken control pipes)`,
+            { cause: outcome.error }
+          );
+        }
+      }
+    } finally {
+      restore();
     }
-  } finally {
-    restore();
-  }
+  });
 }
 
 /** Retries a Bun startup that fails or never settles. */
