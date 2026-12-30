@@ -31,7 +31,8 @@ const COMPOSER_LOAD_MS = 60_000;
 // Meta loads the photo editor and its sticker panel on demand, which can take far longer than one ordinary step.
 export const EDITOR_LOAD_MS = 45_000;
 const MENTION_LOOKUP_MS = 5_000;
-const DRAG_SETTLE_MS = 3_000;
+const DRAG_SETTLE_MS = 1_500;
+const DRAG_ATTEMPTS = 5;
 const OPEN_STEP = "open the Business Suite story composer";
 // Meta shows this page, asking for a refresh, when the composer fails to load.
 const LOAD_ERROR = /Couldn['’]t open the story creation screen/;
@@ -418,7 +419,8 @@ async function placeSticker(
 ) {
   const stage = await boxOf(tab, parent(item, 2));
   const px = stage.height / 1920;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // A busy page can lose the start of a drag, leaving the sticker short of its target. Each attempt starts closer.
+  for (let attempt = 0; attempt < DRAG_ATTEMPTS; attempt++) {
     const box = await boxOf(tab, item);
     const from = centerOf(box);
     const to = {
