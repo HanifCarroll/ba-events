@@ -4,6 +4,7 @@ import type { OpenBrowser, OwnedBrowser } from "../scrapers/acquisition/run.ts";
 import {
   FANZ_SINGLE_DATE,
   OFFICIAL_NEXT_DATA,
+  TICKETEK_EVENT,
   publicPageUrl,
   renderedPageRead,
   renderedProductSelector,
@@ -17,9 +18,49 @@ const READ_LIMIT = 2_097_153; // One extra character lets the reader distinguish
 // Chromium's innerText includes transparent text and aria-hidden slides. Exclude their entire subtrees for this read.
 const visibleBody = buildVisibleTextHelperSource(READ_LIMIT);
 
+// Only Ticketek's show sidebar has a read-only dates disclosure. Never click a row or follow a link.
+const ticketekScript = String.raw`
+  const shownAll = (selector, root = document) => [...root.querySelectorAll(selector)].filter(el => {
+    const box = el.getBoundingClientRect();
+    return shown(el) && box.width > 0 && box.height > 0;
+  });
+  const only = (selector, root) => {
+    const elements = shownAll(selector, root);
+    return elements.length === 1 ? elements[0] : null;
+  };
+  const clean = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const [show, venue] = location.pathname.slice(1).replaceAll('-', ' ').split('/');
+  const matchesShow = () => {
+    const heading = only('h1');
+    return heading?.closest('#full-show') && clean(heading.innerText) === show;
+  };
+  const next = () => shownAll('#full-show .tkt-show-ticket .next-perf');
+  const link = () => only('#full-show .tkt-show-ticket .show-ticket-perfs > a[ng-click="openModal()"]');
+  const modals = () => shownAll('.modal.in .modal-content');
+  const rows = (opened) => {
+    if (!matchesShow()) return [];
+    const [modal, other] = modals();
+    const [first, duplicate] = next();
+    if (duplicate) return [];
+    if (!opened) return !modal && first ? [first.innerText] : [];
+    if (!modal || other || clean(only('.modal-header .modal-title', modal)?.innerText ?? '') !==
+        'todas las fechas y precios ' + show + ' - ' + venue) return [];
+    const list = only('.modal-body#date-prices', modal);
+    if (!list) return [];
+    const lines = [];
+    for (const panel of shownAll(':scope > .panel', list)) {
+      const row = only(':scope > a[data-toggle="collapse"]', panel);
+      if (!row || clean(row.innerText) !== clean(panel.innerText)) return [];
+      lines.push(row.innerText);
+    }
+    if (first && clean(first.innerText) !== clean(lines[0] ?? '')) return [];
+    return lines;
+  };
+`;
+
 /** A fresh context starts without credentials; site cookies stay inside this render. */
 export function officialPageRenderer(open: OpenBrowser): RenderPage {
-  return async (url, sites, excerpts) => {
+  return async (url, sites, excerpts, ticketekQuote) => {
     requireOfficialPageUrl(url, sites, false);
     let owned: OwnedBrowser | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -121,6 +162,45 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
         const productSelector = renderedProductSelector(
           response.request().url()
         );
+        const ticketek =
+          ticketekQuote &&
+          TICKETEK_EVENT.test(url) &&
+          response.request().url() === url &&
+          !response.request().redirectedFrom();
+        let opened = false;
+        if (ticketek) {
+          const setup = `${visibleBody}${ticketekScript}
+            const here = location.href === ${JSON.stringify(url)};
+            const requested = ${JSON.stringify(ticketekQuote)};
+            const alreadyShown = () => next().some(el => clean(el.innerText) === requested);`;
+          await page
+            .waitForFunction(
+              `(() => {
+            ${setup}
+            return readVisible(() => !here || (matchesShow() && (alreadyShown() || !!link())));
+          })()`,
+              undefined,
+              { polling: 150, timeout: Math.max(1, remaining() - 750) }
+            )
+            .catch(() => {});
+          // Validate and activate the same element in one turn, outside the polling loop.
+          opened = await page.evaluate<boolean>(`(() => {
+            ${setup}
+            return readVisible(visible => {
+              const a = link();
+              if (!visible || !here || !matchesShow() || alreadyShown() || modals().length || !a ||
+                  a.getAttribute('ui-href') !== '#' || a.getAttributeNames().some(name =>
+                    !['title', 'class', 'ng-click', 'ui-href'].includes(name)) ||
+                  a.closest('form, button, [inert]') || clean(a.innerText) !== 'ver todas las fechas y precios' ||
+                  clean(a.title) !== 'ver todas las fechas y precios para ' + show + ' en ' + venue) return false;
+              a.scrollIntoView({ block: 'center' });
+              const { x, y, width, height } = a.getBoundingClientRect();
+              if (!a.contains(document.elementFromPoint(x + width / 2, y + height / 2))) return false;
+              a.click();
+              return true;
+            });
+          })()`);
+        }
         await page
           .waitForFunction(
             `(() => {
@@ -139,6 +219,7 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
           Parameters<typeof renderedPageRead>[1]
         >(`(() => {
           ${visibleBody}
+          ${ticketek ? ticketekScript : ""}
           return readVisible(visible => {
             const cards = [...document.querySelectorAll(${JSON.stringify(FANZ_SINGLE_DATE)})].filter(shown);
             const h1s = [...document.querySelectorAll('h1')];
@@ -148,6 +229,7 @@ export function officialPageRenderer(open: OpenBrowser): RenderPage {
               url: location.href,
               baseUrl: document.baseURI,
               visible,
+              ${ticketek ? `ticketekRows: rows(${opened}),` : ""}
               title: document.title.trim(),
               headings: h1s.filter(shown).map(el => {
                 const nodes = [...el.childNodes].filter(node =>
