@@ -317,6 +317,7 @@ type PageRead = {
   eventbrite?: Option.Option<EventbritePage> | undefined;
   cinema?: CinemaDay | null | undefined;
   calendar?: { host: string; entries: Performance[] } | undefined;
+  ticketekRows?: readonly string[] | undefined;
 };
 
 const UNAVAILABLE_PERFORMANCE =
@@ -1053,8 +1054,11 @@ export type ReadPage = (
 export type RenderPage = (
   url: string,
   sites: ReadonlySet<string>,
-  excerpts: readonly RegExp[]
+  excerpts: readonly RegExp[],
+  ticketekQuote?: string
 ) => Promise<PageRead & { url: string }>;
+export const TICKETEK_EVENT =
+  /^https:\/\/www\.ticketek\.com\.ar\/([a-z0-9]+(?:-[a-z0-9]+)*)\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;
 export const FANZ_SINGLE_DATE = '[class*="styles_singleDateContainer__"]';
 export function renderedProductSelector(url: string): string | undefined {
   const { hostname, pathname } = new URL(url);
@@ -1092,6 +1096,7 @@ export function renderedPageRead(
     singleDate: string;
     challenge: boolean;
     productName?: string | undefined;
+    ticketekRows?: string[];
   }
 ): PageRead & { url: string } {
   const {
@@ -1127,6 +1132,7 @@ export function renderedPageRead(
     url,
     visible,
     productName,
+    ticketekRows: snapshot.ticketekRows,
     eventbrite: readEventbritePage(
       original,
       final,
@@ -1687,6 +1693,43 @@ const excerptPattern = (excerpt: string) =>
     "u"
   );
 
+// Ticketek prints no year. Compare the candidate's full local start, never infer one from the picker.
+function ticketekStart(
+  facts: PageFacts,
+  excerpt: string,
+  route: RegExpExecArray
+) {
+  const venue = (name: string) => normalizeTitle(name).replace(/ de /g, " ");
+  if (
+    !facts.time ||
+    normalizeTitle(facts.name) !== normalizeTitle(route[1]) ||
+    (facts.venueName && venue(facts.venueName) !== venue(route[2]))
+  )
+    return Option.none<number>();
+  const start = fromZonedTime(`${facts.date}T${facts.time}:00`, BUENOS_AIRES);
+  if (!Number.isFinite(start.getTime())) return Option.none<number>();
+  const line = formatInTimeZone(start, BUENOS_AIRES, "EEEE d MMMM HH:mm", {
+    locale: es,
+  });
+  return normalizePageText(line) === excerpt
+    ? Option.some(start.getTime())
+    : Option.none<number>();
+}
+
+function confirmsTicketekRow(page: PageRead, excerpt: string) {
+  // Neither static HTML nor a flattened body proves which clock belongs to this day and month.
+  const [, day, month] = excerpt.split(" ");
+  const rows = page.ticketekRows?.map(normalizePageText);
+  return (
+    rows?.includes(excerpt) &&
+    rows.filter((row) => {
+      const [, d, m] = row.split(" ");
+      return Number(d) === Number(day) && m === month;
+    }).length === 1 &&
+    !UNAVAILABLE_PERFORMANCE.test(normalizePageText(page.visible))
+  );
+}
+
 /** The reasons official-page evidence doesn't verify now; empty when every page was fetched and backs its facts. */
 export const verifyOfficialPagesEffect = Effect.fn(
   "intake.verifyOfficialPages"
@@ -1730,6 +1773,7 @@ export const verifyOfficialPagesEffect = Effect.fn(
       index: number;
       excerpt: string;
       quoted: RegExp;
+      ticketek: boolean;
       check: (page: PageRead, now: number) => string | null;
     }>
   >();
@@ -1758,14 +1802,39 @@ export const verifyOfficialPagesEffect = Effect.fn(
         `Official page excerpt is too short to verify: ${page.url}`;
       continue;
     }
+    const route = citesTiming(page.fields) && TICKETEK_EVENT.exec(page.url);
+    const start = route
+      ? ticketekStart(facts, excerpt, route)
+      : Option.none<number>();
+    if (route) {
+      const now = yield* Clock.currentTimeMillis;
+      if (
+        Option.isNone(start) ||
+        start.value <= now ||
+        start.value > now + 366 * 86_400_000 ||
+        page.fields.some((field) => field !== "date" && field !== "time")
+      ) {
+        reasons[index] = `${MISSING_PERFORMANCE}: ${page.url}`;
+        continue;
+      }
+    }
     const quoted = excerptPattern(excerpt);
     const group = groups.get(page.url) ?? [];
     group.push({
       index,
       excerpt,
       quoted,
-      check: (value, now) =>
-        pageReason(value, quoted, excerpt, page.fields, facts, now),
+      ticketek: !!route,
+      check: (value, now) => {
+        if (
+          Option.isSome(start) &&
+          (value.url !== page.url ||
+            start.value <= now ||
+            !confirmsTicketekRow(value, excerpt))
+        )
+          return MISSING_PERFORMANCE;
+        return pageReason(value, quoted, excerpt, page.fields, facts, now);
+      },
     });
     groups.set(page.url, group);
   }
@@ -1804,9 +1873,15 @@ export const verifyOfficialPagesEffect = Effect.fn(
       const visibleExcerpts = group.flatMap(({ excerpt, quoted }) =>
         skipStructuredLine && EVENTBRITE_LINE.test(excerpt) ? [] : [quoted]
       );
+      const ticketek = group.find((item) => item.ticketek);
+      if (ticketek && "value" in initial && initial.value.url !== url) {
+        reasons[ticketek.index] = `${MISSING_PERFORMANCE}: ${url}`;
+        continue;
+      }
+      const row = ticketek?.excerpt;
       const hydrated = yield* Effect.promise(() =>
         readResult(
-          renderPage(url, sites, visibleExcerpts).then((rendered) => {
+          renderPage(url, sites, visibleExcerpts, row).then((rendered) => {
             requireOfficialPageUrl(rendered.url, sites, rendered.url !== url);
             if (!rendered.visible.trim() || isBotChallengeTitle(rendered.title))
               throw new Error(UNREADABLE);
